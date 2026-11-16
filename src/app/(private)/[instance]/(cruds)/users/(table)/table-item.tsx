@@ -1,4 +1,4 @@
-import { Edit, SettingsPhone } from "@mui/icons-material";
+import { Edit, SettingsPhone, Login } from "@mui/icons-material";
 import { User } from "@/lib/sdk-local";
 import { IconButton, TableCell, TableRow } from "@mui/material";
 import { useUsersContext } from "../users-context";
@@ -9,6 +9,8 @@ interface UsersTableItemProps {
   canUseSipConfig: boolean;
   openEditModalHandler: (user: User) => void;
   openSipConfigModalHandler: (user: User) => void;
+  canImpersonate: boolean;
+  openImpersonationHandler: (user: User) => void;
 }
 
 export default function UsersTableItem({
@@ -16,6 +18,8 @@ export default function UsersTableItem({
   canUseSipConfig,
   openEditModalHandler,
   openSipConfigModalHandler,
+  canImpersonate,
+  openImpersonationHandler,
 }: UsersTableItemProps) {
   const { sectors } = useUsersContext();
   const sector = sectors.find((s) => s.id === user.SETOR);
@@ -122,6 +126,7 @@ export default function UsersTableItem({
         }}
       >
         <div className="flex items-center gap-1">
+          {canImpersonate && <IconButton title="Entrar como usuário" aria-label={`Entrar como ${user.NOME}`} onClick={() => openImpersonationHandler(user)} size="small"><Login fontSize="small" /></IconButton>}
           {canUseSipConfig && (
             <IconButton
               title="Configurar SIP"
