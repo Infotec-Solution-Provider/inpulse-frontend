@@ -13,6 +13,7 @@ interface TelephonyResultsProps {
   referenceMonth: string;
   onPreview: (customerId: number) => void;
   onEditSchedule: (scheduleId: number) => void;
+  onCorrectResult: (scheduleId: number) => void;
 }
 
 function Activity({ item }: { item: TelephonyMonitorItem }) {
@@ -111,6 +112,7 @@ export default function TelephonyResults({
   referenceMonth,
   onPreview,
   onEditSchedule,
+  onCorrectResult,
 }: TelephonyResultsProps) {
   const eventLabel =
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
@@ -125,6 +127,7 @@ export default function TelephonyResults({
       >
         Ver cliente
       </Button>
+      {mode === "calls" && item.schedule?.concluded && item.call?.finishedAt && <Button size="small" startIcon={<EditOutlinedIcon />} onClick={() => onCorrectResult(item.schedule!.id)}>Alterar resultado da ficha</Button>}
       {mode === "schedules" && item.schedule && (
         <Button
           size="small"

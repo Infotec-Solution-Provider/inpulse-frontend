@@ -1,4 +1,5 @@
 "use client";
+import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
 import { Customer } from "@/lib/sdk-local";
 import {
   Button,
@@ -22,7 +23,7 @@ import ClientTableHeader from "./table-header";
 import CustomersTableItem from "./table-item";
 
 export default function CustomersTable() {
-  const { openModal } = useContext(AppContext);
+  const { openModal, closeModal } = useContext(AppContext);
   const { state, dispatch } = useContext(CustomersContext);
 
   function openEditCustomerModal(customer: Customer) {
@@ -115,6 +116,7 @@ export default function CustomersTable() {
                   customer={client}
                   openEditModalHandler={openEditCustomerModal}
                   openContactModalHandler={openContactModal}
+                  openDetailsHandler={(customer) => openModal(<CustomerCrmDetailModal customerId={customer.CODIGO} canEdit={false} onClose={closeModal} />)}
                 />
               ))}
           </TableBody>

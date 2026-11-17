@@ -1,4 +1,4 @@
-import { Edit, ViewAgenda } from "@mui/icons-material";
+import { Edit, ViewAgenda, ManageSearch } from "@mui/icons-material";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { Customer } from "@/lib/sdk-local";
@@ -9,12 +9,14 @@ interface ClientListItemProps {
   customer: Customer;
   openEditModalHandler: (customer: Customer) => void;
   openContactModalHandler: (customer: Customer) => void;
+  openDetailsHandler: (customer: Customer) => void;
 }
 
 export default function CustomersTableItem({
   customer,
   openEditModalHandler,
   openContactModalHandler,
+  openDetailsHandler,
 }: ClientListItemProps) {
   const isSystemCustomer = isSystemDefaultCustomer(customer.CODIGO);
 
@@ -116,6 +118,7 @@ export default function CustomersTableItem({
           >
             <Edit fontSize="small" />
           </IconButton>
+          <IconButton title="Ver ficha e agenda" onClick={() => openDetailsHandler(customer)} size="small"><ManageSearch fontSize="small" /></IconButton>
           <IconButton
             title="Ver Contatos"
             onClick={() => openContactModalHandler(customer)}
