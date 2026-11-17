@@ -1,5 +1,6 @@
 "use client";
 
+import SchedulePicker, { validateScheduleAvailability } from "@/lib/components/schedule-picker";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
@@ -87,9 +88,11 @@ export default function TelephoneFinishModal({
     setSaving(true);
 
     try {
-      await onConfirm(resultId, scheduleDate || undefined);
+      if (requiresScheduleDate) await validateScheduleAvailability(scheduleDate);
+      await onConfirm(resultId, requiresScheduleDate ? scheduleDate : undefined);
       closeModal();
-    } catch {
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível confirmar o agendamento.");
       return;
     } finally {
       setSaving(false);
@@ -97,7 +100,7 @@ export default function TelephoneFinishModal({
   };
 
   return (
-    <div className="w-[24rem] max-w-[calc(100vw-2rem)] rounded-md bg-white px-4 py-4 text-gray-800 dark:bg-slate-800 dark:text-white">
+    <div className="w-[24rem] max-w-[calc(100vw-2rem)] max-h-[90vh] overflow-y-auto rounded-md bg-white px-4 py-4 text-gray-800 dark:bg-slate-800 dark:text-white">
       <header className="flex items-center justify-between pb-5">
         <div>
           <h1 className="text-lg font-semibold">Finalizar atendimento</h1>
@@ -133,18 +136,7 @@ export default function TelephoneFinishModal({
         )}
 
         {requiresScheduleDate && (
-          <TextField
-            type="datetime-local"
-            label="Data e hora do reagendamento"
-            required
-            value={scheduleDate}
-            onChange={(event) => setScheduleDate(event.target.value)}
-            slotProps={{
-              inputLabel: {
-                shrink: true,
-              },
-            }}
-          />
+          <SchedulePicker value={scheduleDate} onChange={setScheduleDate} disabled={saving} />
         )}
 
         <div className="flex items-center justify-end gap-2 pt-2">
@@ -170,3 +162,4 @@ export default function TelephoneFinishModal({
     </div>
   );
 }
+
