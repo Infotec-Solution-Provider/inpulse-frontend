@@ -119,7 +119,7 @@ export default function UsersTable() {
                 <UsersTableItem
                   key={`${user.NOME}_${user.CODIGO}`}
                   user={user}
-                  canImpersonate={!impersonating && currentUser?.NIVEL === "ADMIN" && user.CODIGO !== currentUser.CODIGO && user.ATIVO === "SIM"}
+                  canImpersonate={user.CODIGO > 0 && !impersonating && currentUser?.NIVEL === "ADMIN" && user.CODIGO !== currentUser.CODIGO && user.ATIVO === "SIM"}
                   openImpersonationHandler={openImpersonation}
                   canUseSipConfig={canUseSipConfig}
                   openEditModalHandler={openEditUserModal}
