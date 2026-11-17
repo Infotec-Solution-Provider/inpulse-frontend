@@ -15,6 +15,7 @@ import {
 import { useState } from "react";
 import { toast } from "react-toastify";
 import authService from "@/lib/services/auth.service";
+import { frontendBasePath } from "@/lib/frontend-versions";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import UserSipConfigModal from "../(modal)/user-sip-config-modal";
 import { useUsersContext } from "../users-context";
@@ -45,7 +46,7 @@ export default function UsersTable() {
     try {
       const { credential } = await authService.startImpersonation(user.CODIGO);
       tab.opener = null;
-      tab.location.replace(`/${encodeURIComponent(instance)}#impersonation=${encodeURIComponent(credential)}`);
+      tab.location.replace(`${frontendBasePath}/${encodeURIComponent(instance)}#impersonation=${encodeURIComponent(credential)}`);
     } catch {
       tab.close();
       toast.error("Não foi possível iniciar a impersonação.");
