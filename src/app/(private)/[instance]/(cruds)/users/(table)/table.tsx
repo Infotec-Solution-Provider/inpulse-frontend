@@ -122,7 +122,7 @@ export default function UsersTable() {
                   <UsersTableItem
                     key={`${user.NOME}_${user.CODIGO}`}
                     user={user}
-                    canImpersonate={!impersonating && canEdit && user.CODIGO !== actor?.CODIGO && user.ATIVO === "SIM"}
+                    canImpersonate={user.CODIGO > 0 && !impersonating && canEdit && user.CODIGO !== actor?.CODIGO && user.ATIVO === "SIM"}
                     openImpersonationHandler={openImpersonation}
                     canEdit={canEdit}
                     canUseSipConfig={canUseSipConfig}
