@@ -15,7 +15,7 @@ import {
 import { useState } from "react";
 import { toast } from "react-toastify";
 import authService from "@/lib/services/auth.service";
-import { frontendBasePath } from "@/lib/frontend-versions";
+const frontendBasePath = process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH || "";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import UserSipConfigModal from "../(modal)/user-sip-config-modal";
 import { useUsersContext } from "../users-context";
