@@ -70,7 +70,7 @@ export class FakeProposalsClient {
   constructor(_url: string, context: { instance: string; token: string }) {
     this.context = context;
   }
-  async list(filters: unknown) {
+  async list(filters: { page?: number }) {
     test.requests.push({ ...this.context, filters });
     if (params.has("slow") && this.context.instance === "tenant-a")
       await new Promise((resolve) => {
@@ -81,8 +81,8 @@ export class FakeProposalsClient {
         ...r,
         customerName: this.context.instance === "tenant-a" ? r.customerName : "Empresa B",
       })),
-      hasMore: false,
-      page: 1,
+      hasMore: params.has("paging") && filters.page === 1,
+      page: filters.page ?? 1,
       capability: { writable: !params.has("readonly"), reason: "Auditoria indisponível" },
     };
   }
@@ -90,7 +90,8 @@ export class FakeProposalsClient {
     test.changes.push({ id, body, ...this.context });
     if (params.has("unknown")) throw { response: { status: 503, data: { outcome: "UNKNOWN" } } };
   }
-  async history() {
+  async history(id: number) {
+    test.requests.push({ ...this.context, historyId: id });
     return [
       {
         operation_id: "x",

@@ -7,8 +7,10 @@ const doubles = "/tests/crm-proposals/doubles.ts";
 const stubs = {
   "@/lib/services/customers.service": `export default {async getCallSatisfaction(){return {required:false,questions:[]}}}`,
   "@/app/auth-context": `export {useAuthContext} from '${doubles}'`,
-  "@/app/app-context": `export {useAppContext} from '${doubles}'`,
+  "@/app/(private)/[instance]/app-context": `export {useAppContext} from '${doubles}'`,
+  "@/app/(private)/[instance]/whatsapp-context": "const context = {wppApi: {current: {}}}; export const useWhatsappContext = () => context;",
   "@/lib/sdk-local/crm-proposals.client": `export {FakeProposalsClient as default} from '${doubles}'`,
+  "@/lib/sdk-local/telephony-finish.client": "export default class {async options(){return {enabled:false}}}",
   "@/lib/customer-segments-error": `export const getCustomerSegmentsError=e=>({status:e?.response?.status,code:e?.response?.data?.code,outcome:e?.response?.data?.outcome})`,
 };
 const server = await createServer({
