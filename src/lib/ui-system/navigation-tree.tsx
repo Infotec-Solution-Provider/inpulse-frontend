@@ -31,9 +31,9 @@ import {
   Workflow,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { UiIcon } from "./icons";
-import { activeNavigationPath, type NavigationIcon, type NavigationItem } from "./navigation";
+import { navigationGroupTrail, type NavigationIcon, type NavigationItem } from "./navigation";
 
 const icons: Record<NavigationIcon, typeof Headset> = {
   headset: Headset,
@@ -55,8 +55,8 @@ type Props = {
   items: NavigationItem[];
   expanded: boolean;
   instance: string;
-  pathname: string;
-  search?: string;
+  activeIds: string[];
+  locationKey: string;
   onNavigate: () => void;
 };
 
@@ -64,15 +64,10 @@ export function NavigationTree({
   items,
   expanded,
   instance,
-  pathname,
-  search = "",
+  activeIds,
+  locationKey,
   onNavigate,
 }: Props) {
-  const active = useMemo(
-    () => activeNavigationPath(items, pathname, instance, search),
-    [items, pathname, instance, search],
-  );
-  const activeIds = active.map((item) => item.id);
   return (
     <List disablePadding>
       {items.map((item) => (
@@ -83,7 +78,7 @@ export function NavigationTree({
           instance={instance}
           onNavigate={onNavigate}
           activeIds={activeIds}
-          locationKey={`${pathname}?${search}`}
+          locationKey={locationKey}
         />
       ))}
     </List>
@@ -111,12 +106,14 @@ function Entry({
     selected = activeIds.at(-1) === item.id;
   const [open, setOpen] = useState(active);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [trail, setTrail] = useState<NavigationItem[]>([]);
+  const [trail, setTrail] = useState<string[]>([]);
   const menuList = useRef<HTMLUListElement>(null);
+  const currentTrail = item.kind === "group" ? navigationGroupTrail(item.routes, trail) : [];
+  const current = currentTrail.at(-1) ?? item;
   useLayoutEffect(() => {
     if (!anchor) return;
     menuList.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [anchor, trail.length]);
+  }, [anchor, current.id]);
   useEffect(() => {
     if (active) setOpen(true);
     setAnchor(null);
@@ -161,115 +158,114 @@ function Entry({
       )}
     </>
   );
-  const current = trail.at(-1) ?? item;
+  if (item.kind === "link") {
+    return (
+      <Tooltip title={expanded ? "" : item.title} placement="right">
+        <ListItemButton
+          component={Link}
+          href={`/${instance}${item.href}`}
+          onClick={onNavigate}
+          selected={selected}
+          aria-label={expanded ? undefined : item.title}
+          aria-current={selected ? "page" : undefined}
+          sx={sx}
+        >
+          {content}
+        </ListItemButton>
+      </Tooltip>
+    );
+  }
+
   return (
     <>
       <Tooltip title={expanded ? "" : item.title} placement="right">
-        {item.kind === "link" ? (
-          <ListItemButton
-            component={Link}
-            href={`/${instance}${item.href}`}
-            onClick={onNavigate}
-            selected={selected}
-            aria-label={expanded ? undefined : item.title}
-            aria-current={selected ? "page" : undefined}
-            sx={sx}
-          >
-            {content}
-          </ListItemButton>
-        ) : (
-          <ListItemButton
-            onClick={(event) =>
-              expanded ? setOpen((value) => !value) : setAnchor(event.currentTarget)
-            }
-            aria-label={expanded ? undefined : item.title}
-            aria-expanded={expanded ? open : Boolean(anchor)}
-            aria-controls={expanded && open ? groupId : undefined}
-            aria-haspopup={expanded ? undefined : "menu"}
-            sx={sx}
-          >
-            {content}
-          </ListItemButton>
-        )}
+        <ListItemButton
+          onClick={(event) =>
+            expanded ? setOpen((value) => !value) : setAnchor(event.currentTarget)
+          }
+          aria-label={expanded ? undefined : item.title}
+          aria-expanded={expanded ? open : Boolean(anchor)}
+          aria-controls={expanded && open ? groupId : undefined}
+          aria-haspopup={expanded ? undefined : "menu"}
+          sx={sx}
+        >
+          {content}
+        </ListItemButton>
       </Tooltip>
-      {item.kind === "group" && (
-        <>
-          <Collapse in={expanded && open} timeout={160} unmountOnExit>
-            <List component="div" id={groupId} disablePadding>
-              {item.routes.map((child) => (
-                <Entry
-                  key={child.id}
-                  item={child}
-                  expanded
-                  instance={instance}
-                  onNavigate={onNavigate}
-                  activeIds={activeIds}
-                  locationKey={locationKey}
-                  depth={depth + 1}
-                />
-              ))}
-            </List>
-          </Collapse>
-          <Menu
-            anchorEl={anchor}
-            open={!expanded && Boolean(anchor)}
-            onClose={() => {
-              setAnchor(null);
-              setTrail([]);
-            }}
-            anchorOrigin={{ vertical: "top", horizontal: "right" }}
-            transformOrigin={{ vertical: "top", horizontal: "left" }}
-            slotProps={{
-              paper: { sx: { width: 260, maxWidth: "calc(100vw - 24px)" } },
-              list: { ref: menuList, "aria-label": current.title },
-            }}
-          >
-            {trail.length > 0 && (
-              <MenuItem onClick={() => setTrail((value) => value.slice(0, -1))}>
-                <UiIcon icon={ChevronLeft} scale="metadata" />
-                <Box component="span" ml={1}>
-                  Voltar para {trail.length > 1 ? trail[trail.length - 2].title : item.title}
-                </Box>
-              </MenuItem>
-            )}
-            <Box
-              component="li"
-              sx={{ px: 2, py: 1, fontSize: 12, fontWeight: 600, color: "text.secondary" }}
-            >
-              {current.title}
+      <Collapse in={expanded && open} timeout={160} unmountOnExit>
+        <List component="div" id={groupId} disablePadding>
+          {item.routes.map((child) => (
+            <Entry
+              key={child.id}
+              item={child}
+              expanded
+              instance={instance}
+              onNavigate={onNavigate}
+              activeIds={activeIds}
+              locationKey={locationKey}
+              depth={depth + 1}
+            />
+          ))}
+        </List>
+      </Collapse>
+      <Menu
+        anchorEl={anchor}
+        open={!expanded && Boolean(anchor)}
+        onClose={() => {
+          setAnchor(null);
+          setTrail([]);
+        }}
+        anchorOrigin={{ vertical: "top", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "left" }}
+        slotProps={{
+          paper: { sx: { width: 260, maxWidth: "calc(100vw - 24px)" } },
+          list: { ref: menuList, "aria-label": current.title },
+        }}
+      >
+        {currentTrail.length > 0 && (
+          <MenuItem onClick={() => setTrail(currentTrail.slice(0, -1).map((group) => group.id))}>
+            <UiIcon icon={ChevronLeft} scale="metadata" />
+            <Box component="span" ml={1}>
+              Voltar para {currentTrail.at(-2)?.title ?? item.title}
             </Box>
-            {current.kind === "group" &&
-              current.routes.map((child) =>
-                child.kind === "link" ? (
-                  <MenuItem
-                    key={child.id}
-                    component={Link}
-                    href={`/${instance}${child.href}`}
-                    selected={activeIds.at(-1) === child.id}
-                    aria-current={activeIds.at(-1) === child.id ? "page" : undefined}
-                    onClick={() => {
-                      setAnchor(null);
-                      setTrail([]);
-                      onNavigate();
-                    }}
-                    sx={{ minHeight: 44, fontSize: 13 }}
-                  >
-                    {child.title}
-                  </MenuItem>
-                ) : (
-                  <MenuItem
-                    key={child.id}
-                    onClick={() => setTrail((value) => [...value, child])}
-                    sx={{ minHeight: 44, fontSize: 13, justifyContent: "space-between" }}
-                  >
-                    {child.title}
-                    <UiIcon icon={ChevronRight} scale="metadata" />
-                  </MenuItem>
-                ),
-              )}
-          </Menu>
-        </>
-      )}
+          </MenuItem>
+        )}
+        <Box
+          component="li"
+          sx={{ px: 2, py: 1, fontSize: 12, fontWeight: 600, color: "text.secondary" }}
+        >
+          {current.title}
+        </Box>
+        {current.kind === "group" &&
+          current.routes.map((child) =>
+            child.kind === "link" ? (
+              <MenuItem
+                key={child.id}
+                component={Link}
+                href={`/${instance}${child.href}`}
+                selected={activeIds.at(-1) === child.id}
+                aria-current={activeIds.at(-1) === child.id ? "page" : undefined}
+                onClick={() => {
+                  setAnchor(null);
+                  setTrail([]);
+                  onNavigate();
+                }}
+                sx={{ minHeight: 44, fontSize: 13 }}
+              >
+                {child.title}
+              </MenuItem>
+            ) : (
+              <MenuItem
+                key={child.id}
+                onClick={() => setTrail([...currentTrail.map((group) => group.id), child.id])}
+                sx={{ minHeight: 44, fontSize: 13, justifyContent: "space-between" }}
+              >
+                {child.title}
+                <UiIcon icon={ChevronRight} scale="metadata" />
+              </MenuItem>
+            ),
+          )}
+      </Menu>
     </>
   );
 }

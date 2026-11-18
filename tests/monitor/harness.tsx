@@ -17,6 +17,7 @@ function Harness() {
   const [instance, setInstance] = useState("tenant-a");
   const [token, setToken] = useState("test-token");
   const [role, setRole] = useState("ADMIN");
+  const [impersonating, setImpersonating] = useState(false);
   const [userId, setUserId] = useState(1);
   const [modal, setModal] = useState<ReactNode>(null);
   const { setPreference } = useThemeContext();
@@ -35,6 +36,7 @@ function Harness() {
         setToken(`test-user-${id}`);
       },
       setRole,
+      setImpersonating,
       emit: socket.emit,
       listeners: socket.listenerCount,
       actions: () => state.actions.map(({ type, chatId }) => ({ type, chatId })),
@@ -63,6 +65,7 @@ function Harness() {
       value={{
         instance,
         token,
+        impersonating,
         user: { CODIGO: userId, NOME: "Supervisor", NIVEL: role } as never,
         signOut: () => {
           setToken("");
