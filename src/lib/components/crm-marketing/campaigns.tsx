@@ -22,6 +22,7 @@ import type { CrmUnit } from "@/lib/sdk-local/types/crm-units.types";
 import { crmError } from "@/lib/crm-marketing-form";
 import { CampaignCard } from "./campaign-common";
 import CampaignEditor from "./campaign-editor";
+import CampaignRepair from "./campaign-repair";
 import { workspaceSx } from './workspace-styles';
 
 export default function CrmCampaignsPage({ create = false }: { create?: boolean }) {
@@ -132,15 +133,12 @@ function CampaignsPanel({ create }: { create: boolean }) {
             Busque por nome ou filtre por unidade e situação.
           </Typography>
         </Box>
-        <Button
-          variant="contained"
-          component={Link}
-          href={`${base}/new`}
-          startIcon={<Add />}
-          sx={{ alignSelf: { sm: "flex-start" }, whiteSpace: "nowrap" }}
-        >
-          Nova campanha
-        </Button>
+        <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignSelf={{ sm: "flex-start" }}>
+          <CampaignRepair />
+          <Button variant="contained" component={Link} href={`${base}/new`} startIcon={<Add />} sx={{ whiteSpace: "nowrap" }}>
+            Nova campanha
+          </Button>
+        </Stack>
       </Stack>
       <Tabs value={1} variant="scrollable" allowScrollButtonsMobile aria-label="Visão das campanhas">
         <Tab label="Por unidade" component={Link} href={`/${instance}/crm-units`} />

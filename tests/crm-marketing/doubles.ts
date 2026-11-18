@@ -285,6 +285,21 @@ export class MarketingClient {
   async schema(catalog: string) {
     return { fields: copy(schemas[catalog]) };
   }
+  async repairCampaign(routine: string, customerId: number, revision?: string) {
+    const preview = {
+      customer: { id: customerId, name: "Cliente Exemplo" },
+      changes: [{ scheduleId: null, from: null, to: { id: 10, name: "Prospecção" } }],
+      fidelityChanges: [],
+      issues: [],
+      canApply: true,
+      revision: "a".repeat(64),
+      applied: 0,
+    };
+    if (!revision) return preview;
+    return mutate("repairCampaign", this.instance, this.token, { routine, customerId, revision }, () => ({
+      ...preview, applied: 1,
+    }));
+  }
   async list(catalog: string, params: any) {
     listQueries.push({ catalog, instance: this.instance, ...copy(params) });
     const rows = data[this.instance][catalog].filter(
