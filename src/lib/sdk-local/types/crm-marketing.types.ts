@@ -120,3 +120,17 @@ export interface CatalogOrderSave {
   ids: (number | string)[];
   revision: string;
 }
+export type CampaignRepairRoutine = "include" | "update" | "refidelize";
+type RepairCampaign = { id: number; name: string };
+export type CampaignRepairPreview = {
+  customer: { id: number; name: string };
+  changes: { scheduleId: number | null; from: RepairCampaign | null; to: RepairCampaign }[];
+  fidelityChanges: (
+    | { kind: "reassign"; scheduleId: number; fromOperator: number; toOperator: number; fromFlag: string | null; toFlag: string | null }
+    | { kind: "lost"; scheduleId: number; resultDate: string }
+  )[];
+  issues: string[];
+  canApply: boolean;
+  revision: string;
+  applied: number;
+};
