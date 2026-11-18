@@ -20,6 +20,7 @@ import Select from "@mui/material/Select";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { ptBR } from "@mui/x-data-grid/locales";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import { useMemo } from "react";
 import {
@@ -83,10 +84,12 @@ function DraggableBlock({
   block,
   children,
   editable,
+  fullWidth,
 }: {
   block: GeneratedReportBlock;
   children: React.ReactNode;
   editable: boolean;
+  fullWidth: boolean;
 }) {
   const draggable = useDraggable({ id: block.id, disabled: !editable });
   const droppable = useDroppable({ id: block.id, disabled: !editable });
@@ -101,7 +104,7 @@ function DraggableBlock({
         droppable.setNodeRef(node);
       }}
       style={style}
-      className="relative min-w-0"
+      className={fullWidth ? "relative min-w-0 lg:col-span-2" : "relative min-w-0"}
       data-report-block={block.id}
     >
       {editable && (
@@ -249,12 +252,13 @@ export function GeneratedReportRenderer({
             valueFormatter: (value) => formatValue(value, block.format),
           }));
           return (
-            <DraggableBlock block={block} editable={editable} key={block.id}>
-              <Card
-                variant="outlined"
-                className={effectiveType === "table" ? "lg:col-span-2" : ""}
-                sx={{ height: "100%" }}
-              >
+            <DraggableBlock
+              block={block}
+              editable={editable}
+              fullWidth={effectiveType === "table"}
+              key={block.id}
+            >
+              <Card variant="outlined" sx={{ height: "100%" }}>
                 <CardContent>
                   <div className="mb-3 flex items-center justify-between gap-3 pr-8">
                     <Typography fontWeight={700}>{block.title}</Typography>
@@ -321,8 +325,13 @@ export function GeneratedReportRenderer({
                       {formatValue(rows[0]?.[block.valueKey ?? columns[0] ?? ""], block.format)}
                     </Typography>
                   ) : effectiveType === "table" ? (
-                    <div style={{ width: "100%", minHeight: 340 }}>
+                    <div
+                      role="region"
+                      aria-label={block.title}
+                      style={{ width: "100%", minHeight: 340 }}
+                    >
                       <DataGrid
+                        localeText={ptBR.components.MuiDataGrid.defaultProps.localeText}
                         rows={tableRows}
                         getRowId={(row) => row.ipGridKey}
                         columns={tableColumns}
