@@ -19,6 +19,8 @@ Este é o registro versionado do levantamento. A matriz de execução fica na pa
 
 A central pesquisável, o acesso rápido, os filtros comuns e a geração explícita constituem a base de experiência. O próximo aceite deve comprovar que cada número é reproduzível, que a coleta e a exportação respeitam o acesso e que a consulta funciona na escala real. A prioridade inicial é corrigir transferências estimadas em indicadores operacionais, a edição de metas decimais e a autorização de relatórios e arquivos.
 
+O [padrão de frontend, identidade visual e UI/UX](frontend-standard-20261118.md) detalha a aplicação dos critérios de jornada e acessibilidade.
+
 ## Escopo e evidência
 
 - Inclui as 19 entradas do catálogo e todas as 26 rotas de página em Relatórios no CRM, incluindo central, detalhes, ferramentas de configuração e rota legada. A Suprimaxxi exibiu 18 entradas no perfil de teste. Satisfação é restrita à Exatron.

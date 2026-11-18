@@ -24,6 +24,7 @@ O serviço dono principal da interface é `inpulse-frontend`; impactos condicion
 - [Primeira onda implementada e validações](implementation-20261117.md)
 - [Publicação da padronização em homologação](release-20261118.md)
 - [Auditoria e critérios de qualidade](quality-audit-20261118.md)
+- [Padrão de frontend, identidade visual e UI/UX](frontend-standard-20261118.md)
 
 A fonte central para execução e histórico é `C:/Workspace/infotec/planejamento/cross-service/INF-20261117-002-refatoracao-relatorios/`, incluindo `journal.md` e `handoff.md`. Atualizações futuras devem partir da pasta central e sincronizar este snapshot quando necessário, evitando dois planos independentes.
 
