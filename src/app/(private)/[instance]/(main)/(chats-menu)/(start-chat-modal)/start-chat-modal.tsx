@@ -165,8 +165,8 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
   const activeBusinessFiltersCount = countCustomerBusinessFilters(businessFilters);
 
   return (
-    <div className="flex h-[100dvh] max-h-[100dvh] w-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 shadow-2xl dark:from-slate-900 dark:to-slate-800 sm:mx-auto sm:my-4 sm:h-[85vh] sm:max-h-[90vh] sm:min-h-[38rem] sm:w-[60rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-xl">
-      <header className="flex items-center justify-between bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-4 text-white shadow-lg sm:rounded-t-xl sm:px-6 sm:py-5">
+    <div className="flex h-[100dvh] max-h-[inherit] w-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 shadow-2xl dark:from-slate-900 dark:to-slate-800 sm:mx-auto sm:h-[85dvh] sm:max-h-[90dvh] sm:min-h-[min(38rem,90dvh)] sm:w-[60rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-xl">
+      <header className="flex items-center justify-between bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-4 text-white shadow-lg sm:px-6 sm:py-5">
         <div className="flex items-center gap-3">
           <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
             <ChatBubbleOutlineIcon className="text-2xl" />
