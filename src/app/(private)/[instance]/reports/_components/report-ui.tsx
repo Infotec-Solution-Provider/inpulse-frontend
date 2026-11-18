@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import { previousReportPeriod } from "@/lib/reports/filters";
 
 export interface DateRangeValue {
   startDate: string;
@@ -23,15 +24,7 @@ export function getCurrentMonthRange(): DateRangeValue {
   return { startDate: formatDateInput(start), endDate: formatDateInput(end) };
 }
 
-export function getPreviousRange(range: DateRangeValue): DateRangeValue {
-  const start = new Date(`${range.startDate}T00:00:00`);
-  const end = new Date(`${range.endDate}T00:00:00`);
-  const duration = end.getTime() - start.getTime();
-  const previousEnd = new Date(start.getTime() - 86400000);
-  const previousStart = new Date(previousEnd.getTime() - duration);
-  return { startDate: formatDateInput(previousStart), endDate: formatDateInput(previousEnd) };
-}
-
+export const getPreviousRange = previousReportPeriod;
 export const getPreviousDateRange = getPreviousRange;
 
 export function getMonthYearFromDate(value: string) {
@@ -72,13 +65,6 @@ export function formatShortDate(value: string | null | undefined) {
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(date);
-}
-
-export function parseNullableNumber(value: string) {
-  if (!value.trim()) return null;
-  const normalized = value.replace(/\./g, "").replace(",", ".");
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export function progressPercent(

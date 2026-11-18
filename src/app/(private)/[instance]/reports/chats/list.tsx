@@ -5,17 +5,38 @@ import { Alert, Button, MenuItem, TextField } from "@mui/material";
 import { Download, Trash2 } from "lucide-react";
 import { Formatter } from "@in.pulse-crm/utils";
 import { ReportResultTable } from "@/components/reports/ReportResults";
-import { reportPeriodLabel } from "@/lib/reports/filters";
-import filesService from "@/lib/services/files.service";
+import { downloadReportFile, reportPeriodLabel } from "@/lib/reports/filters";
+import reportsService from "@/lib/services/reports.service";
+import { isAxiosError } from "axios";
 import { ChatsReportContext } from "./chats-reports-context";
 
-const statuses = { pending: "Processando", completed: "Finalizado", failed: "Falhou" };
+const statuses = { pending: "Aguardando", processing: "Processando", completed: "Finalizado", failed: "Falhou" };
 
 export default function ChatsReportList() {
   const { reports, loading, error, reload, deleteReport, users } = useContext(ChatsReportContext);
   const [status, setStatus] = useState("all");
   const names = new Map(users.map((user) => [String(user.CODIGO), user.NOME]));
   const visible = reports.filter((report) => status === "all" || status === report.status);
+
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  async function download(id: number) {
+    setDownloading(id);
+    setDownloadError(null);
+    try {
+      const file = await reportsService.downloadChatsReport(id);
+      downloadReportFile("conversas-" + id + ".zip", file);
+    } catch (error) {
+      setDownloadError(
+        isAxiosError(error) && error.response?.status === 404
+          ? "Este arquivo não está disponível. Gere novamente a exportação para baixar."
+          : "Não foi possível baixar o arquivo. Tente novamente.",
+      );
+    } finally {
+      setDownloading(null);
+    }
+  }
 
   return (
     <>
@@ -41,6 +62,7 @@ export default function ChatsReportList() {
       </div>
       {loading && <Alert severity="info">Carregando histórico…</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
+      {downloadError && <Alert severity="error">{downloadError}</Alert>}
       {!loading || reports.length > 0 ? (
         <ReportResultTable
           title="Histórico de arquivos"
@@ -59,39 +81,41 @@ export default function ChatsReportList() {
           rows={visible.map((report) => {
             const label = statuses[report.status as keyof typeof statuses] ?? report.status;
             const operator =
-              String(report.userId) === "*"
+              report.userId === null || report.userId === "*"
                 ? "Todos"
                 : names.get(String(report.userId)) || "Operador " + report.userId;
-            const period = reportPeriodLabel({
-              startDate: report.startDate.slice(0, 10),
-              endDate: report.endDate.slice(0, 10),
-            });
+            const period = report.startDate && report.endDate
+              ? reportPeriodLabel({ startDate: report.startDate.slice(0, 10), endDate: report.endDate.slice(0, 10) })
+              : "Conversa avulsa";
+            const inProgress = report.status === "pending" || report.status === "processing";
             const requested = Formatter.date(report.exportDate);
             const format = report.format.toUpperCase();
             return {
               key: report.id,
               search: [label, operator, report.userId, period, requested, format].join(" "),
               cells: [
-                label + (report.status === "pending" ? " (" + report.progress + "%)" : ""),
+                label + (report.status === "processing" && report.progress > 0 ? " (" + report.progress + "%)" : ""),
                 operator,
                 requested,
                 period,
-                report.chats,
-                report.messages,
+                report.chats ?? "—",
+                report.messages ?? "—",
                 format,
                 <div key="actions" className="flex items-center gap-2">
                   {report.status === "completed" && report.fileId && (
                     <Button
                       size="small"
-                      href={filesService.getFileDownloadUrl(report.fileId)}
+                      disabled={downloading !== null}
+                      onClick={() => void download(report.id)}
                       startIcon={<Download size={15} />}
                     >
-                      Baixar
+                      {downloading === report.id ? "Baixando…" : "Baixar"}
                     </Button>
                   )}
                   <Button
                     size="small"
                     color="error"
+                    disabled={inProgress}
                     onClick={() => void deleteReport(report.id)}
                     startIcon={<Trash2 size={15} />}
                   >

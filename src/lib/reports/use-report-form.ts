@@ -40,8 +40,17 @@ export function useReportForm<F, R>({
     dirty,
     locked: applied === null || dirty || loading || Boolean(error),
     submit: () => generate(draft),
-    clear: () => setDraft(defaults()),
-    restore: applied === null ? undefined : () => setDraft(applied),
+    clear: () => {
+      setDraft(defaults());
+      execution.clearValidation();
+    },
+    restore:
+      applied === null
+        ? undefined
+        : () => {
+            setDraft(applied);
+            execution.clearValidation();
+          },
     refresh: useCallback(
       () => (applied === null ? Promise.resolve() : generate(applied)),
       [applied, generate],

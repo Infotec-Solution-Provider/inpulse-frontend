@@ -37,7 +37,7 @@ async function fetchApi<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const getTables = () => fetchApi<TableMeta[]>("/metric-tables");
 
-export const getMetrics = () => fetchApi<Metric[]>("/metrics");
+export const getMetrics = (signal?: AbortSignal) => fetchApi<Metric[]>("/metrics", { signal });
 
 export const createMetric = (
   data: Omit<Metric, "id" | "instance" | "createdBy" | "isActive" | "createdAt">,
@@ -45,9 +45,11 @@ export const createMetric = (
 
 export const deleteMetric = (id: string) => fetchApi<void>(`/metrics/${id}`, { method: "DELETE" });
 
-export const getDashboards = () => fetchApi<Dashboard[]>("/dashboards");
+export const getDashboards = (signal?: AbortSignal) =>
+  fetchApi<Dashboard[]>("/dashboards", { signal });
 
-export const getDashboard = (id: string) => fetchApi<Dashboard>(`/dashboards/${id}`);
+export const getDashboard = (id: string, signal?: AbortSignal) =>
+  fetchApi<Dashboard>(`/dashboards/${id}`, { signal });
 
 export const createDashboard = (data: { name: string; description?: string }) =>
   fetchApi<Dashboard>("/dashboards", { method: "POST", body: JSON.stringify(data) });
@@ -72,8 +74,18 @@ export const executeDashboard = (
     signal,
   });
 
-export const listGeneratedReports = (signal?: AbortSignal) =>
-  fetchApi<GeneratedReportArtifact[]>("/generated", { signal });
+export function listGeneratedReports(
+  { page, search, status }: { page: number; search: string; status: string },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (search.trim()) params.set("q", search.trim());
+  if (status !== "all") params.set("status", status);
+  return fetchApi<{ items: GeneratedReportArtifact[]; page: number; hasNext: boolean }>(
+    `/generated?${params}`,
+    { signal },
+  );
+}
 
 export const getGeneratedReport = (id: string, signal?: AbortSignal) =>
   fetchApi<GeneratedReportArtifact>(`/generated/${id}`, { signal });
@@ -89,8 +101,11 @@ export const executeGeneratedReport = (
     signal,
   });
 
-export const saveGeneratedReport = (id: string) =>
-  fetchApi<GeneratedReportArtifact>(`/generated/${id}/save`, { method: "POST", body: "{}" });
+export const saveGeneratedReport = (id: string, blocks?: GeneratedReportBlock[]) =>
+  fetchApi<GeneratedReportArtifact>(`/generated/${id}/save`, {
+    method: "POST",
+    body: JSON.stringify({ blocks }),
+  });
 
 export const copyGeneratedReport = (id: string) =>
   fetchApi<GeneratedReportArtifact>(`/generated/${id}/copy`, { method: "POST", body: "{}" });

@@ -91,8 +91,10 @@ export function MessagesPerOperatorReport({
               metric="Mensagens"
               directions
               hideXAxis
-              note="O gráfico mostra até 20 operadores. A tabela inclui todos os operadores retornados."
-              points={rows
+              note="O gráfico mostra os 20 operadores com maior volume. A tabela inclui todos os operadores retornados."
+              points={[...rows]
+                .sort((a, b) => b.messagesCount - a.messagesCount ||
+                  a.userName.localeCompare(b.userName, "pt-BR") || a.userId - b.userId)
                 .slice(0, 20)
                 .map((row) => ({
                   label: row.userName,

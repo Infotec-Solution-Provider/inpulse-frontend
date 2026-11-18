@@ -169,7 +169,10 @@ export function AttendanceReport({
               initialType={definition.chartType}
               directions={definition.directions}
               metric={definition.metric}
-              note={definition.chartNote}
+              note={[
+                definition.chartNote,
+                result.timeZone ? `Horários em ${result.timeZone}.` : null,
+              ].filter(Boolean).join(" ")}
               hideXAxis={report === "messagesPerContact"}
             />
             <ReportResultTable

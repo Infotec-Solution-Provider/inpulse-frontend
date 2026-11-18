@@ -13,27 +13,29 @@ import {
 import { reportPeriodShortcut, validateReportPeriod } from "@/lib/reports/filters";
 import { normalizeReportSearch } from "@/lib/reports/catalog";
 import { useReportForm } from "@/lib/reports/use-report-form";
-import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
 import {
+  Alert,
+  Button,
   Checkbox,
   FormControlLabel,
   Switch,
   Dialog,
   DialogContent,
+  DialogActions,
   DialogTitle,
   Divider,
   ListItemText,
   Menu,
   MenuItem,
+  TablePagination,
   TextField,
   Tooltip as MuiTooltip,
 } from "@mui/material";
 import axios from "axios";
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { toast } from "react-toastify";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -48,6 +50,7 @@ import {
 } from "recharts";
 
 const POLLING_INTERVAL_MS = 60000;
+const AGENDA_LIMIT = 100;
 
 interface OperatorPerformanceSummary {
   periodStart: string | null;
@@ -317,7 +320,7 @@ const OPERATOR_COLUMNS: ColumnDef[] = [
   {
     id: "operator",
     label: "Operador",
-    tooltip: "Nome e ID do operador. Usado como chave primária na tabela.",
+    tooltip: "Nome e código do operador.",
     render: (row) => (
       <>
         <div className="font-medium text-slate-900 dark:text-slate-100">{row.userName}</div>
@@ -377,8 +380,8 @@ const OPERATOR_COLUMNS: ColumnDef[] = [
   },
   {
     id: "pending",
-    label: "Em espera (Whats)",
-    tooltip: "Conversas WhatsApp abertas aguardando resposta do operador.",
+    label: "Em espera no período",
+    tooltip: "Conversas abertas cuja última mensagem do cliente está no período e aguarda resposta.",
     align: "right",
     render: (row) => row.pendingReturnsCount,
   },
@@ -398,7 +401,7 @@ const OPERATOR_COLUMNS: ColumnDef[] = [
   },
   {
     id: "proposals",
-    label: "Propostas enviadas",
+    label: "Propostas convertidas",
     tooltip: "Propostas convertidas em compras pelo operador no período.",
     align: "right",
     render: (row) => row.crmConvertedProposals,
@@ -544,7 +547,7 @@ export default function OperatorsDashboard() {
       const response = await axios.get<{ data: OperatorDashboardData }>(
         `${WPP_BASE_URL}/api/whatsapp/dashboard/operator-performance`,
         {
-          headers: { authorization: `Bearer ${token}` },
+          headers: { authorization: `Bearer ${token?.replace(/^Bearer\s+/i, "") ?? ""}` },
           params: operatorFiltersParams(filters),
           signal,
         },
@@ -557,12 +560,19 @@ export default function OperatorsDashboard() {
   const { result: data, applied: appliedFilters, loading, refresh } = form;
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [tableSearch, setTableSearch] = useState("");
+  const [tablePage, setTablePage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
   const [selectedOperator, setSelectedOperator] = useState<OperatorPerformanceRow | null>(null);
   const [details, setDetails] = useState<OperatorPerformanceDetailsResult | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState(false);
+  const detailsRequest = useRef<AbortController | null>(null);
   const [agendaOperator, setAgendaOperator] = useState<OperatorPerformanceRow | null>(null);
   const [agendaItems, setAgendaItems] = useState<OperatorAgendaItem[]>([]);
   const [agendaLoading, setAgendaLoading] = useState(false);
+  const [agendaError, setAgendaError] = useState(false);
+  const [agendaTotal, setAgendaTotal] = useState<number | null>(null);
+  const agendaRequest = useRef<AbortController | null>(null);
 
   const [activeLayout, setActiveLayout] = useState<LayoutId>("default");
   const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>(() =>
@@ -624,29 +634,68 @@ export default function OperatorsDashboard() {
 
   const headers = useMemo(() => {
     if (!token) return undefined;
-    return { authorization: `Bearer ${token}` };
+    return { authorization: `Bearer ${token.replace(/^Bearer\s+/i, "")}` };
   }, [token]);
 
   const visibleOperatorRows = useMemo(
     () => (data?.operatorPerformance || []).filter((row) => row.userId > 0),
     [data],
   );
-  const filteredRows = visibleOperatorRows.filter((row) =>
-    normalizeReportSearch(`${row.userName} ${row.userId} ${row.userSector ?? ""}`).includes(
-      normalizeReportSearch(tableSearch),
+  const filteredRows = useMemo(
+    () => visibleOperatorRows.filter((row) =>
+      normalizeReportSearch(`${row.userName} ${row.userId} ${row.userSector ?? ""}`).includes(
+        normalizeReportSearch(tableSearch),
+      ),
     ),
+    [visibleOperatorRows, tableSearch],
   );
+  const activeTablePage = Math.min(tablePage, Math.max(0, Math.ceil(filteredRows.length / pageSize) - 1));
+  const pagedRows = filteredRows.slice(activeTablePage * pageSize, (activeTablePage + 1) * pageSize);
+
+  const closeDetails = useCallback(() => {
+    detailsRequest.current?.abort();
+    detailsRequest.current = null;
+    setSelectedOperator(null);
+    setDetails(null);
+    setDetailsLoading(false);
+    setDetailsError(false);
+  }, []);
+
+  const closeAgenda = useCallback(() => {
+    agendaRequest.current?.abort();
+    agendaRequest.current = null;
+    setAgendaOperator(null);
+    setAgendaItems([]);
+    setAgendaTotal(null);
+    setAgendaLoading(false);
+    setAgendaError(false);
+  }, []);
+
+  const appliedKey = appliedFilters ? JSON.stringify(operatorFiltersParams(appliedFilters)) : "";
+  useEffect(() => {
+    closeDetails();
+    closeAgenda();
+    setTablePage(0);
+    return () => {
+      detailsRequest.current?.abort();
+      agendaRequest.current?.abort();
+    };
+  }, [scope, headers, appliedKey, closeDetails, closeAgenda]);
 
   const loadDetails = useCallback(
     async (operatorId: number, filters: OperatorReportFilters) => {
       if (!headers) return;
-
+      detailsRequest.current?.abort();
+      const controller = new AbortController();
+      detailsRequest.current = controller;
       setDetailsLoading(true);
+      setDetailsError(false);
       try {
-        const response = await axios.get(
+        const response = await axios.get<{ data: OperatorPerformanceDetailsResult }>(
           `${WPP_BASE_URL}/api/whatsapp/dashboard/operator-performance/${operatorId}/details`,
           {
             headers,
+            signal: controller.signal,
             params: {
               startDate: filters.period.startDate,
               endDate: filters.period.endDate,
@@ -655,11 +704,14 @@ export default function OperatorsDashboard() {
           },
         );
 
-        setDetails(response.data?.data || null);
-      } catch (error) {
-        toast.error(`Falha ao carregar detalhes do operador.\n${sanitizeErrorMessage(error)}`);
+        if (detailsRequest.current === controller) setDetails(response.data?.data ?? null);
+      } catch {
+        if (detailsRequest.current === controller && !controller.signal.aborted) setDetailsError(true);
       } finally {
-        setDetailsLoading(false);
+        if (detailsRequest.current === controller) {
+          detailsRequest.current = null;
+          setDetailsLoading(false);
+        }
       }
     },
     [headers],
@@ -668,23 +720,36 @@ export default function OperatorsDashboard() {
   const loadAgenda = useCallback(
     async (operatorId: number) => {
       if (!headers) return;
-
+      agendaRequest.current?.abort();
+      const controller = new AbortController();
+      agendaRequest.current = controller;
       setAgendaLoading(true);
+      setAgendaError(false);
       try {
-        const response = await axios.get(`${WPP_BASE_URL}/api/whatsapp/schedules/unified`, {
+        const response = await axios.get<{
+          data: OperatorAgendaItem[];
+          pagination?: { totalRows: number };
+          page?: { totalRows: number };
+        }>(`${WPP_BASE_URL}/api/whatsapp/schedules/unified`, {
           headers,
+          signal: controller.signal,
           params: {
             userId: operatorId,
             channels: "TELEFONIA",
-            perPage: "100",
+            perPage: AGENDA_LIMIT,
           },
         });
 
-        setAgendaItems(response.data?.data || []);
-      } catch (error) {
-        toast.error(`Falha ao carregar agendamentos do operador.\n${sanitizeErrorMessage(error)}`);
+        if (agendaRequest.current !== controller) return;
+        setAgendaItems(response.data.data ?? []);
+        setAgendaTotal(response.data.pagination?.totalRows ?? response.data.page?.totalRows ?? null);
+      } catch {
+        if (agendaRequest.current === controller && !controller.signal.aborted) setAgendaError(true);
       } finally {
-        setAgendaLoading(false);
+        if (agendaRequest.current === controller) {
+          agendaRequest.current = null;
+          setAgendaLoading(false);
+        }
       }
     },
     [headers],
@@ -712,17 +777,16 @@ export default function OperatorsDashboard() {
 
   const topOperatorsChartData = useMemo(() => {
     return [...visibleOperatorRows]
-      .sort((left, right) => {
-        if (right.currentOpenChatsCount !== left.currentOpenChatsCount) {
-          return right.currentOpenChatsCount - left.currentOpenChatsCount;
-        }
-        return right.pendingReturnsCount - left.pendingReturnsCount;
-      })
+      .filter((row) => row.currentOpenChatsCount > 0)
+      .sort((left, right) =>
+        right.currentOpenChatsCount - left.currentOpenChatsCount ||
+        left.userName.localeCompare(right.userName, "pt-BR") ||
+        left.userId - right.userId,
+      )
       .slice(0, 8)
       .map((row) => ({
         name: row.userName,
         conversas: row.currentOpenChatsCount,
-        emEspera: row.pendingReturnsCount,
       }));
   }, [visibleOperatorRows]);
 
@@ -740,6 +804,7 @@ export default function OperatorsDashboard() {
       return;
     }
 
+    closeAgenda();
     setSelectedOperator(row);
     setDetails(null);
     if (appliedFilters) void loadDetails(row.userId, appliedFilters);
@@ -750,8 +815,10 @@ export default function OperatorsDashboard() {
       return;
     }
 
+    closeDetails();
     setAgendaOperator(row);
     setAgendaItems([]);
+    setAgendaTotal(null);
     void loadAgenda(row.userId);
   };
 
@@ -785,6 +852,7 @@ export default function OperatorsDashboard() {
             label="Atualizar a cada minuto"
           />
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <h2 className="mb-2 font-semibold text-slate-900 dark:text-slate-100">Posição atual</h2>
             <div className="flex flex-wrap gap-2">
               <CompactStat
                 label="Online"
@@ -802,9 +870,17 @@ export default function OperatorsDashboard() {
                 tooltip="Conversas WhatsApp abertas atribuídas a operadores no momento."
               />
               <CompactStat
+                label="Agendamentos"
+                value={String(data?.summary.crmUpcomingSchedulesCount || 0)}
+                tooltip="Agendamentos futuros pendentes nas campanhas do CRM."
+              />
+            </div>
+            <h2 className="mb-2 mt-4 font-semibold text-slate-900 dark:text-slate-100">Indicadores do período</h2>
+            <div className="flex flex-wrap gap-2">
+              <CompactStat
                 label="Em espera"
                 value={String(data?.summary.pendingReturnsCount || 0)}
-                tooltip="Conversas WhatsApp aguardando resposta do operador."
+                tooltip="Conversas abertas cuja última mensagem do cliente está no período e aguarda resposta."
               />
               <CompactStat
                 label="Atendimentos"
@@ -820,11 +896,6 @@ export default function OperatorsDashboard() {
                 label="Atendimento"
                 value={formatDuration(data?.summary.averageHandlingSeconds)}
                 tooltip="Tempo médio de duração dos atendimentos finalizados no período."
-              />
-              <CompactStat
-                label="Agendamentos"
-                value={String(data?.summary.crmUpcomingSchedulesCount || 0)}
-                tooltip="Agendamentos futuros pendentes nas campanhas do CRM."
               />
               <CompactStat
                 label="Pedidos"
@@ -845,14 +916,13 @@ export default function OperatorsDashboard() {
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                   Operadores
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Monitoramento em tempo real por operador com foco em status, carga atual, fila e
-                  ritmo de resposta.
+                  Status atual e indicadores do período por operador.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -921,11 +991,14 @@ export default function OperatorsDashboard() {
                 size="small"
                 label="Pesquisar operadores no resultado"
                 value={tableSearch}
-                onChange={(event) => setTableSearch(event.target.value)}
+                onChange={(event) => {
+                  setTableSearch(event.target.value);
+                  setTablePage(0);
+                }}
               />
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1540px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
                     {visibleColumns.map((column) => (
@@ -942,7 +1015,7 @@ export default function OperatorsDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRows.map((row) => (
+                  {pagedRows.map((row) => (
                     <tr
                       key={row.userId}
                       className="border-b border-slate-100 dark:border-slate-800"
@@ -961,6 +1034,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openDetails(row)}
+                              aria-label={`Ver detalhes de ${row.userName}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <InfoOutlinedIcon fontSize="small" />
@@ -970,6 +1044,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openAgenda(row)}
+                              aria-label={`Ver agenda de ${row.userName}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <EventNoteOutlinedIcon fontSize="small" />
@@ -992,6 +1067,24 @@ export default function OperatorsDashboard() {
                 </tbody>
               </table>
             </div>
+            {filteredRows.length > 0 && (
+              <TablePagination
+                component="div"
+                count={filteredRows.length}
+                page={activeTablePage}
+                rowsPerPage={pageSize}
+                rowsPerPageOptions={[10, 25, 50]}
+                onPageChange={(_, page) => setTablePage(page)}
+                onRowsPerPageChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setTablePage(0);
+                }}
+                labelRowsPerPage="Operadores por página"
+                labelDisplayedRows={({ from, to, count }) => `${from} a ${to} de ${count}`}
+                getItemAriaLabel={(type) => type === "next" ? "Próxima página" : "Página anterior"}
+                sx={{ "& .MuiTablePagination-toolbar": { flexWrap: { xs: "wrap", sm: "nowrap" } } }}
+              />
+            )}
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
@@ -1002,7 +1095,7 @@ export default function OperatorsDashboard() {
                     Contexto agregado do período
                   </h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400">
-                    Série histórica para dar contexto, sem tirar o foco da operação atual.
+                    Volume diário de mensagens, atendimentos encerrados e pendências do período.
                   </p>
                 </div>
                 {loading && <span className="text-xs text-slate-500">Carregando...</span>}
@@ -1075,12 +1168,6 @@ export default function OperatorsDashboard() {
                         fill="#2563eb"
                         radius={[0, 4, 4, 0]}
                       />
-                      <Bar
-                        dataKey="emEspera"
-                        name="Em espera"
-                        fill="#f97316"
-                        radius={[0, 4, 4, 0]}
-                      />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
@@ -1094,19 +1181,29 @@ export default function OperatorsDashboard() {
 
           <Dialog
             open={Boolean(selectedOperator)}
-            onClose={() => {
-              setSelectedOperator(null);
-              setDetails(null);
-            }}
+            onClose={closeDetails}
+            aria-labelledby="operator-details-title"
             maxWidth="xl"
             fullWidth
           >
-            <DialogTitle>
+            <DialogTitle id="operator-details-title">
               {selectedOperator
                 ? `Detalhes de ${selectedOperator.userName}`
                 : "Detalhes do operador"}
             </DialogTitle>
             <DialogContent>
+              {detailsError && (
+                <Alert
+                  severity="error"
+                  action={selectedOperator && appliedFilters && (
+                    <Button color="inherit" onClick={() => void loadDetails(selectedOperator.userId, appliedFilters)}>
+                      Tentar novamente
+                    </Button>
+                  )}
+                >
+                  Falha ao atualizar os detalhes do operador.
+                </Alert>
+              )}
               <div className="grid gap-6 py-2 lg:grid-cols-2">
                 <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                   <div className="mb-3 flex items-center justify-between">
@@ -1150,7 +1247,7 @@ export default function OperatorsDashboard() {
                             </td>
                           </tr>
                         ))}
-                        {!detailsLoading && !details?.firstResponses?.length && (
+                        {!detailsLoading && !detailsError && !details?.firstResponses?.length && (
                           <tr>
                             <td colSpan={4} className="px-2 py-8 text-center text-slate-500">
                               Sem detalhes de primeira resposta para o período.
@@ -1202,7 +1299,7 @@ export default function OperatorsDashboard() {
                             </td>
                           </tr>
                         ))}
-                        {!detailsLoading && !details?.pendingReturns?.length && (
+                        {!detailsLoading && !detailsError && !details?.pendingReturns?.length && (
                           <tr>
                             <td colSpan={3} className="px-2 py-8 text-center text-slate-500">
                               Sem retornos pendentes para o operador no filtro atual.
@@ -1215,23 +1312,48 @@ export default function OperatorsDashboard() {
                 </section>
               </div>
             </DialogContent>
+            <DialogActions>
+              <Button onClick={closeDetails}>Fechar</Button>
+            </DialogActions>
           </Dialog>
 
           <Dialog
             open={Boolean(agendaOperator)}
-            onClose={() => {
-              setAgendaOperator(null);
-              setAgendaItems([]);
-            }}
+            onClose={closeAgenda}
+            aria-labelledby="operator-agenda-title"
             maxWidth="lg"
             fullWidth
           >
-            <DialogTitle>
+            <DialogTitle id="operator-agenda-title">
               {agendaOperator
                 ? `Agendamentos de ${agendaOperator.userName}`
                 : "Agendamentos do operador"}
             </DialogTitle>
             <DialogContent>
+              <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+                Agendamentos pendentes de telefonia, em ordem de data. Consulta independente do período do relatório.
+              </p>
+              {agendaError && (
+                <Alert
+                  severity="error"
+                  sx={{ mb: 2 }}
+                  action={agendaOperator && (
+                    <Button color="inherit" onClick={() => void loadAgenda(agendaOperator.userId)}>
+                      Tentar novamente
+                    </Button>
+                  )}
+                >
+                  Falha ao atualizar a agenda do operador.
+                </Alert>
+              )}
+              {(agendaTotal !== null && agendaTotal > agendaItems.length ||
+                agendaTotal === null && agendaItems.length >= AGENDA_LIMIT) && (
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  {agendaTotal !== null
+                    ? `Exibindo ${agendaItems.length} de ${agendaTotal} agendamentos.`
+                    : `Exibindo até ${AGENDA_LIMIT} agendamentos.`}
+                </Alert>
+              )}
               <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1265,7 +1387,7 @@ export default function OperatorsDashboard() {
                           <td className="px-2 py-2">{item.description || "-"}</td>
                         </tr>
                       ))}
-                      {!agendaLoading && !agendaItems.length && (
+                      {!agendaLoading && !agendaError && !agendaItems.length && (
                         <tr>
                           <td colSpan={5} className="px-2 py-8 text-center text-slate-500">
                             Sem agendamentos de telefonia para este operador.
@@ -1277,6 +1399,9 @@ export default function OperatorsDashboard() {
                 </div>
               </section>
             </DialogContent>
+            <DialogActions>
+              <Button onClick={closeAgenda}>Fechar</Button>
+            </DialogActions>
           </Dialog>
         </>
       )}

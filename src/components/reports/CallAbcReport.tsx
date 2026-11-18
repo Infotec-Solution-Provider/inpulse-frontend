@@ -92,26 +92,29 @@ function CallAbcResults({
   });
   return (
     <>
-      <section
-        aria-label="Totais dos registros exibidos"
-        className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:p-5"
-      >
+      <section aria-label="Totais dos registros exibidos" className="ip-report-panel">
         <h2 className="font-semibold">Totais dos registros exibidos</h2>
         <dl className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
           {metrics.map((key) => (
             <div key={key}>
-              <dt className="text-sm text-slate-600 dark:text-slate-400">{callAbcMetrics[key]}</dt>
+              <dt className="ip-report-muted text-sm">{callAbcMetrics[key]}</dt>
               <dd className="text-xl font-semibold tabular-nums">
                 {result.totals[key].toLocaleString("pt-BR")}
               </dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
+        <p className="ip-report-muted mt-3 text-sm">
           Uma ligação recebida pode contar em mais de um grupo quando o cliente participa de várias
           campanhas.
         </p>
       </section>
+      {result.truncated && (
+        <Alert severity="info">
+          O limite de {result.rows.length.toLocaleString("pt-BR")} posições foi atingido. Há outros
+          grupos no período. Aumente o limite ou refine os filtros para incluir mais resultados.
+        </Alert>
+      )}
       <ReportResultChart
         title="Ranking de ligações"
         metric={callAbcMetrics[filters.metric]}

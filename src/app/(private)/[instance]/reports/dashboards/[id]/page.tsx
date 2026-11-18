@@ -3,9 +3,10 @@ import { Alert, Autocomplete, TextField } from "@mui/material";
 import Link from "next/link";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { ReportFormControls, ReportQueryStatus } from "@/components/reports/ReportFormControls";
+import { AuthContext } from "@/app/auth-context";
 import { reportPeriodLabel } from "@/lib/reports/filters";
 
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { getDashboard, getMetrics, addDashboardItem, removeDashboardItem } from "@/lib/reports/api";
 import { useDashboardExecution } from "@/lib/hooks/useDashboardExecution";
@@ -25,7 +26,14 @@ import { Delete as DeleteIcon } from "@/lib/ui-system/crm-icons";
 
 export default function DashboardViewPage() {
   const { instance, id } = useParams<{ instance: string; id: string }>();
-  return <DashboardViewContent key={instance + ":" + id} instance={instance} id={id} />;
+  const { user } = useContext(AuthContext);
+  return (
+    <DashboardViewContent
+      key={instance + ":" + user?.CODIGO + ":" + id}
+      instance={instance}
+      id={id}
+    />
+  );
 }
 
 function DashboardViewContent({ instance, id }: { instance: string; id: string }) {
@@ -36,7 +44,10 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
   const [availableMetrics, setAvailableMetrics] = useState<Metric[]>([]);
   const [selectedMetricId, setSelectedMetricId] = useState("");
   const [saving, setSaving] = useState(false);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadingMetrics, setLoadingMetrics] = useState(false);
   const metricsIds = (dashboard?.items ?? []).map((item) => item.metricId);
   const form = useDashboardExecution(
     instance + ":" + id + ":" + metricsIds.join(","),
@@ -44,16 +55,26 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
     metricsIds,
   );
 
-  const reload = () =>
-    getDashboard(id)
-      .then(setDashboard)
-      .catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : "Falha ao carregar o painel."),
-      )
-      .finally(() => setLoading(false));
+  const reload = (signal?: AbortSignal) =>
+    getDashboard(id, signal)
+      .then((next) => {
+        if (!signal?.aborted) {
+          setError(null);
+          setDashboard(next);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!signal?.aborted)
+          setError(cause instanceof Error ? cause.message : "Falha ao carregar o painel.");
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false);
+      });
 
   useEffect(() => {
-    reload();
+    const controller = new AbortController();
+    void reload(controller.signal);
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -67,37 +88,51 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
     [availableMetrics, existingMetricIds],
   );
 
-  const openAddDialog = async () => {
-    setAddOpen(true);
-    setSelectedMetricId("");
-    if (availableMetrics.length === 0) {
-      const data = await getMetrics().catch(() => [] as Metric[]);
-      setAvailableMetrics(data);
+  const loadMetrics = async () => {
+    setActionError(null);
+    setLoadingMetrics(true);
+    try {
+      setAvailableMetrics(await getMetrics());
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Falha ao carregar as métricas.");
+    } finally {
+      setLoadingMetrics(false);
     }
   };
 
+  const openAddDialog = () => {
+    setAddOpen(true);
+    setSelectedMetricId("");
+    void loadMetrics();
+  };
+
   const handleAdd = async () => {
-    if (!selectedMetricId || !dashboard) return;
+    if (!selectedMetricId || !dashboard || saving) return;
     setSaving(true);
+    setActionError(null);
     try {
-      const nextPosition = dashboard.items?.length ?? 0;
-      await addDashboardItem(dashboard.id, selectedMetricId, nextPosition);
+      await addDashboardItem(dashboard.id, selectedMetricId, dashboard.items?.length ?? 0);
       setAddOpen(false);
       await reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Falha ao adicionar a métrica.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleRemove = async (itemId: string) => {
-    if (!dashboard) return;
-    if (!confirm("Remover esta métrica do dashboard?")) return;
-    setRemovingId(itemId);
+  const handleRemove = async () => {
+    if (!dashboard || !removeTarget || removing) return;
+    setRemoving(true);
+    setActionError(null);
     try {
-      await removeDashboardItem(dashboard.id, itemId);
+      await removeDashboardItem(dashboard.id, removeTarget.id);
+      setRemoveTarget(null);
       await reload();
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : "Falha ao remover a métrica.");
     } finally {
-      setRemovingId(null);
+      setRemoving(false);
     }
   };
 
@@ -108,7 +143,21 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
         category="Painéis e métricas"
         title="Painel personalizado"
       >
-        <Alert severity={loading ? "info" : "error"}>
+        <Alert
+          severity={loading ? "info" : "error"}
+          action={
+            loading ? undefined : (
+              <Button
+                onClick={() => {
+                  setLoading(true);
+                  void reload();
+                }}
+              >
+                Tentar novamente
+              </Button>
+            )
+          }
+        >
           {loading ? "Carregando painel…" : (error ?? "Painel não encontrado.")}
         </Alert>
       </ReportPageShell>
@@ -116,6 +165,9 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
   }
 
   const sortedItems = [...(dashboard.items ?? [])].sort((a, b) => a.position - b.position);
+  const failures = form.result
+    ? sortedItems.filter((item) => form.result?.[item.metricId]?.status !== "completed").length
+    : 0;
   const metricsMap = new Map<string, Metric>(
     (dashboard.items ?? []).map((item) => [item.metricId, item.metric as Metric]),
   );
@@ -149,11 +201,18 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
           <ReportQueryStatus
             query={form}
             labels={form.applied ? [reportPeriodLabel(form.applied)] : []}
+            notices={
+              failures
+                ? [
+                    `${failures} de ${sortedItems.length} métricas falharam. Confira os cartões antes de usar o resultado.`,
+                  ]
+                : undefined
+            }
           />
         </>
       )}
       {sortedItems.length === 0 ? (
-        <div className="mt-16 flex flex-col items-center justify-center gap-3 text-gray-400">
+        <div className="ip-report-panel ip-report-muted flex flex-col items-center justify-center gap-3">
           <Typography>Nenhuma métrica adicionada a este dashboard.</Typography>
           <Button variant="contained" startIcon={<AddIcon />} onClick={openAddDialog}>
             Adicionar métrica
@@ -171,8 +230,12 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
                   <IconButton
                     size="small"
                     color="error"
-                    onClick={() => handleRemove(item.id)}
-                    disabled={removingId === item.id || form.loading}
+                    aria-label={"Remover " + metric.name + " do painel"}
+                    onClick={() => {
+                      setActionError(null);
+                      setRemoveTarget({ id: item.id, name: metric.name });
+                    }}
+                    disabled={removing || form.loading}
                     sx={{
                       position: "absolute",
                       top: 4,
@@ -180,28 +243,21 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
                       zIndex: 1,
                       bgcolor: "background.paper",
                       boxShadow: 1,
-                      opacity: 0,
-                      transition: "opacity 0.15s",
-                      ".group:hover &, .group:focus-within &": { opacity: 1 },
                     }}
                   >
-                    {removingId === item.id ? (
-                      <CircularProgress size={14} />
-                    ) : (
-                      <DeleteIcon fontSize="small" />
-                    )}
+                    <DeleteIcon fontSize="small" />
                   </IconButton>
                 </Tooltip>
                 <MetricVisualizer
                   metric={metric}
                   status={
-                    result
-                      ? result.status === "completed"
-                        ? "done"
-                        : "failed"
-                      : form.loading
-                        ? "pending"
-                        : "idle"
+                    result?.status === "completed"
+                      ? "done"
+                      : form.result
+                        ? "failed"
+                        : form.loading
+                          ? "pending"
+                          : "idle"
                   }
                   data={result?.data}
                   error={result?.error}
@@ -212,10 +268,26 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
         </div>
       )}
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={addOpen}
+        onClose={() => {
+          if (!saving) setAddOpen(false);
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Adicionar métrica ao dashboard</DialogTitle>
         <DialogContent sx={{ pt: 2 }}>
-          {selectableMetrics.length === 0 ? (
+          {loadingMetrics ? (
+            <CircularProgress size={20} aria-label="Carregando métricas" />
+          ) : actionError ? (
+            <Alert
+              severity="error"
+              action={<Button onClick={() => void loadMetrics()}>Recarregar opções</Button>}
+            >
+              {actionError}
+            </Alert>
+          ) : selectableMetrics.length === 0 ? (
             <Typography color="text.secondary">
               {availableMetrics.length === 0
                 ? "Nenhuma métrica criada ainda. Cadastre uma em Métricas → Nova Métrica."
@@ -235,9 +307,46 @@ function DashboardViewContent({ instance, id }: { instance: string; id: string }
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAddOpen(false)}>Cancelar</Button>
-          <Button variant="contained" onClick={handleAdd} disabled={!selectedMetricId || saving}>
+          <Button disabled={saving} onClick={() => setAddOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleAdd}
+            disabled={!selectedMetricId || loadingMetrics || saving}
+          >
             {saving ? <CircularProgress size={18} /> : "Adicionar"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={!!removeTarget}
+        onClose={() => {
+          if (!removing) setRemoveTarget(null);
+        }}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Remover métrica do painel</DialogTitle>
+        <DialogContent>
+          <p>Confirme a remoção de {removeTarget?.name} deste painel.</p>
+          {actionError && !addOpen && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {actionError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={removing} onClick={() => setRemoveTarget(null)}>
+            Cancelar
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={removing}
+            onClick={() => void handleRemove()}
+          >
+            {removing ? "Removendo…" : "Remover"}
           </Button>
         </DialogActions>
       </Dialog>

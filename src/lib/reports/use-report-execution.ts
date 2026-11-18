@@ -19,7 +19,17 @@ export function useReportExecution<F, R>({
     generatedAt: string | null;
     loading: boolean;
     error: string | null;
-  }>({ scope, result: null, applied: null, generatedAt: null, loading: false, error: null });
+    failure: "validation" | "request" | null;
+    failedFilters?: F;
+  }>({
+    scope,
+    result: null,
+    applied: null,
+    generatedAt: null,
+    loading: false,
+    error: null,
+    failure: null,
+  });
   const pending = useRef<{ controller: AbortController; scope: string } | null>(null);
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -39,8 +49,16 @@ export function useReportExecution<F, R>({
       if (error) {
         setState((previous) =>
           previous.scope === scope
-            ? { ...previous, error }
-            : { scope, result: null, applied: null, generatedAt: null, loading: false, error },
+            ? { ...previous, error, failure: "validation" }
+            : {
+                scope,
+                result: null,
+                applied: null,
+                generatedAt: null,
+                loading: false,
+                error,
+                failure: "validation",
+              },
         );
         return;
       }
@@ -50,8 +68,16 @@ export function useReportExecution<F, R>({
       pending.current = request;
       setState((previous) =>
         previous.scope === scope
-          ? { ...previous, loading: true, error: null }
-          : { scope, result: null, applied: null, generatedAt: null, loading: true, error: null },
+          ? { ...previous, loading: true, error: null, failure: null }
+          : {
+              scope,
+              result: null,
+              applied: null,
+              generatedAt: null,
+              loading: true,
+              error: null,
+              failure: null,
+            },
       );
       try {
         const result = await execute(applied, request.controller.signal);
@@ -63,6 +89,7 @@ export function useReportExecution<F, R>({
           generatedAt: new Date().toISOString(),
           loading: false,
           error: null,
+          failure: null,
         });
       } catch (cause) {
         if (
@@ -74,7 +101,9 @@ export function useReportExecution<F, R>({
         setState((previous) => ({
           ...previous,
           loading: false,
-          error: sanitizeErrorMessage(cause),
+          error: sanitizeErrorMessage(cause) ?? "Não foi possível gerar o relatório.",
+          failure: "request",
+          failedFilters: applied,
         }));
       } finally {
         if (pending.current === request) pending.current = null;
@@ -83,13 +112,37 @@ export function useReportExecution<F, R>({
     [execute, scope, validate],
   );
 
+  const clearValidation = useCallback(() => {
+    setState((previous) =>
+      previous.scope === scope && previous.failure === "validation"
+        ? { ...previous, error: null, failure: null }
+        : previous,
+    );
+  }, [scope]);
+
+  const cancel = useCallback(() => {
+    if (pending.current?.scope !== scope) return;
+    pending.current.controller.abort();
+    pending.current = null;
+    setState((previous) => (previous.scope === scope ? { ...previous, loading: false } : previous));
+  }, [scope]);
+
   const active = state.scope === scope;
+  const retry = useCallback(async () => {
+    if (active && state.failure === "request" && state.failedFilters !== undefined) {
+      await generate(state.failedFilters);
+    }
+  }, [active, state.failure, state.failedFilters, generate]);
   return {
     result: active ? state.result : null,
     applied: active ? state.applied : null,
     generatedAt: active ? state.generatedAt : null,
     loading: active && state.loading,
     error: active ? state.error : null,
+    failure: active ? state.failure : null,
+    clearValidation,
+    retry,
+    cancel,
     generate,
   };
 }

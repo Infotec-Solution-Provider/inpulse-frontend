@@ -33,9 +33,9 @@ export interface ReguaRow {
   conversasWhatsapp: number;
   contatosWhatsapp: number;
   contatosTotal: number;
-  aproveitamento: number;
+  aproveitamento: number | null;
   sucessos: number;
-  conversao: number;
+  conversao: number | null;
   clientesContato: number;
 }
 
@@ -64,7 +64,7 @@ export interface ReguaAnalysisReport extends Omit<ReguaSyntheticReport, "modoRel
   rows: {
     operador: string;
     tipoMetrics: Record<string, ReguaAnalysisMetrics>;
-    totais: ReguaAnalysisMetrics & { aproveitamento: number; conversao: number };
+    totais: ReguaAnalysisMetrics & { aproveitamento: number | null; conversao: number | null };
   }[];
 }
 

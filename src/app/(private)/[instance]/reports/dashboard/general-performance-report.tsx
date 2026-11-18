@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadReportCsv } from "@/lib/reports/filters";
+
 import { useMemo, useState } from "react";
 import { DashboardHelpTooltip, DashboardLabelWithTooltip } from "./dashboard-help-tooltip";
 import DashboardLoadingIndicator from "./dashboard-loading-indicator";
@@ -116,31 +118,6 @@ function formatDateRange(summary: OperatorPerformanceSummary | null) {
   }
 
   return `${startDay}/${startMonth}/${startYear} a ${endDay}/${endMonth}/${endYear}`;
-}
-
-function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
-  if (!rows.length) return;
-
-  const headers = Object.keys(rows[0]);
-  const escape = (value: unknown) => {
-    const stringValue = value == null ? "" : String(value);
-    return `"${stringValue.replace(/"/g, '""')}"`;
-  };
-
-  const csv = [
-    headers.join(";"),
-    ...rows.map((row) => headers.map((header) => escape(row[header])).join(";")),
-  ].join("\n");
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
 }
 
 function EmptyState({ message = "Sem dados para este relatório." }: { message?: string }) {
@@ -582,7 +559,10 @@ export default function GeneralPerformanceReport({
             <button
               type="button"
               disabled={exportDisabled}
-              onClick={() => exportToCsv("performance-geral.csv", exportRows)}
+              onClick={() => {
+                const columns = Object.keys(exportRows[0] ?? {});
+                downloadReportCsv("performance-geral.csv", columns, exportRows.map(Object.values));
+              }}
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Exportar CSV

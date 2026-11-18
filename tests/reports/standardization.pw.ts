@@ -242,6 +242,7 @@ test("Generated reports load metadata before execution and validate required fil
 
 test("Chat export submits one file request and filters searchable history", async ({ page }) => {
   const requests: unknown[] = [];
+  const downloadAuthorizations: string[] = [];
   const completed = {
     id: 81,
     userId: "77",
@@ -273,6 +274,10 @@ test("Chat export submits one file request and filters searchable history", asyn
   await page.route("http://fixture-reports/**", async (route) => {
     const method = route.request().method();
     if (method === "OPTIONS") return json(route, null);
+    if (new URL(route.request().url()).pathname === "/api/reports/chats/81/download") {
+      downloadAuthorizations.push(route.request().headers()["authorization"]);
+      return route.fulfill({ headers, contentType: "application/zip", body: "zip fixture" });
+    }
     if (method === "POST") {
       requests.push(route.request().postDataJSON());
       return json(route, pending);
@@ -283,10 +288,10 @@ test("Chat export submits one file request and filters searchable history", asyn
   await page.getByRole("button", { name: "Exportação", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Histórico de arquivos" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Lígia Teste" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Baixar", exact: true })).toHaveAttribute(
-    "href",
-    "http://fixture-files/api/files/89",
-  );
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar", exact: true }).click();
+  expect((await downloading).suggestedFilename()).toBe("conversas-81.zip");
+  expect(downloadAuthorizations).toEqual(["Bearer tenant-a"]);
   expect(requests).toHaveLength(0);
   await page.getByLabel("Data inicial").fill("2026-11-01");
   await page.getByLabel("Data final").fill("2026-11-03");
@@ -299,5 +304,5 @@ test("Chat export submits one file request and filters searchable history", asyn
   ]);
   await page.getByRole("textbox", { name: "Pesquisar nos resultados" }).fill("txt");
   await expect(page.getByRole("cell", { name: "TXT", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Baixar", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar", exact: true })).toHaveCount(0);
 });
