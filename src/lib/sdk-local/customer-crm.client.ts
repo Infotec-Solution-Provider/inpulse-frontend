@@ -81,10 +81,10 @@ export default class CustomerCrmClient extends CustomersClient {
       )
     ).data.data;
   }
-  async getRegistrationOptions(): Promise<CustomerCrmFormOptions> {
+  async getRegistrationOptions(creationOnly = false): Promise<CustomerCrmFormOptions> {
     return (
       await this.ax.get<DataResponse<CustomerCrmFormOptions>>(
-        "/api/customers/crm-customers/options",
+        creationOnly ? "/api/customers/crm-customers/new/options" : "/api/customers/crm-customers/options",
         this.registrationConfig(),
       )
     ).data.data;

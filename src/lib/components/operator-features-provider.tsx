@@ -38,6 +38,7 @@ export function useOperatorFeatures() {
   };
   return {
     ...state,
+    canCreateCustomer: state.ready && state.capabilities?.canCreateCustomer === true,
     allows: (feature: OperatorFeature) =>
       state.ready && state.capabilities?.features[feature] === true,
   };

@@ -7,10 +7,11 @@ import type {
   CustomerCrmBrandLink,
 } from "../../src/lib/sdk-local/types/customer-crm.types";
 const query = new URLSearchParams(location.search);
+const basicCreation = query.has("odim-basic");
 let auth = {
-    instance: query.has("pilot") ? "odim" : "tenant-a",
+    instance: query.has("pilot") || basicCreation ? "odim" : "tenant-a",
     token: "token-a",
-    user: { CODIGO: query.has("pilot") ? 534 : 1, NIVEL: query.has("operator") || query.has("pilot") ? "ATIVO" : "ADMIN" },
+    user: { CODIGO: query.has("pilot") ? 534 : 1, NIVEL: query.has("operator") || query.has("pilot") || basicCreation ? "ATIVO" : "ADMIN" },
   },
   authSnapshot = JSON.stringify(auth);
 const listeners = new Set<() => void>();
@@ -232,11 +233,11 @@ export class FakeCrmClient {
     this.tenant = tenant;
     this.token = token;
   }
-  async getRegistrationOptions() {
+  async getRegistrationOptions(creationOnly = false) {
     if (window.registrationTest.failRead || (query.has("transport") && sessionStorage.getItem("registration-readback-fails"))) throw new Error("read");
     return {
-      customer: { fields, manualCode: false },
-      contact: { fields: contactFields, manualCode: true },
+      customer: { fields: creationOnly ? fields.filter(field => ["RAZAO", "FANTASIA"].includes(field.name)) : fields, manualCode: false },
+      contact: { fields: creationOnly ? [] : contactFields, manualCode: !creationOnly },
     };
   }
   async getRegistration() {
@@ -343,7 +344,7 @@ export class FakeCrmClient {
   }
 }
 
-if(query.has("pilot")) window.registrationTest.record.odim=copy(window.registrationTest.record["tenant-a"]);
+if(query.has("pilot") || basicCreation) window.registrationTest.record.odim=copy(window.registrationTest.record["tenant-a"]);
 if(query.has("transport")){
  const saved=JSON.parse(sessionStorage.getItem("registration-transport-fixture")||"null");
  if(saved){window.registrationTest.record=saved.record;window.registrationTest.writes=saved.writes;}
@@ -352,7 +353,7 @@ if(query.has("transport")){
  const json=(data:unknown)=>new Response(JSON.stringify({data}),{headers:{"Content-Type":"application/json"}});
  window.fetch=async(raw,init)=>{
   const path=new URL(String(raw),location.href).pathname;
-  if(path==="/api/customers/operator-features")return json({managed:true,instance:"odim",operatorId:534,revision:"a".repeat(64),features:{operator:true,telephony:true,crm:true,whatsapp:true}});
+  if(path==="/api/customers/operator-features")return json({managed:true,instance:"odim",operatorId:auth.user.CODIGO,canCreateCustomer:true,revision:"a".repeat(64),features:{operator:!basicCreation,telephony:!basicCreation,crm:!basicCreation,whatsapp:true}});
   if(!path.startsWith("/api/customers/crm-customers"))return original(raw,init);
   if(path.includes("/operations/")){const id=path.split("/").at(-1)!;return json({operationId:id,outcome:window.registrationTest.failure==="verify"&&receipts[id]?"COMMITTED":"UNKNOWN",status:"unconfirmed",retryAllowed:false,result:receipts[id]});}
   const headers=init?.headers as Record<string,string>,id=headers["x-crm-operation-id"],data=JSON.parse(String(init?.body));

@@ -21,6 +21,8 @@ import Catalog from "../../src/lib/components/crm-catalog-management";
 import { isCrmCatalog } from "../../src/lib/crm-catalogs-form";
 import { navigate, usePathname } from "../monitor/navigation-doubles";
 import { AuthContext, AppContext } from "./doubles";
+import { OperatorFeaturesProvider } from "../../src/lib/components/operator-features-provider";
+import RouteFeatureGate from "../../src/lib/components/module-route-gate";
 navigate("/tenant-a/customers");
 function Harness() {
   const [actor, setActor] = useState(1),
@@ -90,7 +92,11 @@ function Harness() {
             <CustomersProvider>
               <CrmLeaveGuardProvider scope={`${tenant}:${actor}`} navigate={navigate}>
                 <Shell>
-                  <PilotDesignProvider>{content}</PilotDesignProvider>
+                  <PilotDesignProvider>
+                    <OperatorFeaturesProvider>
+                      {tenant === "odim" ? <RouteFeatureGate>{content}</RouteFeatureGate> : content}
+                    </OperatorFeaturesProvider>
+                  </PilotDesignProvider>
                 </Shell>
               </CrmLeaveGuardProvider>
             </CustomersProvider>

@@ -13,7 +13,7 @@ import CreateCustomerModal from "./(table)/(modal)/create-customer-modal";
 import CustomersTable from "./(table)/table";
 export default function CustomersManagementPage() {
   const access = useOperatorFeatures();
-  const canWrite = !access.managed || access.allows("crm");
+  const canCreate = access.canCreateCustomer || access.allows("crm");
 
   const { parameters } = useWhatsappContext();
   const fullRegistration = isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
@@ -22,7 +22,7 @@ export default function CustomersManagementPage() {
     { openModal } = useContext(AppContext),
     router = useRouter();
   const create = () =>
-    (user?.NIVEL === "ADMIN" || (access.managed && canWrite)) && fullRegistration
+    (access.managed ? canCreate : user?.NIVEL === "ADMIN" && fullRegistration)
       ? router.push(`/${instance}/crm-customers/new`)
       : openModal(<CreateCustomerModal />);
   return (
@@ -33,7 +33,7 @@ export default function CustomersManagementPage() {
       actions={
         <Button
           onClick={create}
-          disabled={!canWrite}
+          disabled={access.managed && !canCreate}
           variant="contained"
           startIcon={<UiIcon name="add" scale="toolbar" />}
         >

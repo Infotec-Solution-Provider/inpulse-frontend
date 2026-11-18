@@ -24,6 +24,7 @@ import {
 import { hybridCache } from "@/lib/cache/hybrid-cache";
 import { crmPhoneSlots } from "@/lib/crm-phone-form";
 import { createCacheScope } from "@/lib/cache/cache-scope";
+import { toast } from "react-toastify";
 import {
   Add,
   ArrowBack,
@@ -414,11 +415,13 @@ export function CustomerCrmEditor({
   userId,
   token,
   customerId,
+  creationOnly = false,
 }: {
   instance: string;
   userId: number;
   token: string;
   customerId?: number;
+  creationOnly?: boolean;
 }) {
   const router = useRouter(),
     api = useMemo(
@@ -477,7 +480,7 @@ export function CustomerCrmEditor({
     setMessage("");
     try {
       const [formOptions, loaded, loadedContacts, loadedBrands, pending] = await Promise.all([
-        api.getRegistrationOptions(),
+        api.getRegistrationOptions(creationOnly),
         customerId !== undefined ? api.getRegistration(customerId) : null,
         customerId && customerId > 0 ? api.listRegistrationContacts(customerId) : [],
         customerId && customerId > 0 ? api.listRegistrationBrands(customerId) : [],
@@ -547,6 +550,15 @@ export function CustomerCrmEditor({
       .invalidateResource(createCacheScope(instance, userId), "customer-page")
       .catch(() => {});
   };
+  const finishBasicCreation = async (createdId: number, context: string) => {
+    if (!active(context)) return;
+    await api.acknowledgeRegistrationOperations(createdId);
+    if (!active(context)) return;
+    storeGate(storageKey, null);
+    invalidate();
+    toast.success("Cliente cadastrado com sucesso!");
+    router.replace(`/${instance}/customers`);
+  };
   const mutate = async (work: () => Promise<void>) => {
     if (blocked || writing.current) return;
     const context = contextKey;
@@ -598,6 +610,10 @@ export function CustomerCrmEditor({
               ...(parsed.values.ATIVO === "NAO" ? { deactivationReason } : {}),
             });
       if (!active(context)) return;
+      if (creationOnly) {
+        await finishBasicCreation(Number(next.record.CODIGO), context);
+        return;
+      }
       setSnapshot({ ...next, hasDeactivationHistory: next.record.ATIVO === "NAO" || snapshot?.hasDeactivationHistory });
       setDraft({ ...next.record });
       setDeactivationReason("");
@@ -663,6 +679,7 @@ export function CustomerCrmEditor({
   };
   const checkReceipt = async () => {
     if (checkingReceipt || saving) return;
+    const context = contextKey;
     setCheckingReceipt(true); api.setRegistrationContext(instance, token, userId);
     try {
       const entries = await api.pendingRegistrationOperations();
@@ -675,7 +692,8 @@ export function CustomerCrmEditor({
         if (receipt.outcome === "COMMITTED" && receipt.result?.entity === "customer") confirmedCustomerId = receipt.result.customerId;
       }
       if (notCommitted) { setPendingOperations(await api.pendingRegistrationOperations()); storeGate(storageKey, null); setGate(null); setReconcile(false); setMessage("O registro não foi aplicado. Revise o rascunho antes de salvar novamente."); return; }
-      if (customerId === undefined && confirmedCustomerId) router.replace(`/${instance}/crm-customers/${confirmedCustomerId}`);
+      if (creationOnly && confirmedCustomerId) await finishBasicCreation(confirmedCustomerId, context);
+      else if (customerId === undefined && confirmedCustomerId) router.replace(`/${instance}/crm-customers/${confirmedCustomerId}`);
       else { await load(true); setPendingOperations(await api.pendingRegistrationOperations()); }
     } catch { setMessage("Não foi possível conferir o registro. O rascunho e a pendência foram preservados."); }
     finally { setCheckingReceipt(false); }
@@ -710,7 +728,7 @@ export function CustomerCrmEditor({
       }
       description={
         customerId === undefined
-          ? "Preencha os dados de identificação e os vínculos comerciais."
+          ? (creationOnly ? "Preencha os dados do novo cliente." : "Preencha os dados de identificação e os vínculos comerciais.")
           : `Código ${customerId}`
       }
       breadcrumbs={[
@@ -1080,7 +1098,8 @@ export function CustomerCrmEditor({
 export default function CustomerCrmManagement({ customerId }: { customerId?: number }) {
   const access = useOperatorFeatures();
   const { instance, user, token } = useAuthContext();
-  if (!user || (access.managed ? !access.allows("crm") : user.NIVEL !== "ADMIN"))
+  const creationOnly = access.managed && customerId === undefined && access.canCreateCustomer && !access.allows("crm");
+  if (!user || (access.managed ? !access.allows("crm") && !creationOnly : user.NIVEL !== "ADMIN"))
     return (
       <Alert severity="warning" sx={{ m: 3 }}>
         {access.managed ? "Cadastro completo indisponível para este perfil." : "Acesso restrito a administradores."}
@@ -1094,11 +1113,12 @@ export default function CustomerCrmManagement({ customerId }: { customerId?: num
     );
   return (
     <CustomerCrmEditor
-      key={`${instance}:${user.CODIGO}:${customerId ?? "new"}`}
+      key={`${instance}:${user.CODIGO}:${customerId ?? "new"}:${creationOnly}`}
       instance={instance}
       userId={user.CODIGO}
       token={token}
       customerId={customerId}
+      creationOnly={creationOnly}
     />
   );
 }

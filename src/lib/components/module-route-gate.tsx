@@ -3,14 +3,16 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
-import { canAccessFeaturePath, featureRoute } from "@/lib/module-feature-access";
+import { canAccessFeaturePath, featureRoute, relativeApplicationPath } from "@/lib/module-feature-access";
 import { canAccessPrivatePathForRole } from "@/lib/permissions/operator-access";
+import { useOperatorFeatures } from "@/lib/components/operator-features-provider";
 
 export default function RouteFeatureGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, instance } = useAuthContext();
   const { loaded, parameters } = useWhatsappContext();
   const routeConfig = featureRoute(pathname, instance);
+  const { canCreateCustomer } = useOperatorFeatures();
 
   const hasRoleAccess =
     routeConfig?.segment === "/channels" || canAccessPrivatePathForRole(pathname, user?.NIVEL);
@@ -35,7 +37,8 @@ export default function RouteFeatureGate({ children }: { children: ReactNode }) 
     );
   }
 
-  const isAllowed = canAccessFeaturePath(parameters, pathname, instance);
+  const isAllowed = (canCreateCustomer && relativeApplicationPath(pathname, instance) === "/crm-customers/new") ||
+    canAccessFeaturePath(parameters, pathname, instance);
 
   if (!isAllowed) {
     return (

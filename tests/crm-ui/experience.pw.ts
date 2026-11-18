@@ -117,6 +117,19 @@ test("real customer rows reflow in six dimensions with no page overflow", async 
   await page.screenshot({ path: `${folder}/customers-dark-1440x900.png` });
 });
 
+test("Odim operator can open customer creation from the list without access to editing", async ({page}) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.crmUiTest.setRole("ATIVO");
+    window.crmUiTest.switchTenant("odim");
+  });
+  await page.getByRole("button", { name: "Novo cliente", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Novo cadastro de cliente" })).toBeVisible();
+  await expect(page.getByLabel("Razão social ou nome *", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.crmUiTest.navigate("/odim/crm-customers/41"));
+  await expect(page.getByText("Funcionalidade indisponível para esta instância.")).toBeVisible();
+});
+
 test("full customer draft requires confirmation before leaving through the menu", async ({
   page,
 }) => {

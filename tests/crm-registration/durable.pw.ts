@@ -45,3 +45,16 @@ test("confirmed update receipt reads back current data and clears the old draft 
  await expect(page.getByText("Dados conferidos e atualizados.")).toBeVisible();
  expect(await page.evaluate(()=>window.registrationTest.writes.length)).toBe(1);
 });
+test("Odim basic registration confirms a lost response and returns to the list without repeating creation",async({page})=>{
+ await page.goto("/tests/crm-registration/index.html?new&odim-basic&transport");
+ await page.getByLabel("Razão social ou nome *",{exact:true}).fill("Durable basic draft");
+ await page.getByRole("button",{name:"Salvar cadastro",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Verificar registro",exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByLabel("Razão social ou nome *",{exact:true})).toHaveValue("Durable basic draft");
+ await page.evaluate(()=>{window.registrationTest.failure="verify";});
+ await page.getByRole("button",{name:"Verificar registro",exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.registrationTest.navigation)).toContain("/odim/customers");
+ expect(await journal(page)).toHaveLength(0);
+ expect(await page.evaluate(()=>window.registrationTest.writes.length)).toBe(1);
+});

@@ -85,6 +85,14 @@ const server = await createServer({
             res.statusCode = 405;
             return res.end(JSON.stringify({ code: "PREVIEW_READ_ONLY" }));
           }
+          if (url.pathname === "/api/customers/operator-features" && req.headers["x-crm-instance"] === "odim") {
+            const operatorId = Number(req.headers.authorization?.match(/fixture-odim-(\d+)$/)?.[1]);
+            return res.end(JSON.stringify({ data: {
+              managed: true, instance: "odim", operatorId, canCreateCustomer: true,
+              features: { operator: false, telephony: false, crm: false, whatsapp: true },
+              revision: "a".repeat(64),
+            } }));
+          }
           if (url.pathname === "/api/users") {
             const all = Array.from({ length: 24 }, (_, i) => ({
               CODIGO: 42 + i,
