@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider, createTheme, CssBaseline } from "@mui/material";
 import CrmProposalsPage from "../../src/lib/components/crm-proposals";
+import { PilotDesignProvider } from "../../src/lib/ui-system/provider";
 import TelephoneFinishModal from "../../src/app/(private)/[instance]/(main)/(chats-menu)/telephone-finish-modal";
 import { switchTenant } from "./doubles";
 const finish = new URLSearchParams(location.search).has("finish");
@@ -19,7 +20,9 @@ createRoot(document.getElementById("root")!).render(
     ) : (
       <>
         <button onClick={switchTenant}>Trocar empresa</button>
-        <CrmProposalsPage />
+        <PilotDesignProvider>
+          <CrmProposalsPage />
+        </PilotDesignProvider>
       </>
     )}
   </ThemeProvider>,
