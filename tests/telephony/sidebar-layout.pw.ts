@@ -9,7 +9,6 @@ const bounds = async (locator: Locator) => {
   return box!;
 };
 async function connect(page: Page) {
-  await visiblePhone(page).getByRole("button", { name: "Abrir telefone" }).click();
   await visiblePhone(page).getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(visiblePhone(page).getByRole("status", { name: "Ramal conectado" })).toBeVisible();
 }
@@ -18,18 +17,48 @@ test("header connects directly and keeps status and dial controls available when
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/tests/telephony/index.html");
   const header = page.locator(".attendance-telephony-header");
+  const openDialpad = header.getByRole("button", { name: "Abrir discador" });
+  const dialpad = page.getByRole("dialog", { name: "Discador" });
+  const number = dialpad.getByLabel("Telefone ou ramal");
+  const call = dialpad.getByRole("button", { name: "Ligar", exact: true });
   await expect(header.getByRole("status", { name: "Desconectado" })).toBeVisible();
   await expect(header.getByText("Desconectado")).toHaveCount(0);
   await expect(page.getByText("Telefone", { exact: true })).toHaveCount(0);
+  await openDialpad.click();
+  await number.fill("102");
+  await expect(call).toBeDisabled();
+  await expect(dialpad.getByText("Conecte o ramal para ligar.")).toBeVisible();
+  await dialpad.getByRole("button", { name: "Limpar número" }).click();
+  await dialpad.getByRole("button", { name: "Fechar", exact: true }).click();
   await header.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(header.getByRole("status", { name: "Ramal conectado" })).toBeVisible();
   await expect(page.getByLabel("Telefone ou ramal")).toHaveCount(0);
   await page.getByRole("button", { name: "Ocultar telefonia e próxima ligação", exact: true }).click();
-  await header.getByRole("button", { name: "Abrir telefone" }).click();
-  await page.getByLabel("Telefone ou ramal").fill("102");
-  await header.getByRole("button", { name: "Recolher telefone" }).click();
-  await header.getByRole("button", { name: "Abrir telefone" }).click();
-  await expect(page.getByLabel("Telefone ou ramal")).toHaveValue("102");
+  await openDialpad.click();
+  await expect(page.locator(".attendance-telephony-content")).toBeHidden();
+  await expect(call).toBeDisabled();
+  await dialpad.getByRole("button", { name: "1", exact: true }).click();
+  await dialpad.getByRole("button", { name: "0", exact: true }).click();
+  await dialpad.getByRole("button", { name: "2", exact: true }).click();
+  await dialpad.getByRole("button", { name: "Adicionar prefixo internacional" }).click();
+  await expect(number).toHaveValue("+102");
+  await dialpad.getByRole("button", { name: "Apagar último dígito" }).click();
+  await expect(number).toHaveValue("+10");
+  await expect(call).toBeInViewport();
+  await number.focus();
+  await page.screenshot({
+    path: "test-results/telephony-dialpad-320.png",
+    fullPage: true,
+    style: ".MuiTouchRipple-root { visibility: hidden; }",
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialpad).toBeHidden();
+  await expect(openDialpad).toBeFocused();
+  await openDialpad.click();
+  await expect(number).toHaveValue("+10");
+  await dialpad.getByRole("button", { name: "Limpar número" }).click();
+  await expect(number).toHaveValue("");
+  await dialpad.getByRole("button", { name: "Fechar", exact: true }).click();
   await header.getByRole("button", { name: "Desconectar", exact: true }).click();
   await expect(header.getByRole("status", { name: "Desconectado" })).toBeVisible();
   await page.screenshot({ path: "test-results/telephony-header-320.png", fullPage: true });
@@ -62,8 +91,16 @@ test("an expanded active phone leaves the list scrollable and the chat composer 
   await page.setViewportSize({ width: 1280, height: 540 });
   await page.goto("/tests/telephony/index.html");
   await connect(page);
-  await visiblePhone(page).getByLabel("Telefone ou ramal").fill("102");
-  await visiblePhone(page).getByRole("button", { name: "Ligar", exact: true }).click();
+  await visiblePhone(page).getByRole("button", { name: "Abrir discador" }).click();
+  const dialpad = page.getByRole("dialog", { name: "Discador" });
+  const number = dialpad.getByLabel("Telefone ou ramal");
+  await number.fill("inválido");
+  await number.press("Enter");
+  await expect(dialpad.getByRole("alert")).toContainText("Informe um telefone ou ramal válido.");
+  await number.fill("102");
+  await number.press("Enter");
+  await expect(dialpad).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.phoneHarness.calls)).toEqual(["sip:102@pbx.example.test"]);
   await expect.poll(() => page.evaluate(() => window.phoneHarness.session !== null)).toBe(true);
   await page.evaluate(() => window.phoneHarness.session?.emit("confirmed"));
   await expect(visiblePhone(page).getByRole("button", { name: "Mudo", exact: true })).toBeVisible();
@@ -88,12 +125,15 @@ test("incoming calls expand the sidebar and preserve answer, mute, DTMF, end and
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/tests/telephony/index.html");
   await connect(page);
-  await visiblePhone(page).getByRole("button", { name: "Recolher telefone" }).click();
   await expect(visiblePhone(page).getByLabel("Telefone ou ramal")).toHaveCount(0);
   await page.getByRole("button", { name: "Ocultar telefonia e próxima ligação", exact: true }).click();
   await expect(page.locator(".attendance-telephony-content")).toBeHidden();
   await expect(page.getByRole("button", { name: "Desconectar", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir discador" }).click();
+  const dialpad = page.getByRole("dialog", { name: "Discador" });
+  await expect(dialpad).toBeVisible();
   await page.evaluate(() => window.phoneLayoutHarness.incoming());
+  await expect(dialpad).toBeHidden();
   await expect(page.getByRole("button", { name: "Ocultar telefonia e próxima ligação", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(visiblePhone(page).getByRole("button", { name: "Atender", exact: true })).toBeVisible();
   await expect(visiblePhone(page).getByRole("button", { name: "Recusar", exact: true })).toBeVisible();
@@ -107,7 +147,6 @@ test("incoming calls expand the sidebar and preserve answer, mute, DTMF, end and
   expect(await page.evaluate(() => window.phoneHarness.media?.getAudioTracks()[0].enabled)).toBe(true);
   await visiblePhone(page).getByRole("button", { name: "Desligar", exact: true }).click();
   expect(await page.evaluate(() => window.phoneHarness.media?.getAudioTracks()[0].readyState)).toBe("ended");
-  await visiblePhone(page).getByRole("button", { name: "Recolher telefone" }).click();
   await page.evaluate(() => window.phoneLayoutHarness.incoming());
   await visiblePhone(page).getByRole("button", { name: "Recusar", exact: true }).click();
   await expect(visiblePhone(page).getByRole("button", { name: "Recusar", exact: true })).toHaveCount(0);

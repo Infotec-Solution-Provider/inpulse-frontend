@@ -32,3 +32,51 @@
   width: 44px;
   height: 44px;
 }
+.ip-phone-dialpad-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ip-phone-dialpad {
+  display: grid;
+  gap: 12px;
+  padding-block: 8px 4px;
+}
+.ip-phone-dialpad-edit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-block: -6px;
+}
+.ip-phone-dialpad-edit .MuiIconButton-root {
+  width: 44px;
+  height: 44px;
+}
+.ip-phone-dialpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ip-phone-dialpad-grid .MuiButton-root {
+  flex-direction: column;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
+  border-color: var(--ip-border, #cbd5e1);
+  font-size: 1.125rem;
+  line-height: 1.15;
+}
+.ip-phone-dialpad-grid small {
+  margin-top: 3px;
+  color: var(--ip-muted, #64748b);
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
+}
+.ip-phone-dialpad-status {
+  margin: 0;
+  color: var(--ip-muted, #64748b);
+  font-size: 0.875rem;
+}
+.ip-phone-dialpad > .MuiButton-root {
+  min-height: 44px;
+}

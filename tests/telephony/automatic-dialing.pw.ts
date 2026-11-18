@@ -6,7 +6,7 @@ const confirmed = "Confirmar finalização de teste";
 
 test("automatic registration respects OFF, impersonation, tab ownership and manual disconnect", async ({ page, context }) => {
   await page.goto(path + "?auto-connect&impersonating");
-  await expect(page.getByRole("button", { name: "Abrir telefone" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abrir discador" })).toBeVisible();
   expect(await page.evaluate(() => window.phoneHarness.uaStarts)).toBe(0);
 
   await page.goto(path + "?auto-connect");
@@ -14,12 +14,11 @@ test("automatic registration respects OFF, impersonation, tab ownership and manu
   const second = await context.newPage();
   await second.goto(path + "?auto-connect");
   await expect.poll(() => second.evaluate(() => window.phoneHarness.webrtcConfigReads)).toBe(0);
-  await second.getByRole("button", { name: "Abrir telefone" }).click();
   await expect(second.getByText(/outra aba/)).toBeVisible();
   await second.close();
   await page.getByRole("button", { name: "Desconectar", exact: true }).click();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Abrir telefone" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abrir discador" })).toBeVisible();
   expect(await page.evaluate(() => window.phoneHarness.uaStarts)).toBe(0);
 });
 
