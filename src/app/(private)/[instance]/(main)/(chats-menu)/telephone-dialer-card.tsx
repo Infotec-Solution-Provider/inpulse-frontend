@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { useTelephony } from "@/lib/telephony/telephony-provider";
 import { callPhaseLabels } from "@/lib/telephony/types";
+import { useAutomaticNext } from "@/lib/telephony/use-automatic-next";
 import TelephoneAttendanceDrawer from "./telephone-attendance-drawer";
 import TelephoneFinishModal from "./telephone-finish-modal";
 import { mapTelephonyScheduleToQueueItem, TelephoneQueueItem } from "./telephone-dialer.types";
@@ -24,11 +25,12 @@ export default function TelephoneDialerCard({
   onOpenChange?: (open: boolean) => void;
   onFinished?: () => void;
 } = {}) {
-  const { token, instance, user } = useAuthContext();
+  const { token, instance, user, impersonating } = useAuthContext();
   const authScope = useRef({ instance, userId: user?.CODIGO });
   authScope.current = { instance, userId: user?.CODIGO };
   const { openModal } = useAppContext();
   const phone = useTelephony();
+  const automatic = useAutomaticNext(phone, `${instance}:${user?.CODIGO ?? ""}`, !!token && !impersonating);
   const [queue, setQueue] = useState<TelephoneQueueItem[]>([]);
   const [isLoadingQueue, setIsLoadingQueue] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
@@ -36,7 +38,10 @@ export default function TelephoneDialerCard({
   const [selectedPhone, setSelectedPhone] = useState("");
   const [isStartingDial, setIsStartingDial] = useState(false);
 
-  const nextAppointment = useMemo(() => queue[0] ?? null, [queue]);
+  const nextAppointment = useMemo(() =>
+    automatic.dialing?.scheduleId === phone.state.scheduleId && automatic.dialing
+      ? mapTelephonyScheduleToQueueItem(automatic.dialing.schedule) : queue[0] ?? null,
+    [automatic.dialing, phone.state.scheduleId, queue]);
   const matchesCall = nextAppointment?.id === phone.state.scheduleId;
   const isDialing = matchesCall && phone.busy;
   const startedAt = matchesCall ? phone.state.startedAt : null;
@@ -133,6 +138,7 @@ export default function TelephoneDialerCard({
 
   const handleStartDial = async () => {
     if (!nextAppointment) return;
+    automatic.cancel();
 
     if (!token) {
       toast.error("Sessao invalida para iniciar atendimento.");
@@ -185,8 +191,12 @@ export default function TelephoneDialerCard({
         return;
       setIsDrawerOpen(false);
       onFinished?.();
-      await reloadQueue();
       toast.success("Atendimento telefonico finalizado com sucesso.");
+      try {
+        await reloadQueue();
+        await phone.refreshOperator();
+        void automatic.afterFinish(operationId, nextAppointment.id);
+      } catch { /* The finalization committed. Keep a queue/connection error separate. */ }
     } catch (err) {
       toast.error(`Falha ao finalizar atendimento: ${sanitizeErrorMessage(err)}`);
       throw err;
@@ -195,6 +205,7 @@ export default function TelephoneDialerCard({
 
   const handleOpenFinishModal = () => {
     if (!nextAppointment) return;
+    automatic.cancel();
 
     openModal(
       <TelephoneFinishModal
@@ -204,11 +215,14 @@ export default function TelephoneDialerCard({
           if (phone.busy) throw new Error("Desligue a ligação antes de finalizar.");
           await phone.waitForSync();
         }}
-        onV2Committed={async () => {
+        onV2Committed={async (operationId, recovered) => {
           onFinished?.();
-          await phone.refreshOperator();
           setIsDrawerOpen(false);
-          await reloadQueue();
+          try {
+            await reloadQueue();
+            await phone.refreshOperator();
+            if (!recovered) void automatic.afterFinish(operationId, nextAppointment.id);
+          } catch { /* The finalization committed. Keep a queue/connection error separate. */ }
         }}
         onConfirm={handleFinishAppointment}
         onCheckConfirmation={async (operationId) => {
@@ -294,6 +308,11 @@ export default function TelephoneDialerCard({
 
   return (
     <>
+      {automatic.pending && <div className="attendance-next-call" role="status">
+        <span>Próxima discagem: {automatic.pending.dialedNumber} em {automatic.seconds} s</span>
+        <Button size="small" onClick={automatic.cancel}>Cancelar</Button>
+      </div>}
+      {automatic.error && <p role="status">{automatic.error}</p>}
       <button
         type="button"
         className="ip-attendance-next-call attendance-next-call attendance-next-call-open"
@@ -314,6 +333,7 @@ export default function TelephoneDialerCard({
           <span className="attendance-next-call-meta" title={nextAppointment.campaignName}>
             {nextAppointment.campaignName} · #{nextAppointment.campaignClientId}
           </span>
+          {matchesCall && phone.state.dialedNumber && <span>Número discado: {phone.state.dialedNumber}</span>}
         </span>
         <UiIcon icon={ChevronRight} scale="row" />
       </button>

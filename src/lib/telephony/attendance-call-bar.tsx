@@ -33,6 +33,7 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
           <strong>{phase}</strong>
           <span>
             {state.number}
+            {state.dialedNumber && <span> · Número discado: {state.dialedNumber}</span>}
             {state.answeredAt && <CallDuration startedAt={state.answeredAt} />}
           </span>
         </div>

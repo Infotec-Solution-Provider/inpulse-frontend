@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TelephonyProvider, useTelephony } from "../../src/lib/telephony/telephony-provider";
 import { TelephonyPanelSlot } from "../../src/lib/telephony/telephony-panel";
+import { useAutomaticNext } from "../../src/lib/telephony/use-automatic-next";
 import { OperatorPause } from "../../src/lib/components/operator-pause";
 import ConversationSidebar from "../../src/app/(private)/[instance]/(main)/(chats-menu)/conversation-sidebar";
 import { PilotDesignProvider } from "../../src/lib/ui-system/provider";
@@ -41,6 +42,8 @@ function Attendance({ onLeave }: { onLeave: () => void }) {
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState("");
   const phone = useTelephony();
+  const automatic = useAutomaticNext(phone, "tenant-a:7", true);
+  const [finishId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     const query = window.matchMedia("(max-width: 767px)");
     const update = () => setMobile(query.matches);
@@ -58,7 +61,10 @@ function Attendance({ onLeave }: { onLeave: () => void }) {
         <button onClick={() => setPage(page + 1)}>Navegar</button>
         <button onClick={() => void phone.dial("102", 42)}>Ligar agendamento</button>
         <button onClick={onLeave}>Ir para outra tela</button>
+        {harness.runtimeEnabled && <button onClick={() => void automatic.afterFinish(finishId, 42)}>Confirmar finalização de teste</button>}
       </div>
+      {automatic.pending && <div role="status">Próxima discagem: {automatic.pending.dialedNumber} em {automatic.seconds} s <button onClick={automatic.cancel}>Cancelar próxima discagem</button></div>}
+      {automatic.error && <p role="status">{automatic.error}</p>}
     </div>
     <div style={{ display: "grid", gridTemplateColumns: mobile ? "minmax(0, 1fr)" : "24rem minmax(0, 1fr)", minHeight: 0, flex: 1, gap: mobile ? 0 : 8, padding: mobile ? 0 : 8 }}>
       <div data-testid="sidebar-container" style={{ minHeight: 0, display: mobile && chatOpen ? "none" : "block" }}>

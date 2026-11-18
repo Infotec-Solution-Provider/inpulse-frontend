@@ -19,6 +19,10 @@ export const harness = {
   runtimeEnabled: new URLSearchParams(location.search).has("runtime"),
   dialerEnabled: !query.has("dialer-off"),
   webrtcConfigReads: 0, uaStarts: 0,
+  autoConnect: query.has("auto-connect"),
+  nextDelay: query.has("next-now") ? 0 : 5,
+  nextChanged: query.has("next-changed"),
+  nextEmpty: query.has("next-empty"),
   runtimeCapabilities: query.has("all-channels") ? {
     scope: query.has("mixed-capability") ? "telephony" : "all_channels",
     requestedScope: "all_channels", scopeReady: !query.has("mixed-capability"),
@@ -32,11 +36,14 @@ export const harness = {
 };
 export function useAuthContext() {
   const active = useSyncExternalStore(callback => { authListeners.add(callback); return () => { authListeners.delete(callback); }; }, () => authenticated);
-  return { token: active ? "test-token" : null, instance: "tenant-a", user: { CODIGO: 7, NIVEL: "ADMIN" } };
+  return { token: active ? "test.eyJzaWQiOiJmaXh0dXJlIn0.test" : null, instance: "tenant-a", user: { CODIGO: 7, NIVEL: "ADMIN" },
+    status: active ? "authenticated" : "unauthenticated", impersonating: query.has("impersonating") };
 }
 export const useWhatsappContext = () => ({ parameters: { feature_telephony_dialer_enabled: harness.dialerEnabled ? "true" : "false" } });
 export const usersService = {
   setAuth() {},
+  async getAutomaticPhoneConnection() { return harness.autoConnect; },
+  async getDialingPolicy() { return { available: true, delphiDialing: false, outsidePrefix: "", ninthDigit: false, autoConnect: false, autoNext: false }; },
   async getWebrtcSettings() {
     if (harness.settingsLoadError) throw new Error("test read failure");
     return { ...structuredClone(harness.settings), gatewayAvailable: harness.gatewayAvailable };
@@ -97,10 +104,18 @@ window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
   harness.runtimeState.version++;return reply(status());
  }
  if(path==="/telephony/session")return reply({observed:true});
+ if(path==="/telephony/next-dial")return reply(harness.nextEmpty ? null : {
+  scheduleId: 44, number: "5133334455", dialedNumber: "033334455", delaySeconds: harness.nextDelay,
+  schedule: { CODIGO: 44 },
+ });
  if(path==="/telephony/metrics")return reply({serverNow:new Date().toISOString(),crmDay:"2026-11-13",conversationSeconds:125,attempts:harness.runtimeCalls.length,pauseSeconds:60,productivePauseSeconds:0,connectedSeconds:7200,contacts:3,closedOrders:1,closedOrderValue:"125.50",productivityPercent:12,quotesToClose:2,scheduledCustomers:4,overdueSchedules:1,expectedSeconds:180,expectedSource:"campaign",minimumConversationSeconds:10,incompleteCalls:0,visibility:{orders:true,productivity:true},availability:{}});
  if(path==="/telephony/calls"&&method==="POST"){
+  if(body.automaticNext && harness.nextChanged)return new Response(JSON.stringify({
+    code:"DIAL_NEXT_CHANGED", outcome:"NOT_COMMITTED", message:"A próxima ligação mudou.",
+  }), {status:409});
+  const created=!harness.runtimeCalls.some(call=>call.callId===body.callId);
   if(!harness.runtimeCalls.some(call=>call.callId===body.callId))harness.runtimeCalls.push({...body,operatorId:7,state:"prepared",preparedAt:new Date().toISOString(),sentAt:null,answeredAt:null,endedAt:null,rating:null,comment:"",reviewVersion:0,cursor:"1"});
-  harness.runtimeState.activeCallId=body.callId;return reply({callId:body.callId});
+  harness.runtimeState.activeCallId=body.callId;return reply({callId:body.callId,created,...(body.automaticNext?{dialedNumber:"033334455"}:{})});
  }
  if(path.endsWith("/events")){
   harness.runtimeEvents.push(body);const call=harness.runtimeCalls.find(call=>call.callId===body.callId);

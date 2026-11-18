@@ -35,7 +35,7 @@ interface TelephoneFinishModalProps {
   appointment: TelephoneQueueItem;
   callId?: string;
   beforeV2Confirm?: () => Promise<void>;
-  onV2Committed?: () => Promise<void>;
+  onV2Committed?: (operationId: string, recovered: boolean) => Promise<void>;
   onConfirm: (
     resultId: number,
     scheduleDate: string | undefined,
@@ -337,7 +337,7 @@ export default function TelephoneFinishModal({
               }
             : {}),
         });
-        await onV2Committed?.();
+        await onV2Committed?.(operation.current.id, false);
       } else
         await onConfirm(
           selectedResult.id,
@@ -390,7 +390,7 @@ export default function TelephoneFinishModal({
           : await onCheckConfirmation(operation.current.id);
       if (!scope.isActive()) return;
       if (status === "applied") {
-        if (advanced) await onV2Committed?.();
+        if (advanced) await onV2Committed?.(operation.current.id, true);
         closeModal();
       } else
         setError(

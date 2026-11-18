@@ -5,10 +5,11 @@ import type { RTCSession } from "jssip/lib/RTCSession";
 import { initialPhoneState, isCallBusy, normalizeDialTarget, type PhoneState, type WebrtcConfig } from "./types";
 
 export interface ScheduledCall { scheduleId: number; callId: string }
-export interface CallPreparation { callId: string; direction: "outgoing" | "incoming"; number: string; scheduleId?: number }
+export interface AutomaticNext { operationId: string; finishedId: number; dialedNumber: string }
+export interface CallPreparation { callId: string; direction: "outgoing" | "incoming"; number: string; scheduleId?: number; automaticNext?: AutomaticNext }
 export interface CallReport { callId: string; eventId: string; type: "sent" | "ringing" | "answered" | "ended" | "failed" | "rejected" | "transferred"; occurredAt: string; detail?: string; sipCallId?: string }
 interface Dependencies {
-  prepareCall?: (input: CallPreparation) => Promise<void>;
+  prepareCall?: (input: CallPreparation) => Promise<void | { dialedNumber?: string }>;
   reportCall?: (input: CallReport) => void;
   canAutoAnswer?: () => boolean;
   codecOrder?: () => string[];
@@ -81,7 +82,7 @@ export class BrowserPhone {
         if (isCallBusy(this.state.phase)) { this.report("rejected", "busy", callId); event.session.terminate({ status_code: 486 }); return; }
         this.callId = callId;
         this.scheduledCall = null;
-        this.update({ phase: "incoming", number: event.session.remote_identity.uri.user || "Número desconhecido", scheduleId: null, callId, transferPending: false, startedAt: new Date().toISOString(), answeredAt: null, endedAt: null, error: null, muted: false });
+        this.update({ phase: "incoming", number: event.session.remote_identity.uri.user || "Número desconhecido", dialedNumber: null, scheduleId: null, callId, transferPending: false, startedAt: new Date().toISOString(), answeredAt: null, endedAt: null, error: null, muted: false });
       }
       this.bindSession(event.session);
       if (event.originator === "remote" && this.config?.allowAutoAnswer && this.deps.canAutoAnswer?.()) void this.answer();
@@ -94,15 +95,16 @@ export class BrowserPhone {
     agent.start();
   }
 
-  async dial(value: string, scheduleId?: number) {
+  async dial(value: string, scheduleId?: number, automaticNext?: AutomaticNext) {
     const number = normalizeDialTarget(value);
+    let dialedNumber = number;
     if (!this.agent?.isRegistered() || !this.config) throw new Error("Conecte a telefonia antes de ligar.");
     if (isCallBusy(this.state.phase)) throw new Error("Já existe uma ligação em andamento.");
     const attempt = ++this.attempt;
     this.scheduledCall = null;
-    const callId = crypto.randomUUID();
+    const callId = automaticNext?.operationId ?? crypto.randomUUID();
     this.callId = null;
-    this.update({ phase: "preparing", callId: null, transferPending: false, number, scheduleId: scheduleId ?? null, startedAt: null, answeredAt: null, endedAt: null, error: null, muted: false });
+    this.update({ phase: "preparing", callId: null, transferPending: false, number, dialedNumber: null, scheduleId: scheduleId ?? null, startedAt: null, answeredAt: null, endedAt: null, error: null, muted: false });
     let preparingSchedule = false;
     try {
       const stream = await this.deps.getMicrophone();
@@ -112,9 +114,18 @@ export class BrowserPhone {
       this.update({ callId });
       if (this.deps.prepareCall) {
         preparingSchedule = true;
-        await this.deps.prepareCall({ callId, direction: "outgoing", number, ...(scheduleId !== undefined ? { scheduleId } : {}) });
+        const prepared = await this.deps.prepareCall({
+          callId, direction: "outgoing", number, ...(scheduleId !== undefined ? { scheduleId } : {}),
+          ...(automaticNext ? { automaticNext } : {}),
+        });
         preparingSchedule = false;
         if (attempt !== this.attempt) { this.report("failed", "cancelled_before_sent", callId); return; }
+        if (prepared?.dialedNumber !== undefined) {
+          dialedNumber = normalizeDialTarget(prepared.dialedNumber);
+          if (dialedNumber !== prepared.dialedNumber) throw new Error("Destino inválido na confirmação do CRM.");
+        }
+        if (automaticNext && prepared?.dialedNumber !== automaticNext.dialedNumber)
+          throw new Error("O CRM não confirmou o destino da próxima chamada.");
       } else if (scheduleId !== undefined && this.deps.prepareSchedule) {
         preparingSchedule = true;
         const prepared = await this.deps.prepareSchedule(scheduleId, number);
@@ -123,8 +134,8 @@ export class BrowserPhone {
         this.scheduledCall = prepared;
       }
       if (!this.agent?.isRegistered() || !this.config) throw new Error("O ramal perdeu a conexão antes da discagem.");
-      this.update({ phase: "dialing", startedAt: new Date().toISOString() });
-      const session = this.agent.call(`sip:${number.replace(/#/g, "%23")}@${this.config.domain}`, {
+      this.update({ phase: "dialing", dialedNumber, startedAt: new Date().toISOString() });
+      const session = this.agent.call(`sip:${dialedNumber.replace(/#/g, "%23")}@${this.config.domain}`, {
         mediaStream: stream, mediaConstraints: { audio: true, video: false },
         pcConfig: { iceServers: this.config.iceServers },
       });
@@ -134,7 +145,9 @@ export class BrowserPhone {
       if (attempt !== this.attempt) return;
       const message = error instanceof Error && error.name === "NotAllowedError"
         ? "Permita o acesso ao microfone para ligar."
-        : preparingSchedule
+          : preparingSchedule && error instanceof Error && (error as { outcome?: string }).outcome === "NOT_COMMITTED"
+            ? error.message
+          : preparingSchedule
           ? "Não foi possível confirmar o início do atendimento no CRM. Nenhuma chamada foi enviada."
           : "Não foi possível iniciar a ligação. Confira o microfone e a conexão do ramal.";
       this.complete("failed", message);

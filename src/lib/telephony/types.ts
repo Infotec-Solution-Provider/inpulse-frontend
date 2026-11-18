@@ -14,6 +14,7 @@ export interface PhoneState {
   connection: "disconnected" | "connecting" | "ready" | "error";
   phase: CallPhase;
   number: string;
+  dialedNumber?: string | null;
   extension: string;
   muted: boolean;
   error: string | null;

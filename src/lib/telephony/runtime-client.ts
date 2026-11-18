@@ -22,7 +22,7 @@ export interface RuntimeOperatorState {
   reasons:Array<{id:number;name:string;maxSeconds:number;productive:string}>;
   pbx?:{status:string;detail?:string|null}; serverNow:string;
 }
-export interface RuntimeCall {callId:string;operatorId:number;direction:string;number:string;state:string;scheduleId:number|null;preparedAt:string;sentAt:string|null;answeredAt:string|null;endedAt:string|null;rating:"RUIM"|"MÉDIA"|"BOA"|null;comment:string;reviewVersion:number;cursor:string}
+export interface RuntimeCall {callId:string;operatorId:number;direction:string;number:string;dialedNumber?:string;state:string;scheduleId:number|null;preparedAt:string;sentAt:string|null;answeredAt:string|null;endedAt:string|null;rating:"RUIM"|"MÉDIA"|"BOA"|null;comment:string;reviewVersion:number;cursor:string}
 
 function pausePolicyFingerprint(snapshot:RuntimeOperatorState){
   return JSON.stringify([snapshot.enabled,snapshot.scope,snapshot.requestedScope,snapshot.scopeReady,snapshot.policyRevision,
@@ -125,6 +125,7 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
     if((await pendingPreparations()).length)throw new Error("Há uma preparação sem confirmação. Confira o registro pendente antes de ligar novamente.");
     const current=await refreshState();
     if(!current.enabled){
+      if(input.automaticNext)throw new Error("A discagem automática está indisponível para esta empresa.");
       if(input.scheduleId){try{const prepared=await request<{callId:string}>(`/customers/schedules/telephony/${input.scheduleId}/call/start`,"POST",{dialedPhone:input.number});legacy.set(input.callId,{scheduleId:input.scheduleId,callId:prepared.callId});}catch(error){unconfirmed.add(input.callId);throw error;}}
       if(!input.scheduleId)legacyUntracked.add(input.callId);
       return;
@@ -133,10 +134,16 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
     // A durable probe survives reload, but is NEVER replayed as a new outgoing preparation.
     await enqueue("probe",input as unknown as Record<string,unknown>,input.callId);
     unconfirmed.add(input.callId);
-    try { await request("/telephony/calls","POST",input);await remove(`${options.identity}:${input.callId}`);unconfirmed.delete(input.callId); }
+    try {
+      const prepared = await request<{ dialedNumber?: string; created?: boolean }>("/telephony/calls","POST",input);
+      if (input.automaticNext && prepared?.created !== true)
+        throw Object.assign(new Error("Esta próxima chamada já foi preparada. Confira a fila antes de ligar novamente."), { outcome: "NOT_COMMITTED" });
+      await remove(`${options.identity}:${input.callId}`);unconfirmed.delete(input.callId);
+      return prepared?.dialedNumber === undefined ? undefined : { dialedNumber: prepared.dialedNumber };
+    }
     catch(error) {
       if((error as {outcome?:string}).outcome==="NOT_COMMITTED")await remove(`${options.identity}:${input.callId}`);
-      if(!disposed)options.onSyncError?.("O preparo da ligação não foi confirmado. Confira a preparação pendente antes de ligar novamente.");
+      else if(!disposed)options.onSyncError?.("O preparo da ligação não foi confirmado. Confira a preparação pendente antes de ligar novamente.");
       void refreshState().catch(()=>{});throw error;
     }
   }

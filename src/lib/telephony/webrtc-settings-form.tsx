@@ -21,6 +21,7 @@ import { SettingsPanel } from "../ui-system/settings-sections";
 import { OperationalIconButton } from "../ui-system/actions";
 import { UiIcon } from "../ui-system/icons";
 import { useCrmLeaveGuard } from "../ui-system/leave-guard";
+import DialingPolicyForm from "./dialing-policy-form";
 import usersService, {
   type WebrtcConnectionMode,
   type WebrtcSettingsDTO,
@@ -33,7 +34,8 @@ function normalize(settings: WebrtcSettingsDTO): WebrtcSettingsDTO {
 
 export function WebrtcSettingsForm() {
   const { token, instance, user } = useAuthContext();
-  return <><Link className="mb-4 inline-block text-sm underline" href={`/${instance}/telephony-extensions`}>Gerenciar ramais adicionais</Link><SettingsForm key={`${instance}:${user?.CODIGO}:${!!token}`} token={token} /></>;
+  const key = `${instance}:${user?.CODIGO}:${!!token}`;
+  return <><Link className="mb-4 inline-block text-sm underline" href={`/${instance}/telephony-extensions`}>Gerenciar ramais adicionais</Link><SettingsForm key={key} token={token} /><DialingPolicyForm key={`dialing:${key}`} token={token} /></>;
 }
 
 function SettingsForm({ token }: { token: string | null }) {

@@ -136,6 +136,7 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
             <>
               <p className="text-sm">
                 <strong>{state.number}</strong><br />
+                {state.dialedNumber && <span>Número discado: {state.dialedNumber}<br /></span>}
                 {statusLabel}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -209,6 +210,7 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
               {state.phase !== "idle" && (
                 <p className="text-xs text-slate-500">
                   {callPhaseLabels[state.phase]} · {state.number}
+                  {state.dialedNumber && <span> · Número discado: {state.dialedNumber}</span>}
                 </p>
               )}
             </>

@@ -5,6 +5,19 @@ import type { WebrtcConfig } from "../telephony/types";
 
 const USERS_URL = process.env.NEXT_PUBLIC_USERS_URL || "http://localhost:8001";
 
+export interface DialingPolicy {
+  available: boolean;
+  delphiDialing: boolean;
+  outsidePrefix: string;
+  ninthDigit: boolean;
+  autoConnect: boolean;
+  autoNext: boolean;
+}
+
+function authorization(token: string) {
+  return { Authorization: /^Bearer\s/i.test(token) ? token : `Bearer ${token}` };
+}
+
 /** "direct": browser -> WebRTC-capable PBX. "gateway": browser -> in.pulse gateway -> SIP PBX without WebRTC. */
 export type WebrtcConnectionMode = "direct" | "gateway";
 
@@ -117,6 +130,23 @@ export class FrontendUsersService extends UsersClient {
 
 	public async getWebrtcConfig() {
 		const response = await this.ax.get<{ data: WebrtcConfig }>("/api/telephony/webrtc-config");
+		return response.data.data;
+	}
+
+	public async getAutomaticPhoneConnection(token: string) {
+		const response = await this.ax.get<{ data: { autoConnect: boolean } }>("/api/telephony/automatic-connection", {
+			headers: authorization(token),
+		});
+		return response.data.data.autoConnect === true;
+	}
+
+	public async getDialingPolicy(token: string) {
+		const response = await this.ax.get<{ data: DialingPolicy }>("/api/telephony/dialing-policy", { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async saveDialingPolicy(token: string, policy: Omit<DialingPolicy, "available">) {
+		const response = await this.ax.put<{ data: DialingPolicy }>("/api/telephony/dialing-policy", policy, { headers: authorization(token) });
 		return response.data.data;
 	}
 
