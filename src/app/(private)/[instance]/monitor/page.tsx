@@ -340,7 +340,7 @@ export default function MonitorPage() {
                 startDate={chat.startedAt ? new Date(chat.startedAt).toDateString() : null}
               />
               <div className="scrollbar-whatsapp flex-1 bg-white text-black drop-shadow-md dark:bg-slate-900 dark:text-white">
-                <ChatMessagesListMonitor />
+                <ChatMessagesListMonitor key={chat.id} chatId={chat.id} />
               </div>
               <div className="border-t border-gray-200 bg-white p-2 text-black dark:border-gray-700 dark:bg-slate-900">
                 <ChatSendMessageArea />

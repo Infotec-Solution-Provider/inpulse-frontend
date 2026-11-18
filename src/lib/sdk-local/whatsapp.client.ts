@@ -2,6 +2,7 @@ import FormData from "form-data";
 import ApiClient from "./api-client";
 import { RequestFilters } from "./types";
 import { DataResponse, MessageResponse } from "./types/response.types";
+import type { InternalMessage } from "./types/internal.types";
 import {
   AppNotification,
   AutomaticResponseRule,
@@ -38,6 +39,12 @@ type GetChatResponse = DataResponse<WppChatWithDetailsAndMessages>;
 type GetMessageResponse = DataResponse<WppMessage>;
 type MarkChatAsReadResponse = DataResponse<WppMessage[]>;
 
+export interface InternalMonitorHistory {
+  messages: InternalMessage[];
+  quotedMessages: InternalMessage[];
+  nextCursor: number | null;
+}
+
 type GetNotificationsResponse = DataResponse<PaginatedNotificationsResponse>;
 
 interface FetchMessagesFilters {
@@ -47,6 +54,14 @@ interface FetchMessagesFilters {
 }
 
 export default class WhatsappClient extends ApiClient {
+  public async getInternalMonitorHistory(id: number, beforeId: number | undefined, signal: AbortSignal) {
+    const { data: response } = await this.ax.get<DataResponse<InternalMonitorHistory>>(
+      `/api/whatsapp/monitor/internal-chats/${id}/messages`,
+      { params: { beforeId }, signal },
+    );
+    return response.data;
+  }
+
   public async updateChatPreference(
     type: "wpp" | "internal",
     chatId: number,
