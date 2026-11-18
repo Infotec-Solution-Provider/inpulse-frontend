@@ -16,8 +16,13 @@ import MailingAnalysisPage from "../../src/app/(private)/[instance]/reports/mail
 import ReguaCarteiraPage from "../../src/app/(private)/[instance]/reports/regua-carteira-sintetico-whatsapp/page";
 import PerformanceReport from "../../src/app/(private)/[instance]/reports/_components/performance-report";
 import DashboardViewPage from "../../src/app/(private)/[instance]/reports/dashboards/[id]/page";
+import GeneratedReportsList from "../../src/app/(private)/[instance]/reports/generated/page";
 import GeneratedReportPage from "../../src/app/(private)/[instance]/reports/generated/[reportId]/page";
 import CallAbcPage from "../../src/app/(private)/[instance]/reports/call-abc/page";
+import TeamGoalsReport from "../../src/app/(private)/[instance]/reports/team-goals/team-goals-report";
+import GoalsDashboardReport from "../../src/app/(private)/[instance]/reports/goals-dashboard/goals-dashboard-report";
+import LeadOriginQualityReport from "../../src/app/(private)/[instance]/reports/lead-origin-quality/lead-origin-quality-report";
+import LostReasonsPage from "../../src/app/(private)/[instance]/reports/lost-reasons/page";
 import FinancialProvider from "../../src/app/(private)/[instance]/reports/sales/financial-context";
 import FinancialReport from "../../src/app/(private)/[instance]/reports/sales/financial-report";
 import "./styles.css";
@@ -70,12 +75,17 @@ function Harness() {
             <button onClick={() => setPage("call-abc")}>Curva ABC</button>
             {location.search.includes("expanded") && (
               <>
+                <button onClick={() => setPage("team-goals")}>Equipe</button>
+                <button onClick={() => setPage("goals-dashboard")}>Metas</button>
+                <button onClick={() => setPage("lead-origin")}>Origens</button>
+                <button onClick={() => setPage("losses")}>Perdas</button>
                 <button onClick={() => setPage("mailing")}>Mailing</button>
                 <button onClick={() => setPage("chat-export")}>Exportação</button>
                 <button onClick={() => setPage("regua")}>Régua</button>
                 <button onClick={() => setPage("performance")}>Performance</button>
                 <button onClick={() => setPage("dashboard")}>Painel</button>
                 <button onClick={() => setPage("custom")}>Personalizado</button>
+                <button onClick={() => setPage("custom-list")}>Lista personalizada</button>
               </>
             )}
             <button
@@ -114,6 +124,14 @@ function Harness() {
                   <ChatReportForm instance={instance} />
                   <ChatsReportList />
                 </ChatsReportProvider>
+              ) : page === "team-goals" ? (
+                <TeamGoalsReport />
+              ) : page === "goals-dashboard" ? (
+                <GoalsDashboardReport />
+              ) : page === "lead-origin" ? (
+                <LeadOriginQualityReport />
+              ) : page === "losses" ? (
+                <LostReasonsPage />
               ) : page === "mailing" ? (
                 <MailingAnalysisPage />
               ) : page === "regua" ? (
@@ -124,6 +142,8 @@ function Harness() {
                 <DashboardViewPage />
               ) : page === "custom" ? (
                 <GeneratedReportPage />
+              ) : page === "custom-list" ? (
+                <GeneratedReportsList />
               ) : page === "messagesPerContact" ||
                 page === "messagesPerHourDay" ||
                 page === "contactsAwaitingReturn" ? (

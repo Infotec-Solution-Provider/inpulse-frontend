@@ -1,6 +1,8 @@
 "use client";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 
+import { useContext } from "react";
+import { AuthContext } from "@/app/auth-context";
 import { useParams } from "next/navigation";
 import SqlReportsProvider from "./sql-reports-context";
 import SqlReportForm from "./form";
@@ -8,8 +10,9 @@ import SqlReportHistoryList from "./history-list";
 
 export default function SqlReportsPage() {
   const { instance } = useParams<{ instance: string }>();
+  const { user } = useContext(AuthContext);
   return (
-    <SqlReportsProvider>
+    <SqlReportsProvider key={instance + ":" + user?.CODIGO}>
       <ReportPageShell
         instance={instance}
         category="Ferramentas avançadas"

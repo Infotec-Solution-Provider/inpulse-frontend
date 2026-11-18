@@ -10,6 +10,7 @@ interface ReportFormControlsState {
   restore?: () => void;
   dirty: boolean;
   loading: boolean;
+  cancel?: () => void;
 }
 
 export function ReportFormControls({
@@ -20,6 +21,7 @@ export function ReportFormControls({
   submitLabel,
   disabled,
   pendingLabel,
+  cancelable = false,
 }: {
   form: ReportFormControlsState;
   period?: ReportPeriod;
@@ -28,6 +30,7 @@ export function ReportFormControls({
   submitLabel?: string;
   pendingLabel?: string;
   disabled?: boolean;
+  cancelable?: boolean;
 }) {
   return (
     <ReportFilterPanel
@@ -41,6 +44,7 @@ export function ReportFormControls({
       submitLabel={submitLabel}
       pendingLabel={pendingLabel}
       disabled={disabled}
+      onCancel={cancelable ? form.cancel : undefined}
     >
       {children}
     </ReportFilterPanel>
@@ -50,8 +54,17 @@ export function ReportFormControls({
 export function ReportQueryStatus({
   query,
   labels,
+  notices,
 }: {
-  query: { result: unknown; loading: boolean; error: string | null; generatedAt: string | null };
+  query: {
+    result: unknown;
+    loading: boolean;
+    error: string | null;
+    generatedAt: string | null;
+    failure?: "validation" | "request" | null;
+    retry?: () => Promise<void>;
+  };
+  notices?: string[];
   labels: string[];
 }) {
   return (
@@ -61,6 +74,8 @@ export function ReportQueryStatus({
       error={query.error}
       generatedAt={query.generatedAt}
       labels={labels}
+      notices={notices}
+      onRetry={query.failure === "request" && query.retry ? () => void query.retry?.() : undefined}
     />
   );
 }

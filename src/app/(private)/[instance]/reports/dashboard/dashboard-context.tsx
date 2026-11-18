@@ -7,6 +7,7 @@ export interface DashboardFilters {
 
 export interface SatisfactionSurveyAnalyticalRow {
   chatId: number;
+  associationStatus?: "modern_id_match" | "unresolved";
   operatorId: number | null;
   operatorName: string | null;
   contactId: number | null;
@@ -28,6 +29,9 @@ export interface SatisfactionSurveySyntheticRow {
   questionLabel: string;
   averageScore: number | null;
   totalAnswers: number;
+  validAnswers?: number;
+  notApplicableAnswers?: number;
+  invalidAnswers?: number;
   distribution: Array<{ score: number; count: number }>;
 }
 

@@ -47,8 +47,15 @@ function params(
   return { ...portfolioParams(filters, catalog), ...filters.mode };
 }
 
-const percent = (value: number) =>
-  value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+const percent = (value: number | null) =>
+  value === null ? null : value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+
+const rateNote = (
+  <p className="ip-report-muted text-sm">
+    Aproveitamento divide os contatos pelo total de ligações e conversas. Conversão divide os
+    contatos com sucesso pelos contatos. As duas taxas incluem telefonia e WhatsApp.
+  </p>
+);
 
 function result(data: ReguaReportData, onExport: () => void, exportDisabled: boolean) {
   if (data.modoRelatorio === "ANALITICO") {
@@ -61,11 +68,22 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
       "Contatos no total",
       "Sucessos",
     ];
+    const last = data.rows.at(-1);
+    const total = last?.operador === "TOTAL" ? last.totais : undefined;
+    const operators = total ? data.rows.slice(0, -1) : data.rows;
     return (
       <>
+        {rateNote}
+        {total && (
+          <p className="ip-report-muted text-sm">
+            Total do recorte · {total.contatosTotal.toLocaleString("pt-BR")} contatos ·{" "}
+            {total.sucessos.toLocaleString("pt-BR")} com sucesso
+          </p>
+        )}
         <ReportResultTable
           title="Totais por operador"
           searchHint="Nome do operador"
+          exportDescription="O CSV inclui todos os operadores e o total do recorte."
           onExport={onExport}
           exportDisabled={exportDisabled}
           columns={[
@@ -75,7 +93,7 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
               numeric: true,
             })),
           ]}
-          rows={data.rows.map(({ operador, totais }, index) => ({
+          rows={operators.map(({ operador, totais }, index) => ({
             key: index,
             search: operador,
             cells: [
@@ -101,7 +119,7 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
             { label: "Tipo" },
             ...detailColumns.map((label) => ({ label, numeric: true })),
           ]}
-          rows={data.rows.flatMap(({ operador, tipoMetrics }, index) =>
+          rows={operators.flatMap(({ operador, tipoMetrics }, index) =>
             data.tipos.flatMap((tipo) => {
               const item = tipoMetrics[tipo];
               return item
@@ -129,47 +147,60 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
       </>
     );
   }
+  const last = data.rows.at(-1);
+  const total = last?.tipo === "TOTAL" ? last : undefined;
+  const portfolios = total ? data.rows.slice(0, -1) : data.rows;
   return (
-    <ReportResultTable
-      title="Resultados por carteira"
-      searchHint="Tipo de carteira"
-      onExport={onExport}
-      exportDisabled={exportDisabled}
-      columns={[
-        { label: "Tipo" },
-        ...[
-          "Base",
-          "Clientes trabalhados",
-          "Ligações",
-          "Contatos por telefone",
-          "Conversas no WhatsApp",
-          "Contatos no WhatsApp",
-          "Contatos no total",
-          "Aproveitamento",
-          "Sucessos",
-          "Conversão",
-          "Clientes contatados",
-        ].map((label) => ({ label, numeric: true })),
-      ]}
-      rows={data.rows.map((row, index) => ({
-        key: index,
-        search: row.tipo,
-        cells: [
-          row.tipo,
-          row.quantidadeBase,
-          row.clientesTrabalhados,
-          row.ligacoes,
-          row.contatosTelefonia,
-          row.conversasWhatsapp,
-          row.contatosWhatsapp,
-          row.contatosTotal,
-          percent(row.aproveitamento),
-          row.sucessos,
-          percent(row.conversao),
-          row.clientesContato,
-        ],
-      }))}
-    />
+    <>
+      {rateNote}
+      {total && (
+        <p className="ip-report-muted text-sm">
+          Total do recorte · {total.contatosTotal.toLocaleString("pt-BR")} contatos ·{" "}
+          {total.sucessos.toLocaleString("pt-BR")} com sucesso
+        </p>
+      )}
+      <ReportResultTable
+        title="Resultados por carteira"
+        searchHint="Tipo de carteira"
+        exportDescription="O CSV inclui a linha com o total do recorte."
+        onExport={onExport}
+        exportDisabled={exportDisabled}
+        columns={[
+          { label: "Tipo" },
+          ...[
+            "Base",
+            "Clientes trabalhados por telefone",
+            "Ligações",
+            "Contatos por telefone",
+            "Conversas no WhatsApp",
+            "Contatos no WhatsApp",
+            "Contatos no total",
+            "Aproveitamento",
+            "Sucessos",
+            "Conversão",
+            "Clientes contatados por telefone",
+          ].map((label) => ({ label, numeric: true })),
+        ]}
+        rows={portfolios.map((row, index) => ({
+          key: index,
+          search: row.tipo,
+          cells: [
+            row.tipo,
+            row.quantidadeBase,
+            row.clientesTrabalhados,
+            row.ligacoes,
+            row.contatosTelefonia,
+            row.conversasWhatsapp,
+            row.contatosWhatsapp,
+            row.contatosTotal,
+            percent(row.aproveitamento),
+            row.sucessos,
+            percent(row.conversao),
+            row.clientesContato,
+          ],
+        }))}
+      />
+    </>
   );
 }
 

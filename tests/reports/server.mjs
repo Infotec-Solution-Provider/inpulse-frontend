@@ -5,13 +5,18 @@ const require = createRequire(import.meta.url),
 const { createServer } = await import(pathToFileURL(vr.resolve("vite")).href);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 process.chdir(root);
+const port = Number(process.env.REPORTS_FIXTURE_PORT ?? 4217);
 const server = await createServer({
   configFile: false,
   root,
-  cacheDir: "node_modules/.vite-reports-20261117",
+  cacheDir: `node_modules/.vite-reports-20261117-${port}`,
   resolve: {
     alias: [
       { find: "@/app/auth-context", replacement: `${root}/tests/reports/auth-stub.tsx` },
+      {
+        find: "@/app/(private)/[instance]/internal-context",
+        replacement: `${root}/tests/reports/internal-stub.tsx`,
+      },
       {
         find: "@/app/(private)/[instance]/whatsapp-context",
         replacement: `${root}/tests/reports/whatsapp-stub.ts`,
@@ -37,6 +42,6 @@ const server = await createServer({
       NEXT_PUBLIC_FRONTEND_BASE_PATH: "",
     }),
   },
-  server: { host: "127.0.0.1", port: 4217, strictPort: true, hmr: false },
+  server: { host: "127.0.0.1", port, strictPort: true, hmr: false },
 });
 await server.listen();

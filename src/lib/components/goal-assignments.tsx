@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Checkbox, FormControlLabel, MenuItem, TextField } from "@mui/material";
 import axios from "axios";
+import { goalAmountHint, goalCountHint, parseGoalValue } from "../reports/commercial-goal-values";
 import {
   GoalAssignmentsClient,
   type GoalAllocation,
@@ -30,14 +31,18 @@ export default function GoalAssignments({
   token,
   instance,
   onSaved,
+  period,
 }: {
   token: string;
   instance: string;
   onSaved: () => void;
+  period?: { year: number; month: number };
 }) {
   const client = useMemo(() => new GoalAssignmentsClient(token, instance), [token, instance]);
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [selectedYear, setYear] = useState(new Date().getFullYear());
+  const [selectedMonth, setMonth] = useState(new Date().getMonth() + 1);
+  const year = period?.year ?? selectedYear;
+  const month = period?.month ?? selectedMonth;
   const [mode, setMode] = useState<GoalAllocation["mode"]>("INDIVIDUAL");
   const [indicator, setIndicator] = useState<GoalAllocation["indicator"]>("targetRevenue");
   const [amount, setAmount] = useState("");
@@ -53,14 +58,18 @@ export default function GoalAssignments({
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
   const epoch = useRef(0);
+  const actionPending = useRef(false);
   const operation = useRef<string | null>(null);
   const historyEpoch = useRef(0);
+  const quantity = indicator === "targetSalesCount";
+  const parsedAmount = parseGoalValue(amount, quantity);
+  const validAmount = parsedAmount != null && parsedAmount < 1_000_000_000;
   const allocation: GoalAllocation = {
     year,
     month,
     mode,
     indicator,
-    amount,
+    amount: validAmount ? parsedAmount.toFixed(quantity ? 0 : 2) : "",
     participants: selected.map((person) => person.operadorId),
   };
   const invalidate = () => {
@@ -114,7 +123,8 @@ export default function GoalAssignments({
   }, [client, year, month]);
 
   async function generatePreview() {
-    if (busy) return;
+    if (actionPending.current || !validAmount) return;
+    actionPending.current = true;
     const current = ++epoch.current;
     setBusy(true);
     setPreview(null);
@@ -128,11 +138,13 @@ export default function GoalAssignments({
     } catch (error) {
       if (current === epoch.current) setMessage(errorMessage(error));
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
   async function save() {
-    if (!preview || !operation.current || busy) return;
+    if (!preview || !operation.current || actionPending.current) return;
+    actionPending.current = true;
     const current = epoch.current;
     setBusy(true);
     setMessage("");
@@ -158,6 +170,7 @@ export default function GoalAssignments({
         operation.current = null;
       }
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
@@ -184,7 +197,7 @@ export default function GoalAssignments({
         }}
       >
         <TextField
-          disabled={busy}
+          disabled={busy || !!period}
           label="Ano da atribuição"
           type="number"
           value={year}
@@ -195,7 +208,7 @@ export default function GoalAssignments({
           inputProps={{ min: 2000, max: 2100 }}
         />
         <TextField
-          disabled={busy}
+          disabled={busy || !!period}
           select
           label="Mês da atribuição"
           value={month}
@@ -251,12 +264,9 @@ export default function GoalAssignments({
             invalidate();
             setAmount(event.target.value);
           }}
-          inputProps={{ inputMode: indicator === "targetSalesCount" ? "numeric" : "decimal" }}
-          helperText={
-            indicator === "targetSalesCount"
-              ? "Quantidade inteira, incluindo zero."
-              : "Use ponto decimal e até duas casas. Ex.: 100.00"
-          }
+          inputProps={{ inputMode: quantity ? "numeric" : "decimal" }}
+          error={!!amount.trim() && !validAmount}
+          helperText={quantity ? goalCountHint : goalAmountHint}
         />
       </fieldset>
       <TextField
@@ -322,7 +332,7 @@ export default function GoalAssignments({
         disabled={
           busy ||
           !selected.length ||
-          !amount ||
+          !validAmount ||
           !Number.isInteger(year) ||
           year < 2000 ||
           year > 2100

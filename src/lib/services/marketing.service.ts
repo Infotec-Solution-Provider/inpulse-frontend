@@ -123,6 +123,7 @@ export interface LostReasonsResult {
   periodEnd: string;
   summary: {
     totalFinishedAttendances: number;
+    unclassifiedAttendances?: number;
     totalLosses: number;
     lossRate: number;
     topReason: string | null;
@@ -221,6 +222,7 @@ export type FinancialDashboardData = FinancialDashboardResult;
 export type GoalsForMonthData = FinancialGoalsResult;
 
 export interface FinancialGoalPayload {
+  expectedUpdatedAt?: string | null;
   year: number;
   month: number;
   operadorId?: number;

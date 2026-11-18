@@ -82,3 +82,9 @@ export function uiCssVariables(mode: UiMode): Record<string, string> {
     ]),
   );
 }
+
+/** Stable chart series in both themes. Product statuses use uiPalette. */
+export const reportSeriesColors = {
+  light: ["#6d28d9", "#0e7490", "#a16207", "#047857", "#be123c", "#475569"],
+  dark: ["#c4b5fd", "#67e8f9", "#fcd34d", "#6ee7b7", "#fda4af", "#cbd5e1"],
+} as const;

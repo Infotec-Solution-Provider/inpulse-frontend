@@ -187,6 +187,8 @@ interface IWhatsappContext {
   chatsChannels: React.RefObject<Map<number, number>>;
   channels: WppClient[];
   loaded: boolean;
+  initializationFailed?: boolean;
+  retryInitialization?: () => void;
   selectedChannel: WppClient | null;
   setSelectedChannel: Dispatch<SetStateAction<WppClient | null>>;
   isReadOnlyMode: boolean;
@@ -324,6 +326,11 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   const [sectorSessionScope, setSectorSessionScope] = useState("");
   const sectorSnapshotKey = useRef("");
   const [sectorReload, setSectorReload] = useState(0);
+  const [initializationFailedScope, setInitializationFailedScope] = useState<string | null>(null);
+  const retryInitialization = useCallback(() => {
+    setInitializationFailedScope(null);
+    setSectorReload((current) => current + 1);
+  }, []);
   const refreshParameters = useCallback(async () => {
     const scope = liveAuth.current.scope;
     const response = await api.current.ax.get<{ parameters: Record<string, string>; tenantPolicy?: TenantUiPolicy | null }>("/api/whatsapp/session/parameters");
@@ -1123,6 +1130,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         globalChannel.current = activeChannel;
         setSelectedChannel((current) => current ?? activeChannel);
         setChannels(channelsData);
+        setInitializationFailedScope(null);
         setLoaded(true);
         if (parameters["is_official"] === "true" && activeChannel?.id) {
           try {
@@ -1137,6 +1145,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         if (!isCurrent()) return;
         setSectors([]); setChannels([]); setSelectedChannel(null); globalChannel.current = null;
         setSectorSessionScope(""); setLoaded(false);
+        setInitializationFailedScope(sessionScope);
         sectorSnapshotKey.current = "";
         console.error("Não foi possível validar os setores e canais WhatsApp desta sessão.");
       });
@@ -1365,6 +1374,9 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         globalChannel,
         chatsChannels,
         loaded: workspaceReady,
+        initializationFailed: initializationFailedScope === sessionScope ||
+          (loaded && sectorSessionScope === sessionScope && !workspaceReady),
+        retryInitialization,
         whatsappSectorId,
         selectedChannel: workspaceReady ? selectedChannel : null,
         setSelectedChannel,

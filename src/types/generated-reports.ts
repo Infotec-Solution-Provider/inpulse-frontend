@@ -43,6 +43,7 @@ export interface GeneratedReportArtifact {
   createdAt: string;
   updatedAt: string;
   savedAt?: string;
+  lastExecutedAt?: string;
 }
 
 export interface GeneratedReportDatasetResult {

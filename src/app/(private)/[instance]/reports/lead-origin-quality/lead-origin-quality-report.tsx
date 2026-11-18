@@ -1,11 +1,17 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import { ReportResultTable } from "@/components/reports/ReportResults";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { ReportFormControls, ReportQueryStatus } from "@/components/reports/ReportFormControls";
-import { reportPeriodLabel, validateReportPeriod, type ReportPeriod } from "@/lib/reports/filters";
+import {
+  downloadReportCsv,
+  reportPeriodLabel,
+  validateReportPeriod,
+  type ReportPeriod,
+} from "@/lib/reports/filters";
 import { useReportForm } from "@/lib/reports/use-report-form";
-import { getLeadOriginQuality, LeadOriginQualityResult } from "@/lib/services/marketing.service";
+import { getLeadOriginQuality } from "@/lib/services/marketing.service";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import {
@@ -18,10 +24,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { IconButton, Tooltip as MuiTooltip } from "@mui/material";
+import { Button, Tooltip as MuiTooltip } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
-import TableViewIcon from "@mui/icons-material/TableView";
 import {
   ChartPanel,
   EmptyState,
@@ -34,106 +39,40 @@ import {
   shortLabel,
 } from "../_components/report-ui";
 
+import { printOriginReport } from "./print-origin-report";
+
+const COHORT_DESCRIPTION =
+  "Leads cadastrados no recorte e compras desses leads no mesmo período, excluídas as canceladas.";
+const SCORE_DESCRIPTION =
+  "Pontuação de 0 a 100. Conversão (50%), receita por lead (30%) e ticket médio (20%) são comparados com o maior valor de cada indicador entre as origens do recorte.";
+const RANKING_COLUMNS = [
+  { label: "Origem" },
+  { label: "Leads", numeric: true },
+  { label: "Compradores", numeric: true },
+  { label: "Conversão (%)", numeric: true },
+  { label: "Faturamento (R$)", numeric: true },
+  { label: "Ticket médio (R$)", numeric: true },
+  { label: "Receita por lead (R$)", numeric: true },
+  { label: "Qualidade" },
+  { label: "Pontuação", numeric: true },
+];
+
 const METRIC_HELP = {
   leads: "Total de clientes cadastrados no CRM no período selecionado.",
   conversao: "Percentual de leads que efetuaram pelo menos uma compra (compradores ÷ leads).",
-  faturamento: "Soma do valor de todas as compras realizadas no período.",
-  bestOrigin:
-    "Origem com maior receita por lead — equilíbrio entre volume de leads e conversão real em vendas.",
+  faturamento: "Receita das compras não canceladas dos leads do recorte.",
+  bestOrigin: SCORE_DESCRIPTION,
 } as const;
-
-const COLUMN_HELP: Record<string, string> = {
-  Leads: "Quantidade de clientes cadastrados com esta origem no período.",
-  Compradores: "Leads desta origem que realizaram ao menos uma compra.",
-  Conversão: "Compradores ÷ Leads (em %).",
-  Faturamento: "Receita total gerada pelos clientes desta origem.",
-  "Ticket médio": "Faturamento ÷ número de compras desta origem.",
-  "Receita por lead": "Faturamento ÷ quantidade de leads desta origem.",
-  Qualidade:
-    "Score relativo que combina conversão e receita por lead em relação às demais origens.",
-};
-
-function downloadCsv(
-  filename: string,
-  headers: string[],
-  rows: (string | number | null | undefined)[][],
-) {
-  const escape = (value: string | number | null | undefined) => {
-    const str = value === null || value === undefined ? "" : String(value);
-    if (/[",;\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
-    return str;
-  };
-  const csv = [headers.map(escape).join(";"), ...rows.map((row) => row.map(escape).join(";"))].join(
-    "\n",
-  );
-  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function exportPdfFromNode(node: HTMLElement | null, title: string) {
-  if (!node) return;
-  const printWindow = window.open("", "_blank", "noopener,noreferrer,width=1200,height=800");
-  if (!printWindow) {
-    toast.error("Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.");
-    return;
-  }
-  const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-    .map((el) => el.outerHTML)
-    .join("\n");
-  printWindow.document.open();
-  printWindow.document.write(`<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8" />
-<title>${title}</title>
-${styles}
-<style>
-  body { background: #fff !important; color: #0f172a !important; padding: 24px; }
-  .no-print { display: none !important; }
-  table { page-break-inside: auto; }
-  tr { page-break-inside: avoid; page-break-after: auto; }
-  @page { size: A4 landscape; margin: 12mm; }
-</style>
-</head>
-<body>
-<h1 style="font-size:20px;font-weight:600;margin:0 0 16px;">${title}</h1>
-${node.outerHTML}
-</body>
-</html>`);
-  printWindow.document.close();
-  setTimeout(() => {
-    printWindow.focus();
-    printWindow.print();
-  }, 400);
-}
 
 function MetricLabel({ label, help }: { label: string; help: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       {label}
       <MuiTooltip title={help} arrow placement="top">
-        <InfoOutlinedIcon sx={{ fontSize: 14, opacity: 0.6, cursor: "help" }} />
+        <span tabIndex={0} aria-label={help}>
+          <InfoOutlinedIcon sx={{ fontSize: 14, opacity: 0.6, cursor: "help" }} />
+        </span>
       </MuiTooltip>
-    </span>
-  );
-}
-
-function ColumnHeader({ label, align = "right" }: { label: string; align?: "left" | "right" }) {
-  const help = COLUMN_HELP[label];
-  const alignClass = align === "right" ? "justify-end" : "justify-start";
-  return (
-    <span className={`inline-flex w-full items-center gap-1 ${alignClass}`}>
-      {label}
-      {help ? (
-        <MuiTooltip title={help} arrow placement="top">
-          <InfoOutlinedIcon sx={{ fontSize: 13, opacity: 0.55, cursor: "help" }} />
-        </MuiTooltip>
-      ) : null}
     </span>
   );
 }
@@ -154,7 +93,7 @@ export default function LeadOriginQualityReport() {
   useEffect(() => setHiddenOrigins(new Set()), [data]);
 
   const visibleOrigins = useMemo(
-    () => (data?.origins || []).filter((row) => !hiddenOrigins.has(row.originName)),
+    () => (data?.origins || []).filter((row) => !hiddenOrigins.has(String(row.originId ?? "none"))),
     [data, hiddenOrigins],
   );
 
@@ -190,76 +129,60 @@ export default function LeadOriginQualityReport() {
 
   const clearHidden = useCallback(() => setHiddenOrigins(new Set()), []);
 
+  const bestOrigin = data?.origins[0];
+  const ranking = useMemo(
+    () =>
+      (data?.origins ?? []).map((row) => ({
+        key: row.originId ?? "none",
+        search: row.originName,
+        cells: [
+          row.originName,
+          row.leadsCount,
+          row.customersWithPurchases,
+          row.conversionRate,
+          row.revenue,
+          row.averageTicket,
+          row.revenuePerLead,
+          row.qualityLabel === "Media" ? "Média" : row.qualityLabel,
+          row.qualityScore,
+        ],
+      })),
+    [data],
+  );
+
   const handleExportCsv = useCallback(() => {
-    if (!data?.origins.length) {
-      toast.info("Nada para exportar.");
-      return;
-    }
-    downloadCsv(
+    downloadReportCsv(
       `origem-x-qualidade_${dateRange.startDate}_${dateRange.endDate}.csv`,
-      [
-        "Origem",
-        "Leads",
-        "Compradores",
-        "Conversão (%)",
-        "Faturamento",
-        "Ticket médio",
-        "Receita por lead",
-        "Qualidade",
-        "Score qualidade",
-      ],
-      data.origins.map((row) => [
-        row.originName,
-        row.leadsCount,
-        row.customersWithPurchases,
-        (row.conversionRate ?? 0).toFixed(2).replace(".", ","),
-        (row.revenue ?? 0).toFixed(2).replace(".", ","),
-        (row.averageTicket ?? 0).toFixed(2).replace(".", ","),
-        (row.revenuePerLead ?? 0).toFixed(2).replace(".", ","),
-        row.qualityLabel,
-        row.qualityScore,
-      ]),
+      RANKING_COLUMNS.map(({ label }) => label),
+      ranking.map(({ cells }) => cells),
     );
-  }, [data, dateRange]);
+  }, [dateRange, ranking]);
 
   const handleExportPdf = useCallback(() => {
-    const node = document.getElementById("lead-origin-quality-report");
-    exportPdfFromNode(node, `Origem x Qualidade — ${dateRange.startDate} a ${dateRange.endDate}`);
-  }, [dateRange]);
-
-  const exportActions = (
-    <div className="no-print flex items-center gap-1">
-      <MuiTooltip title="Exportar CSV" arrow>
-        <span>
-          <IconButton
-            size="small"
-            onClick={handleExportCsv}
-            disabled={form.locked || !data?.origins.length}
-          >
-            <TableViewIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </MuiTooltip>
-      <MuiTooltip title="Exportar PDF (abre janela de impressão)" arrow>
-        <span>
-          <IconButton
-            size="small"
-            onClick={handleExportPdf}
-            disabled={form.locked || !data?.origins.length}
-          >
-            <PictureAsPdfIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </MuiTooltip>
-    </div>
-  );
+    if (!data || !bestOrigin) return;
+    const printed = printOriginReport({
+      title: `Origem x Qualidade · ${reportPeriodLabel(dateRange)}`,
+      method: `${COHORT_DESCRIPTION} ${SCORE_DESCRIPTION}`,
+      summary: [
+        `Leads cadastrados: ${formatNumber(data.summary.totalLeads)}`,
+        `Conversão: ${formatPercent(data.summary.conversionRate)}`,
+        `Faturamento: ${formatCurrencyPrecise(data.summary.totalRevenue)}`,
+        `Maior pontuação: ${bestOrigin.originName} (${formatNumber(bestOrigin.qualityScore)}). Receita por lead: ${formatCurrencyPrecise(bestOrigin.revenuePerLead)}`,
+      ],
+      columns: RANKING_COLUMNS.map(({ label }) => label),
+      rows: ranking.map(({ cells }) =>
+        cells.map((cell) => (typeof cell === "number" ? formatNumber(cell) : cell)),
+      ),
+    });
+    if (!printed) toast.error("Não foi possível iniciar a impressão. Tente novamente.");
+  }, [bestOrigin, data, dateRange, ranking]);
 
   return (
     <ReportPageShell
       instance={instance}
       category="Comercial"
       title="Origem x Qualidade"
-      description="Compare a conversão e o faturamento de cada origem de lead."
+      description={COHORT_DESCRIPTION}
     >
       <ReportFormControls
         form={form}
@@ -273,8 +196,16 @@ export default function LeadOriginQualityReport() {
       />
       {form.result && (
         <>
-          {exportActions}
-
+          <div>
+            <Button
+              variant="outlined"
+              startIcon={<PictureAsPdfIcon fontSize="small" />}
+              onClick={handleExportPdf}
+              disabled={form.locked || !ranking.length}
+            >
+              Imprimir ou salvar PDF
+            </Button>
+          </div>
           <div id="lead-origin-quality-report" className="grid gap-6">
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <MetricCard
@@ -292,15 +223,21 @@ export default function LeadOriginQualityReport() {
               />
               <MetricCard
                 label={<MetricLabel label="Faturamento" help={METRIC_HELP.faturamento} />}
-                value={formatCurrency(data?.summary.totalRevenue)}
+                value={formatCurrencyPrecise(data?.summary.totalRevenue)}
                 detail={`${formatNumber(data?.summary.totalPurchases)} compras`}
                 tone="blue"
                 loading={loading && !data}
               />
               <MetricCard
-                label={<MetricLabel label="Melhor origem" help={METRIC_HELP.bestOrigin} />}
-                value={data?.summary.bestOrigin || "-"}
-                detail={`Receita por lead ${formatCurrencyPrecise(data?.summary.revenuePerLead)}`}
+                label={
+                  <MetricLabel label="Origem com maior pontuação" help={METRIC_HELP.bestOrigin} />
+                }
+                value={bestOrigin?.originName || "—"}
+                detail={
+                  bestOrigin
+                    ? `${formatNumber(bestOrigin.qualityScore)} pontos · ${formatCurrencyPrecise(bestOrigin.revenuePerLead)} por lead`
+                    : undefined
+                }
                 tone="amber"
                 loading={loading && !data}
               />
@@ -319,12 +256,13 @@ export default function LeadOriginQualityReport() {
                   <InfoOutlinedIcon sx={{ fontSize: 14, opacity: 0.55, cursor: "help" }} />
                 </MuiTooltip>
                 {data.origins.map((row) => {
-                  const hidden = hiddenOrigins.has(row.originName);
+                  const hidden = hiddenOrigins.has(String(row.originId ?? "none"));
                   return (
                     <button
                       key={`toggle-${row.originId ?? "none"}-${row.originName}`}
                       type="button"
-                      onClick={() => toggleOrigin(row.originName)}
+                      onClick={() => toggleOrigin(String(row.originId ?? "none"))}
+                      aria-pressed={!hidden}
                       className={`rounded-full border px-3 py-1 text-xs transition ${
                         hidden
                           ? "border-slate-200 bg-slate-100 text-slate-400 line-through dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-500"
@@ -349,7 +287,7 @@ export default function LeadOriginQualityReport() {
             ) : null}
 
             <section className="grid gap-6 xl:grid-cols-2">
-              <ChartPanel title="Conversão por origem">
+              <ChartPanel title="Conversão · até 10 origens por pontuação">
                 <div className="h-[340px]">
                   {chartRows.length ? (
                     <ResponsiveContainer width="100%" height="100%">
@@ -404,7 +342,7 @@ export default function LeadOriginQualityReport() {
                 </div>
               </ChartPanel>
 
-              <ChartPanel title="Receita por origem">
+              <ChartPanel title="Receita · até 10 origens por pontuação">
                 <div className="h-[340px]">
                   {revenueRows.length ? (
                     <ResponsiveContainer width="100%" height="100%">
@@ -445,81 +383,16 @@ export default function LeadOriginQualityReport() {
               </ChartPanel>
             </section>
 
-            <ChartPanel title="Ranking por origem" action={exportActions}>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[980px] text-left text-sm">
-                  <thead className="bg-slate-50 dark:bg-slate-950/40">
-                    <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                      <th className="px-3 py-3">Origem</th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Leads" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Compradores" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Conversão" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Faturamento" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Ticket médio" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Receita por lead" />
-                      </th>
-                      <th className="px-3 py-3 text-right">
-                        <ColumnHeader label="Qualidade" />
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(data?.origins || []).map((row) => {
-                      const hidden = hiddenOrigins.has(row.originName);
-                      return (
-                        <tr
-                          key={`${row.originId ?? "none"}-${row.originName}`}
-                          className={`border-b border-slate-100 hover:bg-slate-50/80 dark:border-slate-800 dark:hover:bg-slate-950/40 ${
-                            hidden ? "opacity-50" : ""
-                          }`}
-                        >
-                          <td className="px-3 py-3 font-medium text-slate-900 dark:text-slate-100">
-                            {row.originName}
-                          </td>
-                          <td className="px-3 py-3 text-right">{formatNumber(row.leadsCount)}</td>
-                          <td className="px-3 py-3 text-right">
-                            {formatNumber(row.customersWithPurchases)}
-                          </td>
-                          <td className="px-3 py-3 text-right">
-                            {formatPercent(row.conversionRate)}
-                          </td>
-                          <td className="px-3 py-3 text-right">{formatCurrency(row.revenue)}</td>
-                          <td className="px-3 py-3 text-right">
-                            {formatCurrencyPrecise(row.averageTicket)}
-                          </td>
-                          <td className="px-3 py-3 text-right">
-                            {formatCurrencyPrecise(row.revenuePerLead)}
-                          </td>
-                          <td className="px-3 py-3 text-right font-semibold">
-                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                              {row.qualityLabel} ({formatNumber(row.qualityScore)})
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {!data?.origins.length && (
-                      <tr>
-                        <td colSpan={8} className="px-3 py-10 text-center text-slate-500">
-                          Sem origens no período.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </ChartPanel>
+            <p className="ip-report-muted text-sm">${SCORE_DESCRIPTION}</p>
+            <ReportResultTable
+              title="Ranking por origem"
+              columns={RANKING_COLUMNS}
+              rows={ranking}
+              searchHint="Nome da origem"
+              exportDisabled={form.locked || !ranking.length}
+              exportDescription="O CSV inclui todo o ranking no período."
+              onExport={handleExportCsv}
+            />
           </div>
         </>
       )}

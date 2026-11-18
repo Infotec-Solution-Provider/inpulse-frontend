@@ -34,6 +34,7 @@ interface WaitingContact {
   CLIENTE: string | null;
   SETOR: string | null;
   OPERADOR: string | null;
+  DATA_MENSAGEM_CLIENTE?: string | null;
 }
 
 export interface AttendanceFilters {
@@ -47,6 +48,7 @@ export interface AttendanceResult {
   csvHeaders: string[];
   csvRows: unknown[][];
   points: ReportChartPoint[];
+  timeZone?: string;
 }
 
 interface AttendanceDefinition {
@@ -94,14 +96,24 @@ async function fetchReport<T>(
   return response.data.data;
 }
 
-function resultWithCsv<T extends object>(
-  source: T[],
+function resultWithCsv(
+  columns: ResultColumn[],
   rows: ResultRow[],
   points: ReportChartPoint[],
 ): AttendanceResult {
-  const csvHeaders = Object.keys(source[0] ?? {});
-  const keys = csvHeaders as (keyof T)[];
-  return { rows, points, csvHeaders, csvRows: source.map((row) => keys.map((key) => row[key])) };
+  return {
+    rows,
+    points,
+    csvHeaders: columns.map((column) => column.label),
+    csvRows: rows.map((row) => row.cells),
+  };
+}
+
+function formattedWaitingSince(timestamp: string | null | undefined) {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(date);
 }
 
 function requiredPeriod(period: ReportPeriod | null) {
@@ -153,7 +165,7 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
         .sort((a, b) => b.messagesCount - a.messagesCount)
         .slice(0, 10)
         .map((row) => ({ label: row.contactName, total: row.messagesCount }));
-      return resultWithCsv(source, rows, points);
+      return resultWithCsv(this.columns, rows, points);
     },
   },
   messagesPerHourDay: {
@@ -181,8 +193,9 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
         OPERADORES: queryIds(filters.operators),
         SETORES: queryIds(filters.sectors),
       };
-      const { messagesPerHourDay: source } = await fetchReport<{
+      const { messagesPerHourDay: source, timeZone } = await fetchReport<{
         messagesPerHourDay: HourMessages[];
+        timeZone?: string;
       }>("messages-per-hour-day", token, signal, params);
       const byHour = new Map<
         number,
@@ -211,7 +224,7 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
         };
       });
       const points = [...byHour].sort(([a], [b]) => a - b).map(([, point]) => point);
-      return resultWithCsv(source, rows, points);
+      return { ...resultWithCsv(this.columns, rows, points), timeZone };
     },
   },
   contactsAwaitingReturn: {
@@ -223,7 +236,9 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
       { label: "Cliente" },
       { label: "Setor" },
       { label: "Operador" },
+      { label: "Aguardando desde" },
     ],
+    chartNote: "A tabela começa pelos atendimentos que esperam há mais tempo.",
     searchHint: "Contato, cliente, setor ou operador",
     emptyMessage: "Nenhum contato aguardando retorno no momento da consulta.",
     async execute(token, _filters, signal) {
@@ -234,14 +249,14 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
         bySector.set(sector, (bySector.get(sector) ?? 0) + 1);
         return {
           key: row.CODIGO_ATENDIMENTO,
-          cells: [row.CONTATO, row.CLIENTE, sector, row.OPERADOR],
+          cells: [row.CONTATO, row.CLIENTE, sector, row.OPERADOR, formattedWaitingSince(row.DATA_MENSAGEM_CLIENTE)],
           search: [row.CONTATO, row.CLIENTE, sector, row.OPERADOR, row.CODIGO_ATENDIMENTO].join(
             " ",
           ),
         };
       });
       const points = [...bySector].map(([label, total]) => ({ label, total }));
-      return resultWithCsv(source, rows, points);
+      return resultWithCsv(this.columns, rows, points);
     },
   },
 };

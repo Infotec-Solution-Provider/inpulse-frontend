@@ -3,15 +3,13 @@ import { normalizeReportSearch } from "@/lib/reports/catalog";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { CrmFilters, useCrmQueryState } from "@/lib/ui-system";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { getDashboards, createDashboard } from "@/lib/reports/api";
+import { Alert } from "@mui/material";
+import { AuthContext } from "@/app/auth-context";
 import { Dashboard } from "@/types/reports";
 import { useParams, useRouter } from "next/navigation";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import CardActions from "@mui/material/CardActions";
-import Typography from "@mui/material/Typography";
 import TextField from "@mui/material/TextField";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import DialogTitle from "@mui/material/DialogTitle";
@@ -23,6 +21,11 @@ import { Dashboard as DashboardIcon } from "@/lib/ui-system/crm-icons";
 
 export default function DashboardsPage() {
   const { instance } = useParams<{ instance: string }>();
+  const { user } = useContext(AuthContext);
+  return <DashboardsList key={instance + ":" + user?.CODIGO} instance={instance} />;
+}
+
+function DashboardsList({ instance }: { instance: string }) {
   const router = useRouter();
   const [dashboards, setDashboards] = useState<Dashboard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,30 +33,49 @@ export default function DashboardsPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
-
-  const load = async () => {
+  const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [request, setRequest] = useState(0);
+  function refresh() {
     setLoading(true);
-    const data = await getDashboards().catch(() => [] as Dashboard[]);
-    setDashboards(data);
-    setLoading(false);
-  };
+    setError(null);
+    setRequest((current) => current + 1);
+  }
 
   useEffect(() => {
-    load();
-  }, []);
+    const controller = new AbortController();
+    void getDashboards(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setDashboards(items);
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted)
+          setError(cause instanceof Error ? cause.message : "Falha ao carregar os painéis.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [request]);
 
   const handleCreate = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || creating) return;
     setCreating(true);
-    const created = await createDashboard({
-      name: name.trim(),
-      description: description.trim() || undefined,
-    });
-    setCreating(false);
-    setDialogOpen(false);
-    setName("");
-    setDescription("");
-    router.push(`/${instance}/reports/dashboards/${created.id}`);
+    setCreateError(null);
+    try {
+      const created = await createDashboard({
+        name: name.trim(),
+        description: description.trim() || undefined,
+      });
+      setDialogOpen(false);
+      setName("");
+      setDescription("");
+      router.push(`/${instance}/reports/dashboards/${created.id}`);
+    } catch (cause) {
+      setCreateError(cause instanceof Error ? cause.message : "Falha ao criar o painel.");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const [filters, setFilters] = useCrmQueryState<Record<string, string>>(
@@ -78,7 +100,14 @@ export default function DashboardsPage() {
           <Button onClick={() => router.push("/" + instance + "/reports/metrics")}>
             Gerenciar métricas
           </Button>
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)}>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => {
+              setCreateError(null);
+              setDialogOpen(true);
+            }}
+          >
             Novo painel
           </Button>
         </>
@@ -88,15 +117,21 @@ export default function DashboardsPage() {
         fields={[{ key: "name", label: "Pesquisar por nome ou descrição" }]}
         values={filters}
         onApply={setFilters}
-        onRefresh={() => void load()}
+        onRefresh={refresh}
         loading={loading}
       />
       {loading ? (
         <div className="ip-crud-state">
           <CircularProgress size={24} />
         </div>
+      ) : error ? (
+        <Alert severity="error" action={<Button onClick={refresh}>Tentar novamente</Button>}>
+          {error}
+        </Alert>
       ) : filtered.length === 0 ? (
-        <div className="ip-crud-record ip-crud-state">Nenhum dashboard encontrado.</div>
+        <div className="ip-crud-record ip-crud-state">
+          {filters.name ? "Nenhum painel corresponde à busca." : "Nenhum painel cadastrado."}
+        </div>
       ) : (
         <div className="ip-crud-record-list">
           {filtered.map((d) => (
@@ -121,9 +156,17 @@ export default function DashboardsPage() {
           ))}
         </div>
       )}
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>Novo Dashboard</DialogTitle>
+      <Dialog
+        open={dialogOpen}
+        onClose={() => {
+          if (!creating) setDialogOpen(false);
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Novo painel</DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 2 }}>
+          {createError && <Alert severity="error">{createError}</Alert>}
           <TextField
             required
             label="Nome"
@@ -142,7 +185,9 @@ export default function DashboardsPage() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(false)}>Cancelar</Button>
+          <Button disabled={creating} onClick={() => setDialogOpen(false)}>
+            Cancelar
+          </Button>
           <Button variant="contained" onClick={handleCreate} disabled={!name.trim() || creating}>
             {creating ? <CircularProgress size={18} /> : "Criar"}
           </Button>

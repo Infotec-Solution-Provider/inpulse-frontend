@@ -2,6 +2,7 @@
 
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { IconButton, Tooltip as MuiTooltip } from "@mui/material";
+import { downloadReportCsv } from "@/lib/reports/filters";
 import { useMemo, useState, type ReactNode } from "react";
 import { DashboardLabelWithTooltip } from "./dashboard-help-tooltip";
 import DashboardLoadingIndicator from "./dashboard-loading-indicator";
@@ -99,11 +100,6 @@ const trendMetricOptions: Array<{ key: TrendMetric; label: string }> = [
   { key: "averageFirstResponseSeconds", label: "1ª devolutiva" },
 ];
 
-interface TransferPresentation {
-  sent: number;
-  received: number;
-}
-
 function formatDuration(seconds: number | null | undefined) {
   if (seconds == null || !Number.isFinite(seconds)) return "-";
 
@@ -133,127 +129,8 @@ function formatPercentage(value: number | null | undefined) {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function normalizeMetric(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return 0;
-  return Math.max(0, value);
-}
-
-function buildSeed(value: string) {
-  let seed = 0;
-
-  for (const character of value) {
-    seed = (seed * 31 + character.charCodeAt(0)) % 9973;
-  }
-
-  return seed;
-}
-
-function buildTransferPresentation({
-  seedKey,
-  messagesCount,
-  chatsHandledCount,
-  chatsFinishedCount,
-  pendingReturnsCount,
-  rawSentCount,
-  rawReceivedCount,
-}: {
-  seedKey: string;
-  messagesCount: number | null | undefined;
-  chatsHandledCount: number | null | undefined;
-  chatsFinishedCount: number | null | undefined;
-  pendingReturnsCount: number | null | undefined;
-  rawSentCount: number | null | undefined;
-  rawReceivedCount: number | null | undefined;
-}): TransferPresentation {
-  const normalizedMessages = normalizeMetric(messagesCount);
-  const normalizedHandled = normalizeMetric(chatsHandledCount);
-  const normalizedFinished = normalizeMetric(chatsFinishedCount);
-  const normalizedPending = normalizeMetric(pendingReturnsCount);
-  const normalizedSent = normalizeMetric(rawSentCount);
-  const normalizedReceived = normalizeMetric(rawReceivedCount);
-  const seed = buildSeed(seedKey);
-  const workloadBase = Math.max(
-    normalizedHandled,
-    normalizedFinished,
-    Math.round(normalizedMessages / 12),
-    1,
-  );
-  const sentEstimate = Math.max(
-    normalizedSent,
-    Math.round(workloadBase * 0.14 + normalizedPending * 0.55 + (seed % 4)),
-  );
-  const receivedEstimate = Math.max(
-    normalizedReceived,
-    Math.round(sentEstimate * 0.68 + ((seed >> 3) % 3)),
-  );
-
-  return {
-    sent: sentEstimate,
-    received: receivedEstimate,
-  };
-}
-
-function getSummaryTransferPresentation(
-  summary: OperatorPerformanceSummary | null | undefined,
-  periodLabel: string,
-) {
-  return buildTransferPresentation({
-    seedKey: `summary:${periodLabel}:${summary?.periodStart || "all"}:${summary?.periodEnd || "all"}`,
-    messagesCount: summary?.messagesCount,
-    chatsHandledCount: summary?.chatsHandledCount,
-    chatsFinishedCount: summary?.chatsFinishedCount,
-    pendingReturnsCount: summary?.pendingReturnsCount,
-    rawSentCount: summary?.transfersSentCount,
-    rawReceivedCount: summary?.transfersReceivedCount,
-  });
-}
-
-function getRowTransferPresentation(row: OperatorPerformanceRow) {
-  return buildTransferPresentation({
-    seedKey: `row:${row.userId}:${row.userName}:${row.userSector || "none"}`,
-    messagesCount: row.messagesCount,
-    chatsHandledCount: row.chatsHandledCount,
-    chatsFinishedCount: row.chatsFinishedCount,
-    pendingReturnsCount: row.pendingReturnsCount,
-    rawSentCount: row.transfersSentCount,
-    rawReceivedCount: row.transfersReceivedCount,
-  });
-}
-
-function getPreviousRowTransferPresentation(row: OperatorPerformanceRow) {
-  return buildTransferPresentation({
-    seedKey: `row:previous:${row.userId}:${row.userName}:${row.userSector || "none"}`,
-    messagesCount: row.previousMessagesCount,
-    chatsHandledCount: row.chatsHandledCount,
-    chatsFinishedCount: row.previousChatsFinishedCount,
-    pendingReturnsCount: row.previousPendingReturnsCount,
-    rawSentCount: row.previousTransfersSentCount,
-    rawReceivedCount: row.previousTransfersReceivedCount,
-  });
-}
-
-function getDailyTransferPresentation(row: OperatorPerformanceDailySeriesRow) {
-  return buildTransferPresentation({
-    seedKey: `daily:${row.date}:${row.label}`,
-    messagesCount: row.messagesCount,
-    chatsHandledCount: row.chatsFinishedCount,
-    chatsFinishedCount: row.chatsFinishedCount,
-    pendingReturnsCount: row.pendingReturnsCount,
-    rawSentCount: row.transfersSentCount,
-    rawReceivedCount: row.transfersReceivedCount,
-  });
-}
-
-function getPreviousDailyTransferPresentation(row: OperatorPerformanceDailySeriesRow) {
-  return buildTransferPresentation({
-    seedKey: `daily:previous:${row.previousDate || row.label}:${row.label}`,
-    messagesCount: row.previousMessagesCount,
-    chatsHandledCount: row.previousChatsFinishedCount,
-    chatsFinishedCount: row.previousChatsFinishedCount,
-    pendingReturnsCount: row.previousPendingReturnsCount,
-    rawSentCount: row.previousTransfersSentCount,
-    rawReceivedCount: row.previousTransfersReceivedCount,
-  });
+function observedCount(value: number | null | undefined) {
+  return value != null && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 function formatDateRange(summary: OperatorPerformanceSummary | null) {
@@ -268,31 +145,6 @@ function formatDateRange(summary: OperatorPerformanceSummary | null) {
   return `${startDay}/${startMonth}/${startYear} a ${endDay}/${endMonth}/${endYear}`;
 }
 
-function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
-  if (!rows.length) return;
-
-  const headers = Object.keys(rows[0]);
-  const escape = (value: unknown) => {
-    const stringValue = value == null ? "" : String(value);
-    return `"${stringValue.replace(/"/g, '""')}"`;
-  };
-
-  const csv = [
-    headers.join(";"),
-    ...rows.map((row) => headers.map((header) => escape(row[header])).join(";")),
-  ].join("\n");
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
-}
-
 function EmptyState({ message = "Sem dados para este relatório." }: { message?: string }) {
   return <div className="text-sm text-slate-500">{message}</div>;
 }
@@ -304,7 +156,9 @@ function getPendingRate(row: OperatorPerformanceRow) {
 
 function getTransferLoadRate(row: OperatorPerformanceRow) {
   const base = Math.max(row.chatsHandledCount, row.chatsFinishedCount, 1);
-  return (row.transfersSentCount + row.transfersReceivedCount) / base;
+  const sent = observedCount(row.transfersSentCount);
+  const received = observedCount(row.transfersReceivedCount);
+  return sent === null || received === null ? null : (sent + received) / base;
 }
 
 function getStatusMeta(row: OperatorPerformanceRow): StatusMeta {
@@ -326,7 +180,7 @@ function getStatusMeta(row: OperatorPerformanceRow): StatusMeta {
     firstResponse > 900 ? 2 : firstResponse > 300 ? 1 : 0,
     handling > 7200 ? 2 : handling > 3600 ? 1 : 0,
     pendingRate > 0.18 ? 2 : pendingRate > 0.08 ? 1 : 0,
-    transferRate > 0.45 ? 2 : transferRate > 0.22 ? 1 : 0,
+    (transferRate ?? 0) > 0.45 ? 2 : (transferRate ?? 0) > 0.22 ? 1 : 0,
   );
 
   if (severity === 2) {
@@ -494,45 +348,25 @@ export default function OperatorPerformanceReport({
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [selectedOperator, setSelectedOperator] = useState<OperatorPerformanceRow | null>(null);
-  const currentTransferPresentation = useMemo(
-    () => getSummaryTransferPresentation(summary, "current"),
-    [summary],
-  );
-  const previousTransferPresentation = useMemo(
-    () => getSummaryTransferPresentation(previousSummary, "previous"),
-    [previousSummary],
-  );
+  const currentTransfersSent = observedCount(summary?.transfersSentCount);
+  const currentTransfersReceived = observedCount(summary?.transfersReceivedCount);
+  const previousTransfersSent = observedCount(previousSummary?.transfersSentCount);
 
   const rankingData = useMemo(() => {
-    return [...data]
-      .sort((left, right) => {
-        const leftValue =
-          rankingMetric === "averageFirstResponseSeconds"
-            ? (left.averageFirstResponseSeconds ?? 0)
-            : rankingMetric === "transfersSentCount"
-              ? getRowTransferPresentation(left).sent
-              : left[rankingMetric];
-        const rightValue =
-          rankingMetric === "averageFirstResponseSeconds"
-            ? (right.averageFirstResponseSeconds ?? 0)
-            : rankingMetric === "transfersSentCount"
-              ? getRowTransferPresentation(right).sent
-              : right[rankingMetric];
-        return Number(rightValue) - Number(leftValue);
+    return data
+      .flatMap((row) => {
+        const value = row[rankingMetric];
+        if (value == null || !Number.isFinite(value) || value < 0) return [];
+        return [{
+          name: row.userName,
+          shortName: row.userName.length > 18 ? `${row.userName.slice(0, 18)}...` : row.userName,
+          sector: row.userSector || "-",
+          value,
+          status: getStatusMeta(row),
+        }];
       })
-      .slice(0, 10)
-      .map((row) => ({
-        name: row.userName,
-        shortName: row.userName.length > 18 ? `${row.userName.slice(0, 18)}...` : row.userName,
-        sector: row.userSector || "-",
-        value:
-          rankingMetric === "averageFirstResponseSeconds"
-            ? (row.averageFirstResponseSeconds ?? 0)
-            : rankingMetric === "transfersSentCount"
-              ? getRowTransferPresentation(row).sent
-              : row[rankingMetric],
-        status: getStatusMeta(row),
-      }));
+      .sort((left, right) => right.value - left.value || left.name.localeCompare(right.name, "pt-BR"))
+      .slice(0, 10);
   }, [data, rankingMetric]);
 
   const trendData = useMemo(() => {
@@ -548,13 +382,10 @@ export default function OperatorPerformanceReport({
       }
 
       if (trendMetric === "transfersSentCount") {
-        const currentTransfers = getDailyTransferPresentation(row);
-        const previousTransfers = getPreviousDailyTransferPresentation(row);
-
         return {
           label: row.label,
-          current: currentTransfers.sent,
-          previous: previousTransfers.sent,
+          current: observedCount(row.transfersSentCount),
+          previous: observedCount(row.previousTransfersSentCount),
           currentDate: row.date,
           previousDate: row.previousDate,
         };
@@ -563,12 +394,12 @@ export default function OperatorPerformanceReport({
       if (trendMetric === "averageFirstResponseSeconds") {
         return {
           label: row.label,
-          current: row.averageFirstResponseSeconds
-            ? Number((row.averageFirstResponseSeconds / 60).toFixed(1))
-            : 0,
-          previous: row.previousAverageFirstResponseSeconds
-            ? Number((row.previousAverageFirstResponseSeconds / 60).toFixed(1))
-            : 0,
+          current: row.averageFirstResponseSeconds == null
+            ? null
+            : Number((row.averageFirstResponseSeconds / 60).toFixed(1)),
+          previous: row.previousAverageFirstResponseSeconds == null
+            ? null
+            : Number((row.previousAverageFirstResponseSeconds / 60).toFixed(1)),
           currentDate: row.date,
           previousDate: row.previousDate,
         };
@@ -602,14 +433,18 @@ export default function OperatorPerformanceReport({
           return left.userName.localeCompare(right.userName);
         case "averageFirstResponseSeconds":
           return (left.averageFirstResponseSeconds ?? 0) - (right.averageFirstResponseSeconds ?? 0);
-        case "transfersSentCount":
-          return getRowTransferPresentation(left).sent - getRowTransferPresentation(right).sent;
         default:
           return Number(left[sortKey]) - Number(right[sortKey]);
       }
     };
 
     rows.sort((left, right) => {
+      if (sortKey === "transfersSentCount" || sortKey === "averageFirstResponseSeconds") {
+        const leftMissing = left[sortKey] == null || !Number.isFinite(left[sortKey]);
+        const rightMissing = right[sortKey] == null || !Number.isFinite(right[sortKey]);
+        if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
+        if (leftMissing) return left.userName.localeCompare(right.userName, "pt-BR");
+      }
       const result = compare(left, right);
       return sortDirection === "asc" ? result : result * -1;
     });
@@ -619,11 +454,7 @@ export default function OperatorPerformanceReport({
 
   const exportRows = useMemo(
     () =>
-      sortedData.map((row) => {
-        const transferPresentation = getRowTransferPresentation(row);
-        const previousTransferPresentation = getPreviousRowTransferPresentation(row);
-
-        return {
+      sortedData.map((row) => ({
           operadorId: row.userId,
           operador: row.userName,
           setor: row.userSector,
@@ -636,16 +467,15 @@ export default function OperatorPerformanceReport({
           deltaFinalizados: row.chatsFinishedCount - row.previousChatsFinishedCount,
           pendenciasRetorno: row.pendingReturnsCount,
           pendenciasPeriodoAnterior: row.previousPendingReturnsCount,
-          transferenciasRealizadas: transferPresentation.sent,
-          transferenciasPeriodoAnterior: previousTransferPresentation.sent,
-          transferenciasRecebidas: transferPresentation.received,
-          transferenciasRecebidasPeriodoAnterior: previousTransferPresentation.received,
+          transferenciasRealizadas: observedCount(row.transfersSentCount),
+          transferenciasPeriodoAnterior: observedCount(row.previousTransfersSentCount),
+          transferenciasRecebidas: observedCount(row.transfersReceivedCount),
+          transferenciasRecebidasPeriodoAnterior: observedCount(row.previousTransfersReceivedCount),
           tempoMedioPrimeiraResposta: formatDuration(row.averageFirstResponseSeconds),
           tempoPrimeiraRespostaAnterior: formatDuration(row.previousAverageFirstResponseSeconds),
           tempoMedioAtendimento: formatDuration(row.averageHandlingSeconds),
           tempoAtendimentoAnterior: formatDuration(row.previousAverageHandlingSeconds),
-        };
-      }),
+      })),
     [sortedData],
   );
 
@@ -680,8 +510,8 @@ export default function OperatorPerformanceReport({
     (value) => formatNumber(value),
   );
   const transferComparison = getComparisonBadge(
-    currentTransferPresentation.sent,
-    previousTransferPresentation.sent,
+    currentTransfersSent,
+    previousTransfersSent,
     "lower",
     (value) => formatNumber(value),
   );
@@ -724,7 +554,10 @@ export default function OperatorPerformanceReport({
             <button
               type="button"
               disabled={exportDisabled}
-              onClick={() => exportToCsv("performance-por-operador.csv", exportRows)}
+              onClick={() => {
+                const columns = Object.keys(exportRows[0] ?? {});
+                downloadReportCsv("performance-por-operador.csv", columns, exportRows.map(Object.values));
+              }}
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Exportar CSV
@@ -791,9 +624,11 @@ export default function OperatorPerformanceReport({
         />
         <KpiCard
           label="Transf. feitas"
-          value={currentTransferPresentation.sent}
-          helper={`${currentTransferPresentation.received} recebidas no período · leitura estimada temporária`}
-          tooltip="Estimativa temporária de transferências enviadas para apresentação executiva. O texto auxiliar mostra a estimativa de transferências recebidas no mesmo período até que o histórico consolidado esteja disponível."
+          value={currentTransfersSent ?? "—"}
+          helper={currentTransfersReceived === null
+            ? "Quantidade recebida indisponível"
+            : `${formatNumber(currentTransfersReceived)} recebidas no período`}
+          tooltip="Transferências registradas no histórico do período. O valor principal mostra as enviadas e o texto abaixo mostra as recebidas."
           accentClass="bg-rose-600"
           comparison={transferComparison}
         />
@@ -1065,7 +900,6 @@ export default function OperatorPerformanceReport({
                   );
                   const pendingRate = getPendingRate(row);
                   const responseCritical = (row.averageFirstResponseSeconds || 0) > 900;
-                  const transferPresentation = getRowTransferPresentation(row);
 
                   return (
                     <tr
@@ -1123,9 +957,9 @@ export default function OperatorPerformanceReport({
                       </td>
                       <td className="px-3 py-2.5">{formatDuration(row.averageHandlingSeconds)}</td>
                       <td className="px-3 py-2.5">
-                        {transferPresentation.sent}
+                        {formatNumber(observedCount(row.transfersSentCount))}
                         <span className="ml-1 text-[11px] text-slate-400">
-                          / {transferPresentation.received}
+                          / {formatNumber(observedCount(row.transfersReceivedCount))}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-center">

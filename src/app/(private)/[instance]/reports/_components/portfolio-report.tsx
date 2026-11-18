@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button } from "@mui/material";
 import { Download } from "lucide-react";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
@@ -99,6 +99,14 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
   const [retry, setRetry] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const exportInProgress = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const load = definition.load;
   useEffect(() => {
     if (!auth) return;
@@ -126,20 +134,22 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
     validate: (filters) =>
       validateReportPeriod(filters.period) ??
       (catalog?.portfolios.length ? null : "Nenhuma carteira disponível."),
-    execute: (filters, signal) => {
+    execute: async (filters, signal) => {
       if (!catalog) throw new Error("Aguarde o carregamento das carteiras.");
-      return definition.run(auth, filters, catalog, signal);
+      return { data: await definition.run(auth, filters, catalog, signal), catalog };
     },
   });
   const exportDisabled = form.locked || exporting;
   const { applied } = form;
 
   async function download(format: "pdf" | "csv") {
-    if (!applied || !catalog || exportDisabled) return;
+    if (!applied || !form.result || exportDisabled || exportInProgress.current) return;
+    exportInProgress.current = true;
     setExporting(true);
     setExportError(null);
     try {
-      const file = await definition.download(auth, applied, catalog, format);
+      const file = await definition.download(auth, applied, form.result.catalog, format);
+      if (!mounted.current) return;
       downloadReportFile(
         definition.id +
           "-" +
@@ -151,9 +161,10 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
         file,
       );
     } catch (error) {
-      setExportError(sanitizeErrorMessage(error));
+      if (mounted.current) setExportError(sanitizeErrorMessage(error) ?? "Falha ao exportar.");
     } finally {
-      setExporting(false);
+      exportInProgress.current = false;
+      if (mounted.current) setExporting(false);
     }
   }
 
@@ -199,6 +210,7 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
       )}
       <ReportFormControls
         form={form}
+        cancelable
         period={form.draft.period}
         setPeriod={(period) => form.setDraft({ ...form.draft, period })}
         disabled={!catalog?.portfolios.length}
@@ -227,7 +239,9 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
           applied
             ? [
                 reportPeriodLabel(applied.period),
-                reportSelectionLabel("Carteiras", applied.portfolios),
+                applied.portfolios.length
+                  ? reportSelectionLabel("Carteiras", applied.portfolios)
+                  : `Carteiras disponíveis na consulta (${form.result?.catalog.portfolios.length ?? 0})`,
                 reportSelectionLabel("Operadores", applied.operators),
                 ...definition.labels(applied.mode),
               ]
@@ -235,7 +249,14 @@ function PortfolioReportContent<M, C extends PortfolioCatalog, R>({
         }
       />
       {exportError && <Alert severity="error">{exportError}</Alert>}
-      {form.result && definition.render(form.result, () => void download("csv"), exportDisabled)}
+      {form.result && (
+        <>
+          <p className="ip-report-muted text-xs">
+            PDF e CSV fazem uma nova consulta com o escopo aplicado.
+          </p>
+          {definition.render(form.result.data, () => void download("csv"), exportDisabled)}
+        </>
+      )}
     </ReportPageShell>
   );
 }

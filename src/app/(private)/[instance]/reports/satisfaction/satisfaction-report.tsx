@@ -6,7 +6,7 @@ import { Alert, Tab, Tabs } from "@mui/material";
 import { AuthContext } from "@/app/auth-context";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { ReportFormControls, ReportQueryStatus } from "@/components/reports/ReportFormControls";
-import { ReportResultTable, type ReportChartType } from "@/components/reports/ReportResults";
+import { ReportResultTable } from "@/components/reports/ReportResults";
 import {
   defaultOperatorReportFilters,
   operatorFiltersLabels,
@@ -42,14 +42,19 @@ const csvHeaders = [
 ];
 
 function ratings(row: SatisfactionSurveyAnalyticalRow) {
-  return questions.map((question) => row.answers?.[question]?.rating ?? null);
+  return questions.map((question) => {
+    const rating = row.answers?.[question]?.rating;
+    if (rating == null) return null;
+    if (rating === 99) return "Não se aplica";
+    return Number.isInteger(rating) && rating >= 1 && rating <= 10 ? rating : "Fora de escala";
+  });
 }
 
 export default function SatisfactionReport() {
   const { instance, token, user } = useContext(AuthContext);
   const scope = `${instance}:${user?.CODIGO ?? ""}:satisfaction`;
   const [view, setView] = useState<"analytical" | "synthetic">("analytical");
-  const [chartType, setChartType] = useState<ReportChartType>("bar");
+
   const form = useReportForm({
     scope,
     defaults: defaultOperatorReportFilters,
@@ -60,6 +65,13 @@ export default function SatisfactionReport() {
         data: {
           analytical: SatisfactionSurveyAnalyticalRow[];
           synthetic: SatisfactionSurveySyntheticRow[];
+          metadata?: {
+            unknownDatesExcludedFromPeriod: boolean;
+            missingDateCount: number;
+            unverifiedModernIdMatchCount: number;
+            unresolvedAssociationCount: number;
+            conflictingAnswerCount?: number;
+          };
         };
       }>(`${REPORTS_URL}/api/reports/satisfaction-survey`, {
         headers: { authorization: `Bearer ${token}` },
@@ -71,6 +83,19 @@ export default function SatisfactionReport() {
   });
 
   const data = form.result;
+  const metadata = data?.metadata;
+  const notices = [
+    "O período segue a data de encerramento no horário de Brasília. As médias usam notas de 1 a 10.",
+    metadata?.unknownDatesExcludedFromPeriod && metadata.missingDateCount > 0
+      ? `${metadata.missingDateCount} pesquisas na base sem data de encerramento ficaram fora do recorte.`
+      : null,
+    (metadata?.unverifiedModernIdMatchCount ?? 0) > 0
+      ? "O vínculo com atendimento e operador usa o ID disponível. A autoria histórica ainda precisa de confirmação."
+      : null,
+    (metadata?.conflictingAnswerCount ?? 0) > 0
+      ? `${metadata?.conflictingAnswerCount} respostas conflitantes na base ficaram fora da média.`
+      : null,
+  ].filter((notice): notice is string => notice !== null);
   return (
     <ReportPageShell
       instance={instance}
@@ -80,6 +105,7 @@ export default function SatisfactionReport() {
     >
       <ReportFormControls
         form={form}
+        cancelable
         period={form.draft.period}
         disabled={!token}
         setPeriod={(period) => form.setDraft((current) => ({ ...current, period }))}
@@ -92,9 +118,13 @@ export default function SatisfactionReport() {
           showSectors={false}
         />
       </ReportFormControls>
-      <ReportQueryStatus query={form} labels={operatorFiltersLabels(form.applied, false)} />
+      <ReportQueryStatus
+        query={form}
+        labels={operatorFiltersLabels(form.applied, false)}
+        notices={data ? notices : undefined}
+      />
       {data && (
-        <div className="grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="ip-report-panel grid min-w-0 gap-4">
           <Tabs
             value={view}
             onChange={(_, next) => setView(next)}
@@ -104,11 +134,7 @@ export default function SatisfactionReport() {
             <Tab value="synthetic" label="Resumo por pergunta" />
           </Tabs>
           {view === "synthetic" ? (
-            <SatisfactionSurveySyntheticView
-              synthetic={data.synthetic}
-              chartType={chartType}
-              onChartTypeChange={setChartType}
-            />
+            <SatisfactionSurveySyntheticView synthetic={data.synthetic} />
           ) : data.analytical.length === 0 ? (
             <Alert severity="info">Nenhuma resposta para os filtros aplicados.</Alert>
           ) : (
@@ -123,7 +149,11 @@ export default function SatisfactionReport() {
                   row.operatorName ?? row.operatorId,
                   row.contactName,
                   row.contactPhone,
-                  row.finishedAt ? new Date(row.finishedAt).toLocaleString("pt-BR") : null,
+                  row.finishedAt
+                    ? new Date(row.finishedAt).toLocaleString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                      })
+                    : null,
                   ...ratings(row),
                 ],
                 search: [

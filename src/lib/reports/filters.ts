@@ -62,7 +62,8 @@ export function reportPeriodShortcut(id: string, now = new Date()): ReportPeriod
 export function csvContent(headers: string[], rows: unknown[][]) {
   const cell = (value: unknown) => {
     let text = String(value ?? "");
-    if (/^[=+@-]/.test(text) && typeof value !== "number") text = `'${text}`;
+    if (typeof value !== "number" && /^[\t\r\n]|^[\s\uFEFF]*[=+@\-＝＋＠－]/u.test(text))
+      text = `'${text}`;
     return `"${text.replace(/"/g, '""')}"`;
   };
   return "\uFEFF" + [headers, ...rows].map((row) => row.map(cell).join(";")).join("\r\n");
@@ -80,6 +81,8 @@ export function downloadReportFile(filename: string, blob: Blob) {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

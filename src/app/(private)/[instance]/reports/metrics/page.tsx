@@ -3,22 +3,21 @@ import { normalizeReportSearch } from "@/lib/reports/catalog";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { CrmFilters, CrmTableHead, useCrmQueryState } from "@/lib/ui-system";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { getMetrics, deleteMetric } from "@/lib/reports/api";
+import { Alert, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { CrmDialog } from "@/lib/ui-system/crm-dialog";
+import { AuthContext } from "@/app/auth-context";
 import { Metric } from "@/types/reports";
 import { useParams, useRouter } from "next/navigation";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import IconButton from "@mui/material/IconButton";
-import Typography from "@mui/material/Typography";
 import CircularProgress from "@mui/material/CircularProgress";
 import Table from "@mui/material/Table";
-import TableHead from "@mui/material/TableHead";
 import TableBody from "@mui/material/TableBody";
 import TableRow from "@mui/material/TableRow";
 import TableCell from "@mui/material/TableCell";
 import { Add as AddIcon } from "@/lib/ui-system/crm-icons";
-import { Delete as DeleteIcon } from "@/lib/ui-system/crm-icons";
 
 const VIZ_LABELS: Record<string, string> = {
   bar: "Barra",
@@ -30,26 +29,56 @@ const VIZ_LABELS: Record<string, string> = {
 
 export default function MetricsPage() {
   const { instance } = useParams<{ instance: string }>();
+  const { user } = useContext(AuthContext);
+  return <MetricsList key={instance + ":" + user?.CODIGO} instance={instance} />;
+}
+
+function MetricsList({ instance }: { instance: string }) {
   const router = useRouter();
   const [metrics, setMetrics] = useState<Metric[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [target, setTarget] = useState<Metric | null>(null);
+  const [request, setRequest] = useState(0);
+  function refresh() {
     setLoading(true);
-    const data = await getMetrics().catch(() => [] as Metric[]);
-    setMetrics(data);
-    setLoading(false);
-  };
+    setError(null);
+    setRequest((current) => current + 1);
+  }
 
   useEffect(() => {
-    load();
-  }, []);
+    const controller = new AbortController();
+    void getMetrics(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setMetrics(items);
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted)
+          setError(cause instanceof Error ? cause.message : "Falha ao carregar as métricas.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [request]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Remover esta métrica?")) return;
-    await deleteMetric(id).catch(() => null);
-    setMetrics((prev) => prev.filter((m) => m.id !== id));
-  };
+  async function handleDelete() {
+    if (!target || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteMetric(target.id);
+      setMetrics((previous) => previous.filter((metric) => metric.id !== target.id));
+      setTarget(null);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : "Falha ao excluir a métrica.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const [filters, setFilters] = useCrmQueryState<Record<string, string>>("report-metrics-list", {});
   const filtered = metrics.filter(
@@ -79,15 +108,21 @@ export default function MetricsPage() {
         fields={[{ key: "name", label: "Pesquisar por nome ou descrição" }]}
         values={filters}
         onApply={setFilters}
-        onRefresh={() => void load()}
+        onRefresh={refresh}
         loading={loading}
       />
       {loading ? (
         <div className="ip-crud-state">
           <CircularProgress size={24} />
         </div>
+      ) : error ? (
+        <Alert severity="error" action={<Button onClick={refresh}>Tentar novamente</Button>}>
+          {error}
+        </Alert>
       ) : filtered.length === 0 ? (
-        <div className="ip-crud-record ip-crud-state">Nenhuma métrica encontrada.</div>
+        <div className="ip-crud-record ip-crud-state">
+          {filters.name ? "Nenhuma métrica corresponde à busca." : "Nenhuma métrica cadastrada."}
+        </div>
       ) : (
         <div className="ip-crud-table">
           <Table>
@@ -111,7 +146,14 @@ export default function MetricsPage() {
                     />
                   </TableCell>
                   <TableCell data-label="Ações" align="right">
-                    <Button color="error" onClick={() => void handleDelete(m.id)}>
+                    <Button
+                      color="error"
+                      aria-label={"Excluir " + m.name}
+                      onClick={() => {
+                        setDeleteError(null);
+                        setTarget(m);
+                      }}
+                    >
                       Excluir
                     </Button>
                   </TableCell>
@@ -121,6 +163,37 @@ export default function MetricsPage() {
           </Table>
         </div>
       )}
+      <CrmDialog
+        open={!!target}
+        onClose={() => {
+          if (!deleting) setTarget(null);
+        }}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Excluir métrica</DialogTitle>
+        <DialogContent>
+          <p>Confirme a exclusão de {target?.name}.</p>
+          {deleteError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {deleteError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setTarget(null)}>
+            Cancelar
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDelete()}
+          >
+            {deleting ? "Excluindo…" : "Excluir"}
+          </Button>
+        </DialogActions>
+      </CrmDialog>
     </ReportPageShell>
   );
 }

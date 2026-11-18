@@ -99,7 +99,7 @@ const definition = {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
-              ["Clientes na base", data.summary.totalClientes],
+              ["Clientes com atividade no período", data.summary.totalClientes],
               ["Ligações", data.summary.totalLigacoes],
               ["Contatos por telefone", data.summary.totalContatosLigacao],
               ["Contatos por WhatsApp", data.summary.totalContatosWhatsapp],
@@ -110,15 +110,19 @@ const definition = {
           ).map(([label, value]) => (
             <div
               key={label}
-              className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
+              className="ip-report-panel"
             >
-              <p className="text-sm text-slate-600 dark:text-slate-400">{label}</p>
+              <p className="ip-report-muted text-sm">{label}</p>
               <p className="mt-2 text-2xl font-semibold tabular-nums">
                 {(value ?? 0).toLocaleString("pt-BR")}
               </p>
             </div>
           ))}
         </div>
+        <p className="ip-report-muted text-sm">
+          “Nunca contatados” e “Clientes desativados” consideram a carteira, independentemente do
+          período e operador. O tipo de atendimento filtra a distribuição e a série por dia.
+        </p>
         {data.timeline.length > 0 && (
           <ReportResultChart
             title="Contatos ao longo do período"
@@ -134,6 +138,7 @@ const definition = {
           title="Resultados por tipo de atendimento"
           searchHint="Tipo ou resultado"
           onExport={exportCsv}
+          exportDescription="O CSV contém a distribuição por tipo de atendimento."
           exportDisabled={exportDisabled}
           columns={[
             { label: "Atendimento" },

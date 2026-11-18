@@ -55,3 +55,10 @@ it("exports accented text, quoted separators and numerical values without spread
   expect(csv).toContain('"João; ""Teste""";"7"');
   expect(csv).toContain('"\'=SOMA(1;1)";"-2"');
 });
+
+it("guards spreadsheet formulas preceded by whitespace or full-width symbols", () => {
+  const csv = csvContent(["A", "B"], [["  \t=SOMA(1;1)", "＝1+1"], [-7, 0]]);
+  expect(csv).toContain("'  \t=SOMA(1;1)");
+  expect(csv).toContain("'＝1+1");
+  expect(csv).toContain('"-7";"0"');
+});

@@ -48,7 +48,7 @@ export const ChatsReportContext = createContext<IChatsReportContext>({} as IChat
 
 export default function ChatsReportProvider({ children }: IChatsReportProviderProps) {
   const { socket } = useContext(SocketContext);
-  const { token } = useContext(AuthContext);
+  const { token, user } = useContext(AuthContext);
   const pathname = usePathname();
   const instance = useMemo(() => pathname.split("/")[1], [pathname]);
   const [reports, setReports] = useState<Array<ChatsReport & { progress: number }>>([]);
@@ -56,7 +56,8 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
   const [history, setHistory] = useState({ key: "", loading: true, error: null as string | null });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((previous) => previous + 1), []);
-  const key = String(version) + instance;
+  const scope = instance + ":" + user?.CODIGO;
+  const key = scope + ":" + version;
 
   const deleteReport = useCallback(async (id: number) => {
     try {
@@ -117,7 +118,7 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
   useEffect(() => {
     if (!token) return;
     let active = true;
-    reportsService.setAuth("Bearer " + token.replace(/^Bearer\s+/i, ""));
+    reportsService.setAuth(token.replace(/^(?:Bearer\s+)+/i, ""));
     reportsService
       .getChatsReports()
       .then((results) => {
@@ -126,8 +127,10 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
           const observed = new Map(previous.map((report) => [report.id, report]));
           return results.map((report) => {
             const local = observed.get(report.id);
-            if (report.status === "pending" && local) return local;
-            return { ...report, progress: report.status === "pending" ? 0 : 100 };
+            if ((report.status === "pending" || report.status === "processing") && local) {
+              return { ...report, progress: local.progress };
+            }
+            return { ...report, progress: report.status === "completed" ? 100 : 0 };
           });
         });
         setHistory({ key, loading: false, error: null });
@@ -143,7 +146,7 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
   useEffect(() => {
     if (!token) return;
     let active = true;
-    usersService.setAuth("Bearer " + token.replace(/^Bearer\s+/i, ""));
+    usersService.setAuth(token.replace(/^(?:Bearer\s+)+/i, ""));
     void usersService
       .getUsers()
       .then((response) => {
@@ -156,6 +159,13 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
       active = false;
     };
   }, [instance, token]);
+
+  const inProgress = reports.some((report) => report.status === "pending" || report.status === "processing");
+  useEffect(() => {
+    if (!inProgress || !token) return;
+    const timer = window.setInterval(reload, 15_000);
+    return () => window.clearInterval(timer);
+  }, [inProgress, reload, token]);
 
   useEffect(() => {
     const CHATS_REPORT_ROOM = "reports:chats";
@@ -179,7 +189,7 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
       value={{
         deleteReport,
         generateReport,
-        reports,
+        reports: token && history.key.startsWith(scope + ":") ? reports : [],
         loading: history.key !== key || history.loading,
         error: history.key === key ? history.error : null,
         reload,
