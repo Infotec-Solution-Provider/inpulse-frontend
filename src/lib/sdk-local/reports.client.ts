@@ -1,5 +1,5 @@
 import ApiClient from "./api-client";
-import { ChatsReport, ExecuteSqlReportOptions, ExportSqlReportOptions, GenerateChatsReportOptions, SQLReportRow } from "./types/reports.types";
+import { ChatsReportStatus, ChatsReport, ExecuteSqlReportOptions, ExportSqlReportOptions, GenerateChatsReportOptions, SQLReportRow } from "./types/reports.types";
 import { DataResponse, MessageResponse } from "./types/response.types";
 
 /**
@@ -19,6 +19,18 @@ export default class ReportsClient extends ApiClient {
 		const { data: res } =
 			await this.ax.get<DataResponse<Array<ChatsReport>>>(url);
 
+		return res.data;
+	}
+
+	public async getChatsReportsPage(page: number, status: "all" | ChatsReportStatus, signal?: AbortSignal) {
+		const { data: res } = await this.ax.get<DataResponse<{ items: ChatsReport[]; hasNext: boolean } | ChatsReport[]>>(
+			"/api/reports/chats",
+			{ params: { page, ...(status === "all" ? {} : { status }) }, signal },
+		);
+		if (Array.isArray(res.data)) {
+			const matching = res.data.filter((item) => status === "all" || status === item.status);
+			return { items: matching.slice((page - 1) * 25, page * 25), hasNext: matching.length > page * 25 };
+		}
 		return res.data;
 	}
 

@@ -242,6 +242,7 @@ test("Generated reports load metadata before execution and validate required fil
 
 test("Chat export submits one file request and filters searchable history", async ({ page }) => {
   const requests: unknown[] = [];
+  const historyRequests: URLSearchParams[] = [];
   const downloadAuthorizations: string[] = [];
   const completed = {
     id: 81,
@@ -282,7 +283,12 @@ test("Chat export submits one file request and filters searchable history", asyn
       requests.push(route.request().postDataJSON());
       return json(route, pending);
     }
-    return json(route, requests.length ? [pending, completed] : [completed]);
+    const params = new URL(route.request().url()).searchParams;
+    historyRequests.push(params);
+    const status = params.get("status");
+    const items =
+      status === "completed" ? [completed] : requests.length ? [pending, completed] : [completed];
+    return json(route, { items, hasNext: false });
   });
   await page.goto(base);
   await page.getByRole("button", { name: "Exportação", exact: true }).click();
@@ -302,7 +308,13 @@ test("Chat export submits one file request and filters searchable history", asyn
   expect(requests).toEqual([
     { startDate: "2026-11-01", endDate: "2026-11-03", userId: "*", format: "txt" },
   ]);
-  await page.getByRole("textbox", { name: "Pesquisar nos resultados" }).fill("txt");
+  await page.getByRole("textbox", { name: "Buscar nesta página" }).fill("txt");
   await expect(page.getByRole("cell", { name: "TXT", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Baixar", exact: true })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Buscar nesta página" }).clear();
+  await page.getByRole("combobox", { name: "Situação do arquivo" }).click();
+  await page.getByRole("option", { name: "Finalizado" }).click();
+  await expect(page.getByRole("button", { name: "Baixar", exact: true })).toBeVisible();
+  expect(historyRequests.at(-1)?.get("page")).toBe("1");
+  expect(historyRequests.at(-1)?.get("status")).toBe("completed");
 });

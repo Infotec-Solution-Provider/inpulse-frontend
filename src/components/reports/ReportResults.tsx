@@ -47,6 +47,8 @@ export function ReportResultTable({
   columns,
   rows,
   searchHint,
+  searchLabel = "Pesquisar nos resultados",
+  externalPagination = false,
   exportDisabled,
   onExport,
   title = "Resultados",
@@ -56,6 +58,8 @@ export function ReportResultTable({
   columns: ResultColumn[];
   rows: ResultRow[];
   searchHint: string;
+  searchLabel?: string;
+  externalPagination?: boolean;
   exportDisabled: boolean;
   onExport?: () => void;
   title?: string;
@@ -125,7 +129,7 @@ export function ReportResultTable({
       </div>
       <TextField
         size="small"
-        label="Pesquisar nos resultados"
+        label={searchLabel}
         placeholder={searchHint}
         value={search}
         onChange={(event) => {
@@ -187,7 +191,10 @@ export function ReportResultTable({
             </tr>
           </thead>
           <tbody>
-            {filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize).map((row) => (
+            {(externalPagination
+              ? filtered
+              : filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
+            ).map((row) => (
               <tr key={row.key}>
                 {row.cells.map((value, index) => (
                   <td
@@ -209,32 +216,34 @@ export function ReportResultTable({
             : "Nenhum registro no recorte aplicado."}
         </p>
       )}
-      <TablePagination
-        component="div"
-        count={filtered.length}
-        page={currentPage}
-        rowsPerPage={pageSize}
-        rowsPerPageOptions={[10, 25, 50]}
-        onPageChange={(_, next) => setPage(next)}
-        onRowsPerPageChange={(event) => {
-          setPageSize(Number(event.target.value));
-          setPage(0);
-        }}
-        labelRowsPerPage="Por página"
-        labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`}
-        getItemAriaLabel={(type) =>
-          ({
-            first: "Primeira página",
-            previous: "Página anterior",
-            next: "Próxima página",
-            last: "Última página",
-          })[type]
-        }
-        sx={{
-          ".MuiTablePagination-toolbar": { flexWrap: "wrap", justifyContent: "flex-end", pl: 0 },
-          ".MuiTablePagination-spacer": { display: "none" },
-        }}
-      />
+      {!externalPagination && (
+        <TablePagination
+          component="div"
+          count={filtered.length}
+          page={currentPage}
+          rowsPerPage={pageSize}
+          rowsPerPageOptions={[10, 25, 50]}
+          onPageChange={(_, next) => setPage(next)}
+          onRowsPerPageChange={(event) => {
+            setPageSize(Number(event.target.value));
+            setPage(0);
+          }}
+          labelRowsPerPage="Por página"
+          labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`}
+          getItemAriaLabel={(type) =>
+            ({
+              first: "Primeira página",
+              previous: "Página anterior",
+              next: "Próxima página",
+              last: "Última página",
+            })[type]
+          }
+          sx={{
+            ".MuiTablePagination-toolbar": { flexWrap: "wrap", justifyContent: "flex-end", pl: 0 },
+            ".MuiTablePagination-spacer": { display: "none" },
+          }}
+        />
+      )}
     </section>
   );
 }
