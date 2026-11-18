@@ -253,3 +253,158 @@
     min-height: 44px;
   }
 }
+
+.attendance-queue-stack {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+.ip-attendance .attendance-queue-stack > .attendance-sidebar {
+  height: auto;
+  flex: 1;
+}
+.attendance-sidebar-preferences,
+.attendance-appointment-options {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--ip-muted);
+}
+.attendance-sidebar-preferences {
+  margin-block-start: auto;
+  padding-inline: 6px;
+  border-block-start: 1px solid var(--ip-border-subtle);
+}
+.attendance-sidebar-preferences button {
+  color: var(--ip-muted);
+}
+.attendance-appointment-options {
+  padding-inline: 8px;
+  font-size: 12px;
+  border-block-end: 1px solid var(--ip-border-subtle);
+}
+.attendance-view-check {
+  display: inline-flex;
+  margin-inline-start: auto;
+  padding-inline-start: 20px;
+  min-width: 35px;
+  color: var(--ip-accent, currentColor);
+}
+.attendance-call-contact {
+  color: var(--ip-muted);
+  font-size: 12px;
+}
+.attendance-workspace {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.attendance-integrated-details:not([hidden]) {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  max-height: 38%;
+  overflow: auto;
+  background: var(--ip-surface);
+  border: 1px solid var(--ip-border-subtle);
+  border-radius: 10px;
+}
+.attendance-inline-appointment:not([hidden]) {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.attendance-inline-appointment > div {
+  width: 100%;
+}
+.attendance-integrated-details[data-appointment-open="true"] {
+  overflow: hidden;
+}
+.attendance-inline-appointment header {
+  padding: 10px;
+}
+.attendance-inline-appointment header .MuiChip-root {
+  max-width: 100%;
+  height: auto;
+}
+.attendance-inline-appointment header > div:first-child > div:first-child > div:first-child {
+  flex-wrap: wrap;
+}
+.attendance-customer {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.attendance-customer h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+.attendance-customer p {
+  color: var(--ip-muted);
+  font-size: 12px;
+}
+.attendance-customer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.attendance-channel-filter {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  padding-inline: 10px;
+  gap: 9px;
+  border-block-end: 1px solid var(--ip-border-subtle);
+}
+.attendance-channel-filter button {
+  padding: 5px 4px;
+  min-height: 34px;
+  color: var(--ip-muted);
+  font-size: 12px;
+  border-block-end: 2px solid transparent;
+}
+.attendance-channel-filter button:hover,
+.attendance-channel-filter button[aria-pressed="true"] {
+  color: var(--ip-accent);
+}
+.attendance-channel-filter button[aria-pressed="true"] {
+  border-block-end-color: var(--ip-accent);
+  font-weight: 600;
+}
+.ip-attendance .attendance-sidebar > [hidden] {
+  display: none;
+}
+@media (min-width: 1140px) {
+  .ip-attendance[data-attendance-view="integrated"] {
+    grid-template-columns: clamp(278px, 23%, 312px) minmax(0, 1fr);
+  }
+  .ip-attendance[data-attendance-view="integrated"] .attendance-workspace {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .attendance-integrated-details:not([hidden]) {
+    flex: 0 0 clamp(208px, 19vw, 258px);
+    max-height: none;
+  }
+}
+@media (max-width: 1139px) {
+  .attendance-integrated-details[data-appointment-open="true"] {
+    flex: 1 1 0;
+  }
+  .attendance-workspace[data-has-chat="false"] .attendance-integrated-details {
+    max-height: none;
+  }
+}
+@media (pointer: coarse) {
+  .attendance-channel-filter button { min-height: 44px; }
+}

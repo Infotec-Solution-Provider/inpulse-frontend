@@ -7,7 +7,7 @@ const artifacts = resolve(
 );
 const rows = (page: Page) => page.getByTestId("chat-menu-item");
 const draft = (page: Page) => page.getByRole("textbox", { name: "Mensagem", exact: true });
-async function open(page: Page, width = 1440, height = 900) {
+async function open(page: Page, width = 1440, height = 900, fixture = "") {
   await page.setViewportSize({ width, height });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -20,7 +20,7 @@ async function open(page: Page, width = 1440, height = 900) {
       ? route.continue()
       : route.abort();
   });
-  await page.goto("/tests/attendance-ui/index.html");
+  await page.goto(`/tests/attendance-ui/index.html${fixture}`);
   await expect(page.getByRole("heading", { name: "Conversas", exact: true })).toBeVisible();
   await expect(rows(page)).toHaveCount(4);
   await page.evaluate(() => document.fonts.ready);
@@ -39,6 +39,123 @@ async function noOverflow(page: Page) {
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
 }
+
+test("view options keep the call and WhatsApp draft while switching layouts on desktop and mobile", async ({ page }) => {
+  const errors = await open(page, 1440, 900, "?integrated-fixture");
+  const area = page.getByRole("region", { name: "Área de atendimento", exact: true });
+  const controls = page.getByRole("region", { name: "Telefone web", exact: true });
+  const queueOptions = page.getByRole("button", { name: "Opções de visualização", exact: true });
+  const layoutMenu = page.getByRole("menu", { name: "Visualização do atendimento", exact: true });
+  const chatOptions = page.getByRole("button", { name: "Ações da conversa com Ana Souza", exact: true });
+  const chatMenu = page.getByRole("menu", { name: "Ações da conversa", exact: true });
+  const draftText = "Mensagem durante a chamada";
+
+  await expect(area).toHaveAttribute("data-attendance-view", "classic");
+  await expect(page.getByRole("combobox", { name: "Visualização do atendimento" })).toHaveCount(0);
+  await queueOptions.focus();
+  await page.keyboard.press("Enter");
+  await expect(layoutMenu.getByRole("menuitemradio", { name: "Clássico" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(layoutMenu).toBeHidden();
+  await expect(queueOptions).toBeFocused();
+
+  await selectAna(page);
+  await draft(page).fill(draftText);
+
+  await queueOptions.click();
+  await layoutMenu.getByRole("menuitemradio", { name: "Integrado" }).click();
+  await expect(area).toHaveAttribute("data-attendance-view", "integrated");
+  await expect(page.getByRole("region", { name: "Ficha do cliente", exact: true })).toContainText("Ana Souza");
+  await expect(page.getByText("Contato realizado · 1min 1s")).toBeVisible();
+  const history = page.getByRole("group", { name: "Canal do histórico" });
+  await history.getByRole("button", { name: "Ligações" }).click();
+  await expect(page.getByText("Olá! Preciso acompanhar meu atendimento.")).toHaveCount(0);
+  await history.getByRole("button", { name: "Tudo" }).click();
+  await expect(page.getByText("Olá! Preciso acompanhar meu atendimento.")).toBeVisible();
+
+  const queue = page.getByRole("group", { name: "Canal da fila" });
+  const conversations = queue.getByRole("button", { name: "Conversas" });
+  await conversations.click();
+  await expect(conversations).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abrir próxima ligação: Ana da fila" })).toBeHidden();
+  const telephony = queue.getByRole("button", { name: "Telefonia" });
+  await telephony.click();
+  await expect(telephony).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page).first()).toBeHidden();
+  await expect(queueOptions).toBeVisible();
+  await page.getByRole("button", { name: "Abrir próxima ligação: Ana da fila" }).click();
+  const appointment = page.getByRole("complementary", { name: "Dados do atendimento" });
+  await expect(appointment).toContainText("Retorno de pós-venda");
+  await expect(draft(page)).toHaveValue(draftText);
+
+  const phoneQueue = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
+  await phoneQueue.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
+  await expect(phoneQueue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
+  await appointment.getByRole("button", { name: /Iniciar liga/ }).click();
+  await expect.poll(() => page.evaluate(() => window.phoneHarness.calls.length)).toBe(1);
+  await page.evaluate(() => window.phoneHarness.session?.emit("confirmed"));
+  await expect(page.getByRole("region", { name: "Conversa com Ana Souza", exact: true })
+    .getByRole("region", { name: "Telefone web", exact: true })).toBeVisible();
+  await controls.getByRole("button", { name: "Opções da ligação", exact: true }).click();
+  await page.getByText("Localizar conversa de WhatsApp", { exact: true }).click();
+  const contacts = page.getByRole("group", { name: "Contatos encontrados" });
+  await expect(contacts.getByRole("button")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(draft(page)).toHaveValue(draftText);
+  await controls.getByRole("button", { name: "Colocar em espera" }).click();
+  await expect(controls.getByRole("button", { name: "Retomar ligação" })).toBeVisible();
+  await controls.getByRole("button", { name: "Retomar ligação" }).click();
+
+  await appointment.getByRole("button", { name: "Fechar atendimento telefônico" }).click();
+  await queueOptions.click();
+  await expect(layoutMenu.getByRole("menuitemradio", { name: "Integrado" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await layoutMenu.getByRole("menuitemradio", { name: "Clássico" }).click();
+  await expect(area).toHaveAttribute("data-attendance-view", "classic");
+  await expect(controls.getByRole("button", { name: "Desligar", exact: true })).toBeVisible();
+  await expect(draft(page)).toHaveValue(draftText);
+  await queueOptions.click();
+  await layoutMenu.getByRole("menuitemradio", { name: "Integrado" }).click();
+  await expect(area).toHaveAttribute("data-attendance-view", "integrated");
+  await expect(controls.getByRole("button", { name: "Desligar", exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(queueOptions).toBeHidden();
+  await expect(page.getByRole("region", { name: "Ficha do cliente", exact: true })).toHaveCount(0);
+  await expect(draft(page)).toBeInViewport();
+  await chatOptions.click();
+  await expect(chatMenu.getByRole("menuitemradio", { name: "Integrado" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await chatMenu.getByRole("menuitemradio", { name: "Clássico" }).click();
+  await expect(area).toHaveAttribute("data-attendance-view", "classic");
+  await expect(controls.getByRole("button", { name: "Desligar", exact: true })).toBeVisible();
+  await expect(draft(page)).toHaveValue(draftText);
+  await chatOptions.click();
+  await chatMenu.getByRole("menuitemradio", { name: "Integrado" }).click();
+  await expect(area).toHaveAttribute("data-attendance-view", "integrated");
+  await expect(controls.getByRole("button", { name: "Desligar", exact: true })).toBeVisible();
+  await expect(draft(page)).toHaveValue(draftText);
+  expect(await page.evaluate(() => window.phoneHarness.calls.length)).toBe(1);
+  await noOverflow(page);
+
+  await controls.getByRole("button", { name: "Desligar", exact: true }).click();
+  await page.reload();
+  await expect(area).toHaveAttribute("data-attendance-view", "integrated");
+  await queueOptions.click();
+  await expect(layoutMenu.getByRole("menuitemradio", { name: "Integrado" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(errors).toEqual([]);
+});
 
 test("conversation type carousel navigates without applying filters and keeps keyboard focus visible", async ({
   page,

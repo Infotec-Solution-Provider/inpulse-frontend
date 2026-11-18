@@ -1,10 +1,11 @@
 "use client";
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 import ChatAttachmentPreview from "./chat-attachment-preview";
 import { ChatContext } from "./chat-context";
 import ChatHeader, { ChatContactInfoProps } from "./chat-header";
 import ChatMessagesList from "./chat-messages-list";
 import ChatSendMessageArea from "./chat-send-message-area";
+import type { AttendanceHistory } from "../integrated-call-history";
 
 export default function Chat({
   avatarUrl,
@@ -16,7 +17,12 @@ export default function Chat({
   customerId,
   startDate,
   onClose,
-}: ChatContactInfoProps & { onClose?: () => void }) {
+  attendanceHistory,
+  callBar,
+  viewOptions,
+  onOpenDialer,
+  customerPanel,
+}: ChatContactInfoProps & { attendanceHistory?: AttendanceHistory; callBar?: ReactNode }) {
   const { state, dispatch, isReadOnlyMode } = useContext(ChatContext);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -63,6 +69,9 @@ export default function Chat({
             customerId={customerId}
             startDate={startDate}
             onClose={onClose}
+            viewOptions={viewOptions}
+            onOpenDialer={onOpenDialer}
+            customerPanel={customerPanel}
           />
           {isReadOnlyMode && (
             <div className="ip-attendance-readonly" role="status">
@@ -70,6 +79,7 @@ export default function Chat({
             </div>
           )}
         </div>
+        {callBar}
       </div>
 
       <div
@@ -78,7 +88,7 @@ export default function Chat({
         onDragOver={handleDragOver}
         onPaste={handlePaste}
       >
-        <ChatMessagesList />
+        <ChatMessagesList attendanceHistory={attendanceHistory} />
       </div>
       {!isReadOnlyMode && state?.file && !state.sendAsAudio && (
         <div className="ip-attendance-attachment-slot">

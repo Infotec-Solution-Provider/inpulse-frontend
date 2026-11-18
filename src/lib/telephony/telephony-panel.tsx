@@ -54,7 +54,7 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
     placement === "floating"
       ? "fixed right-4 top-20 z-[1250] max-h-[calc(100dvh-14rem)] w-[330px] max-w-[calc(100vw-2rem)] shadow-xl"
       : "w-full min-w-0 shadow-sm";
-  const statusLabel = busy ? callPhaseLabels[state.phase] : labels[state.connection];
+  const statusLabel = busy ? (state.held ? "Em espera" : callPhaseLabels[state.phase]) : labels[state.connection];
   const connectionAction = state.connection === "ready" ? "Desconectar" : "Conectar telefonia";
   const connectionHint = state.extension ? `${statusLabel} · ${state.extension}` : statusLabel;
   const controlsVisible = !!(
@@ -135,9 +135,8 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
           {busy ? (
             <>
               <p className="text-sm">
-                <strong>{state.number}</strong>
-                <br />
-                {callPhaseLabels[state.phase]}
+                <strong>{state.number}</strong><br />
+                {statusLabel}
               </p>
               <div className="flex flex-wrap gap-2">
                 {state.phase === "incoming" && (
@@ -161,6 +160,11 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
                     aria-pressed={state.muted}
                   >
                     {state.muted ? "Ativar microfone" : "Mudo"}
+                  </Button>
+                )}
+                {state.phase === "active" && (state.held || state.holdPending) && (
+                  <Button size="small" variant="outlined" disabled={state.holdPending} onClick={phone.toggleHold}>
+                    {state.holdPending ? "Aguarde…" : "Retomar ligação"}
                   </Button>
                 )}
               </div>
