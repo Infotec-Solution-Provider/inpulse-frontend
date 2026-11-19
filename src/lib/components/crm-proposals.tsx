@@ -7,64 +7,26 @@ import CrmProposalsClient, {
   type ProposalList,
 } from "@/lib/sdk-local/crm-proposals.client";
 import {
-  CrmPage,
-  CrmToolbar,
-  FilterChipBar,
-  OperationalIconButton,
-  OperationalPanel,
-  UiIcon,
-} from "@/lib/ui-system";
-import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
-import {
   Alert,
   Box,
   Button,
-  Chip,
+  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  LinearProgress,
   MenuItem,
-  Paper,
   Stack,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TextField,
   Typography,
 } from "@mui/material";
-import { Printer } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
-
-const proposalPageSize = 50;
-const proposalFields = [
-  ["from", "Data inicial", "date"],
-  ["to", "Data final", "date"],
-  ["customerId", "Código do cliente", "number"],
-  ["erp", "Código ERP", "text"],
-  ["operatorId", "Código do operador", "number"],
-  ["campaignId", "Código da campanha", "number"],
-] as const;
-const proposalStatuses = {
-  all: "Todas",
-  open: "Abertas",
-  closed: "Fechadas",
-  cancelled: "Canceladas",
-};
-const proposalActions = [
-  ["UPDATE", "Alterar", "edit"],
-  ["CANCEL", "Cancelar", "clear"],
-  ["DELETE", "Excluir", "delete"],
-] as const;
-
-function displayDate(date: string) {
-  return date.split("-").reverse().join("/");
-}
 
 function proposalErrorMessage(error: unknown) {
   const detail = getCustomerSegmentsError(error);
@@ -87,17 +49,11 @@ export default function CrmProposalsPage() {
     [instance, token],
   );
   if (user?.NIVEL !== "ADMIN")
-    return (
-      <Alert severity="warning" sx={{ m: 3 }}>
-        Acesso restrito à supervisão administrativa.
-      </Alert>
-    );
+    return <Alert severity="warning">Acesso restrito à supervisão administrativa.</Alert>;
   return api ? (
     <ProposalPanel key={`${instance}:${user.CODIGO}:${token}`} api={api} />
   ) : (
-    <Alert severity="info" sx={{ m: 3 }}>
-      Aguarde a sessão.
-    </Alert>
+    <Alert severity="info">Aguarde a sessão.</Alert>
   );
 }
 export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
@@ -112,17 +68,12 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
     [data, setData] = useState<ProposalList | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const filterFormId = useId();
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Proposal | null>(null),
     [action, setAction] = useState<"UPDATE" | "CANCEL" | "DELETE">("UPDATE"),
     [value, setValue] = useState(""),
     [reason, setReason] = useState(""),
     [blocked, setBlocked] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false),
-    [historyId, setHistoryId] = useState(""),
-    [historyError, setHistoryError] = useState(""),
+  const [historyId, setHistoryId] = useState(""),
     [events, setEvents] = useState<ProposalEvent[] | null>(null),
     [report, setReport] = useState<string | null>(null);
   const active = useRef(true),
@@ -183,23 +134,15 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
     }
   }
   async function showHistory(id: number) {
-    setHistoryId(String(id));
-    setHistoryOpen(true);
-    setEvents(null);
-    setHistoryError("");
     setBusy(true);
     try {
       const result = await api.history(id);
       if (active.current) setEvents(result);
     } catch (e) {
-      if (active.current) setHistoryError(proposalErrorMessage(e));
+      if (active.current) setError(proposalErrorMessage(e));
     } finally {
       if (active.current) setBusy(false);
     }
-  }
-  function closeHistory() {
-    if (busy) return;
-    setHistoryOpen(false);
   }
   async function showReport() {
     setBusy(true);
@@ -215,163 +158,25 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
       if (active.current) setBusy(false);
     }
   }
-  const openAction = (row: Proposal, next: typeof action) => {
+  const open = (row: Proposal, next: typeof action) => {
     setSelected(row);
     setAction(next);
     setValue(row.value);
     setReason("");
   };
-  function openFilters() {
-    setDraft(filters);
-    setFiltersOpen(true);
-  }
-  const appliedFilters = [
-    ...proposalFields
-      .filter(([, , type]) => type !== "date")
-      .map(([key, label]) => ({
-        key,
-        label,
-        value: filters[key],
-        reset: undefined,
-      })),
-    {
-      key: "status" as const,
-      label: "Situação",
-      value: Object.entries(proposalStatuses).find(
-        ([value]) => value !== "all" && value === filters.status,
-      )?.[1],
-      reset: "all",
-    },
-  ].filter(({ value }) => Boolean(value));
-
   return (
-    <CrmPage
-      title="Gestão de propostas"
-      breadcrumbs={[{ label: "Usuários" }, { label: "Vendas" }, { label: "Propostas" }]}
-      actions={
-        <Button
-          variant="contained"
-          startIcon={<UiIcon icon={Printer} />}
-          disabled={busy || !data}
-          onClick={showReport}
-        >
-          Relatório para impressão
-        </Button>
-      }
-    >
-      <CrmToolbar>
-        <form
-          className="ip-crud-search"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFilters((current) => ({ ...current, erp: search || undefined, page: 1 }));
-          }}
-        >
-          <TextField
-            label="Buscar por código ERP"
-            size="small"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          <OperationalIconButton label="Buscar propostas" type="submit" disabled={busy}>
-            <UiIcon name="search" scale="toolbar" />
-          </OperationalIconButton>
-        </form>
-        <OperationalIconButton label="Filtros de propostas" onClick={openFilters} disabled={busy}>
-          <UiIcon name="filter" scale="toolbar" />
-        </OperationalIconButton>
-        <OperationalIconButton
-          label="Atualizar lista"
-          onClick={() => void refresh()}
-          disabled={busy}
-        >
-          <UiIcon name="refresh" scale="toolbar" />
-        </OperationalIconButton>
-        <Button
-          variant="outlined"
-          startIcon={<UiIcon name="clock" />}
-          disabled={busy}
-          onClick={() => {
-            setHistoryId("");
-            setEvents(null);
-            setHistoryError("");
-            setHistoryOpen(true);
-          }}
-        >
-          Histórico por código
-        </Button>
-      </CrmToolbar>
-      <Stack direction="row" alignItems="center" gap={1} useFlexGap flexWrap="wrap">
-        <Chip
-          size="small"
-          label={`Ligação: ${displayDate(filters.from)} a ${displayDate(filters.to)}`}
-        />
-        <FilterChipBar
-          items={appliedFilters.map(({ key, label, value, reset }) => ({
-            key,
-            label: `${label}: ${value}`,
-            onDelete: () => {
-              if (key === "erp") setSearch("");
-              setFilters((current) => ({ ...current, [key]: reset, page: 1 }));
-            },
-          }))}
-          onShowAll={openFilters}
-        />
-      </Stack>
-      <OperationalPanel
-        open={filtersOpen}
-        title="Filtros de propostas"
-        description="Selecione o período da ligação."
-        onClose={() => setFiltersOpen(false)}
-        footer={
-          <>
-            <Button onClick={() => setFiltersOpen(false)}>Cancelar</Button>
-            <Button type="submit" form={filterFormId} variant="contained" disabled={busy}>
-              Aplicar filtros
-            </Button>
-          </>
-        }
-      >
-        <Box
-          component="form"
-          id={filterFormId}
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFilters({ ...draft, page: 1 });
-            setSearch(draft.erp ?? "");
-            setFiltersOpen(false);
-          }}
-        >
-          <Stack gap={2}>
-            {proposalFields.map(([key, label, type]) => (
-              <TextField
-                key={key}
-                size="small"
-                label={label}
-                type={type}
-                required={type === "date"}
-                value={draft[key] ?? ""}
-                onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
-                slotProps={type === "date" ? { inputLabel: { shrink: true } } : undefined}
-              />
-            ))}
-            <TextField
-              select
-              size="small"
-              label="Situação"
-              value={draft.status}
-              onChange={(event) => setDraft({ ...draft, status: event.target.value })}
-            >
-              {Object.entries(proposalStatuses).map(([value, label]) => (
-                <MenuItem key={value} value={value}>
-                  {label}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-        </Box>
-      </OperationalPanel>
-      {error && !selected && <Alert severity="error">{error}</Alert>}
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
+      <Typography variant="h5" component="h1">
+        Gestão de propostas
+      </Typography>
+      <Typography sx={{ mb: 2 }}>
+        Valores em reais · Período da ligação · Propostas fechadas por compra são protegidas.
+      </Typography>
+      {error && !selected && (
+        <Alert severity="error" sx={{ my: 2 }}>
+          {error}
+        </Alert>
+      )}
       {data && !data.capability.writable && (
         <Alert severity="warning">{data.capability.reason}</Alert>
       )}
@@ -380,9 +185,90 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
           Recarregue os dados e confira o histórico antes de realizar outra alteração.
         </Alert>
       )}
-      {busy && !selected && !historyOpen && <LinearProgress aria-label="Carregando propostas" />}
-      <TableContainer className="ip-crud-table" component={Paper} variant="outlined">
-        <Table aria-label="Propostas" size="small">
+      <Box
+        component="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSelected(null);
+          setFilters({ ...draft, page: 1 });
+        }}
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", sm: "repeat(3,1fr)" },
+          gap: 2,
+          my: 2,
+        }}
+      >
+        {(
+          [
+            ["from", "Data inicial", "date"],
+            ["to", "Data final", "date"],
+            ["customerId", "Código do cliente", "number"],
+            ["erp", "Código ERP", "text"],
+            ["operatorId", "Código do operador", "number"],
+            ["campaignId", "Código da campanha", "number"],
+          ] as const
+        ).map(([key, label, type]) => (
+          <TextField
+            key={key}
+            label={label}
+            type={type}
+            required={key === "from" || key === "to"}
+            value={draft[key] || ""}
+            onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+            slotProps={{ inputLabel: { shrink: true } }}
+          />
+        ))}
+        <TextField
+          select
+          label="Situação"
+          value={draft.status}
+          onChange={(e) => setDraft({ ...draft, status: e.target.value })}
+        >
+          {[
+            ["all", "Todas"],
+            ["open", "Abertas"],
+            ["closed", "Fechadas"],
+            ["cancelled", "Canceladas"],
+          ].map(([v, label]) => (
+            <MenuItem key={v} value={v}>
+              {label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <Button variant="contained" type="submit" disabled={busy}>
+          Consultar
+        </Button>
+        <Button disabled={busy || !data} onClick={showReport}>
+          Relatório para impressão
+        </Button>
+      </Box>
+      <Stack direction={{ xs: "column", sm: "row" }} gap={1} sx={{ my: 2 }}>
+        <Button
+          disabled={busy}
+          onClick={() => {
+            setSelected(null);
+            void refresh();
+          }}
+        >
+          Recarregar
+        </Button>
+        <TextField
+          label="Proposta para histórico"
+          size="small"
+          type="number"
+          value={historyId}
+          onChange={(e) => setHistoryId(e.target.value)}
+        />
+        <Button
+          disabled={busy || !Number.isInteger(Number(historyId)) || Number(historyId) < 1}
+          onClick={() => showHistory(Number(historyId))}
+        >
+          Histórico
+        </Button>
+      </Stack>
+      <TableContainer>
+        <Table aria-label="Propostas" size="small" sx={{ minWidth: 960 }}>
           <TableHead>
             <TableRow>
               {[
@@ -401,39 +287,36 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
           </TableHead>
           <TableBody>
             {data?.data.map((row) => (
-              <TableRow key={row.id} hover>
-                <TableCell data-label="Código">{row.id}</TableCell>
-                <TableCell data-label="Cliente / ERP">
-                  <span>
-                    {row.customerName ?? `Cliente #${row.customerId}`} / {row.erp ?? "—"}
-                  </span>
+              <TableRow key={row.id}>
+                <TableCell>{row.id}</TableCell>
+                <TableCell>
+                  {row.customerName} / {row.erp}
                 </TableCell>
-                <TableCell data-label="Ligação">{row.calledAt ?? "—"}</TableCell>
-                <TableCell data-label="Campanha">{row.campaignName ?? "—"}</TableCell>
-                <TableCell data-label="Operador">{row.operatorName ?? "—"}</TableCell>
-                <TableCell data-label="Situação">
+                <TableCell>{row.calledAt}</TableCell>
+                <TableCell>{row.campaignName}</TableCell>
+                <TableCell>{row.operatorName}</TableCell>
+                <TableCell>
                   {row.status === "CANCELADA"
                     ? "Cancelada"
                     : Number(row.closed)
                       ? "Fechada"
                       : "Aberta"}
                 </TableCell>
-                <TableCell data-label="Valor (R$)">{row.value}</TableCell>
-                <TableCell data-label="Ações">
-                  <Stack direction="row" useFlexGap flexWrap="wrap">
-                    <OperationalIconButton
-                      label={`Histórico da proposta ${row.id}`}
-                      tooltip="Histórico"
-                      onClick={() => showHistory(row.id)}
-                      disabled={busy}
-                    >
-                      <UiIcon name="clock" />
-                    </OperationalIconButton>
-                    {proposalActions.map(([a, label, icon]) => (
-                      <OperationalIconButton
+                <TableCell>{row.value}</TableCell>
+                <TableCell>
+                  <Stack direction="row">
+                    <Button onClick={() => showHistory(row.id)} disabled={busy}>
+                      Histórico
+                    </Button>
+                    {(
+                      [
+                        ["UPDATE", "Alterar"],
+                        ["CANCEL", "Cancelar"],
+                        ["DELETE", "Excluir"],
+                      ] as const
+                    ).map(([a, label]) => (
+                      <Button
                         key={a}
-                        label={`${label} proposta ${row.id}`}
-                        tooltip={label}
                         disabled={
                           busy ||
                           blocked ||
@@ -441,35 +324,34 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
                           row.status !== "ATIVA" ||
                           !!Number(row.closed)
                         }
-                        onClick={() => openAction(row, a)}
+                        onClick={() => open(row, a)}
                       >
-                        <UiIcon name={icon} />
-                      </OperationalIconButton>
+                        {label}
+                      </Button>
                     ))}
                   </Stack>
                 </TableCell>
               </TableRow>
             ))}
-            {data?.data.length === 0 && !busy && (
-              <TableRow>
-                <TableCell colSpan={8}>Nenhuma proposta encontrada.</TableCell>
-              </TableRow>
-            )}
           </TableBody>
         </Table>
       </TableContainer>
-      <TablePagination
-        component="div"
-        count={-1}
-        page={(filters.page ?? 1) - 1}
-        rowsPerPage={proposalPageSize}
-        rowsPerPageOptions={[]}
-        labelDisplayedRows={({ page }) => `Página ${page + 1}`}
-        getItemAriaLabel={(type) => (type === "next" ? "Próxima página" : "Página anterior")}
-        onPageChange={(_, page) => setFilters((current) => ({ ...current, page: page + 1 }))}
-        disabled={busy}
-        slotProps={{ actions: { nextButton: { disabled: busy || !data?.hasMore } } }}
-      />
+      {data?.data.length === 0 && <Alert severity="info">Nenhuma proposta encontrada.</Alert>}
+      <Stack direction="row" justifyContent="flex-end" gap={2} sx={{ my: 2 }}>
+        <Button
+          disabled={busy || (filters.page || 1) <= 1}
+          onClick={() => setFilters({ ...filters, page: (filters.page || 1) - 1 })}
+        >
+          Anterior
+        </Button>
+        <Typography>Página {filters.page || 1}</Typography>
+        <Button
+          disabled={busy || !data?.hasMore}
+          onClick={() => setFilters({ ...filters, page: (filters.page || 1) + 1 })}
+        >
+          Próxima
+        </Button>
+      </Stack>
       <Dialog
         open={!!selected}
         onClose={() => {
@@ -520,8 +402,6 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
             Voltar
           </Button>
           <Button
-            variant="contained"
-            color={action === "UPDATE" ? "primary" : "error"}
             disabled={
               busy ||
               blocked ||
@@ -534,45 +414,16 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
           </Button>
         </DialogActions>
       </Dialog>
-      <Dialog open={historyOpen} onClose={closeHistory} fullWidth maxWidth="sm">
+      <Dialog open={events !== null} onClose={() => setEvents(null)} fullWidth>
         <DialogTitle>Histórico de propostas</DialogTitle>
         <DialogContent>
-          <Box
-            component="form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void showHistory(Number(historyId));
-            }}
-            sx={{ display: "flex", gap: 1, alignItems: "center", pt: 1, mb: 2 }}
-          >
-            <TextField
-              label="Código da proposta"
-              size="small"
-              type="number"
-              value={historyId}
-              onChange={(event) => {
-                setHistoryId(event.target.value);
-                setEvents(null);
-                setHistoryError("");
-              }}
-              disabled={busy}
-              slotProps={{ htmlInput: { min: 1 } }}
-              required
-              sx={{ flex: 1, minWidth: 0 }}
-            />
-            <Button variant="outlined" type="submit" disabled={busy || !historyId}>
-              Consultar
-            </Button>
-          </Box>
-          {busy && <LinearProgress aria-label="Carregando histórico" />}
-          {historyError && <Alert severity="error">{historyError}</Alert>}
           {events?.length === 0 ? (
             <Typography>
               Nenhum evento web registrado. Alterações anteriores à auditoria não são reconstruídas.
             </Typography>
           ) : (
             events?.map((e) => (
-              <Box key={e.operation_id} sx={{ borderBottom: 1, borderColor: "divider", py: 1 }}>
+              <Box key={e.operation_id} sx={{ borderBottom: "1px solid #ccc", py: 1 }}>
                 <Typography>
                   {e.created_at} · {e.action} · Operador {e.actor_id}
                 </Typography>
@@ -586,9 +437,7 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeHistory} disabled={busy}>
-            Fechar
-          </Button>
+          <Button onClick={() => setEvents(null)}>Fechar</Button>
         </DialogActions>
       </Dialog>
       <Dialog open={report !== null} onClose={() => setReport(null)} fullWidth maxWidth="xl">
@@ -615,6 +464,6 @@ export function ProposalPanel({ api }: { api: CrmProposalsClient }) {
           </Button>
         </DialogActions>
       </Dialog>
-    </CrmPage>
+    </Box>
   );
 }
