@@ -169,7 +169,7 @@ class FrontendUsersService extends UsersClient {
 
 	public async getGlobalSipConfig() {
 		const response = await this.ax.get<{ message: string; data: GlobalSipConfigDTO | null }>(
-			"/api/sip-global-config"
+			"/api/telephony/sip-global-config"
 		);
 
 		return response.data.data;
@@ -186,7 +186,7 @@ class FrontendUsersService extends UsersClient {
 
 	public async upsertGlobalSipConfig(payload: UpsertGlobalSipConfigPayload) {
 		const response = await this.ax.put<{ message: string; data: GlobalSipConfigDTO }>(
-			"/api/sip-global-config",
+			"/api/telephony/sip-global-config",
 			payload
 		);
 
