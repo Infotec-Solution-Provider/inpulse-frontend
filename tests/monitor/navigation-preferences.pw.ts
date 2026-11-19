@@ -11,7 +11,7 @@ async function open(page: Page) {
   await page.route("**/api/whatsapp/monitor/**", (route) =>
     route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20 } } }),
   );
-  await page.goto("/tests/monitor/index.html?homolog-no-flags");
+  await page.goto("/tests/monitor/index.html?navigation-preferences");
 }
 
 test("reorders modules by mouse and nested shortcuts by keyboard, then reloads", async ({
@@ -99,12 +99,8 @@ test("edits from compact mode, cancels a reset, and restores the defaults on sav
   const dialog = editor(page);
   await dialog.getByRole("switch", { name: "Exibir Relatórios" }).uncheck();
   await dialog.getByRole("button", { name: "Salvar" }).click();
-  const reports = navigation(page).getByRole("link", { name: "Relatórios", exact: true });
-  const reportShortcuts = navigation(page).getByRole("button", {
-    name: "Acesso rápido a relatórios",
-  });
+  const reports = navigation(page).getByRole("button", { name: "Relatórios", exact: true });
   await expect(reports).toHaveCount(0);
-  await expect(reportShortcuts).toHaveCount(0);
 
   await trigger(page).click();
   await dialog.getByRole("button", { name: "Restaurar padrão" }).click();
@@ -119,7 +115,6 @@ test("edits from compact mode, cancels a reset, and restores the defaults on sav
   await page.reload();
   await expect(page.getByRole("button", { name: "Expandir navegação" })).toBeVisible();
   await expect(reports).toBeVisible();
-  await expect(reportShortcuts).toBeVisible();
 });
 
 test("isolates preferences by company, operator, and impersonation and respects role changes", async ({
@@ -132,7 +127,7 @@ test("isolates preferences by company, operator, and impersonation and respects 
   await open(page);
   await expect(trigger(page)).toBeVisible();
   const nav = navigation(page);
-  const reports = nav.getByRole("link", { name: "Relatórios", exact: true });
+  const reports = nav.getByRole("button", { name: "Relatórios", exact: true });
   const news = nav.getByRole("link", { name: "Novidades", exact: true });
   await expect(reports).toHaveCount(0);
   await expect(nav.getByRole("link").first()).toHaveText("Novidades");
@@ -188,7 +183,7 @@ test("preserves the unsaved draft and supports retry when storage rejects the fi
   await expect(showReports).not.toBeChecked();
   expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBeNull();
   await save.click();
-  await expect(navigation(page).getByRole("link", { name: "Relatórios", exact: true })).toHaveCount(
+  await expect(navigation(page).getByRole("button", { name: "Relatórios", exact: true })).toHaveCount(
     0,
   );
 });

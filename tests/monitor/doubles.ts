@@ -57,7 +57,12 @@ const pendingAction = (type: string, chatId: number) =>
 const currentChat = { id: 999, chatType: "wpp" } as DetailedChat;
 const monitorQuery = new URLSearchParams(location.search);
 const whatsapp = {
+  loaded: true,
   parameters: {
+    ...(monitorQuery.has("navigation-preferences") ? {
+      feature_crm_email_enabled: "true",
+      feature_crm_sales_enabled: "true",
+    } : {}),
     feature_telephony_monitoring_enabled: monitorQuery.has("telephony-off") ? "false" : "true",
     ...(monitorQuery.has("wait-warning") ? { "monitor:wait_warning_minutes": monitorQuery.get("wait-warning")! } : {}),
     ...(monitorQuery.has("wait-critical") ? { "monitor:wait_critical_minutes": monitorQuery.get("wait-critical")! } : {}),

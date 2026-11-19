@@ -274,7 +274,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const storageKey = user && instance ? sidebarStorageKey(instance, user.CODIGO) : null;
   const navigationKey =
     user && instance && !impersonating ? navigationPreferencesKey(instance, user.CODIGO) : null;
-  const navigationReady = navigationKey !== null && navigationSettings?.key === navigationKey;
+  const navigationReady = loaded && navigationKey !== null && navigationSettings?.key === navigationKey;
   const preferences = navigationReady
     ? navigationSettings.preferences
     : defaultNavigationPreferences;
