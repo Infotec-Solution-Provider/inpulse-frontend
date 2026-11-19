@@ -2,12 +2,13 @@
 
 import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Alert, Button, IconButton, TextField, Tooltip } from "@mui/material";
+import { Alert, Button, IconButton, Tooltip } from "@mui/material";
 import { TelephonyHeaderHost } from "./header-host";
 import { useTelephony } from "./telephony-provider";
 import { callPhaseLabels } from "./types";
 import { UiIcon } from "@/lib/ui-system/icons";
-import { MicOff, PhoneOff, Power, Phone, X } from "lucide-react";
+import { MicOff, PhoneOff, Power } from "lucide-react";
+import { PhoneDialpad } from "./phone-dialpad";
 import "./telephony-panel.css";
 
 /** The attendance area hosts phone controls in its own layout. */
@@ -25,32 +26,26 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
   const phone = useTelephony();
   const headerHost = useContext(TelephonyHeaderHost);
   const { state, busy } = phone;
-  const [expanded, setExpanded] = useState(busy);
-  const [number, setNumber] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const open = expanded;
-  useEffect(() => {
-    if (busy) setExpanded(true);
-  }, [busy, state.phase, state.number, state.startedAt]);
+  const [answerError, setAnswerError] = useState<string | null>(null);
   const labels = {
     disconnected: "Desconectado",
     connecting: "Conectando",
     ready: "Ramal conectado",
     error: "Sem conexão",
   };
-  const call = async () => {
-    setError(null);
-    try {
-      await phone.dial(number);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao ligar.");
-    }
-  };
   const position =
     placement === "floating"
       ? "fixed right-4 top-20 z-[1250] max-h-[calc(100dvh-14rem)] w-[330px] max-w-[calc(100vw-2rem)] shadow-xl"
       : "w-full min-w-0 shadow-sm";
   const statusLabel = busy ? callPhaseLabels[state.phase] : labels[state.connection];
+  const controlsVisible = !!(
+    busy ||
+    (state.connection === "ready" && state.phase !== "idle") ||
+    state.error ||
+    answerError ||
+    phone.syncError ||
+    phone.audioBlocked
+  );
   const header = (
     <>
       <span
@@ -77,34 +72,19 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
           </IconButton>
         </span>
       </Tooltip>
-      <Tooltip title={open ? "Recolher telefone" : "Abrir telefone"}>
-        <IconButton
-          size="small"
-          aria-label={open ? "Recolher telefone" : "Abrir telefone"}
-          aria-expanded={open}
-          onClick={() => {
-            headerHost?.reveal();
-            setExpanded(!expanded);
-          }}
-        >
-          <UiIcon icon={open ? X : Phone} />
-        </IconButton>
-      </Tooltip>
+      <PhoneDialpad
+        onDialed={() => {
+          setAnswerError(null);
+          headerHost?.reveal();
+        }}
+      />
     </>
   );
   return (
     <section
       aria-label="Telefone web"
       data-header-host={!!headerHost}
-      data-controls-visible={
-        !!(
-          (open && (busy || state.connection === "ready")) ||
-          state.error ||
-          error ||
-          phone.syncError ||
-          phone.audioBlocked
-        )
-      }
+      data-controls-visible={controlsVisible}
       className={`ip-attendance-phone ip-attendance-phone--${placement} ${position} flex flex-col overflow-hidden rounded-md border border-slate-300 bg-white p-3 text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100`}
     >
       {headerHost ? (
@@ -115,13 +95,9 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
           {header}
         </div>
       )}
-      {((open && (busy || state.connection === "ready")) ||
-        state.error ||
-        error ||
-        phone.syncError ||
-        phone.audioBlocked) && (
+      {controlsVisible && (
         <div className="ip-attendance-phone-controls mt-3 max-h-[min(18rem,35dvh)] min-h-0 space-y-3 overflow-y-auto">
-          {(state.error || error) && <Alert severity="error">{error || state.error}</Alert>}
+          {(state.error || answerError) && <Alert severity="error">{answerError || state.error}</Alert>}
           {phone.syncError && <Alert severity="warning">{phone.syncError}</Alert>}
           {phone.audioBlocked && (
             <Button size="small" variant="contained" onClick={phone.playAudio}>
@@ -138,8 +114,8 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
               <div className="flex flex-wrap gap-2">
                 {state.phase === "incoming" && (
                   <Button variant="contained" color="success" onClick={() => {
-                    setError(null);
-                    void phone.answer(phone.incomingRequiresResume).catch(err => setError(err instanceof Error ? err.message : "Não foi possível atender."));
+                    setAnswerError(null);
+                    void phone.answer(phone.incomingRequiresResume).catch(err => setAnswerError(err instanceof Error ? err.message : "Não foi possível atender."));
                   }}>
                     {phone.incomingRequiresResume ? "Retomar e atender" : "Atender"}
                   </Button>
@@ -175,31 +151,6 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
             </>
           ) : (
             <>
-              {state.connection === "ready" && open && (
-                <>
-                  <TextField
-                    label="Telefone ou ramal"
-                    size="small"
-                    fullWidth
-                    value={number}
-                    onChange={(event) => setNumber(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void call();
-                    }}
-                    slotProps={{ htmlInput: { inputMode: "tel", maxLength: 40 } }}
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      variant="contained"
-                      color="success"
-                      disabled={!number.trim()}
-                      onClick={() => void call()}
-                    >
-                      Ligar
-                    </Button>
-                  </div>
-                </>
-              )}
               {state.phase !== "idle" && (
                 <p className="text-xs text-slate-500">
                   {callPhaseLabels[state.phase]} · {state.number}

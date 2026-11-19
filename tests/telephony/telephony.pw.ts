@@ -3,9 +3,9 @@ import type {} from "./doubles";
 
 test("microphone lifecycle, SIP state controls, navigation and logout", async ({ page }) => {
   await page.goto("/tests/telephony/index.html");
-  await page.getByRole("button", { name: "Abrir telefone" }).click();
   await page.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(page.getByRole("status", { name: "Ramal conectado" })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir discador" }).click();
   await page.getByLabel("Telefone ou ramal").fill("102");
   await page.getByRole("button", { name: "Ligar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Desligar" })).toBeVisible();
@@ -31,11 +31,9 @@ test("microphone lifecycle, SIP state controls, navigation and logout", async ({
 
 test("second tab cannot register the same operator until the first disconnects", async ({ page, context }) => {
   await page.goto("/tests/telephony/index.html");
-  await page.getByRole("button", { name: "Abrir telefone" }).click();
   await page.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(page.getByRole("status", { name: "Ramal conectado" })).toBeVisible();
   const second = await context.newPage(); await second.goto("/tests/telephony/index.html");
-  await second.getByRole("button", { name: "Abrir telefone" }).click();
   await second.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(second.getByText(/outra aba/)).toBeVisible();
   await page.getByRole("button", { name: "Desconectar", exact: true }).click();
@@ -51,9 +49,9 @@ test("phone stays in the attendance area and appears elsewhere only during a cal
   await expect(page.getByText("Outra tela")).toBeVisible();
   await expect(page.locator('section[aria-label="Telefonia e próximas ligações"]:visible, section[aria-label="Telefone web"][data-header-host="false"]:visible')).toHaveCount(0);
   await page.getByRole("button", { name: "Voltar ao atendimento" }).click();
-  await page.getByRole("button", { name: "Abrir telefone" }).click();
   await page.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(page.getByRole("status", { name: "Ramal conectado" })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir discador" }).click();
   await page.getByLabel("Telefone ou ramal").fill("102");
   await page.getByRole("button", { name: "Ligar", exact: true }).click();
   await page.evaluate(() => window.phoneHarness.session?.emit("confirmed"));
