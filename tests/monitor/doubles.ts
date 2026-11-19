@@ -61,6 +61,7 @@ const whatsapp = {
   parameters: {
     ...(monitorQuery.has("navigation-preferences") ? {
       feature_crm_email_enabled: "true",
+      feature_crm_users_enabled: "true",
       feature_crm_sales_enabled: "true",
     } : {}),
     feature_telephony_monitoring_enabled: monitorQuery.has("telephony-off") ? "false" : "true",
