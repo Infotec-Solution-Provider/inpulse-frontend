@@ -1636,7 +1636,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
               <div className="flex items-center gap-2 bg-slate-100 px-4 py-2 dark:bg-slate-800">
                 <HeadsetMicIcon fontSize="small" className="text-slate-700 dark:text-slate-300" />
                 <Typography fontWeight={600} sx={{ color: "rgb(15 23 42)" }} className="dark:!text-slate-100">{title}</Typography>
-                <Tooltip title={isWhatsapp ? "WhatsApp" : "Ligação"}>
+                <Tooltip title={call.MANUAL_AVULSO ? "Atendimento avulso" : isWhatsapp ? "WhatsApp" : "Ligação"}>
                   <span className="inline-flex items-center">
                     {isWhatsapp ? (
                       <WhatsAppIcon fontSize="small" className="text-green-600" />
