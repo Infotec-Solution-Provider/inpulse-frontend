@@ -70,6 +70,15 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
     feature: F.reportsAdvanced,
   },
   {
+    id: "operator-pauses",
+    title: "Pausas Realizadas",
+    description: "Consulte as pausas web encerradas ou em andamento por operador e motivo.",
+    category: "attendance",
+    href: "/reports/operator-pauses",
+    keywords: ["g32", "telefonia", "operador", "motivos", "intervalos"],
+    output: "Painel",
+  },
+  {
     id: "general-performance",
     title: "Performance Geral",
     description: "Indicadores consolidados de atendimento e desempenho da equipe.",

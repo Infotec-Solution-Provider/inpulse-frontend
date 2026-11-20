@@ -19,6 +19,7 @@ import DashboardViewPage from "../../src/app/(private)/[instance]/reports/dashbo
 import GeneratedReportsList from "../../src/app/(private)/[instance]/reports/generated/page";
 import GeneratedReportPage from "../../src/app/(private)/[instance]/reports/generated/[reportId]/page";
 import CallAbcPage from "../../src/app/(private)/[instance]/reports/call-abc/page";
+import OperatorPausesPage from "../../src/app/(private)/[instance]/reports/operator-pauses/page";
 import TeamGoalsReport from "../../src/app/(private)/[instance]/reports/team-goals/team-goals-report";
 import GoalsDashboardReport from "../../src/app/(private)/[instance]/reports/goals-dashboard/goals-dashboard-report";
 import LeadOriginQualityReport from "../../src/app/(private)/[instance]/reports/lead-origin-quality/lead-origin-quality-report";
@@ -75,6 +76,7 @@ function Harness() {
             <button onClick={() => setPage("call-abc")}>Curva ABC</button>
             {location.search.includes("expanded") && (
               <>
+                <button onClick={() => setPage("operator-pauses")}>Ver pausas</button>
                 <button onClick={() => setPage("team-goals")}>Equipe</button>
                 <button onClick={() => setPage("goals-dashboard")}>Metas</button>
                 <button onClick={() => setPage("lead-origin")}>Origens</button>
@@ -119,6 +121,8 @@ function Harness() {
                 />
               ) : page === "call-abc" ? (
                 <CallAbcPage />
+              ) : page === "operator-pauses" ? (
+                <OperatorPausesPage />
               ) : page === "chat-export" ? (
                 <ChatsReportProvider key={instance}>
                   <ChatReportForm instance={instance} />
