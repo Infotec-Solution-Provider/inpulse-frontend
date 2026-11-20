@@ -5,7 +5,9 @@ import theme from "../../src/lib/themes/light";
 import AdministrationPage from "../../src/lib/components/crm-administration";
 import { switchAuth } from "./doubles";
 import { navigate } from "../monitor/navigation-doubles";
-navigate("/tenant-a/crm-administration");
+const g24 = new URLSearchParams(window.location.search).has("g24");
+if (g24) switchAuth("suprimaxxi", "token-a");
+navigate(g24 ? "/suprimaxxi/crm-administration" : "/tenant-a/crm-administration");
 createRoot(document.getElementById("root")!).render(
   <ThemeProvider theme={theme}>
     <CssBaseline />
