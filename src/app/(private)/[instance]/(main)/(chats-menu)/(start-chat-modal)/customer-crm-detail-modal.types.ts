@@ -20,6 +20,8 @@ export interface CustomerContactDetail {
 }
 
 export interface CustomerCallHistoryDetail {
+  CAMPANHA?: string | null;
+  MANUAL_AVULSO?: number | boolean;
   CODIGO: number;
   CC_CODIGO?: number | null;
   OPERADOR: number | string;

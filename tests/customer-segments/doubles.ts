@@ -148,7 +148,7 @@ const fail = (code: string, status: number) => {
   throw { response: { status, data: { code } } };
 };
 export const useAuthContext = () => ({
-  instance: "local-fixture",
+  instance: params.has("manual-attendance") ? "homolog" : "local-fixture",
   token: state.authToken,
   user: { CODIGO: 5, NIVEL: params.has("operator") ? "OPERADOR" : "ADMIN" },
 });
