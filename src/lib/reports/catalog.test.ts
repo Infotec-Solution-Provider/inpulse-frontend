@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UserRole } from "@/lib/sdk-local";
 import { featureRoute } from "@/lib/module-feature-access";
 import { availableReports, REPORT_CATALOG, searchReports } from "./catalog";
@@ -20,6 +20,16 @@ describe("report discovery and authorization", () => {
       false,
     );
   });
+  it("limits G30 to its two CRM tenants in homolog", () => {
+    vi.stubEnv("NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS", "true");
+    try {
+      for (const instance of ["homolog", "suprimaxxi"])
+        expect(availableReports({}, UserRole.ACTIVE, instance).map(report => report.id)).toEqual(["call-order"]);
+      expect(availableReports({}, UserRole.ADMIN, "infotec").map(report => report.id)).not.toContain("call-order");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("preserves role, tenant and effective feature gates, including the old sales-only WhatsApp shortcut", () => {
     const disabled = availableReports({}, UserRole.ADMIN, "odim");
     expect(disabled.map((report) => report.id)).not.toContain("sales");
@@ -35,7 +45,7 @@ describe("report discovery and authorization", () => {
       feature_chat_export_enabled: "true",
       feature_reports_dashboards_enabled: "true",
     };
-    expect(availableReports(enabled, UserRole.ACTIVE, "exatron")).toEqual([]);
+    expect(availableReports(enabled, UserRole.ACTIVE, "exatron").map(report => report.id)).toEqual(["call-order"]);
     expect(availableReports(enabled, UserRole.EXTERNAL, "exatron")).toEqual([]);
     expect(availableReports(enabled, null, "exatron")).toEqual([]);
     expect(

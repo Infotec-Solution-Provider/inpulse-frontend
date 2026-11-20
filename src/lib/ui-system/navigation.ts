@@ -1,5 +1,6 @@
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { canAccessInternalGroups, isExternalOperator } from "@/lib/permissions/operator-access";
+import { canAccessCallOrder } from "@/lib/reports/call-order-access";
 import { UserRole } from "@/lib/sdk-local";
 import { canAccessFeaturePath } from "@/lib/module-feature-access";
 
@@ -252,8 +253,10 @@ export function getNavigationItems(
   if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)) {
     items.push({ ...link("mass-messages", "Disparos", "/tools/mass-messages"), icon: "dispatch" });
   }
-  if (isAdmin) {
+  if (isAdmin || (role && !isExternalOperator(role) && canAccessCallOrder(instance))) {
     items.push({ ...link("reports", "Relatórios", "/reports"), icon: "reports" });
+  }
+  if (isAdmin) {
     items.push({ ...link("news", "Novidades", "/changelog"), icon: "news" });
   }
   const visible = (nodes: NavigationItem[]): NavigationItem[] =>

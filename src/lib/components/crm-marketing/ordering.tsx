@@ -18,6 +18,8 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAuthContext } from "@/app/auth-context";
+import { canAccessCallOrder } from "@/lib/reports/call-order-access";
 import { CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
 export const orderLabels: Record<CrmOrderCriterion, string> = {
   TIPODEAGENDAMENTO: "Tipo de agendamento",
@@ -30,6 +32,7 @@ export const orderLabels: Record<CrmOrderCriterion, string> = {
   CADASTRO: "Ordem de cadastro na campanha",
 };
 export default function CrmOrderingPage() {
+  const { instance } = useAuthContext();
   const [tab, setTab] = useState("criteria");
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("list");
@@ -37,6 +40,11 @@ export default function CrmOrderingPage() {
   }, []);
   return (
     <CrmMarketingFrame title="Ordenar campanhas">
+      {canAccessCallOrder(instance) && (
+        <Button component={Link} href={`/${instance}/reports/call-order`} size="small">
+          Ver ordem prevista de ligações
+        </Button>
+      )}
       <Tabs
         value={tab}
         onChange={(_, value) => setTab(value)}

@@ -6,10 +6,10 @@ import { UiIcon } from "@/lib/ui-system/icons";
 import { useReportNavigation } from "@/lib/reports/report-navigation";
 import "./reports.css";
 import { Alert, Chip, InputAdornment, TextField } from "@mui/material";
-import { ArrowUpRight, ChartColumn, FileDown, LayoutDashboard, Search } from "lucide-react";
+import { ArrowUpRight, ChartColumn, FileDown, LayoutDashboard, Printer, Search } from "lucide-react";
 import { REPORT_CATEGORIES, searchReports, type ReportDefinition } from "@/lib/reports/catalog";
 
-const outputIcons = { Arquivo: FileDown, Painel: LayoutDashboard, "Tabela e gráfico": ChartColumn };
+const outputIcons = { Arquivo: FileDown, Painel: LayoutDashboard, "Tabela e gráfico": ChartColumn, Impressão: Printer };
 
 export function ReportCatalogView({
   instance,
