@@ -4,6 +4,7 @@ import CustomerFinancialSummary from "@/lib/components/customer-financial-summar
 import { crmPhonePayload, crmPhoneSlots } from "@/lib/crm-phone-form";
 import { crmErrorDetails } from "@/lib/crm-customer-form";
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
+import ManualAttendanceDialog from "@/lib/components/manual-attendance-dialog";
 import customersService from "@/lib/services/customers.service";
 import NextLink from "next/link";
 import CustomerSegmentSelector from "@/lib/components/customer-segment-selector";
@@ -166,6 +167,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const segmentContext = useRef({ instance, customerId, token });
   segmentContext.current = { instance, customerId, token };
   const [correctResultId, setCorrectResultId] = useState<number | null>(null);
+  const [manualAttendanceOpen, setManualAttendanceOpen] = useState(false);
   const [tab, setTab] = useState<TabValue>(initialTab);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1550,12 +1552,11 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const renderCalls = () => {
     if (!detail) return null;
 
-    if (!detail.callHistory.length) {
-      return <Alert severity="info">Nenhum histórico de ligações encontrado.</Alert>;
-    }
-
     return (
       <div className="space-y-3">
+        {user?.NIVEL === "ADMIN" && token && <Button variant="outlined" onClick={() => setManualAttendanceOpen(true)}>Registrar atendimento</Button>}
+        {manualAttendanceOpen && token && user && <ManualAttendanceDialog key={`${instance}:${customerId}:${user.CODIGO}:${token}`} instance={instance} token={token} actorId={user.CODIGO} customerId={customerId} campaignId={detail.customer.COD_CAMPANHA} onClose={() => setManualAttendanceOpen(false)} onSaved={() => void loadDetail()} />}
+        {!detail.callHistory.length && <Alert severity="info">Nenhum histórico de ligações encontrado.</Alert>}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
           <Autocomplete
             size="small"
@@ -1628,7 +1629,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           const finishedAt = call.WHATSAPP_CHAT_FINALIZADO_EM ?? call.LIGACAO_FINALIZADA;
           const phone = call.WHATSAPP_CONTATO_FONE ?? call.FONE_RECEPTIVO;
           // @ts-ignore Residual diagnostic from previous dynamic index access in this block.
-          const title = isWhatsapp ? getWhatsappChatTypeLabel(call.WHATSAPP_CHAT_TIPO) : call.TIPO_ACAO || "Ligação";
+          const title = call.MANUAL_AVULSO ? "Atendimento avulso" : isWhatsapp ? getWhatsappChatTypeLabel(call.WHATSAPP_CHAT_TIPO) : call.TIPO_ACAO || "Ligação";
 
           return (
             <Box key={call.CODIGO} className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -1667,6 +1668,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                   <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Chat WhatsApp:</span> #{call.WHATSAPP_CHAT_ID ?? "-"}</Typography>
                 ) : null}
                 <Typography variant="body2" className="md:col-span-2 dark:!text-slate-200" sx={{ color: "rgb(30 41 59)" }}><span className="font-medium text-slate-700 dark:text-slate-400">Observação:</span> {call.OBS ?? "-"}</Typography>
+                {call.MANUAL_AVULSO && <Typography variant="body2">Campanha: {call.CAMPANHA || "-"}</Typography>}
               </div>
             </Box>
           );
