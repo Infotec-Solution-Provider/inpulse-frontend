@@ -1,15 +1,18 @@
-import axios from "axios";
 import type {
   EntityOption,
   EntityOptionsLoader,
 } from "@/components/reports/SearchableEntityFilter";
-import { defaultReportPeriod, validateReportPeriod, type ReportPeriod } from "./filters";
+import {
+  defaultOperatorFilters,
+  operatorIdsParam,
+  operatorReportGet,
+  validateOperatorFilters,
+  type OperatorFilters,
+} from "./operator-report";
 
 export type PauseView = "completed" | "open";
 
-export interface PauseFilters {
-  period: ReportPeriod;
-  operators: EntityOption[];
+export interface PauseFilters extends OperatorFilters {
   reason: EntityOption | null;
   view: PauseView;
 }
@@ -38,36 +41,18 @@ export interface PauseResult {
 }
 
 export function defaultPauseFilters(view: PauseView): PauseFilters {
-  return { period: defaultReportPeriod(), operators: [], reason: null, view };
+  return { ...defaultOperatorFilters(), reason: null, view };
 }
 
-export function validatePauseFilters(filters: PauseFilters) {
-  return (
-    validateReportPeriod(filters.period) ??
-    (filters.operators.length > 100 ? "Selecione até 100 operadores." : null)
-  );
-}
-
-const BASE = `${process.env.NEXT_PUBLIC_REPORTS_URL || "http://localhost:8006"}/api/reports/operator-pauses`;
+export const validatePauseFilters = validateOperatorFilters;
 
 export function operatorPausesApi(instance: string, token: string) {
-  const headers = {
-    Authorization: `Bearer ${token.replace(/^Bearer\s+/i, "")}`,
-    "x-crm-instance": instance,
-  };
-  async function get<T>(suffix: string, params: Record<string, unknown>, signal: AbortSignal) {
-    try {
-      const response = await axios.get<{ data: T }>(BASE + suffix, { headers, params, signal });
-      return response.data.data;
-    } catch (error) {
-      if (axios.isCancel(error)) throw error;
-      const message = axios.isAxiosError<{ message?: string }>(error)
-        ? error.response?.data?.message
-        : undefined;
-      throw new Error(message || "Não foi possível consultar as pausas.");
-    }
-  }
-
+  const get = operatorReportGet(
+    "operator-pauses",
+    instance,
+    token,
+    "Não foi possível consultar as pausas.",
+  );
   return {
     execute(filters: PauseFilters, signal: AbortSignal) {
       return get<PauseResult>(
@@ -75,9 +60,7 @@ export function operatorPausesApi(instance: string, token: string) {
         {
           ...filters.period,
           view: filters.view,
-          operatorIds: filters.operators.length
-            ? filters.operators.map(({ id }) => id).join(",")
-            : undefined,
+          operatorIds: operatorIdsParam(filters.operators),
           reasonId: filters.reason?.id,
         },
         signal,

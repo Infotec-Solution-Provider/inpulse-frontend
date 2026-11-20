@@ -91,6 +91,15 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
     operatorAccess: true,
   },
   {
+    id: "operator-connections",
+    title: "Conexão telefônica observada",
+    description: "Consulte intervalos e lacunas registrados pelo softphone web por operador.",
+    category: "attendance",
+    href: "/reports/operator-connections",
+    keywords: ["g32", "telefonia", "operador", "login", "sessão", "heartbeat"],
+    output: "Painel",
+  },
+  {
     id: "general-performance",
     title: "Performance Geral",
     description: "Indicadores consolidados de atendimento e desempenho da equipe.",
