@@ -132,6 +132,7 @@ export function getNavigationItems(
             ? [
                 link("customer-groups", "Grupos", "/crm-catalogs/customer-groups"),
                 link("crm-administration", "Administração", "/crm-administration"),
+                link("operational-log", "Log de alterações", "/operational-log"),
                 link("segments", "Segmentos", "/customer-segments"),
                 link("positions", "Cargos", "/crm-catalogs/positions"),
                 link("origins", "Origens", "/crm-catalogs/origins"),
@@ -340,6 +341,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "crm-customers",
     "crm-imports",
     "crm-administration",
+    "operational-log",
     "crm-satisfaction",
     "customer-segments",
     "crm-catalogs",
