@@ -1,6 +1,21 @@
 import type { EntityOptionsLoader } from "@/components/reports/SearchableEntityFilter";
 import { operatorIdsParam, operatorReportGet, type OperatorFilters } from "./operator-report";
 
+export interface ConnectionQuality {
+  segments: number;
+  knownGaps: number;
+  gapsWithoutReturn: number;
+  silent: number;
+  invalid: number;
+}
+
+export interface ConnectionTimelinePeriod {
+  startDate: string;
+  endDate: string;
+  observedSeconds: number;
+  operatorsWithTime: number;
+}
+
 export interface ConnectionResult {
   rows: {
     id: string;
@@ -15,6 +30,23 @@ export interface ConnectionResult {
     status: "observing" | "silent" | "disconnected" | "gap" | "closed" | "invalid";
   }[];
   byOperator: { operatorId: number; operator: string; observedSeconds: number }[];
+  checkedAt?: string | null;
+  analysis?: {
+    totals: ConnectionQuality & {
+      observedSeconds: number;
+      operatorsObserved: number;
+      overlapSeconds: number;
+    };
+    operators: (ConnectionQuality & {
+      operatorId: number;
+      operator: string;
+      observedSeconds: number | null;
+    })[];
+    timeline: {
+      granularity: "day" | "month" | "year" | "period";
+      periods: ConnectionTimelinePeriod[] | null;
+    };
+  };
 }
 
 export function operatorConnectionsApi(instance: string, token: string) {

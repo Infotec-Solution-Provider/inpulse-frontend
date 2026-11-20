@@ -40,6 +40,7 @@ export interface ResultColumn {
 export interface ResultRow {
   key: string | number;
   cells: ReactNode[];
+  sortValues?: (number | string | null)[];
   search: string;
 }
 
@@ -94,9 +95,13 @@ export function ReportResultTable({
         })
       : rows;
     if (!sort || !sortable[sort.index]) return matches;
+    const sortValue = (row: ResultRow) =>
+      row.sortValues && sort.index < row.sortValues.length
+        ? row.sortValues[sort.index]
+        : row.cells[sort.index];
     return [...matches].sort((left, right) => {
-      const a = left.cells[sort.index];
-      const b = right.cells[sort.index];
+      const a = sortValue(left);
+      const b = sortValue(right);
       if (a === b) return 0;
       if (a == null) return 1;
       if (b == null) return -1;
@@ -266,6 +271,7 @@ export function ReportResultChart({
   metric,
   note,
   hideXAxis = false,
+  formatValue,
 }: {
   title: string;
   points: ReportChartPoint[];
@@ -274,6 +280,7 @@ export function ReportResultChart({
   hideXAxis?: boolean;
   metric: string;
   note?: string;
+  formatValue?: (value: number) => string;
 }) {
   const [selectedType, setType] = useState(initialType);
   const availableTypes: ReportChartType[] =
@@ -290,9 +297,15 @@ export function ReportResultChart({
   const axes = [
     <CartesianGrid key="grid" strokeDasharray="3 3" stroke={tokens.border} />,
     <XAxis key="x" dataKey="label" hide={hideXAxis} tick={{ fill: tokens.muted }} />,
-    <YAxis key="y" allowDecimals={false} tick={{ fill: tokens.muted }} />,
+    <YAxis
+      key="y"
+      allowDecimals={false}
+      tick={{ fill: tokens.muted }}
+      tickFormatter={formatValue}
+    />,
     <Tooltip
       key="tooltip"
+      formatter={formatValue ? (value) => formatValue(Number(value)) : undefined}
       contentStyle={{
         backgroundColor: tokens.surfaceRaised,
         borderColor: tokens.border,
