@@ -17,9 +17,10 @@ export interface ReportDefinition {
   category: (typeof REPORT_CATEGORIES)[number]["id"];
   href: string;
   keywords: string[];
-  output: "Tabela e gráfico" | "Painel" | "Arquivo";
+  output: "Tabela e gráfico" | "Painel" | "Arquivo" | "Impressão";
   feature?: (typeof F)[keyof typeof F];
   instance?: string;
+  operatorAccess?: boolean;
 }
 
 export const REPORT_CATALOG: readonly ReportDefinition[] = [
@@ -68,6 +69,16 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
     keywords: ["g29", "telefonia", "ranking", "receptivo", "ativo"],
     output: "Tabela e gráfico",
     feature: F.reportsAdvanced,
+  },
+  {
+    id: "call-order",
+    title: "Ordem prevista de ligações",
+    description: "Consulte e imprima as ligações previstas na ordem da fila por operador.",
+    category: "attendance",
+    href: "/reports/call-order",
+    keywords: ["g30", "telefonia", "agenda", "fila"],
+    output: "Impressão",
+    operatorAccess: true,
   },
   {
     id: "general-performance",
@@ -223,9 +234,10 @@ export function availableReports(
   role: UserRole | null | undefined,
   instance: string,
 ) {
-  if (role !== UserRole.ADMIN) return [];
+  if (!role || role === UserRole.EXTERNAL) return [];
   return REPORT_CATALOG.filter(
     (report) =>
+      (role === UserRole.ADMIN || report.operatorAccess) &&
       (!report.feature || isFeatureEnabled(parameters, report.feature)) &&
       (!report.instance || report.instance === instance),
   );

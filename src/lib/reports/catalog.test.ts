@@ -35,7 +35,7 @@ describe("report discovery and authorization", () => {
       feature_chat_export_enabled: "true",
       feature_reports_dashboards_enabled: "true",
     };
-    expect(availableReports(enabled, UserRole.ACTIVE, "exatron")).toEqual([]);
+    expect(availableReports(enabled, UserRole.ACTIVE, "exatron").map(report => report.id)).toEqual(["call-order"]);
     expect(availableReports(enabled, UserRole.EXTERNAL, "exatron")).toEqual([]);
     expect(availableReports(enabled, null, "exatron")).toEqual([]);
     expect(

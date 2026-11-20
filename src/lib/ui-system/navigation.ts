@@ -251,8 +251,10 @@ export function getNavigationItems(
   if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)) {
     items.push({ ...link("mass-messages", "Disparos", "/tools/mass-messages"), icon: "dispatch" });
   }
-  if (isAdmin) {
+  if (role && !isExternalOperator(role)) {
     items.push({ ...link("reports", "Relatórios", "/reports"), icon: "reports" });
+  }
+  if (isAdmin) {
     items.push({ ...link("news", "Novidades", "/changelog"), icon: "news" });
   }
   const visible = (nodes: NavigationItem[]): NavigationItem[] =>

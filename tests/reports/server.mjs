@@ -35,6 +35,7 @@ const server = await createServer({
     "process.env": JSON.stringify({
       NEXT_PUBLIC_WHATSAPP_URL: "http://fixture-whatsapp",
       NEXT_PUBLIC_USERS_URL: "http://fixture-users",
+      NEXT_PUBLIC_CUSTOMERS_URL: "http://fixture-customers",
       NEXT_PUBLIC_MARKETING_URL: "http://fixture-marketing",
       NEXT_PUBLIC_REPORTS_URL: "http://fixture-reports",
       NEXT_PUBLIC_FILES_URL: "http://fixture-files",
