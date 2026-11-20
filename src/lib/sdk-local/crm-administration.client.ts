@@ -72,6 +72,48 @@ export interface TransferHistory {
   destinationId: number;
   destinationName: string | null;
 }
+export interface NoActionFilters {
+  customerId?: number;
+  erp?: string;
+  name?: string;
+  from?: string;
+  to?: string;
+}
+export interface NoActionCustomer {
+  id: number;
+  name: string;
+  erp: string | null;
+  campaignId: number | null;
+  scheduleId: number;
+  operatorId: number;
+  operatorName: string;
+  resultId: number;
+  resultName: string;
+  scheduledAt: string | null;
+  resultAt: string | null;
+}
+export interface NoActionPreview {
+  items: (NoActionCustomer & { pendingCount: number; inProgress: boolean })[];
+  version: string | null;
+  blocker: "IN_PROGRESS" | "SCHEMA" | "TRIGGERS" | null;
+}
+export interface NoActionConfirmation {
+  operationId: string;
+  version: string;
+  reason: string;
+  customerIds: number[];
+}
+export type NoActionReceipt = {
+  status: "applied";
+  operationId: string;
+  customerIds: number[];
+  reason: string;
+  createdAt: string;
+} | {
+  status: "unconfirmed";
+  operationId: string;
+};
+const noActionPath = "/api/crm-administration/no-action";
 /** Credentials and tenant are immutable. No retry or session refresh for administration commands. */
 export default class CrmAdministrationClient extends ApiClient {
   private readonly context: Readonly<CrmRequestContext>;
@@ -81,6 +123,20 @@ export default class CrmAdministrationClient extends ApiClient {
   }
   private config() {
     return crmMutationConfig(this.context);
+  }
+  async noActionSearch(
+    filters: NoActionFilters, after: number,
+  ): Promise<{ items: NoActionCustomer[]; nextAfter: number | null }> {
+    return (await this.ax.post(noActionPath + "/search", { filters, after }, this.config())).data.data;
+  }
+  async noActionPreview(filters: NoActionFilters, customerIds: number[]): Promise<NoActionPreview> {
+    return (await this.ax.post(noActionPath + "/preview", { filters, customerIds }, this.config())).data.data;
+  }
+  async noActionConfirm(input: NoActionConfirmation): Promise<NoActionReceipt> {
+    return (await this.ax.post(noActionPath + "/confirm", input, this.config())).data.data;
+  }
+  async noActionReceipt(operationId: string): Promise<NoActionReceipt> {
+    return (await this.ax.get(noActionPath + "/operations/" + encodeURIComponent(operationId), this.config())).data.data;
   }
   async options(
     kind: "operators" | "campaigns",
