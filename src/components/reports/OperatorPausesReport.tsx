@@ -15,6 +15,7 @@ import {
   type PauseResult,
   type PauseView,
 } from "@/lib/reports/operator-pauses";
+import { reportCivilDateTime, reportDuration } from "@/lib/reports/operator-report";
 import { useReportExecution } from "@/lib/reports/use-report-execution";
 
 const entry = REPORT_CATALOG.find((report) => report.id === "operator-pauses")!;
@@ -24,19 +25,6 @@ const statusLabels = {
   open: "Em andamento",
   invalid: "Horários inconsistentes",
 };
-
-function duration(seconds: number | null) {
-  if (seconds === null) return "—";
-  return [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
-    .map((part) => String(part).padStart(2, "0"))
-    .join(":");
-}
-
-function civilDateTime(value: string | null) {
-  if (value === null) return "—";
-  const [date, time] = value.split(" ");
-  return `${date.split("-").reverse().join("/")} ${time}`;
-}
 
 function filterKey(filters: PauseFilters) {
   return JSON.stringify([
@@ -75,11 +63,11 @@ function PauseResults({
     const cells = [
       `${row.operator} · #${row.operatorId}`,
       row.reason,
-      civilDateTime(row.startedAt),
-      civilDateTime(row.endedAt),
-      row.limitSeconds === 0 ? "Sem limite" : duration(row.limitSeconds),
-      duration(row.durationSeconds),
-      duration(row.exceededSeconds),
+      reportCivilDateTime(row.startedAt),
+      reportCivilDateTime(row.endedAt),
+      row.limitSeconds === 0 ? "Sem limite" : reportDuration(row.limitSeconds),
+      reportDuration(row.durationSeconds),
+      reportDuration(row.exceededSeconds),
       statusLabels[row.status],
     ];
     return { key: row.id, cells, search: [...cells, row.reasonId].join(" ") };
@@ -103,8 +91,8 @@ function PauseResults({
             cells: [
               `${item.operator} · #${item.operatorId}`,
               item.count,
-              duration(item.seconds),
-              duration(item.exceededSeconds),
+              reportDuration(item.seconds),
+              reportDuration(item.exceededSeconds),
             ],
             search: `${item.operator} ${item.operatorId}`,
           }))}
