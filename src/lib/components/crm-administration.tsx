@@ -37,6 +37,7 @@ import Client, {
 } from "@/lib/sdk-local/crm-administration.client";
 import axios from "axios";
 import AdministrationHistory from "./crm-administration-history";
+import NoActionCustomers from "./crm-no-action-customers";
 type Mode = "transfer" | "release" | "blocks";
 const title = {
   transfer: "Transferência",
@@ -170,7 +171,10 @@ function LinksTable({
     </Box>
   );
 }
-export function AdministrationWorkspace({ api, storageKey }: { api: Client; storageKey: string }) {
+export function AdministrationWorkspace({
+  api, storageKey, noActionEnabled,
+}: { api: Client; storageKey: string; noActionEnabled?: boolean }) {
+  const [showNoAction, setShowNoAction] = useState(false);
   const [mode, setMode] = useState<Mode>("transfer"),
     [source, setSource] = useState<AdminOption | null>(null),
     [destination, setDestination] = useState<AdminOption | null>(null),
@@ -363,19 +367,23 @@ export function AdministrationWorkspace({ api, storageKey }: { api: Client; stor
   return (
     <Stack spacing={2}>
       <Tabs
-        value={mode}
+        value={showNoAction ? "no-action" : mode}
         variant="scrollable"
         allowScrollButtonsMobile
-        onChange={(_event, value: Mode) => {
+        onChange={(_event, value: Mode | "no-action") => {
           invalidate();
-          setMode(value);
+          setShowNoAction(value === "no-action");
+          if (value !== "no-action") setMode(value);
         }}
         aria-label="Administração de clientes"
       >
         <Tab disabled={disabled} value="transfer" label="Transferência" />
         <Tab disabled={disabled} value="release" label="Desfidelização" />
         <Tab disabled={disabled} value="blocks" label="Clientes a bloquear" />
+        {noActionEnabled && <Tab disabled={disabled} value="no-action" label="Clientes sem ação" />}
       </Tabs>
+      {showNoAction && <NoActionCustomers api={api} storageKey={storageKey + ":no-action"} />}
+      {!showNoAction && <>
       {error && <Alert severity="error">{error}</Alert>}
       {success && <Alert severity="success">{success}</Alert>}
       {pending && (
@@ -675,6 +683,7 @@ export function AdministrationWorkspace({ api, storageKey }: { api: Client; stor
           </Button>
         </DialogActions>
       </CrmDialog>
+      </>}
     </Stack>
   );
 }
@@ -701,6 +710,8 @@ export default function AdministrationPage() {
       <AdministrationWorkspace
         key={`${instance}:${user.CODIGO}:${token}`}
         api={api}
+        noActionEnabled={process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" &&
+          (instance === "homolog" || instance === "suprimaxxi")}
         storageKey={`crm-administration:${instance}:${user.CODIGO}`}
       />
     </CrmPage>
