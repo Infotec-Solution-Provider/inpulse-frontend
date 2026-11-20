@@ -15,7 +15,7 @@ test("registers an avulso and recovers an uncertain confirmation", async ({ page
     if (request.url().endsWith(`/manual-attendance/${operationId}`)) return route.fulfill({ headers, body: JSON.stringify({ data: { status: "applied" } }) });
     return route.fulfill({ headers, body: JSON.stringify({ data: { campaigns: [{ id: 2, name: "Campanha" }], results: [{ id: 9, name: "Contato" }] } }) });
   });
-  await page.goto("/tests/customer-segments/index.html?modal");
+  await page.goto("/tests/customer-segments/index.html?modal&manual-attendance");
   await page.getByRole("tab", { name: /Histórico/ }).click();
   await page.getByRole("button", { name: "Registrar atendimento" }).click();
   const dialog = page.getByRole("dialog", { name: "Registrar atendimento" });

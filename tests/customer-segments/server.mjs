@@ -15,7 +15,7 @@ const stubs = {
   "next/link": `import React from 'react'; export default function Link(props) { return React.createElement('a', props); }`,
 };
 const server = await createServer({
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify("") },
+  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""), "process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS": JSON.stringify("true") },
   configFile: false,
   root,
   cacheDir: "node_modules/.vite-customer-segments",

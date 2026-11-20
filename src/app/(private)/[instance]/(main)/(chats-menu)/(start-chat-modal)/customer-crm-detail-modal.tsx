@@ -1554,7 +1554,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
 
     return (
       <div className="space-y-3">
-        {user?.NIVEL === "ADMIN" && token && <Button variant="outlined" onClick={() => setManualAttendanceOpen(true)}>Registrar atendimento</Button>}
+        {process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" && ["homolog", "suprimaxxi"].includes(instance) && user?.NIVEL === "ADMIN" && token && <Button variant="outlined" onClick={() => setManualAttendanceOpen(true)}>Registrar atendimento</Button>}
         {manualAttendanceOpen && token && user && <ManualAttendanceDialog key={`${instance}:${customerId}:${user.CODIGO}:${token}`} instance={instance} token={token} actorId={user.CODIGO} customerId={customerId} campaignId={detail.customer.COD_CAMPANHA} onClose={() => setManualAttendanceOpen(false)} onSaved={() => void loadDetail()} />}
         {!detail.callHistory.length && <Alert severity="info">Nenhum histórico de ligações encontrado.</Alert>}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
