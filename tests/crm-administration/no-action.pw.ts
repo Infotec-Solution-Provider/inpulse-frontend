@@ -16,7 +16,7 @@ test("revisa a seleção do G24 e recupera o comprovante após recarregar", asyn
       return;
     }
     expect(request.headers()["authorization"]).toBe("Bearer token-a");
-    expect(request.headers()["x-crm-instance"]).toBe("tenant-a");
+    expect(request.headers()["x-crm-instance"]).toBe("suprimaxxi");
     const body = request.postDataJSON();
     if (path.endsWith("/search")) {
       expect(body.filters).toMatchObject({ erp: "007", to: "2026-11-19" });
@@ -39,7 +39,7 @@ test("revisa a seleção do G24 e recupera o comprovante após recarregar", asyn
       await route.fulfill({ json: { data: { ...saved, status: "applied", createdAt: "2026-11-19 21:00:00" } } });
     }
   });
-  await page.goto("/tests/crm-administration/index.html");
+  await page.goto("/tests/crm-administration/index.html?g24");
   await page.getByRole("tab", { name: "Clientes sem ação" }).click();
   await page.getByLabel("Código ERP").fill("007");
   await page.getByLabel("Agendamento até").fill("2026-11-19");

@@ -171,7 +171,9 @@ function LinksTable({
     </Box>
   );
 }
-export function AdministrationWorkspace({ api, storageKey }: { api: Client; storageKey: string }) {
+export function AdministrationWorkspace({
+  api, storageKey, noActionEnabled,
+}: { api: Client; storageKey: string; noActionEnabled?: boolean }) {
   const [showNoAction, setShowNoAction] = useState(false);
   const [mode, setMode] = useState<Mode>("transfer"),
     [source, setSource] = useState<AdminOption | null>(null),
@@ -378,7 +380,7 @@ export function AdministrationWorkspace({ api, storageKey }: { api: Client; stor
         <Tab disabled={disabled} value="transfer" label="Transferência" />
         <Tab disabled={disabled} value="release" label="Desfidelização" />
         <Tab disabled={disabled} value="blocks" label="Clientes a bloquear" />
-        <Tab disabled={disabled} value="no-action" label="Clientes sem ação" />
+        {noActionEnabled && <Tab disabled={disabled} value="no-action" label="Clientes sem ação" />}
       </Tabs>
       {showNoAction && <NoActionCustomers api={api} storageKey={storageKey + ":no-action"} />}
       {!showNoAction && <>
@@ -708,6 +710,8 @@ export default function AdministrationPage() {
       <AdministrationWorkspace
         key={`${instance}:${user.CODIGO}:${token}`}
         api={api}
+        noActionEnabled={process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" &&
+          (instance === "homolog" || instance === "suprimaxxi")}
         storageKey={`crm-administration:${instance}:${user.CODIGO}`}
       />
     </CrmPage>
