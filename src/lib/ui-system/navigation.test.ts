@@ -34,6 +34,11 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("offers the operational log to administrators", () => {
+    expect(routes(UserRole.ADMIN)).toContain("/operational-log");
+    expect(routes(UserRole.EXTERNAL)).not.toContain("/operational-log");
+    expect(isModernCrmPath("/homolog/operational-log")).toBe(true);
+  });
   it("does not expose administration or internal groups to external operators", () => {
     expect(
       routes(UserRole.EXTERNAL, {
