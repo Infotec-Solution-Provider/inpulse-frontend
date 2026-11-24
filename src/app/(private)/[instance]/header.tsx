@@ -73,6 +73,7 @@ const MobileMenu = ({
     parameters,
     FEATURE_FLAGS.whatsappSessionMonitoring,
   );
+  const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
 
   const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance);
 
@@ -131,6 +132,18 @@ const MobileMenu = ({
                     <CellTowerIcon />
                   </ListItemIcon>
                   <ListItemText primary="Canais WhatsApp" />
+                </ListItemButton>
+              </Link>
+            </ListItem>
+          )}
+          {showMeta && (
+            <ListItem>
+              <Link href={`/${instance}/meta`} className="w-full">
+                <ListItemButton>
+                  <ListItemIcon>
+                    <CellTowerIcon />
+                  </ListItemIcon>
+                  <ListItemText primary="Meta" />
                 </ListItemButton>
               </Link>
             </ListItem>
@@ -251,6 +264,7 @@ export default function Header() {
   const showMassMessages = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages);
   const showSessionMonitoring =
     isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring);
+  const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
   const showAiMenu = isUserAdmin && visibleAiRoutes.length > 0;
   const showReportsMenu = isUserAdmin && visibleReportsRoutes.length > 0;
 
@@ -288,6 +302,11 @@ export default function Header() {
                 )}
                 {isUserAdmin && showSessionMonitoring && (
                   <HeaderNavItem title="Canais WhatsApp" href="/channels">
+                    <CellTowerIcon className="text-gray-900 dark:text-slate-200" />
+                  </HeaderNavItem>
+                )}
+                {showMeta && (
+                  <HeaderNavItem title="Meta" href="/meta">
                     <CellTowerIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}

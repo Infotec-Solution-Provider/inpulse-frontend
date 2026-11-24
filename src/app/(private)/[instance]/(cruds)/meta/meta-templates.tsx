@@ -1,0 +1,324 @@
+"use client";
+
+import {
+  Alert,
+  Box,
+  Button,
+  Chip,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  LinearProgress,
+  MenuItem,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { type FormEvent, useCallback, useState } from "react";
+import { CrmDialog } from "@/lib/ui-system/crm-dialog";
+import { metaManagementService, type MetaTemplate } from "@/lib/services/meta-management.service";
+import { templateCategory, templateStatus, templateStatusOptions } from "./meta-display";
+import { useMetaMutation, useMetaQuery } from "./meta-query";
+import {
+  getTemplateParameters,
+  metaLanguagePattern,
+  templateBodyLimit,
+  templateNameLimit,
+  templatePayload,
+  templatePreview,
+  type TemplateDraft,
+} from "./template-form";
+
+const noFilters = { status: "", language: "" };
+const firstPage = [undefined];
+
+export function MetaTemplates({ accountId, accountName, token }: {
+  accountId: string;
+  accountName: string;
+  token: string;
+}) {
+  const [filterInputs, setFilterInputs] = useState(noFilters);
+  const [filters, setFilters] = useState(noFilters);
+  const [filterError, setFilterError] = useState("");
+  const [pages, setPages] = useState<(string | undefined)[]>(firstPage);
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<MetaTemplate | null>(null);
+  const after = pages.at(-1);
+  const load = useCallback(
+    (signal: AbortSignal) => metaManagementService.listTemplates(accountId, {
+      after,
+      status: filters.status || undefined,
+      language: filters.language || undefined,
+    }, signal),
+    [accountId, after, filters],
+  );
+  const { state, reload } = useMetaQuery(load);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const language = filterInputs.language.trim();
+    if (language && !metaLanguagePattern.test(language)) {
+      setFilterError("Use um código de idioma como pt_BR.");
+      return;
+    }
+    setFilterError("");
+    setPages(firstPage);
+    setFilters({ ...filterInputs, language });
+  }
+
+  function refresh() {
+    setPages(firstPage);
+    reload();
+  }
+
+  return (
+    <Stack spacing={2}>
+      {created && (
+        <Alert severity="success" onClose={() => setCreated(null)} role="status">
+          Template {created.name} enviado à Meta. Status atual: {templateStatus(created.status)}.
+        </Alert>
+      )}
+      <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2}>
+        <Stack component="form" onSubmit={applyFilters} direction={{ xs: "column", sm: "row" }} gap={1}>
+          <TextField
+            size="small"
+            select
+            label="Status"
+            sx={{ minWidth: 148 }}
+            value={filterInputs.status || "all"}
+            onChange={(event) => setFilterInputs({ ...filterInputs, status: event.target.value === "all" ? "" : event.target.value })}
+          >
+            <MenuItem value="all">Todos</MenuItem>
+            {templateStatusOptions.map((status) => (
+              <MenuItem key={status} value={status}>{templateStatus(status)}</MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            size="small"
+            label="Idioma"
+            placeholder="pt_BR"
+            value={filterInputs.language}
+            error={Boolean(filterError)}
+            helperText={filterError || undefined}
+            onChange={(event) => setFilterInputs({ ...filterInputs, language: event.target.value })}
+          />
+          <Button type="submit" variant="outlined">Filtrar</Button>
+        </Stack>
+        <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "flex-start" }}>
+          <Button onClick={refresh} variant="outlined">Atualizar</Button>
+          <Button onClick={() => setCreating(true)} variant="contained" disableElevation>
+            Novo template
+          </Button>
+        </Stack>
+      </Stack>
+
+      {state.phase === "loading" && <LinearProgress aria-label="Carregando templates" />}
+      {state.phase === "failed" && (
+        <Alert severity="error" action={<Button onClick={refresh} color="inherit">Tentar novamente</Button>}>
+          {state.message}
+        </Alert>
+      )}
+      {state.phase === "ready" && (
+        <>
+          {state.data.templates.length ? (
+            <TableContainer>
+              <Table size="small" aria-label="Templates da Meta" sx={{ minWidth: 510 }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Template</TableCell>
+                    <TableCell>Idioma</TableCell>
+                    <TableCell>Categoria</TableCell>
+                    <TableCell>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {state.data.templates.map((template) => (
+                    <TableRow key={template.id}>
+                      <TableCell component="th" scope="row">
+                        <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                          {template.name}
+                        </Typography>
+                        {(template.body || template.rejectionReason) && (
+                          <Box component="details" sx={{ mt: 0.5 }}>
+                            <Box component="summary" sx={{ cursor: "pointer", color: "text.secondary" }}>
+                              Ver detalhes
+                            </Box>
+                            {template.body && (
+                              <Typography variant="body2" sx={{ mt: 1, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                                {template.body}
+                              </Typography>
+                            )}
+                            {template.rejectionReason && (
+                              <Typography variant="body2" color="error" sx={{ mt: 1, overflowWrap: "anywhere" }}>
+                                Motivo informado pela Meta: {template.rejectionReason}
+                              </Typography>
+                            )}
+                          </Box>
+                        )}
+                      </TableCell>
+                      <TableCell>{template.language}</TableCell>
+                      <TableCell>{templateCategory(template.category)}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          label={templateStatus(template.status)}
+                          color={template.status === "APPROVED" ? "success" : template.status === "REJECTED" ? "error" : "default"}
+                          variant="outlined"
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ) : <Alert severity="info">Nenhum template encontrado.</Alert>}
+          {(pages.length > 1 || state.data.nextCursor) && (
+            <Stack direction="row" spacing={1} justifyContent="flex-end">
+              <Button disabled={pages.length === 1} onClick={() => setPages((current) => current.slice(0, -1))}>
+                Anterior
+              </Button>
+              <Button
+                disabled={!state.data.nextCursor || pages.includes(state.data.nextCursor)}
+                onClick={() => {
+                  const cursor = state.data.nextCursor;
+                  if (cursor) setPages((current) => [...current, cursor]);
+                }}
+              >
+                Próxima
+              </Button>
+            </Stack>
+          )}
+        </>
+      )}
+
+      {creating && (
+        <TemplateDialog
+          accountId={accountId}
+          accountName={accountName}
+          token={token}
+          onClose={() => setCreating(false)}
+          onCreated={(template) => {
+            setCreated(template);
+            setCreating(false);
+            refresh();
+          }}
+        />
+      )}
+    </Stack>
+  );
+}
+
+function TemplateDialog({ accountId, accountName, token, onClose, onCreated }: {
+  accountId: string;
+  accountName: string;
+  token: string;
+  onClose: () => void;
+  onCreated: (template: MetaTemplate) => void;
+}) {
+  const [draft, setDraft] = useState<TemplateDraft>({
+    name: "", language: "pt_BR", category: "UTILITY", body: "", examples: {},
+  });
+  const { saving, error, setError, run } = useMetaMutation();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const payload = templatePayload(draft);
+    if (typeof payload === "string") {
+      setError(payload);
+      return;
+    }
+    void run((signal) => metaManagementService.createTemplate(accountId, payload, token, signal), onCreated);
+  }
+
+  return (
+    <CrmDialog open fullWidth maxWidth="sm" aria-labelledby="meta-template-title" onClose={saving ? undefined : onClose}>
+      <Box component="form" onSubmit={submit}>
+        <DialogTitle id="meta-template-title">Novo template</DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">
+              O template será enviado para revisão na conta {accountName}.
+            </Typography>
+            {error && <Alert severity="error">{error}</Alert>}
+            <TextField
+              required
+              fullWidth
+              label="Nome do template"
+              value={draft.name}
+              helperText="Use letras minúsculas, números e sublinhados."
+              slotProps={{ htmlInput: { maxLength: templateNameLimit } }}
+              disabled={saving}
+              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+            />
+            <Stack direction={{ xs: "column", sm: "row" }} gap={2}>
+              <TextField
+                required
+                fullWidth
+                label="Idioma"
+                value={draft.language}
+                helperText="Código do idioma, como pt_BR ou en_US."
+                disabled={saving}
+                onChange={(event) => setDraft({ ...draft, language: event.target.value })}
+              />
+              <TextField
+                fullWidth
+                select
+                label="Categoria"
+                value={draft.category}
+                disabled={saving}
+                onChange={(event) => setDraft({ ...draft, category: event.target.value as TemplateDraft["category"] })}
+              >
+                <MenuItem value="UTILITY">Utilidade</MenuItem>
+                <MenuItem value="MARKETING">Marketing</MenuItem>
+              </TextField>
+            </Stack>
+            <TextField
+              required
+              fullWidth
+              multiline
+              minRows={3}
+              label="Texto da mensagem"
+              value={draft.body}
+              helperText={`Use {{1}}, {{2}} para personalizar. ${[...draft.body].length}/${templateBodyLimit}`}
+              slotProps={{ htmlInput: { maxLength: templateBodyLimit * 2 } }}
+              disabled={saving}
+              onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+            />
+            {getTemplateParameters(draft.body).map((key) => (
+              <TextField
+                key={key}
+                required
+                fullWidth
+                label={`Exemplo para {{${key}}}`}
+                value={draft.examples[key] || ""}
+                slotProps={{ htmlInput: { maxLength: templateBodyLimit * 2 } }}
+                disabled={saving}
+                onChange={(event) => setDraft({ ...draft, examples: { ...draft.examples, [key]: event.target.value } })}
+              />
+            ))}
+            {draft.body.trim() && (
+              <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
+                <Typography variant="subtitle2">Prévia</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                  {templatePreview(draft)}
+                </Typography>
+              </Box>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={saving}>Cancelar</Button>
+          <Button type="submit" variant="contained" disabled={saving} disableElevation>
+            {saving ? "Enviando…" : "Enviar para análise"}
+          </Button>
+        </DialogActions>
+      </Box>
+    </CrmDialog>
+  );
+}

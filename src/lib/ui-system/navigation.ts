@@ -238,6 +238,9 @@ export function getNavigationItems(
   if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
     items.push({ ...link("channels", "Canais WhatsApp", "/channels"), icon: "channels" });
   }
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
+    items.push({ ...link("meta", "Meta", "/meta"), icon: "communication" });
+  }
   if (isAdmin && !isExternalOperator(role) && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels)) {
     items.push({ ...link("pipelines", "Pipelines", "/funnel"), icon: "pipelines" });
   }
@@ -370,6 +373,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "ai-settings",
     "ai-supervisor",
     "channels",
+    "meta",
     "funnel",
   ].includes(route);
 }

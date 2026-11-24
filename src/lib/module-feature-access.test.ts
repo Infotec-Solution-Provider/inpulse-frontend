@@ -83,6 +83,16 @@ describe("new module rollout", () => {
     ).not.toContain("/parameters");
   });
 
+  it("lists Meta only for administrators with the dedicated flag", () => {
+    const enabled = { [F.metaManagement]: "true" };
+    expect(navigationLeaves(getNavigationItems(enabled, UserRole.ADMIN, "karsten")).map((item) => item.href))
+      .toContain("/meta");
+    expect(navigationLeaves(getNavigationItems(enabled, UserRole.ACTIVE, "karsten")).map((item) => item.href))
+      .not.toContain("/meta");
+    expect(navigationLeaves(getNavigationItems({}, UserRole.ADMIN, "karsten")).map((item) => item.href))
+      .not.toContain("/meta");
+  });
+
   it("reuses report flags for generated reports without enabling sales maintenance", () => {
     expect(
       canAccessFeaturePath({ [F.reportsDashboards]: "true" }, "/reports/generated/private-report"),

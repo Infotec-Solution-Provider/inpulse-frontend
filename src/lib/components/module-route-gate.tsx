@@ -5,6 +5,7 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { canAccessFeaturePath, featureRoute } from "@/lib/module-feature-access";
 import { canAccessPrivatePathForRole } from "@/lib/permissions/operator-access";
+import { UserRole } from "@/lib/sdk-local";
 
 export default function RouteFeatureGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -12,8 +13,9 @@ export default function RouteFeatureGate({ children }: { children: ReactNode }) 
   const { loaded, parameters } = useWhatsappContext();
   const routeConfig = featureRoute(pathname, instance);
 
-  const hasRoleAccess =
-    routeConfig?.segment === "/channels" || canAccessPrivatePathForRole(pathname, user?.NIVEL);
+  const hasRoleAccess = routeConfig?.segment === "/meta"
+    ? user?.NIVEL === UserRole.ADMIN
+    : routeConfig?.segment === "/channels" || canAccessPrivatePathForRole(pathname, user?.NIVEL);
 
   if (!hasRoleAccess) {
     return (

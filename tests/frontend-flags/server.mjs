@@ -13,6 +13,7 @@ const server = await createServer({
   define: {
     "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": '(window.location.pathname.startsWith("/nova/") ? "/nova" : "")',
     "process.env.NEXT_PUBLIC_NEW_FRONTEND_ENABLED": JSON.stringify("true"),
+    "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify("http://127.0.0.1:4206"),
   },
   cacheDir: "node_modules/.vite-frontend-flags",
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },

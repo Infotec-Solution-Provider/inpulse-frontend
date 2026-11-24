@@ -27,6 +27,7 @@ export const FEATURE_FLAGS = {
   sipConfig: "feature_sip_config_enabled",
   telephonyDialer: "feature_telephony_dialer_enabled",
   whatsappSessionMonitoring: "feature_whatsapp_session_monitoring_enabled",
+  metaManagement: "feature_meta_management_enabled",
 } as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];

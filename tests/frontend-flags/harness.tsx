@@ -4,6 +4,7 @@ import FrontendSessionGate from "../../src/lib/components/frontend-session-gate"
 import FrontendVersionSwitch from "../../src/lib/components/frontend-version-switch";
 import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history-modal";
 import ModuleRouteGate from "../../src/lib/components/module-route-gate";
+import MetaPage from "../../src/app/(private)/[instance]/(cruds)/meta/page";
 import { CrmLeaveGuardProvider, useCrmLeaveGuard } from "../../src/lib/ui-system/leave-guard";
 import "./doubles";
 
@@ -21,9 +22,11 @@ function History() {
   const [open, setOpen] = useState(true);
   return open ? <LegacyChatHistoryModal chatId={41} onClose={() => setOpen(false)} /> : <p>Histórico fechado</p>;
 }
+const mode = new URLSearchParams(location.search).get("mode");
 createRoot(document.getElementById("root")!).render(
-  new URLSearchParams(location.search).get("mode") === "history" ? <History /> :
-  new URLSearchParams(location.search).get("mode") === "route"
+  mode === "meta" ? <ModuleRouteGate><MetaPage /></ModuleRouteGate> :
+  mode === "history" ? <History /> :
+  mode === "route"
     ? <ModuleRouteGate><Probe /></ModuleRouteGate>
     : <FrontendSessionGate><CrmLeaveGuardProvider scope="odim:23" navigate={url => location.assign(url)}><Draft /></CrmLeaveGuardProvider></FrontendSessionGate>,
 );
