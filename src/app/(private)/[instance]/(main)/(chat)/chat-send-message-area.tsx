@@ -450,7 +450,10 @@ export default function ChatSendMessageArea() {
           <div
             hidden={isDisabled || textWithNames.length > 0 || state.sendAsAudio || !!editingMessage}
           >
-            <AudioRecorder onAudioRecorded={handleAudioRecord} />
+            <AudioRecorder
+              key={`${currentChat?.chatType}:${currentChat?.id}`}
+              onAudioRecorded={handleAudioRecord}
+            />
           </div>
         </div>
         {currentChat?.chatType === "wpp" && channels.length > 0 && (

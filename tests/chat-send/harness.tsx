@@ -1,5 +1,6 @@
 import { useContext, useState } from "react";
 import { createRoot } from "react-dom/client";
+import AudioRecorder from "../../src/app/(private)/[instance]/(main)/(chat)/audio-recorder";
 import ChatProvider, { ChatContext } from "../../src/app/(private)/[instance]/(main)/(chat)/chat-context";
 import ChatPendingSends from "../../src/app/(private)/[instance]/(main)/(chat)/chat-pending-sends";
 import PendingSendStatus from "../../src/app/(private)/[instance]/(main)/(chat)/pending-send-status";
@@ -61,6 +62,7 @@ function Composer() {
         type: "attach-file",
         file: new File(["attachment content"], "example.pdf", { type: "application/pdf" }),
       })}>Attach</button>
+      <AudioRecorder onAudioRecorded={(file) => chat.dispatch({ type: "set-audio", file })} />
       <button onClick={() => chat.dispatch({
         type: "set-mentions",
         mentions: [{ userId: 9, name: "Operator", phone: "5511999999999" }],
@@ -72,6 +74,7 @@ function Composer() {
       <output data-testid="is-sending">{String(chat.isSending)}</output>
       <output data-testid="quoted-message">{chat.quotedMessage?.id ?? "none"}</output>
       <output data-testid="file">{chat.state.file?.name ?? "none"}</output>
+      <output data-testid="file-type">{chat.state.file?.type ?? "none"}</output>
       <output data-testid="mentions">{JSON.stringify(chat.state.mentions ?? [])}</output>
       <div data-testid="pending-ui" className="pending-preview">
         <ul>

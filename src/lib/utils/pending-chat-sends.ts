@@ -15,7 +15,7 @@ export interface PendingChatSend {
   /**
    * File bytes are deliberately not persisted, but this lightweight fingerprint
    * distinguishes a fresh recorder clip from a possibly-delivered one after a
-   * reload. AudioRecorder names every clip "audio.mp3".
+   * reload. The recorder reuses the same file name for clips of the same format.
    */
   fileSize?: number;
   fileLastModified?: number;

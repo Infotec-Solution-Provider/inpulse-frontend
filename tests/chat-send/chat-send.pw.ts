@@ -25,6 +25,45 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByLabel("Message draft")).toBeVisible();
 });
 
+test("keeps the recorded format and blocks a recording with no microphone signal", async ({ page }) => {
+  await page.evaluate(() => {
+    let recordings = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      await context.resume();
+      const source = context.createOscillator();
+      const gain = context.createGain();
+      const destination = context.createMediaStreamDestination();
+      gain.gain.value = recordings++ === 0 ? 0 : 0.01;
+      source.connect(gain).connect(destination);
+      source.start();
+      const track = destination.stream.getAudioTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        void context.close();
+      };
+      return destination.stream;
+    };
+  });
+
+  const record = page.getByRole("button", { name: "Gravar áudio" });
+  const stop = page.getByRole("button", { name: "Parar gravação" });
+  await record.click();
+  await expect(page.getByRole("status").getByText("Gravando 00:01")).toBeVisible();
+  await stop.click();
+  await expect.poll(() => page.evaluate(() => window.chatSendHarness.state.toasts)).toContain(
+    "A gravação ficou sem som. Confira o microfone e grave novamente.",
+  );
+  await expect(page.getByTestId("file")).toHaveText("none");
+
+  await record.click();
+  await expect(page.getByRole("status").getByText("Gravando 00:01")).toBeVisible();
+  await stop.click();
+  await expect(page.getByTestId("file")).toHaveText("audio.webm");
+  await expect(page.getByTestId("file-type")).toHaveText("audio/webm");
+});
+
 test("clears immediately while sending and preserves a draft typed before the response", async ({
   page,
 }) => {
