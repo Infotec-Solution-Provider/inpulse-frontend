@@ -2,6 +2,7 @@ import MicIcon from "@mui/icons-material/Mic";
 import StopIcon from "@mui/icons-material/Stop";
 import { IconButton } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
 
 interface AudioRecorderProps {
   onAudioRecorded?: (file: File) => void;
@@ -13,13 +14,34 @@ const formatTime = (time: number) => {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 };
 
+const audioExtensions: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/aac": "aac",
+};
+
+async function hasAudioSignal(file: File): Promise<boolean> {
+  const decoder = new OfflineAudioContext(1, 1, 16_000);
+  const audio = await decoder.decodeAudioData(await file.arrayBuffer());
+  // Ignore near-digital silence without requiring speech to reach a target volume.
+  for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+    if (audio.getChannelData(channel).some((sample) => Math.abs(sample) >= 0.0001)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export default function AudioRecorder({ onAudioRecorded }: AudioRecorderProps) {
-  const [isRecording, setIsRecording] = useState(false);
+  const [status, setStatus] = useState<"idle" | "starting" | "recording" | "checking">("idle");
+  const sessionRef = useRef<symbol | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [recordingTime, setRecordingTime] = useState(0); // Tempo de gravação em segundos
+  const [recordingTime, setRecordingTime] = useState(0);
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -28,74 +50,124 @@ export default function AudioRecorder({ onAudioRecorded }: AudioRecorderProps) {
     }
   };
 
-  const stopStream = () => {
+  const releaseMicrophone = () => {
+    clearTimer();
+    mediaRecorderRef.current = null;
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     mediaStreamRef.current = null;
   };
 
   useEffect(() => {
     return () => {
-      clearTimer();
-      stopStream();
+      sessionRef.current = null;
+      releaseMicrophone();
     };
   }, []);
 
   const startRecording = async () => {
+    if (sessionRef.current) return;
+    const session = Symbol();
+    sessionRef.current = session;
+    setStatus("starting");
+
+    const finish = () => {
+      if (sessionRef.current !== session) return;
+      sessionRef.current = null;
+      releaseMicrophone();
+      setStatus("idle");
+    };
+
     try {
-      clearTimer();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (sessionRef.current !== session) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
+      const chunks: Blob[] = [];
 
       mediaRecorder.ondataavailable = (event) => {
-        audioChunksRef.current.push(event.data);
+        if (event.data.size > 0) chunks.push(event.data);
       };
 
-      mediaRecorder.onstop = () => {
-        clearTimer();
-        stopStream();
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/mpeg" });
-        audioChunksRef.current = [];
+      mediaRecorder.onerror = () => {
+        if (sessionRef.current !== session) return;
+        finish();
+        toast.error("A gravação falhou. Grave o áudio novamente.");
+      };
 
-        if (onAudioRecorded) {
-          const file = new File([audioBlob], "audio.mp3", { type: "audio/mpeg" });
-          onAudioRecorded(file);
+      mediaRecorder.onstop = async () => {
+        if (sessionRef.current !== session) return;
+        releaseMicrophone();
+        setStatus("checking");
+
+        try {
+          const [mimeType] = (chunks[0]?.type || mediaRecorder.mimeType).split(";");
+          const extension = audioExtensions[mimeType];
+          if (chunks.length === 0 || !extension) {
+            toast.error("Não foi possível gravar um áudio reproduzível. Grave novamente.");
+            return;
+          }
+
+          const file = new File(chunks, `audio.${extension}`, { type: mimeType });
+          const hasSignal = await hasAudioSignal(file);
+          if (sessionRef.current !== session) return;
+
+          if (hasSignal) {
+            onAudioRecorded?.(file);
+          } else {
+            toast.error("A gravação ficou sem som. Confira o microfone e grave novamente.");
+          }
+        } catch {
+          if (sessionRef.current === session) {
+            toast.error("Não foi possível reproduzir a gravação. Grave o áudio novamente.");
+          }
+        } finally {
+          finish();
         }
       };
 
       mediaRecorder.start();
-      setIsRecording(true);
-      setRecordingTime(0); // Reinicia o contador
+      setStatus("recording");
+      setRecordingTime(0);
 
-      // Inicia o timer para atualizar o tempo de gravação
       timerRef.current = setInterval(() => {
         setRecordingTime((prev) => prev + 1);
       }, 1000);
-    } catch (error) {
-      console.error("Erro ao acessar o microfone:", error);
+    } catch {
+      if (sessionRef.current !== session) return;
+      finish();
+      toast.error("Não foi possível iniciar a gravação. Confira o acesso ao microfone.");
     }
   };
 
   const stopRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder?.state !== "recording") return;
     clearTimer();
-    mediaRecorderRef.current?.stop();
-    setIsRecording(false);
+    setStatus("checking");
+    recorder.stop();
   };
 
   return (
     <div className="flex items-center gap-2 pr-2">
-      {!isRecording ? (
-        <IconButton color="primary" onClick={startRecording} size="small">
+      {status !== "recording" ? (
+        <IconButton aria-label="Gravar áudio" color="primary" disabled={status !== "idle"} onClick={startRecording} size="small">
           <MicIcon />
         </IconButton>
       ) : (
-        <IconButton color="error" onClick={stopRecording} size="small">
+        <IconButton aria-label="Parar gravação" color="error" onClick={stopRecording} size="small">
           <StopIcon />
         </IconButton>
       )}
 
-      {isRecording && <span className="text-sm text-slate-400">{formatTime(recordingTime)}</span>}
+      {status === "recording" && (
+        <span className="text-sm text-slate-400" role="status">
+          Gravando {formatTime(recordingTime)}
+        </span>
+      )}
     </div>
   );
 }

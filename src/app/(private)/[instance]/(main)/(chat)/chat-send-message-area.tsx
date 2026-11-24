@@ -459,7 +459,10 @@ export default function ChatSendMessageArea() {
               isDisabled || textWithNames.length > 0 || state.sendAsAudio || !!editingMessage
             }
           >
-            <AudioRecorder onAudioRecorded={handleAudioRecord} />
+            <AudioRecorder
+              key={`${currentChat?.chatType}:${currentChat?.id}`}
+              onAudioRecorded={handleAudioRecord}
+            />
           </div>
         </div>
       </div>
