@@ -8,4 +8,5 @@ export interface TemplateVariables {
 	contato_nome_completo: string;
 	atendente_nome: string;
 	atendente_nome_exibição: string;
+	bodyValues?: string[];
 }

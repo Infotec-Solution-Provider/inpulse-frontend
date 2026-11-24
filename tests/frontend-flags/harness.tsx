@@ -5,6 +5,7 @@ import FrontendVersionSwitch from "../../src/lib/components/frontend-version-swi
 import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history-modal";
 import ModuleRouteGate from "../../src/lib/components/module-route-gate";
 import MetaPage from "../../src/app/(private)/[instance]/(cruds)/meta/page";
+import SendTemplateModal, { type SendTemplateData } from "../../src/lib/components/send-template-modal";
 import { CrmLeaveGuardProvider, useCrmLeaveGuard } from "../../src/lib/ui-system/leave-guard";
 import "./doubles";
 
@@ -22,9 +23,19 @@ function History() {
   const [open, setOpen] = useState(true);
   return open ? <LegacyChatHistoryModal chatId={41} onClose={() => setOpen(false)} /> : <p>Histórico fechado</p>;
 }
+function SendTemplate() {
+  const [sent, setSent] = useState<SendTemplateData>();
+  return (
+    <>
+      <SendTemplateModal onSendTemplate={setSent} />
+      {sent && <pre data-testid="sent-template">{JSON.stringify(sent)}</pre>}
+    </>
+  );
+}
 const mode = new URLSearchParams(location.search).get("mode");
 createRoot(document.getElementById("root")!).render(
   mode === "meta" ? <ModuleRouteGate><MetaPage /></ModuleRouteGate> :
+  mode === "send-template" ? <SendTemplate /> :
   mode === "history" ? <History /> :
   mode === "route"
     ? <ModuleRouteGate><Probe /></ModuleRouteGate>

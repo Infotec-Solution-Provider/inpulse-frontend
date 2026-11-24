@@ -3,7 +3,7 @@ import { useAuthContext } from "@/app/auth-context";
 import { Customer, WppContact } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
 import { Autocomplete, Button, IconButton, TextField } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { TemplateVariables } from "../types/chats.types";
 import { getFirstName, getFullName } from "../utils/name";
 
@@ -20,13 +20,48 @@ interface Props {
   customer?: Customer | null;
 }
 
+type AutomaticVariables = Omit<TemplateVariables, "bodyValues">;
+const wabaPlaceholder = /{{([1-9]\d*)}}/g;
+const gupshupPlaceholder = /{{(\d+)}}/g;
+
+function positions(text: string, pattern: RegExp) {
+  const keys = Array.from(text.matchAll(pattern), (match) => Number(match[1]));
+  return [...new Set(keys)].sort((first, second) => first - second);
+}
+
+function wabaBodyFields(template: MessageTemplate | null, automatic: AutomaticVariables) {
+  if (template?.source !== "waba") return [];
+  const components: unknown = template.raw?.components;
+  if (!Array.isArray(components)) return [];
+  const body = components.find((component) => component?.type === "BODY");
+  if (typeof body?.text !== "string") return [];
+
+  const exampleRows: unknown = body.example?.body_text;
+  const exampleRow = Array.isArray(exampleRows) && Array.isArray(exampleRows[0]) ? exampleRows[0] : [];
+  return positions(body.text, wabaPlaceholder).map((position) => {
+    const sample: unknown = exampleRow[position - 1];
+    const example = typeof sample === "string" ? sample : "";
+    const defaultValue = Object.hasOwn(automatic, example) ? automatic[example as keyof AutomaticVariables] : "";
+    return { position, example, defaultValue };
+  });
+}
+
+function templateLabel(template: MessageTemplate) {
+  const name = String(template.name || template.id || "");
+  return template.source === "waba" && template.language ? `${name} · ${template.language}` : name;
+}
+
+function templateKey(template: MessageTemplate) {
+  return JSON.stringify([template.source, template.id, template.language]);
+}
+
 export default function SendTemplateModal({ onClose, onSendTemplate, customer, contact }: Props) {
   const { templates } = useWhatsappContext();
   const [selectedTemplate, setSelectedTemplate] = useState<MessageTemplate | null>(null);
   const [variables, setVariables] = useState<Record<number, string>>({});
   const { user } = useAuthContext();
 
-  const templateVariablesValues: TemplateVariables = useMemo(
+  const templateVariablesValues: AutomaticVariables = useMemo(
     () => ({
       atendente_nome: user?.NOME || "atendente",
       atendente_nome_exibição: user?.NOME_EXIBICAO || "vendedor",
@@ -39,65 +74,36 @@ export default function SendTemplateModal({ onClose, onSendTemplate, customer, c
     [user?.NOME, user?.NOME_EXIBICAO, customer?.CPF_CNPJ, customer?.RAZAO, contact?.name],
   );
 
-  const gupshupTemplateText = selectedTemplate?.text.replace(/{{\d+}}/g, (match: string) => {
-    const key = match.replaceAll("{", "").replaceAll("}", "");
-    return variables[+key] || match; // Se não houver valor, mostra o placeholder original
-  });
-
-  const wabaTemplateText = useMemo(() => {
-    if (!selectedTemplate || selectedTemplate.source !== "waba" || !selectedTemplate.text) {
-      return selectedTemplate?.text;
-    }
-
-    const bodyComponent = selectedTemplate.raw?.components?.find((c: any) => c.type === "BODY");
-    const exampleValues: string[] | undefined = bodyComponent?.example?.body_text?.[0];
-
-    return selectedTemplate.text.replace(/{{(\d+)}}/g, (_match: string, group: string) => {
-      const index = Number(group) - 1;
-      const exampleKey = exampleValues?.[index];
-      const value = exampleKey
-        ? templateVariablesValues[exampleKey as keyof TemplateVariables]
-        : undefined;
-
-      return value || exampleKey || `{{${group}}}`;
-    });
-  }, [selectedTemplate, templateVariablesValues]);
-
-  const templateText =
-    selectedTemplate?.source === "gupshup" ? gupshupTemplateText : wabaTemplateText;
-
-  useEffect(() => {
-    if (!selectedTemplate) {
-      setVariables({});
-    } else {
-      const matches = selectedTemplate.text.match(/{{\d+}}/g) || [];
-
-      const newVariables = matches.reduce<Record<number, string>>((acc, current) => {
-        const number = +current.replaceAll("{", "").replaceAll("}", "");
-        acc[number] = "";
-        return acc;
-      }, {} as Record<number, string>);
-
-      setVariables(newVariables);
-    }
-  }, [selectedTemplate]);
-
-  const disabled =
-    !selectedTemplate ||
-    (selectedTemplate.source !== "waba" && Object.values(variables).some((v) => !v));
+  const isWaba = selectedTemplate?.source === "waba";
+  const wabaFields = wabaBodyFields(selectedTemplate, templateVariablesValues);
+  const fieldValues = isWaba
+    ? wabaFields.map((field) => ({ ...field, value: variables[field.position] ?? field.defaultValue }))
+    : positions(selectedTemplate?.text ?? "", gupshupPlaceholder).map((position) => ({
+        position, example: "", value: variables[position] ?? "",
+      }));
+  const valuesByPosition = new Map(fieldValues.map(({ position, value }) => [position, value]));
+  const templateText = selectedTemplate?.text.replace(isWaba ? wabaPlaceholder : gupshupPlaceholder, (match, key: string) =>
+    valuesByPosition.get(Number(key)) || match,
+  );
+  const invalidPositions = isWaba && wabaFields.some((field, index) => field.position !== index + 1);
+  const disabled = !selectedTemplate || !templateText || invalidPositions ||
+    fieldValues.some(({ value }) => isWaba ? !value.trim() : !value);
 
   const handleSend = () => {
-    if (onSendTemplate && selectedTemplate && templateText) {
-      onSendTemplate({
-        template: selectedTemplate,
-        components: Object.values(variables),
-        templateVariables: templateVariablesValues,
-      });
-    }
+    if (disabled || !onSendTemplate || !selectedTemplate) return;
+    const values = fieldValues.map(({ value }) => value);
+    onSendTemplate({
+      template: selectedTemplate,
+      components: isWaba ? [] : values,
+      templateVariables: {
+        ...templateVariablesValues,
+        ...(isWaba && values.length ? { bodyValues: values } : {}),
+      },
+    });
   };
 
   return (
-    <div className="w-[40rem] rounded-md bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+    <div className="max-h-[95dvh] w-[40rem] max-w-[95vw] overflow-y-auto rounded-md bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200">
       <header className="flex w-full items-center justify-between p-2">
         <h1>Enviar Template</h1>
         <IconButton onClick={onClose}>
@@ -107,45 +113,35 @@ export default function SendTemplateModal({ onClose, onSendTemplate, customer, c
       <div className="p-2">
         <Autocomplete
           options={templates}
-          onChange={(_, value) => setSelectedTemplate(value || null)}
+          value={selectedTemplate}
+          onChange={(_, value) => {
+            setSelectedTemplate(value);
+            setVariables({});
+          }}
           renderInput={(p) => <TextField label="Template" {...p} />}
-          // Garantir label textual; fallback para id se name ausente
-          getOptionLabel={(option: MessageTemplate) => (option?.name || option?.id || "").toString()}
-          isOptionEqualToValue={(option: MessageTemplate, value: MessageTemplate) => option.id === value.id}
-          // Evita tentar renderizar objeto direto caso API retorne algo inesperado
-          filterOptions={(options, state) =>
-            options.filter((opt: MessageTemplate) =>
-              (opt.name || opt.id || "")
-                .toString()
-                .toLowerCase()
-                .includes(state.inputValue.toLowerCase()),
-            )
-          }
+          getOptionLabel={templateLabel}
+          getOptionKey={templateKey}
+          isOptionEqualToValue={(option, value) => templateKey(option) === templateKey(value)}
         />
       </div>
       <div className="p-2">
         {selectedTemplate && (
           <>
             <div className="mb-2 bg-slate-300 p-2 dark:bg-slate-700">
-              {selectedTemplate.source === "gupshup" &&
-                typeof templateText === "string" &&
-                templateText
-                  .split("\n")
-                  .map((line: string, idx: number) => (
-                    <p key={idx}>{typeof line === "string" ? line : JSON.stringify(line)}</p>
-                  ))}
-              {selectedTemplate.source === "waba" &&
-                templateText?.split("\n").map((line: string, idx: number) => <p key={idx}>{line}</p>)}
+              {templateText?.split("\n").map((line, index) => <p key={index}>{line}</p>)}
             </div>
-            {selectedTemplate.source !== "waba" && (
+            {invalidPositions && <p role="alert">As variáveis do template precisam estar numeradas em sequência.</p>}
+            {fieldValues.length > 0 && (
               <div className="flex flex-col gap-2">
-                {Object.entries(variables).map(([key, value]) => (
+                {fieldValues.map(({ position, value, example }) => (
                   <TextField
                     size="small"
-                    key={key}
+                    key={position}
                     value={value}
-                    onChange={(e) => setVariables((prev) => ({ ...prev, [key]: e.target.value }))}
-                    label={`Variável ${key}`}
+                    placeholder={example || undefined}
+                    onChange={(event) => setVariables((current) => ({ ...current, [position]: event.target.value }))}
+                    label={`Variável ${position}`}
+                    required={isWaba}
                   />
                 ))}
               </div>
