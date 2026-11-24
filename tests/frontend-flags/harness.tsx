@@ -34,7 +34,7 @@ function SendTemplate() {
 }
 const mode = new URLSearchParams(location.search).get("mode");
 createRoot(document.getElementById("root")!).render(
-  mode === "meta" ? <ModuleRouteGate><MetaPage /></ModuleRouteGate> :
+  mode === "meta" ? <MetaPage /> :
   mode === "send-template" ? <SendTemplate /> :
   mode === "history" ? <History /> :
   mode === "route"

@@ -3,6 +3,8 @@
 import { Alert, Button, LinearProgress, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { useAuthContext } from "@/app/auth-context";
+import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { UserRole } from "@/lib/sdk-local";
 import { metaManagementService, type MetaAccount } from "@/lib/services/meta-management.service";
 import { CrmPage } from "@/lib/ui-system";
@@ -13,11 +15,19 @@ import { MetaTemplates } from "./meta-templates";
 
 export default function MetaPage() {
   const { instance, token, user } = useAuthContext();
+  const { loaded, parameters } = useWhatsappContext();
+  if (user?.NIVEL !== UserRole.ADMIN) {
+    return <Alert severity="warning">Perfil sem acesso a esta funcionalidade.</Alert>;
+  }
+  if (!loaded) return <LinearProgress aria-label="Carregando permissões" />;
+  if (!isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
+    return <Alert severity="warning">Funcionalidade indisponível para esta instância.</Alert>;
+  }
+  if (!token) return null;
+
   return (
     <CrmPage title="Meta" description="Gerencie os templates e os números do WhatsApp Business da sua empresa.">
-      {user?.NIVEL === UserRole.ADMIN && token && (
-        <MetaManagement key={`${instance}:${user.CODIGO}`} token={token} />
-      )}
+      <MetaManagement key={`${instance}:${user.CODIGO}`} token={token} />
     </CrmPage>
   );
 }

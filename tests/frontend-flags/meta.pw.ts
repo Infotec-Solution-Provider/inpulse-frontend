@@ -17,7 +17,10 @@ test("Meta route never queries accounts while the flag is off or the user is an 
   }));
   await expect(page.getByText("Perfil sem acesso a esta funcionalidade.")).toBeVisible();
   expect(accountRequests).toBe(0);
-  await page.evaluate(() => (window as any).flagTest.update({ user: { CODIGO: 23, NIVEL: "ADMIN" } }));
+  await page.evaluate(() => (window as any).flagTest.update({ loaded: false, user: { CODIGO: 23, NIVEL: "ADMIN" } }));
+  await expect(page.getByRole("progressbar", { name: "Carregando permissões" })).toBeVisible();
+  expect(accountRequests).toBe(0);
+  await page.evaluate(() => (window as any).flagTest.update({ loaded: true }));
   await expect(page.getByText(/Nenhuma conta oficial/)).toBeVisible();
   expect(accountRequests).toBe(1);
 });
