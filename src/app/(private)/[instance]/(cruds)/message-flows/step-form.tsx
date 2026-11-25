@@ -1,0 +1,457 @@
+import { cloneElement, useEffect, useId, useState, type ReactElement } from "react";
+import type { NamedItem, Operator, StudioStep } from "@/lib/services/message-flow-studio.service";
+import { isLegacyQuery, sorted, stepName, typeTitle } from "./step-model";
+
+export function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactElement<{ id?: string }>;
+}) {
+  const id = useId();
+  return (
+    <div className="fs-field">
+      <label htmlFor={id}>{label}</label>
+      {cloneElement(children, { id })}
+    </div>
+  );
+}
+function OptionList({ items, value }: { items: NamedItem[]; value: unknown }) {
+  return (
+    <>
+      {typeof value === "number" && !items.some((i) => i.id === value) && (
+        <option value={value}>#{value} · indisponível</option>
+      )}
+      {items.map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.name} (#{item.id})
+        </option>
+      ))}
+    </>
+  );
+}
+function Destination({
+  label,
+  value,
+  onChange,
+  items,
+  variables = false,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (v: string | number | undefined) => void;
+  items: NamedItem[];
+  variables?: boolean;
+}) {
+  const variable = typeof value === "string";
+  return (
+    <>
+      <Field label={label}>
+        <select
+          value={variable ? "variable" : typeof value === "number" ? value : ""}
+          onChange={(e) =>
+            onChange(
+              e.target.value === "variable"
+                ? ""
+                : e.target.value
+                  ? Number(e.target.value)
+                  : undefined,
+            )
+          }
+        >
+          <option value="">Sem seleção</option>
+          <OptionList value={value} items={items} />
+          {(variables || variable) && <option value="variable">Variável do fluxo</option>}
+        </select>
+      </Field>
+      {variable && (
+        <Field label={"Variável para " + label.toLowerCase()}>
+          <input
+            value={value}
+            placeholder={"${assignedUserId}"}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+function ConditionValue({
+  value,
+  onChange,
+  onInvalid,
+}: {
+  value: unknown;
+  onChange: (v: unknown) => void;
+  onInvalid: (invalid: boolean) => void;
+}) {
+  const idType = (v: unknown) =>
+    v === null
+      ? "null"
+      : Array.isArray(v)
+        ? "json"
+        : typeof v === "object"
+          ? "json"
+          : typeof v === "undefined"
+            ? "string"
+            : typeof v;
+  const kind = idType(value),
+    format = (v: unknown) =>
+      v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  const [raw, setRaw] = useState(() => format(value));
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setRaw(format(value));
+    setError("");
+    onInvalid(false);
+  }, [value, onInvalid]);
+  useEffect(() => () => onInvalid(false), [onInvalid]);
+  return (
+    <>
+      <Field label="Tipo do valor">
+        <select
+          value={kind}
+          onChange={(e) =>
+            onChange(
+              (
+                { string: "", number: 0, boolean: true, null: null, json: [] } as Record<
+                  string,
+                  unknown
+                >
+              )[e.target.value],
+            )
+          }
+        >
+          <option value="string">Texto</option>
+          <option value="number">Número</option>
+          <option value="boolean">Sim ou não</option>
+          <option value="null">Nulo</option>
+          <option value="json">Lista ou objeto (JSON)</option>
+        </select>
+      </Field>
+      {kind === "boolean" ? (
+        <Field label="Valor da condição">
+          <select value={String(value)} onChange={(e) => onChange(e.target.value === "true")}>
+            <option value="true">Sim</option>
+            <option value="false">Não</option>
+          </select>
+        </Field>
+      ) : (
+        kind !== "null" && (
+          <Field label="Valor da condição">
+            <input
+              value={raw}
+              aria-invalid={!!error}
+              onChange={(e) => {
+                const next = e.target.value;
+                setRaw(next);
+                try {
+                  const v =
+                    kind === "json" ? JSON.parse(next) : kind === "number" ? Number(next) : next;
+                  if (kind === "json" && (v === null || typeof v !== "object")) throw new Error();
+                  if (kind === "number" && (!next.trim() || !Number.isFinite(v))) throw new Error();
+                  setError("");
+                  onInvalid(false);
+                  onChange(v);
+                } catch {
+                  setError("Corrija o valor para aplicar a alteração.");
+                  onInvalid(true);
+                }
+              }}
+            />
+          </Field>
+        )
+      )}
+      {error && (
+        <small role="alert" className="fs-error">
+          {error}
+        </small>
+      )}
+    </>
+  );
+}
+const operators: [string, string][] = [
+  ["equals", "Igual"],
+  ["notEquals", "Diferente"],
+  ["contains", "Contém"],
+  ["in", "Pertence a"],
+  ["gt", "Maior que"],
+  ["gte", "Maior ou igual"],
+  ["lt", "Menor que"],
+  ["lte", "Menor ou igual"],
+  ["exists", "Existe"],
+  ["notExists", "Ausente"],
+  ["regex", "Expressão regular"],
+  ["between", "Entre"],
+];
+const priorityNames: Record<string, string> = {
+  LOW: "Baixa",
+  NORMAL: "Normal",
+  HIGH: "Alta",
+  VERY_HIGH: "Muito alta",
+  URGENCY: "Urgente",
+};
+
+export function StepForm({
+  step,
+  steps,
+  onChange,
+  operators: users,
+  wallets,
+  onInvalid,
+}: {
+  step: StudioStep;
+  steps: StudioStep[];
+  onChange: (s: StudioStep) => void;
+  operators: Operator[];
+  wallets: NamedItem[];
+  onInvalid: (invalid: boolean) => void;
+}) {
+  const cfg = step.config || {},
+    conn = step.connections || {};
+  const set = (key: string, value: unknown) => {
+    const config = { ...cfg };
+    if (value === undefined) delete config[key];
+    else config[key] = value;
+    onChange({ ...step, config });
+  };
+  const text = (key: string, label: string) => (
+    <Field label={label}>
+      <input
+        value={String(cfg[key] ?? "")}
+        onChange={(e) => set(key, e.target.value || undefined)}
+      />
+    </Field>
+  );
+  const bool = (key: string, label: string) => (
+    <Field label={label}>
+      <select
+        value={cfg[key] == null ? "" : String(cfg[key])}
+        onChange={(e) => set(key, e.target.value ? e.target.value === "true" : undefined)}
+      >
+        <option value="">Padrão do fluxo</option>
+        <option value="true">Sim</option>
+        <option value="false">Não</option>
+      </select>
+    </Field>
+  );
+  const link = (label: string, target: unknown, change: (n: number | null) => void) => (
+    <Field label={label}>
+      <select
+        value={typeof target === "number" ? target : ""}
+        onChange={(e) => change(e.target.value ? Number(e.target.value) : null)}
+      >
+        <option value="">Sem conexão explícita</option>
+        <OptionList
+          value={target}
+          items={sorted(steps).map((s) => ({ id: s.stepNumber, name: stepName(s) }))}
+        />
+      </select>
+    </Field>
+  );
+  const branch = (key: string, label: string) =>
+    link(label, conn[key], (n) => {
+      const next = { ...conn };
+      if (n == null) delete next[key];
+      else next[key] = n;
+      onChange({ ...step, connections: next });
+    });
+  const routes = (
+    conn.routes && typeof conn.routes === "object" && !Array.isArray(conn.routes) ? conn.routes : {}
+  ) as Record<string, number>;
+  const updateRoutes = (values: Record<string, number>) =>
+    onChange({ ...step, connections: { ...conn, routes: values } });
+  const [routeName, setRouteName] = useState(""),
+    [routeTarget, setRouteTarget] = useState<number | null>(null);
+  const assignUsers = [{ id: -1, name: "Supervisores" }, ...users];
+  return (
+    <div className="fs-step-form">
+      <div className="fs-section-title">
+        <div>
+          <small>Etapa {step.stepNumber}</small>
+          <h3>{typeTitle(step)}</h3>
+        </div>
+        <label className="fs-check">
+          <input
+            type="checkbox"
+            checked={step.enabled !== false}
+            onChange={(e) => onChange({ ...step, enabled: e.target.checked })}
+          />{" "}
+          Habilitada
+        </label>
+      </div>
+      <Field label="Nome da etapa">
+        <input
+          value={step.description || ""}
+          maxLength={191}
+          placeholder={typeTitle(step)}
+          onChange={(e) => onChange({ ...step, description: e.target.value })}
+        />
+      </Field>
+      {step.type === "QUERY" &&
+        (isLegacyQuery(step) ? (
+          <details className="fs-details">
+            <summary>Consulta SQL existente · somente leitura</summary>
+            <pre>{String(cfg.query)}</pre>
+            <p>
+              Resultado em <code>{String(cfg.storeAs || "—")}</code>
+            </p>
+          </details>
+        ) : (
+          text("storeAs", "Salvar identificação do cliente na variável")
+        ))}
+      {(step.type === "CONDITION" || step.type === "ROUTER") && text("field", "Campo do fluxo")}
+      {step.type === "CONDITION" && (
+        <>
+          <Field label="Operação">
+            <select
+              value={String(cfg.operator ?? "equals")}
+              onChange={(e) => set("operator", e.target.value)}
+            >
+              {!operators.some(([k]) => k === cfg.operator) && cfg.operator != null && (
+                <option value={String(cfg.operator)}>{String(cfg.operator)}</option>
+              )}
+              {operators.map(([k, name]) => (
+                <option key={k} value={k}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <ConditionValue
+            value={cfg.value}
+            onChange={(v) => set("value", v)}
+            onInvalid={onInvalid}
+          />
+        </>
+      )}
+      {step.type === "ASSIGN" && (
+        <>
+          <Destination
+            label="Operador de destino"
+            value={cfg.userId}
+            items={assignUsers}
+            variables
+            onChange={(v) => set("userId", v)}
+          />
+          <Destination
+            label="Carteira de destino"
+            value={cfg.walletId}
+            items={wallets}
+            variables
+            onChange={(v) => set("walletId", v)}
+          />
+          {bool("validateUser", "Validar operador na atribuição")}
+          {(cfg.validateUser === true || cfg.fallbackUserId != null) && (
+            <>
+              <Destination
+                label="Operador de contingência"
+                value={cfg.fallbackUserId}
+                items={cfg.fallbackRequireAdmin === true ? users.filter((u) => u.admin) : users}
+                onChange={(v) => set("fallbackUserId", v)}
+              />
+              {bool("fallbackRequireAdmin", "Exigir administrador na contingência")}
+            </>
+          )}
+          <Field label="Prioridade">
+            <select
+              value={String(cfg.priority || "")}
+              onChange={(e) => set("priority", e.target.value || undefined)}
+            >
+              <option value="">Padrão</option>
+              {Object.entries(priorityNames).map(([k, v]) => (
+                <option value={k} key={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Tipo do atendimento">
+            <select
+              value={String(cfg.type || "")}
+              onChange={(e) => set("type", e.target.value || undefined)}
+            >
+              <option value="">Padrão</option>
+              <option value="RECEPTIVE">Receptivo</option>
+              <option value="ACTIVE">Ativo</option>
+            </select>
+          </Field>
+          {text("decisionReason", "Motivo da atribuição")}
+        </>
+      )}
+      {step.type === "CHECK_USER_ONLINE" && text("userIdField", "Campo com o operador")}
+
+      {step.type === "SEND_TO_SECTOR_USER" && bool("preferAdmin", "Priorizar administrador")}
+      {step.type === "ASSIGN" && text("systemMessage", "Mensagem de sistema")}
+      {step.type === "AI_AGENT" && (
+        <Field label="Código do agente de IA">
+          <input
+            type="number"
+            min="1"
+            value={String(cfg.agentId ?? "")}
+            placeholder="Seleção automática"
+            onChange={(e) => set("agentId", e.target.value ? Number(e.target.value) : undefined)}
+          />
+        </Field>
+      )}
+      <fieldset>
+        <legend>Conexões</legend>
+        {link("Próxima etapa", step.nextStepId, (n) => onChange({ ...step, nextStepId: n }))}
+        {link("Etapa de contingência", step.fallbackStepId, (n) =>
+          onChange({ ...step, fallbackStepId: n }),
+        )}
+        {["CONDITION", "CHECK_USER_ONLINE"].includes(step.type) && (
+          <>
+            {branch("onTrue", "Caminho se sim")}
+            {branch("onFalse", "Caminho se não")}
+          </>
+        )}
+        {step.type === "ROUTER" && (
+          <>
+            {branch("defaultRoute", "Caminho padrão")}
+            {Object.entries(routes).map(([value, n]) => (
+              <div className="fs-inline" key={value}>
+                {link("Se o valor for " + value, n, (target) => {
+                  const updated = { ...routes };
+                  if (target === null) delete updated[value];
+                  else updated[value] = target;
+                  updateRoutes(updated);
+                })}
+                <button
+                  type="button"
+                  className="fs-text-button"
+                  onClick={() => {
+                    const updated = { ...routes };
+                    delete updated[value];
+                    updateRoutes(updated);
+                  }}
+                >
+                  Remover caminho {value}
+                </button>
+              </div>
+            ))}
+            <Field label="Novo valor de roteamento">
+              <input value={routeName} onChange={(e) => setRouteName(e.target.value)} />
+            </Field>
+            {link("Destino do novo caminho", routeTarget, setRouteTarget)}
+            <button
+              className="fs-secondary"
+              type="button"
+              disabled={
+                !routeName.trim() || routeTarget == null || Object.hasOwn(routes, routeName.trim())
+              }
+              onClick={() => {
+                updateRoutes({ ...routes, [routeName.trim()]: routeTarget! });
+                setRouteName("");
+                setRouteTarget(null);
+              }}
+            >
+              Adicionar caminho
+            </button>
+          </>
+        )}
+      </fieldset>
+    </div>
+  );
+}

@@ -28,6 +28,7 @@ export const FEATURE_FLAGS = {
   telephonyDialer: "feature_telephony_dialer_enabled",
   whatsappSessionMonitoring: "feature_whatsapp_session_monitoring_enabled",
   metaManagement: "feature_meta_management_enabled",
+  messageFlowEditor: "feature_message_flow_editor_enabled",
   triage: "enable_whatsapp_triage",
 } as const;
 

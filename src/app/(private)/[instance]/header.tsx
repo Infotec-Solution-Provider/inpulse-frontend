@@ -15,6 +15,7 @@ import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import CampaignIcon from "@mui/icons-material/Campaign";
 import CellTowerIcon from "@mui/icons-material/CellTower";
+import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import HeadsetMicIcon from "@mui/icons-material/HeadsetMic";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -77,6 +78,7 @@ const MobileMenu = ({
     FEATURE_FLAGS.whatsappSessionMonitoring,
   );
   const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
+  const showMessageFlows = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor);
 
   const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance, triageDelegated);
 
@@ -147,6 +149,16 @@ const MobileMenu = ({
                     <CellTowerIcon />
                   </ListItemIcon>
                   <ListItemText primary="Meta" />
+                </ListItemButton>
+              </Link>
+            </ListItem>
+          )}
+          {showMessageFlows && (
+            <ListItem>
+              <Link href={`/${instance}/message-flows`} className="w-full">
+                <ListItemButton>
+                  <ListItemIcon><AccountTreeIcon /></ListItemIcon>
+                  <ListItemText primary="Fluxos de mensagens" />
                 </ListItemButton>
               </Link>
             </ListItem>
@@ -269,6 +281,7 @@ export default function Header() {
   const showSessionMonitoring =
     isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring);
   const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
+  const showMessageFlows = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor);
   const showAiMenu = isUserAdmin && visibleAiRoutes.length > 0;
   const showReportsMenu = isUserAdmin && visibleReportsRoutes.length > 0;
 
@@ -312,6 +325,11 @@ export default function Header() {
                 {showMeta && (
                   <HeaderNavItem title="Meta" href="/meta">
                     <CellTowerIcon className="text-gray-900 dark:text-slate-200" />
+                  </HeaderNavItem>
+                )}
+                {showMessageFlows && (
+                  <HeaderNavItem title="Fluxos de mensagens" href="/message-flows">
+                    <AccountTreeIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}
                 {availableCrudRoutes.length > 0 && (

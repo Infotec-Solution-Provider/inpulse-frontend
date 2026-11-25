@@ -5,6 +5,7 @@ import FrontendVersionSwitch from "../../src/lib/components/frontend-version-swi
 import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history-modal";
 import ModuleRouteGate from "../../src/lib/components/module-route-gate";
 import MetaPage from "../../src/app/(private)/[instance]/(cruds)/meta/page";
+import MessageFlowsPage from "../../src/app/(private)/[instance]/(cruds)/message-flows/page";
 import SendTemplateModal, { type SendTemplateData } from "../../src/lib/components/send-template-modal";
 import { CrmLeaveGuardProvider, useCrmLeaveGuard } from "../../src/lib/ui-system/leave-guard";
 import "./doubles";
@@ -34,6 +35,7 @@ function SendTemplate() {
 }
 const mode = new URLSearchParams(location.search).get("mode");
 createRoot(document.getElementById("root")!).render(
+  mode === "message-flows" ? <ModuleRouteGate><MessageFlowsPage /></ModuleRouteGate> :
   mode === "meta" ? <MetaPage /> :
   mode === "send-template" ? <SendTemplate /> :
   mode === "history" ? <History /> :

@@ -34,6 +34,7 @@ const crmPageTitles: ReadonlyMap<string, string> = new Map([
   ["/funnel", "Pipelines"],
   ["/internal-groups", "Grupos Internos"],
   ["/meta", "Meta"],
+  ["/message-flows", "Fluxos de mensagens"],
   ["/monitor", "Monitoria"],
   ["/operational-log", "Log de alterações"],
   ["/parameters", "Parâmetros"],

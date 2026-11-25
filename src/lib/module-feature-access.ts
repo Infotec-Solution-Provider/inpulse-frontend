@@ -27,6 +27,7 @@ export const ROUTE_FEATURE_FLAGS: ReadonlyArray<{
   { segment: "/parameters", flags: [F.parameterSettings] },
   { segment: "/channels", flags: [F.whatsappSessionMonitoring] },
   { segment: "/meta", flags: [F.metaManagement] },
+  { segment: "/message-flows", flags: [F.messageFlowEditor] },
   { segment: "/triage", flags: [F.triage] },
   { segment: "/ai-supervisor", flags: [F.ai, F.aiSupervisor] },
   { segment: "/ai-agents", flags: [F.ai, F.aiAgents] },

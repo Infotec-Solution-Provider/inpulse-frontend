@@ -53,15 +53,20 @@ describe("shared navigation authorization", () => {
     expect(routes(UserRole.EXTERNAL)).not.toContain("/operational-log");
     expect(isModernCrmPath("/homolog/operational-log")).toBe(true);
   });
-  it("places Meta only under Comunicação for administrators when enabled", () => {
-    const parameters = { ...CRM_PARAMETERS, feature_meta_management_enabled: "true" };
+  it.each([
+    ["meta", "feature_meta_management_enabled"],
+    ["message-flows", "feature_message_flow_editor_enabled"],
+  ])("places %s under Comunicação for administrators when enabled", (id, flag) => {
+    const parameters = { ...CRM_PARAMETERS, [flag]: "true" };
     const items = getNavigationItems(parameters, UserRole.ADMIN, "suprimaxxi");
-    expect(items.some(({ id }) => id === "meta")).toBe(false);
-    expect(navigationLeaves(items).filter(({ href }) => href === "/meta")).toHaveLength(1);
-    expect(activeNavigationPath(items, "/suprimaxxi/meta", "suprimaxxi").map(({ id }) => id))
-      .toEqual(["communication", "meta"]);
-    expect(routes(UserRole.ACTIVE, parameters, "suprimaxxi")).not.toContain("/meta");
-    expect(routes(UserRole.ADMIN, CRM_PARAMETERS, "suprimaxxi")).not.toContain("/meta");
+    const target = "/" + id;
+    expect(items.some((item) => item.id === id)).toBe(false);
+    expect(navigationLeaves(items).filter(({ href }) => href === target)).toHaveLength(1);
+    expect(activeNavigationPath(items, "/suprimaxxi" + target, "suprimaxxi").map((item) => item.id))
+      .toEqual(["communication", id]);
+    expect(routes(UserRole.ACTIVE, parameters, "suprimaxxi")).not.toContain(target);
+    expect(routes(UserRole.ADMIN, CRM_PARAMETERS, "suprimaxxi")).not.toContain(target);
+    expect(isModernCrmPath("/suprimaxxi" + target)).toBe(true);
   });
   it("does not expose administration or internal groups to external operators", () => {
     expect(
