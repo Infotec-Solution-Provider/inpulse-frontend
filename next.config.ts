@@ -39,7 +39,13 @@ const authenticatedInternalChatRoutes = [
 const nextConfig: NextConfig = {
   ...versionConfig,
   ...((proxyTargets.length > 0 || versionRewrites.length > 0) && {
-    experimental: { proxyTimeout: 300_000 },
+    experimental: {
+      proxyTimeout: 300_000,
+      // O customers-service recebe gravações WebRTC de até 16 MiB.
+      ...(proxyTargets.some(([name]) => name === "customers") && {
+        proxyClientMaxBodySize: 16 * 1024 * 1024,
+      }),
+    },
     async rewrites() {
       return {
         beforeFiles: [
