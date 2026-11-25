@@ -32,6 +32,8 @@ import TransferChatModal from "./(actions)/transfer-chat-modal";
 import CustomerCrmDetailModal from "../(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
 import LegacyChatHistoryModal from "@/lib/components/legacy-chat-history-modal";
 import AgentAuditDrawer from "./(actions)/agent-audit-drawer";
+import { incomingChannel } from "./(actions)/incoming-channel";
+import { useManualBot } from "./(actions)/manual-bot";
 import { useAuthContext } from "@/app/auth-context";
 import { chatHasAgentMessages } from "@/lib/utils/ai-agent-labels";
 import { attendanceViewItems, type AttendanceViewOptions } from "../attendance-view-menu";
@@ -112,6 +114,16 @@ export default function ChatHeader({
     isFeatureEnabled(parameters, FEATURE_FLAGS.legacyHistory);
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [mobileActionsAnchor, setMobileActionsAnchor] = useState<null | HTMLElement>(null);
+  const activeWhatsapp = currentChat?.chatType === "wpp" && canInteract &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.triage) ? currentChat : null;
+  const channelId = useMemo(
+    () => activeWhatsapp ? incomingChannel(activeWhatsapp.id, currentChatMessages, activeWhatsapp.lastMessage) : null,
+    [activeWhatsapp, currentChatMessages],
+  );
+  const manualBot = useManualBot(
+    token, channelId, activeWhatsapp?.id,
+    [activeWhatsapp?.sectorId, activeWhatsapp?.userId, activeWhatsapp?.botId, activeWhatsapp?.agentId].join("/"),
+  );
 
   const openSupervisorAssistant = () => {
     const query = new URLSearchParams();
@@ -201,6 +213,7 @@ export default function ChatHeader({
   };
   const primaryActions: HeaderAction[] = [];
   const extraActions: HeaderAction[] = [];
+  if (manualBot.available) extraActions.push({ key: "start-bot", label: "Iniciar bot", icon: Bot, run: manualBot.open });
   if (canOpenLegacyHistory && currentChat?.id) {
     const chatId = currentChat.id;
     extraActions.push({ key: "legacy-history", label: "Histórico do sistema antigo", icon: FileText, run: () => openModal(<LegacyChatHistoryModal chatId={chatId} onClose={closeModal} />) });
@@ -407,6 +420,7 @@ export default function ChatHeader({
       {auditDrawerOpen && currentChat?.id && (
         <AgentAuditDrawer chatId={currentChat.id} onClose={() => setAuditDrawerOpen(false)} />
       )}
+      {manualBot.dialog}
     </>
   );
 }

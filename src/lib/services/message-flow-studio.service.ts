@@ -35,6 +35,27 @@ export interface NamedItem {
   id: number;
   name: string;
 }
+export interface CatalogBot {
+  botId: number;
+  channelId: number;
+  name: string;
+  channelName: string;
+  version: number;
+  versionId: number;
+}
+export type BotTrigger =
+  | { type: "keyword"; botId: number; keywords: string[] }
+  | { type: "manual" | "transfer" | "closed"; botId: number };
+export interface BotTriggers {
+  revision: number;
+  rules: BotTrigger[];
+  bots: CatalogBot[];
+}
+export interface TriggerScenario {
+  type: BotTrigger["type"];
+  channelId: number;
+  text?: string;
+}
 export interface Operator extends NamedItem {
   admin: boolean;
 }
@@ -50,12 +71,16 @@ export interface Scenario {
 }
 export interface SimulationInput {
   contactId: number;
+  channelId?: number;
   messageBody?: string;
   scenario?: Scenario;
 }
 export interface Simulation {
   status: "assigned" | "indeterminate" | "error";
-  destination: { kind: "user" | "wallet" | "admin"; id: number | null; name: string } | null;
+  destination:
+    | { kind: "user" | "wallet" | "admin"; id: number | null; name: string }
+    | { kind: "bot"; id: number; name: string; version: number }
+    | null;
   trace: { stepNumber: number; type: string; reason: string; nextStepNumber: number | null }[];
   reason: string;
   observedAt: string;
@@ -75,6 +100,29 @@ function session(token: string, signal: AbortSignal) {
 export function flowStudioApi(token: string, sectorId: number) {
   const base = "/api/whatsapp/message-flow-studio/sectors/" + sectorId;
   return {
+    async botTriggers(signal: AbortSignal) {
+      return (
+        await client.ax.get<{ data: BotTriggers }>(base + "/bot-triggers", session(token, signal))
+      ).data.data;
+    },
+    async saveBotTriggers(revision: number, rules: BotTrigger[], signal: AbortSignal) {
+      return (
+        await client.ax.put<{ data: BotTriggers }>(
+          base + "/bot-triggers",
+          { revision, rules },
+          session(token, signal),
+        )
+      ).data.data;
+    },
+    async simulateBotTriggers(rules: BotTrigger[], scenario: TriggerScenario, signal: AbortSignal) {
+      return (
+        await client.ax.post<{ data: { matched: boolean; bot: CatalogBot | null } }>(
+          base + "/bot-triggers/simulate",
+          { rules, ...scenario },
+          session(token, signal),
+        )
+      ).data.data;
+    },
     async list(signal: AbortSignal) {
       return (await client.ax.get<FlowLibrary>(base + "/flows", session(token, signal))).data;
     },

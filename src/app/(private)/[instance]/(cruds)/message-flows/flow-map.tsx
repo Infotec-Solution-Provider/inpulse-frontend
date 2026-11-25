@@ -183,7 +183,7 @@ export default function FlowMap({
             ? GitBranch
             : step.type === "QUERY"
               ? Search
-              : step.type === "AI_AGENT"
+              : step.type === "AI_AGENT" || step.type === "START_BOT"
                 ? Bot
                 : ["ASSIGN", "SEND_TO_ADMIN", "SEND_TO_SECTOR_USER"].includes(step.type)
                   ? UserRoundCheck

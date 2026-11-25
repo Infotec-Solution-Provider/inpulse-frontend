@@ -489,6 +489,15 @@ export default class WhatsappClient extends ApiClient {
     const body = { userId };
     await this.ax.post<MessageResponse>(url, body);
   }
+  public async transferSectors(id: number, signal: AbortSignal) {
+    const { data } = await this.ax.get<{ data: { id: number; name: string }[] }>(
+      `/api/whatsapp/chats/${id}/transfer-sectors`, { signal },
+    );
+    return data.data;
+  }
+  public async transferToSector(id: number, sectorId: number) {
+    await this.ax.post(`/api/whatsapp/chats/${id}/transfer-sector`, { sectorId });
+  }
   /**
    * Busca as notificações do usuário de forma paginada.
    */

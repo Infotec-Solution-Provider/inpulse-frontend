@@ -3,6 +3,7 @@ import { Alert, Button, LinearProgress } from "@mui/material";
 import { Play, Search } from "lucide-react";
 import type {
   Definition,
+  NamedItem,
   Operator,
   Scenario,
   Simulation,
@@ -194,15 +195,21 @@ export default function Simulator({
   choices,
   api,
   users,
+  channels,
   onClose,
 }: {
   choices: Choice[];
   api: StudioApi;
   users: Operator[];
+  channels: NamedItem[];
   onClose: () => void;
 }) {
   const [choice, select] = useState(choices[0].id);
   const selected = choices.find((c) => c.id === choice) || choices[0];
+  const [channelId, setChannelId] = useState<number | null>(null);
+  const hasBot = selected.definition.steps.some(
+    (s) => s.type === "START_BOT" && s.enabled !== false,
+  );
   const [contact, setContact] = useState<StudioContact | null>(null),
     [body, setBody] = useState("");
   const [scenario, setScenario] = useState<Scenario>({}),
@@ -267,6 +274,7 @@ export default function Simulator({
         selected.definition.steps,
         {
           contactId: contact.id,
+          ...(hasBot && channelId !== null ? { channelId } : {}),
           messageBody: body,
           scenario: applied,
         },
@@ -318,6 +326,24 @@ export default function Simulator({
               setContact(c);
             }}
           />
+          {hasBot && (
+            <Field label="Canal de entrada simulado">
+              <select
+                value={channelId ?? ""}
+                onChange={(e) => {
+                  clearResult();
+                  setChannelId(e.target.value ? Number(e.target.value) : null);
+                }}
+              >
+                <option value="">Sem canal identificado</option>
+                {channels.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Mensagem de entrada">
             <textarea
               value={body}
@@ -482,6 +508,9 @@ export default function Simulator({
                       : "Falha na simulação"}
                 </h3>
                 <p>{result.reason}</p>
+                {result.destination?.kind === "bot" && (
+                  <p>Bot publicado · versão {result.destination.version}</p>
+                )}
                 <small>{new Date(result.observedAt).toLocaleString("pt-BR")}</small>
               </div>
               <section className="fs-assumptions" aria-label="Hipóteses aplicadas">

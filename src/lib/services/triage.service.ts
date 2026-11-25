@@ -101,6 +101,17 @@ export function triageApi(token: string, signal?: AbortSignal) {
     activity: (id: number) => request<Activity>("get", `/channels/${id}/activity`),
     takeover: (id: number, chatId: number) =>
       request("post", `/channels/${id}/chats/${chatId}/takeover`),
+    manualOption: (id: number, chatId: number) =>
+      request<{ available: boolean; botId: number | null; name: string | null }>(
+        "get",
+        `/channels/${id}/chats/${chatId}/start`,
+      ),
+    startManual: (id: number, chatId: number, requestId: string) =>
+      request<{ chatId: number; started: boolean }>(
+        "post",
+        `/channels/${id}/chats/${chatId}/start`,
+        { requestId },
+      ),
     detail: (id: number) => request<Detail>("get", `/channels/${id}`),
     save: (id: number, revision: number, draft: Draft) =>
       request<Detail>("put", `/channels/${id}/draft`, { revision, ...draft }),

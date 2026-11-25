@@ -433,6 +433,21 @@ test("finalização aguarda confirmação e atualiza só após sucesso", async (
   expect(errors).toEqual([]);
 });
 
+test("transfere o chat para a fila do setor escolhido", async ({ page }) => {
+  await setup(page, undefined, "?bot-transfer");
+  await page.getByRole("button", { name: "Mais ações de Contato 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Transferir.*Contato 1$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Transferir conversa" });
+  await dialog.getByRole("combobox", { name: "Tipo de destino" }).click();
+  await page.getByRole("option", { name: "Fila do setor" }).click();
+  await dialog.getByRole("combobox", { name: "Setor de destino" }).click();
+  await page.getByRole("option", { name: "Suporte", exact: true }).click();
+  await dialog.getByRole("button", { name: "Transferir", exact: true }).click();
+  expect(await page.evaluate(() => window.monitorHarness.actions())).toEqual([{ type: "transfer-sector/8", chatId: 1 }]);
+  await page.evaluate(() => window.monitorHarness.complete());
+  await expect(dialog).toHaveCount(0);
+});
+
 test("transferência com falha mantém modal e troca de tenant fecha ação antiga", async ({
   page,
 }) => {

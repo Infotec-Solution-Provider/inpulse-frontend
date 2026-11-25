@@ -158,6 +158,7 @@ interface IWhatsappContext {
   reactToMessage: (message: WppMessage, emoji: string) => Promise<MessageReactionSnapshot>;
   forwardMessages: (data: ForwardMessagesData) => Promise<void>;
   transferAttendance: (chatId: number, userId: number) => Promise<void>;
+  transferToSector: (chatId: number, sectorId: number) => Promise<void>;
   chatFilters: ChatsFiltersState;
   getChatsMonitor: () => void;
   getMonitorSchedules: () => void;
@@ -609,6 +610,16 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
     },
     [api, token],
   );
+
+  const transferToSector = useCallback(async (chatId: number, sectorId: number) => {
+    const scope = liveAuth.current.scope;
+    api.current.setAuth(token || "");
+    await api.current.transferToSector(chatId, sectorId);
+    if (scope !== liveAuth.current.scope) return;
+    setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+    setCurrentChat((chat) => chat?.chatType === "wpp" && chat.id === chatId ? null : chat);
+    setMonitorChats((prev) => prev.filter((chat) => chat.id !== chatId));
+  }, [api, token]);
 
   const sendMessageRequest = useCallback(
     async (to: string, data: SendMessageOptions, signal: AbortSignal): Promise<WppMessage> => {
@@ -1350,6 +1361,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         sectors: scopedSectors,
         currentChatRef,
         transferAttendance,
+        transferToSector,
         getChatsMonitor,
         monitorChats,
         getChats,
