@@ -115,3 +115,25 @@ test("the feed fits a narrow viewport and uses the CRM dark theme", async ({ pag
   await expect(currentFilter).toHaveCSS("color", "rgb(36, 16, 61)");
   await page.screenshot({ path: testInfo.outputPath("novidades-desktop-escuro.png") });
 });
+
+test("the changelog announces product updates without identifying customers", async ({ page }) => {
+  await page.goto("/tests/crm-ui/index.html");
+  await expect(page.getByRole("heading", { name: "Clientes", exact: true })).toBeVisible();
+  await page.evaluate(() => window.crmUiTest.navigate("/tenant-a/changelog"));
+
+  const entries = page.getByRole("main").getByRole("article");
+  const activationNotice = "Se ainda não estiver habilitado, solicite a ativação.";
+  const sip = entries.filter({
+    has: page.getByRole("heading", { name: "Configuração de ramais SIP no CRM" }),
+  });
+  await expect(sip.getByText(activationNotice)).toBeVisible();
+
+  const navigation = entries.filter({
+    has: page.getByRole("heading", { name: "Navegação personalizável" }),
+  });
+  await expect(navigation.getByText(activationNotice)).toHaveCount(0);
+
+  await expect(entries.filter({ hasText: /\b(Infotec|Odim|Exatron|Suprimaxxi)\b/i })).toHaveCount(
+    0,
+  );
+});

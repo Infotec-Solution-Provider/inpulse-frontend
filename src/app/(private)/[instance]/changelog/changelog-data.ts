@@ -3,12 +3,14 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 export interface ChangelogEntry {
   date: string;
   dateKind?: "implementation";
+  requiresActivation?: boolean;
   category: ChangelogCategory;
   title: string;
   description: string;
 }
 
-// Datas em ordem decrescente (AAAA-MM-DD). Use a data de publicação quando conhecida.
+// Registre entregas do produto sem nomes de empresas ou ocorrências específicas.
+// Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-24",
@@ -40,23 +42,18 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-19",
-    category: "melhoria",
-    title: "Busca de parâmetros na Central Administrativa",
-    description:
-      "Administradores da Infotec podem buscar parâmetros e navegar por fonte e categoria. A seção Features fica no menu de Tenants.",
-  },
-  {
-    date: "2026-11-19",
     category: "novidade",
-    title: "Configuração SIP na Odim",
-    description: "Administradores da Odim podem acessar a configuração de ramais SIP pelo CRM.",
+    requiresActivation: true,
+    title: "Configuração de ramais SIP no CRM",
+    description: "Administradores podem consultar e configurar ramais SIP na área de Telefonia.",
   },
   {
     date: "2026-11-18",
     category: "novidade",
+    requiresActivation: true,
     title: "Discador no cabeçalho do CRM",
     description:
-      "No CRM novo, onde a telefonia está habilitada, o discador abre em uma janela com teclado e aceita números ou ramais colados.",
+      "O CRM novo tem um discador no cabeçalho com teclado e opção de colar números e ramais.",
   },
   {
     date: "2026-11-18",
@@ -66,25 +63,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Na versão anterior do CRM, supervisores autorizados podem abrir conversas internas na Monitoria e carregar mensagens mais antigas.",
   },
   {
-    date: "2026-11-18",
-    category: "novidade",
-    title: "Cadastro básico de clientes na Odim",
-    description:
-      "Usuários da Odim com acesso a Clientes podem criar um cadastro pelo botão Novo cliente.",
-  },
-  {
     date: "2026-11-17",
     category: "novidade",
     title: "Entrar como usuário",
     description:
       "Administradores podem abrir uma sessão temporária como outro usuário ativo da mesma empresa pelo cadastro de usuários. A sessão abre em outra aba e pode ser encerrada a qualquer momento.",
-  },
-  {
-    date: "2026-11-17",
-    category: "novidade",
-    title: "Central Administrativa da Infotec",
-    description:
-      "Administradores da Infotec podem acessar a Central Administrativa pela opção Administração do CRM.",
   },
   {
     date: "2026-11-16",
@@ -94,18 +77,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Eventos como avisos de mudança de número ficam registrados sem abrir atendimentos nem acionar a distribuição ou respostas automáticas.",
   },
   {
-    date: "2026-11-16",
-    category: "correcao",
-    title: "Acesso ao WhatsApp na Odim",
-    description:
-      "O WhatsApp voltou a ficar disponível para os operadores autorizados da Odim, com a distribuição de conversas da empresa.",
-  },
-  {
     date: "2026-11-13",
     category: "novidade",
     title: "Reações em conversas individuais",
     description:
-      "No WhatsApp oficial, você pode adicionar, trocar ou remover uma reação em mensagens de conversas individuais.",
+      "No CRM novo, você pode adicionar, trocar ou remover reações em mensagens de conversas individuais abertas no WhatsApp oficial.",
   },
   {
     date: "2026-11-13",
@@ -156,23 +132,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-11",
-    category: "novidade",
-    title: "Nova interface para a Infotec",
-    description: "A Infotec passou a acessar Atendimento e Monitoria pela nova interface do CRM.",
-  },
-  {
-    date: "2026-11-11",
     category: "melhoria",
-    title: "Regras de fidelização na Suprimaxxi",
+    requiresActivation: true,
+    title: "Fidelização ao iniciar conversas",
     description:
-      "Na Suprimaxxi, o início de conversas respeita a regra de fidelização ao operador. Supervisores administradores podem seguir com a abertura.",
-  },
-  {
-    date: "2026-11-10",
-    category: "novidade",
-    title: "Nova interface e histórico na Odim",
-    description:
-      "A Odim passou a usar a nova interface do CRM e ganhou acesso à consulta de conversas históricas.",
+      "A empresa pode configurar a abertura de conversas para respeitar o vínculo entre o cliente e seu operador responsável.",
   },
   {
     date: "2026-10-23",
@@ -193,35 +157,28 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Primeira devolutiva nos relatórios",
     description:
-      "Os relatórios da Exatron usam o mesmo critério no indicador, no gráfico e no detalhe. A tela mostra quais respostas entram no cálculo da média.",
+      "O indicador, o gráfico e o detalhe usam o mesmo critério. A tela mostra quais respostas entram no cálculo da média.",
   },
   {
     date: "2026-10-20",
     category: "melhoria",
     title: "Contatos sem cliente no cadastro",
     description:
-      "Na Exatron, a lista Sem cliente ajuda a localizar contatos sem vínculo. É possível buscar o cliente por CPF ou CNPJ e confirmar a associação.",
+      "No cadastro de contatos, a lista Sem cliente ajuda a localizar contatos sem vínculo. Você pode buscar o cliente por CPF ou CNPJ e confirmar a associação.",
   },
   {
     date: "2026-10-20",
     category: "melhoria",
     title: "Identificação do autor de modelos",
     description:
-      "Na Exatron, os novos envios manuais de modelos do WhatsApp passam a registrar o usuário que fez o envio.",
-  },
-  {
-    date: "2026-10-20",
-    category: "correcao",
-    title: "Envio de PDFs no WhatsApp da Exatron",
-    description:
-      "O envio de PDFs pelo canal da Exatron foi corrigido e validado com confirmação de entrega.",
+      "Os novos envios manuais de modelos do WhatsApp registram o usuário que fez o envio.",
   },
   {
     date: "2026-10-16",
     category: "correcao",
-    title: "Indicadores de entrega e leitura na Exatron",
+    title: "Indicadores de entrega e leitura no WhatsApp",
     description:
-      "Foram corrigidas atualizações dos indicadores de entrega e leitura das mensagens do WhatsApp da Exatron.",
+      "Os canais conectados por sessão atualizam os indicadores de entrega e leitura quando recebem as confirmações do WhatsApp.",
   },
   {
     date: "2026-09-18",
@@ -242,9 +199,9 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-08-17",
     dateKind: "implementation",
     category: "melhoria",
+    requiresActivation: true,
     title: "Painel de sessões de WhatsApp",
-    description:
-      "Onde o módulo Canais está habilitado, o painel apresenta os detalhes e o estado das sessões de WhatsApp.",
+    description: "O módulo Canais reúne os detalhes e o estado das sessões de WhatsApp.",
   },
   {
     date: "2026-08-11",
@@ -258,9 +215,10 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-08-07",
     dateKind: "implementation",
     category: "novidade",
+    requiresActivation: true,
     title: "Exportação de conversa em PDF",
     description:
-      "Onde o recurso está habilitado, administradores e supervisores podem solicitar um PDF da conversa de WhatsApp pelo cabeçalho do atendimento.",
+      "Administradores e supervisores podem solicitar um PDF da conversa de WhatsApp pelo cabeçalho do atendimento.",
   },
   {
     date: "2026-08-06",
