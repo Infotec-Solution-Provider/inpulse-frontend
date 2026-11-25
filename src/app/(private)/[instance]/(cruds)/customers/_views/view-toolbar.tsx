@@ -5,9 +5,9 @@ import {
   FormControlLabel, ListItemIcon, Menu, MenuItem, TextField,
 } from "@mui/material";
 import { BookmarkPlus, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, Columns3, Download, FileSpreadsheet, FileText } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CrmToolbar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
-import { EXPORT_LIMITS, exportCustomerView, readPresets, removePreset, savePreset, type ExportOptions } from "./api";
+import { CSV_EXPORT_LIMIT, exportCustomerView, readPresets, removePreset, savePreset, type ExportOptions } from "./api";
 import type { NamedView, SavedView, Sort, ViewDefinition } from "./model";
 
 interface Props {
@@ -19,6 +19,7 @@ interface Props {
   exportDisabled?: boolean;
   builtIn?: NamedView;
   exportFilters?: Record<string, unknown>;
+  leadingControls?: ReactNode;
   onLayout: (columns: string[], sort: Sort | undefined) => void;
   onApply: (preset: ViewDefinition) => void;
 }
@@ -34,7 +35,7 @@ type PresetAction = keyof typeof PRESET_ACTION_LABELS;
 
 export default function ViewToolbar({
   instance, definition, columnLabels, sortFields, total, exportDisabled, builtIn, exportFilters,
-  onLayout, onApply,
+  leadingControls, onLayout, onApply,
 }: Props) {
   const [presets, setPresets] = useState<SavedView[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(true);
@@ -140,10 +141,8 @@ export default function ViewToolbar({
     if (busy || exportDisabled) return;
     setError("");
     setNotice("");
-    const { format } = options;
-    const limit = EXPORT_LIMITS[format];
-    if (total > limit) {
-      setError(`O limite de ${format.toUpperCase()} é de ${limit.toLocaleString("pt-BR")} linhas. Aplique mais filtros.`);
+    if (options.format === "csv" && total > CSV_EXPORT_LIMIT) {
+      setError(`O limite de CSV é de ${CSV_EXPORT_LIMIT.toLocaleString("pt-BR")} linhas. Aplique mais filtros.`);
       return;
     }
     const ctrl = new AbortController();
@@ -164,10 +163,11 @@ export default function ViewToolbar({
   return (
     <div className="flex flex-col gap-2">
       <CrmToolbar>
+        {leadingControls}
         <TextField
           select size="small" label="Filtro rápido" value={selected}
           disabled={loadingPresets || busy}
-          sx={{ minWidth: 210, flex: "1 1 210px", maxWidth: 320 }}
+          sx={{ minWidth: 160, flex: "1 1 170px", maxWidth: 280 }}
           onChange={(event) => selectPreset(event.target.value)}
         >
           <MenuItem value="">Sem filtro rápido</MenuItem>

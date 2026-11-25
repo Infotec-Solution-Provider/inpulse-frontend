@@ -5,7 +5,7 @@ const reportsBase = process.env.NEXT_PUBLIC_REPORTS_API_URL ?? "http://localhost
 const whatsappBase = process.env.NEXT_PUBLIC_WHATSAPP_URL || "http://localhost:8005";
 const presetUrl = `${reportsBase}/api/reports/customer-views/presets`;
 
-export const EXPORT_LIMITS = { csv: 10_000, pdf: 500 } as const;
+export const CSV_EXPORT_LIMIT = 10_000;
 export type ExportOptions =
   | { format: "pdf" }
   | { format: "csv"; csvDelimiter: "," | ";" };
@@ -30,7 +30,7 @@ async function request(url: string, instance: string, init: RequestInit = {}) {
         break;
       case 413: message = "O resultado excede o limite. Aplique mais filtros e tente novamente."; break;
       case 422:
-        message = /^A exportação aceita até [0-9.]+ linhas\. Refine os filtros e tente novamente\.$/.test(detail)
+        message = detail === `A exportação aceita até ${CSV_EXPORT_LIMIT.toLocaleString("pt-BR")} linhas. Refine os filtros e tente novamente.`
           ? detail
           : "Não foi possível exportar a visão. Confira os filtros e o acesso à empresa.";
         break;

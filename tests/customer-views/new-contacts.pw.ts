@@ -15,8 +15,8 @@ test("keeps the first responder separate from the latest owner and exports the s
         firstReplyStatus: "identified", firstReplySeconds: 120, latestChatId: 9,
         ownerId: 12, ownerName: "Valéria", sectorId: 2, sectorName: "Vendas", status: "finished",
       }],
-      total: 1,
-      byOwner: [{ ownerId: 12, ownerName: "Valéria", count: 1 }],
+      total: 750,
+      byOwner: [{ ownerId: 12, ownerName: "Valéria", count: 750 }],
       queriedAt: "2026-11-23T16:00:00.000Z",
       page, pageSize,
     } } });
@@ -39,8 +39,8 @@ test("keeps the first responder separate from the latest owner and exports the s
     if (body.format === "pdf") {
       expect(body).not.toHaveProperty("csvDelimiter");
       await route.fulfill({
-        status: 422,
-        json: { message: "A exportação aceita até 500 linhas. Refine os filtros e tente novamente." },
+        headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="novos-contatos.pdf"' },
+        body: "%PDF-1.4",
       });
       return;
     }
@@ -57,6 +57,25 @@ test("keeps the first responder separate from the latest owner and exports the s
   await expect(table.getByRole("row").nth(1)).toContainText("Valéria");
   await expect(table.getByRole("row").nth(1)).toContainText("Encerrada");
   await expect(page.getByLabel("Resumo dos novos contatos").getByText("Simone")).toBeVisible();
+  const toolbar = page.locator(".ip-crud-toolbar");
+  await expect(toolbar).toHaveCount(1);
+  const toolbarControls = [
+    toolbar.getByRole("button", { name: "Filtros de novos contatos" }),
+    toolbar.getByRole("button", { name: "Atualizar novos contatos" }),
+    toolbar.getByRole("combobox", { name: "Filtro rápido" }),
+    toolbar.getByRole("button", { name: "Colunas e ordenação" }),
+    toolbar.getByRole("button", { name: "Exportar", exact: true }),
+  ];
+  for (const control of toolbarControls) await expect(control).toBeVisible();
+  const centers = await Promise.all(toolbarControls.map(async (control) => {
+    const rect = await control.boundingBox();
+    if (!rect) throw new Error("A toolbar control has no bounds");
+    return rect.y + rect.height / 2;
+  }));
+  expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => toolbar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.getByRole("button", { name: "Filtros de novos contatos" }).click();
   let drawer = page.getByRole("dialog", { name: "Filtros de novos contatos" });
@@ -99,6 +118,7 @@ test("keeps the first responder separate from the latest owner and exports the s
   await exportButton.press("Enter");
   await page.getByRole("menuitem", { name: "CSV", exact: true }).press("Enter");
   await page.getByRole("menuitem", { name: "Voltar", exact: true }).click();
+  const pdf = page.waitForEvent("download");
   await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "A exportação aceita até 500 linhas." })).toBeVisible();
+  expect((await pdf).suggestedFilename()).toBe("novos-contatos.pdf");
 });

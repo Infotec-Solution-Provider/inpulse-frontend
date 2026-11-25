@@ -7,7 +7,7 @@ import {
 import { useEffect, useState } from "react";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import useCustomerBusinessFilterOptions from "@/lib/hooks/use-customer-business-filter-options";
-import { CrmToolbar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
+import { OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
 import { queryContacts } from "./api";
 import {
   CONTACT_COLUMNS, CONTACT_STATUSES, DEFAULT_CONTACT_COLUMNS, formatReplyTime, formatReportDate,
@@ -175,30 +175,35 @@ export default function NewContactsView({ instance, active }: { instance: string
   const dateRange = (date: string) => date.split("-").reverse().join("/");
   return (
     <section aria-label="Relatório de novos contatos" className="flex min-w-0 flex-col gap-3">
-      <CrmToolbar>
-        <Button
-          size="small" startIcon={<UiIcon name="filter" scale="toolbar" />}
-          onClick={() => {
-            setDraft(filters);
-            setDraftPeriod(period);
-            setDraftError("");
-            setDrawerOpen(true);
-          }}
-        >
-          Filtros de novos contatos{extraFilters ? ` (${extraFilters})` : ""}
-        </Button>
-        <span className="ip-muted text-sm">{dateRange(filters.from)} – {dateRange(filters.to)} · horário de Brasília</span>
-        <OperationalIconButton
-          label="Atualizar novos contatos" tooltip="Atualizar" disabled={loading}
-          onClick={() => {
-            if (period !== "custom") setFilters((old) => ({ ...old, ...resolvePeriod(period) }));
-            setRefresh((revision) => revision + 1);
-          }}
-        >
-          <UiIcon name="refresh" scale="toolbar" />
-        </OperationalIconButton>
-      </CrmToolbar>
       <ViewToolbar
+        leadingControls={
+          <>
+            <OperationalIconButton
+              label="Filtros de novos contatos"
+              tooltip={extraFilters ? `Filtros de novos contatos (${extraFilters})` : undefined}
+              aria-expanded={drawerOpen}
+              onClick={() => {
+                setDraft(filters);
+                setDraftPeriod(period);
+                setDraftError("");
+                setDrawerOpen(true);
+              }}
+            >
+              <UiIcon name="filter" scale="toolbar" />
+              {extraFilters > 0 && <span className="ip-icon-action-count" aria-hidden="true">{extraFilters}</span>}
+            </OperationalIconButton>
+            <span className="ip-muted text-sm">{dateRange(filters.from)} – {dateRange(filters.to)} · horário de Brasília</span>
+            <OperationalIconButton
+              label="Atualizar novos contatos" tooltip="Atualizar" disabled={loading}
+              onClick={() => {
+                if (period !== "custom") setFilters((old) => ({ ...old, ...resolvePeriod(period) }));
+                setRefresh((revision) => revision + 1);
+              }}
+            >
+              <UiIcon name="refresh" scale="toolbar" />
+            </OperationalIconButton>
+          </>
+        }
         instance={instance} builtIn={BUILT_IN}
         definition={{ view: "new-contacts", filters: presetFilters, columns, sort }}
         exportFilters={{ ...filters }}

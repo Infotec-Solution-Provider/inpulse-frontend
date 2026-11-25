@@ -80,32 +80,38 @@ export default function CustomersTable({ customizable = false }: { customizable?
 
   return (
     <div className="flex min-w-0 w-full flex-col gap-4">
-      <ClientTableHeader key={`${instance}:${user?.CODIGO}`} customizable={customizable} />
-      {customizable && <ViewToolbar
-        instance={instance}
-        definition={{
-          view: "customers", filters, columns,
-          sort: { field: currentSort.sortBy, direction: currentSort.sortDirection },
-        }}
-        columnLabels={CUSTOMER_COLUMNS}
-        total={state.totalRows}
-        exportDisabled={state.isLoading || unavailable}
-        onLayout={(nextColumns, sort) => {
-          setColumns(validColumns(nextColumns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
-          const query = sortCustomerColumns(sort);
-          if (query.sortBy !== currentSort.sortBy || query.sortDirection !== currentSort.sortDirection) {
-            dispatch({ type: "apply-filters", filters: { ...state.filters, ...query } });
-          }
-        }}
-        onApply={(preset) => {
-          setColumns(validColumns(preset.columns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
-          dispatch({ type: "apply-filters", filters: {
-            ...preset.filters as CustomerListFilters,
-            perPage: state.filters.perPage,
-            ...sortCustomerColumns(preset.sort),
-          } });
-        }}
-      />}
+      <ClientTableHeader
+        key={`${instance}:${user?.CODIGO}`}
+        customizable={customizable}
+        renderToolbar={customizable ? (controls) => (
+          <ViewToolbar
+            leadingControls={controls}
+            instance={instance}
+            definition={{
+              view: "customers", filters, columns,
+              sort: { field: currentSort.sortBy, direction: currentSort.sortDirection },
+            }}
+            columnLabels={CUSTOMER_COLUMNS}
+            total={state.totalRows}
+            exportDisabled={state.isLoading || unavailable}
+            onLayout={(nextColumns, sort) => {
+              setColumns(validColumns(nextColumns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
+              const query = sortCustomerColumns(sort);
+              if (query.sortBy !== currentSort.sortBy || query.sortDirection !== currentSort.sortDirection) {
+                dispatch({ type: "apply-filters", filters: { ...state.filters, ...query } });
+              }
+            }}
+            onApply={(preset) => {
+              setColumns(validColumns(preset.columns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
+              dispatch({ type: "apply-filters", filters: {
+                ...preset.filters as CustomerListFilters,
+                perPage: state.filters.perPage,
+                ...sortCustomerColumns(preset.sort),
+              } });
+            }}
+          />
+        ) : undefined}
+      />
       {unavailable && <Alert severity="error">Não foi possível consultar os clientes deste recorte. Use Atualizar para tentar novamente.</Alert>}
       <div className="ip-crud-table">
         <TableContainer className="w-full overflow-auto">

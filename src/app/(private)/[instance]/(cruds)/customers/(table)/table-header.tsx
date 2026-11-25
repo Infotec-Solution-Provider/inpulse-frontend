@@ -1,6 +1,6 @@
 "use client";
 import { Button, MenuItem, TextField } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   CrmToolbar,
   OperationalPanel,
@@ -58,7 +58,12 @@ function businessFrom(filters: CustomerListFilters): CustomerBusinessFilters {
   }
   return result;
 }
-export default function CustomerFilters({ customizable = false }: { customizable?: boolean }) {
+interface Props {
+  customizable?: boolean;
+  renderToolbar?: (controls: ReactNode) => ReactNode;
+}
+
+export default function CustomerFilters({ customizable = false, renderToolbar }: Props) {
   const { state, dispatch, loadCustomers } = useCustomersContext();
   const { options, loading } = useCustomerBusinessFilterOptions();
   const [open, setOpen] = useState(false),
@@ -92,42 +97,36 @@ export default function CustomerFilters({ customizable = false }: { customizable
         if (key === "RAZAO") setName("");
       },
     }));
-  return (
+  const controls = (
     <>
       <form
+        className="ip-crud-search"
         onSubmit={(event) => {
           event.preventDefault();
           apply({ ...state.filters, RAZAO: name });
         }}
       >
-        <CrmToolbar>
-          <TextField
-            size="small"
-            label="Buscar cliente por nome"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            sx={{ flex: "1 1 140px", minWidth: 0, maxWidth: 480 }}
-          />
-          <OperationalIconButton type="submit" label="Buscar clientes" tooltip="Buscar">
-            <UiIcon name="search" scale="toolbar" />
-          </OperationalIconButton>
-          <OperationalIconButton
-            label="Filtros de clientes"
-            tooltip="Filtros"
-            onClick={openFilters}
-          >
-            <UiIcon name="filter" scale="toolbar" />
-          </OperationalIconButton>
-          <OperationalIconButton
-            label="Atualizar clientes"
-            tooltip="Atualizar"
-            disabled={state.isLoading}
-            onClick={loadCustomers}
-          >
-            <UiIcon name="refresh" scale="toolbar" />
-          </OperationalIconButton>
-        </CrmToolbar>
+        <TextField
+          size="small"
+          label="Buscar cliente por nome"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <OperationalIconButton type="submit" label="Buscar clientes" tooltip="Buscar">
+          <UiIcon name="search" scale="toolbar" />
+        </OperationalIconButton>
       </form>
+      <OperationalIconButton label="Filtros de clientes" tooltip="Filtros" onClick={openFilters}>
+        <UiIcon name="filter" scale="toolbar" />
+      </OperationalIconButton>
+      <OperationalIconButton label="Atualizar clientes" tooltip="Atualizar" disabled={state.isLoading} onClick={loadCustomers}>
+        <UiIcon name="refresh" scale="toolbar" />
+      </OperationalIconButton>
+    </>
+  );
+  return (
+    <>
+      {renderToolbar ? renderToolbar(controls) : <CrmToolbar>{controls}</CrmToolbar>}
       <FilterChipBar
         items={chips}
         onShowAll={openFilters}
