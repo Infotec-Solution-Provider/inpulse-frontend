@@ -21,7 +21,6 @@ import {
   Switch,
   Tooltip,
   Typography,
-  useMediaQuery,
 } from "@mui/material";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, GripVertical } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -154,7 +153,6 @@ export function NavigationEditor({
   const titleId = useId();
   const levelId = useId();
   const levelHeading = useRef<HTMLHeadingElement>(null);
-  const fullScreen = useMediaQuery("(max-width:599px)");
   const mouse = useSensor(MouseSensor, { activationConstraint: { distance: 6 } });
   const [draft, setDraft] = useState(preferences);
   const [trail, setTrail] = useState<string[]>([]);
@@ -197,11 +195,10 @@ export function NavigationEditor({
       onClose={onCancel}
       fullWidth
       maxWidth="sm"
-      fullScreen={fullScreen}
       aria-labelledby={titleId}
     >
       <DialogTitle id={titleId}>Personalizar navegação</DialogTitle>
-      <DialogContent sx={{ px: { xs: 1.5, sm: 3 } }}>
+      <DialogContent sx={{ px: { xs: 1.5, sm: 3 }, pb: 1.5 }}>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
           Use as setas para ordenar e os interruptores para mostrar ou ocultar itens.
         </Typography>

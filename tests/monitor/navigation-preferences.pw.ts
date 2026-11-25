@@ -220,6 +220,30 @@ test("updates the open compact submenu when another tab saves a preference", asy
 test.describe("mobile navigation", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+  test("fits short menus and scrolls long menus without hiding the actions", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await open(page);
+    await page.getByRole("button", { name: "Abrir navegação" }).tap();
+    await trigger(page).tap();
+    const dialog = editor(page);
+    const content = dialog.locator(".MuiDialogContent-root");
+    const save = dialog.getByRole("button", { name: "Salvar" });
+    await expect
+      .poll(() => content.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(0);
+    await expect(save).toBeInViewport();
+    await dialog.getByRole("button", { name: "Editar submenu Comunicação" }).tap();
+    await dialog.getByRole("button", { name: "Editar submenu Email" }).tap();
+
+    const actions = dialog.locator(".MuiDialogActions-root");
+    const list = dialog.getByRole("list");
+    const listBox = await list.boundingBox();
+    const actionsBox = await actions.boundingBox();
+    if (!listBox || !actionsBox) throw new Error("Navigation editor layout is not visible");
+    expect(actionsBox.y - (listBox.y + listBox.height)).toBeLessThanOrEqual(16);
+    await expect(save).toBeInViewport();
+  });
+
   test("edits by touch, returns focus to the drawer, and keeps access when all items are hidden", async ({
     page,
   }) => {
