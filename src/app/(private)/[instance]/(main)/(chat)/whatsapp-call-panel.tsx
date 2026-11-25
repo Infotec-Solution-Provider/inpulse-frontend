@@ -67,6 +67,7 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
   const [snapshot, setSnapshot] = useState<CallsSnapshot | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [waitingForStatus, setWaitingForStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<MediaStream | null>(null);
   const active = useRef(false);
@@ -81,9 +82,9 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
 
   const post = useCallback(async (suffix: string, body?: { video: boolean } | { event: string }) => {
     const { data } = await api.post<{ call: WhatsAppCall }>(`${path}/${suffix}`, body, {
-      headers: tabHeader(tokenRef.current), timeout: 12_000,
+      headers: tabHeader(tokenRef.current), timeout: 38_000,
     });
-    return data.call;
+    return data?.call;
   }, [api, path]);
 
   const closeMedia = useCallback((end = false) => {
@@ -110,11 +111,12 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
       const epoch = snapshotEpoch.current;
       try {
         const { data } = await api.get<CallsSnapshot>(path, {
-          params: { after: previous?.cursor ?? 0 }, signal: controller.signal, headers: tabHeader(tokenRef.current), timeout: 5_000,
+          params: { after: previous?.cursor ?? 0 }, signal: controller.signal, headers: tabHeader(tokenRef.current), timeout: 8_500,
         });
         if (controller.signal.aborted || epoch !== snapshotEpoch.current) return;
         lastResponse = Date.now();
         setSnapshot(data);
+        setWaitingForStatus(false);
         if (!data.available) {
           closeMedia(true);
           setOpen(false);
@@ -178,16 +180,18 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
   };
 
   const makeCall = async (video: boolean, incoming?: WhatsAppCall) => {
-    if (running.current || !active.current || !snapshot?.available || snapshot.ready === false || !canPlaceVoiceCall() ||
+    if (running.current || waitingForStatus || !active.current || !snapshot?.available || snapshot.ready === false || !canPlaceVoiceCall() ||
         (video && (!canPlaceVideoCall() || snapshot.canVideo !== true))) return;
     running.current = true;
     setBusy(true);
     setError(null);
     let devices: CallDevices | undefined;
     let started: WhatsAppCall | undefined;
+    let requestedSignal = false;
     try {
       devices = await prepareCallDevices(video);
       if (!active.current) return;
+      requestedSignal = true;
       started = incoming ? await post(`${encodeURIComponent(incoming.id)}/accept`) : await post("start", { video });
       if (!started) throw new Error("Resposta de chamada inválida");
       if (!active.current) return;
@@ -220,7 +224,17 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
       if (runtime.current !== local || !active.current) await media.stop();
       else local.media = media;
     } catch (error) {
-      if (active.current) setError(actionError(error));
+      if (active.current) {
+        const uncertain = requestedSignal && !started &&
+          (!isAxiosError(error) || !error.response || error.response.status >= 500);
+        if (uncertain) {
+          snapshotEpoch.current += 1;
+          setWaitingForStatus(true);
+          setError("Não foi possível confirmar a chamada. Aguarde a atualização do estado antes de tentar novamente.");
+        } else {
+          setError(actionError(error));
+        }
+      }
       if (runtime.current?.id === started?.id) closeMedia();
     } finally {
       if (devices && runtime.current?.devices !== devices) await releaseCallDevices(devices);
@@ -255,6 +269,7 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
   const call = snapshot.calls.find(entry => entry.state !== "ended");
   const incoming = call?.direction === "INCOMING" && call.state === "incoming_ringing";
   const canAnswer = voiceAvailable && snapshot.ready !== false && (!call?.video || videoAvailable);
+  const pendingAction = busy || waitingForStatus;
 
   return (
     <>
@@ -272,6 +287,9 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
             </p>
           )}
           {snapshot.ready === false && <Alert severity="info" className="mt-3">O canal de chamadas está desconectado.</Alert>}
+          {call?.isOwner && !runtime.current && !busy && call.state !== "incoming_ringing" && (
+            <Alert severity="warning" className="mt-3">A chamada está aberta sem mídia nesta aba. Encerre a chamada para ligar novamente.</Alert>
+          )}
           {!voiceAvailable && <Alert severity="warning" className="mt-3">Este navegador não oferece acesso ao microfone para chamadas.</Alert>}
           {incoming && call.video && !videoAvailable && <Alert severity="warning" className="mt-3">A chamada de vídeo requer um navegador com suporte a WebCodecs.</Alert>}
           {call?.video && call.isOwner && preview && (
@@ -285,14 +303,14 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
           <Button onClick={() => setOpen(false)}>Fechar</Button>
           {!call && (
             <>
-              <Button variant="contained" startIcon={<Phone size={18} />} disabled={busy || !voiceAvailable || snapshot.ready === false} onClick={() => void makeCall(false)}>Ligar por voz</Button>
-              {videoAvailable && <Button variant="outlined" startIcon={<Video size={18} />} disabled={busy || snapshot.ready === false} onClick={() => void makeCall(true)}>Ligar por vídeo</Button>}
+              <Button variant="contained" startIcon={<Phone size={18} />} disabled={pendingAction || !voiceAvailable || snapshot.ready === false} onClick={() => void makeCall(false)}>Ligar por voz</Button>
+              {videoAvailable && <Button variant="outlined" startIcon={<Video size={18} />} disabled={pendingAction || snapshot.ready === false} onClick={() => void makeCall(true)}>Ligar por vídeo</Button>}
             </>
           )}
           {incoming && call && (
             <>
               <Button startIcon={<PhoneOff size={18} />} disabled={busy} color="error" onClick={() => void signal(call, "reject")}>Rejeitar</Button>
-              <Button variant="contained" startIcon={<Phone size={18} />} disabled={busy || !canAnswer} onClick={() => void makeCall(call.video, call)}>Atender</Button>
+              <Button variant="contained" startIcon={<Phone size={18} />} disabled={pendingAction || !canAnswer} onClick={() => void makeCall(call.video, call)}>Atender</Button>
             </>
           )}
           {!incoming && call?.isOwner && <Button variant="contained" startIcon={<PhoneOff size={18} />} disabled={busy} color="error" onClick={() => void signal(call, "end")}>Encerrar chamada</Button>}

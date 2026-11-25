@@ -83,6 +83,7 @@ export default function SessionTopologyPanel({
   const [phone, setPhone] = useState(currentPhone || "");
   const [library, setLibrary] = useState<SessionLibrary | "">("");
   const [confirm, setConfirm] = useState<{ action: SessionAction; session: TopologySession } | null>(null);
+  const [deliveryConfirmation, setDeliveryConfirmation] = useState<boolean | null>(null);
   const [qrSession, setQrSession] = useState<TopologySession | null>(null);
 
   useEffect(() => {
@@ -113,6 +114,7 @@ export default function SessionTopologyPanel({
       if (active.current) {
         setTopology(data);
         setConfirm(null);
+        setDeliveryConfirmation(null);
         setLibrary("");
         toast.success(success);
         onChanged();
@@ -121,6 +123,7 @@ export default function SessionTopologyPanel({
       if (active.current) {
         setError(operationError(error, "Falha ao atualizar as sessões do canal."));
         setConfirm(null);
+        setDeliveryConfirmation(null);
       }
     } finally {
       mutation.current = false;
@@ -165,6 +168,19 @@ export default function SessionTopologyPanel({
     }
   };
 
+  const confirmDeliveryMode = () => {
+    if (deliveryConfirmation === null || !topology?.primarySessionId) return;
+    const enabled = deliveryConfirmation;
+    const expectedPrimarySessionId = topology.primarySessionId;
+    void run(() => api.put<SessionTopology>(`${path}/delivery`, { enabled, expectedPrimarySessionId }),
+      enabled ? "Recebimento pelo shadow habilitado." : "Sessões de apoio em modo de comparação.");
+  };
+
+  const requestSessionAction = (session: TopologySession, action: SessionAction) => {
+    setDeliveryConfirmation(null);
+    setConfirm({ session, action });
+  };
+
   const group = topology?.group;
   return (
     <section aria-labelledby="session-topology-title" className="max-h-[92dvh] w-[min(660px,94vw)] overflow-y-auto rounded-md bg-[var(--ip-surface)] p-5 text-[var(--ip-text)]">
@@ -181,13 +197,47 @@ export default function SessionTopologyPanel({
       {!loading && topology && (
         <>
           {group && (
-            <div className="my-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm">
-                <p className="font-medium">Número vinculado {group.expectedPhone}</p>
-                <p className="text-[var(--ip-muted)]">{group.inboundDeliveryEnabled ? "Recebimento pelas sessões do grupo" : "Sessões de apoio em observação"}</p>
+            <>
+              <div className="my-4 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium">Número vinculado {group.expectedPhone}</p>
+                <Button variant="outlined" disabled={busy} onClick={() => onAuthenticate(group.groupId)}>Autenticar grupo</Button>
               </div>
-              <Button variant="outlined" disabled={busy} onClick={() => onAuthenticate(group.groupId)}>Autenticar grupo</Button>
-            </div>
+              <fieldset className="rounded-md border border-[var(--ip-border)] px-3 pb-3 text-sm">
+                <legend className="px-1 font-semibold">Recebimento do canal</legend>
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {[false, true].map(enabled => {
+                    const selected = enabled === group.inboundDeliveryEnabled;
+                    return (
+                      <Button
+                        key={String(enabled)}
+                        size="small"
+                        variant={selected ? "contained" : "outlined"}
+                        aria-pressed={selected}
+                        disabled={busy || !topology.primarySessionId}
+                        onClick={() => {
+                          if (selected) return;
+                          setConfirm(null);
+                          setDeliveryConfirmation(enabled);
+                        }}
+                      >
+                        {enabled ? "Entregar também pelo shadow" : "Somente comparar"}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <p className="text-[var(--ip-muted)]">Na comparação, o shadow observa as mensagens e só o primário as entrega ao CRM. Com a entrega habilitada, o CRM pode receber mensagens novas ou recuperadas por qualquer uma das sessões, sem duplicar a mesma mensagem.</p>
+                <p className="mt-1 text-[var(--ip-muted)]">Esta escolha controla o recebimento. O fallback de envio segue a configuração de saída do canal.</p>
+                {deliveryConfirmation !== null && (
+                  <Alert severity="warning" className="mt-2">
+                    {deliveryConfirmation ? "Ativar a entrega de mensagens também pelo shadow?" : "Voltar a entregar mensagens ao CRM apenas pelo primário?"}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button size="small" disabled={busy} onClick={() => setDeliveryConfirmation(null)}>Cancelar</Button>
+                      <Button size="small" variant="contained" disabled={busy} onClick={confirmDeliveryMode}>Confirmar modo de recebimento</Button>
+                    </div>
+                  </Alert>
+                )}
+              </fieldset>
+            </>
           )}
           <ul className="my-4 space-y-2">
             {topology.sessions.map(session => (
@@ -204,18 +254,18 @@ export default function SessionTopologyPanel({
                   <div className="flex flex-wrap justify-end gap-1">
                     {session.available && !session.enrollmentPending && (
                       <>
-                        <Button size="small" disabled={busy} onClick={() => setConfirm({ session, action: "restart" })}>Reiniciar</Button>
+                        <Button size="small" disabled={busy} onClick={() => requestSessionAction(session, "restart")}>Reiniciar</Button>
                         {session.connectionState === "QR_PENDING" && (
                           <Button size="small" disabled={busy} onClick={() => setQrSession(session)}>Ver QR</Button>
                         )}
-                        <Button size="small" color="error" disabled={busy} onClick={() => setConfirm({ session, action: "reset-qr" })}>Gerar novo QR</Button>
+                        <Button size="small" color="error" disabled={busy} onClick={() => requestSessionAction(session, "reset-qr")}>Gerar novo QR</Button>
                       </>
                     )}
                     {session.canPromote && (
-                      <Button size="small" disabled={busy} onClick={() => setConfirm({ session, action: "promote" })}>Tornar principal</Button>
+                      <Button size="small" disabled={busy} onClick={() => requestSessionAction(session, "promote")}>Tornar principal</Button>
                     )}
                     {session.monitorRole === "SHADOW" && session.canDisable !== false && (
-                      <Button size="small" color="error" disabled={busy} onClick={() => setConfirm({ session, action: "disable" })}>Desativar apoio</Button>
+                      <Button size="small" color="error" disabled={busy} onClick={() => requestSessionAction(session, "disable")}>Desativar apoio</Button>
                     )}
                   </div>
                 )}
