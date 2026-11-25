@@ -19,6 +19,23 @@ async function visit(page: Page, path: string) {
   await expect(page.getByLabel("Conteúdo legado")).toHaveAttribute("data-pathname", path);
 }
 
+for (const width of [1440, 1100, 390]) {
+  test(`the reports icon aligns with other navigation icons at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(baseUrl);
+    if (width < 1024) await page.getByRole("button", { name: "Abrir navegação" }).click();
+    const nav = navigation(page);
+    const reports = nav.getByRole("link", { name: "Relatórios", exact: true });
+    const monitor = nav.getByRole("link", { name: "Monitoria", exact: true });
+    await expect(reports).toBeVisible();
+    const reportIcon = (await reports.locator("svg").boundingBox())!;
+    const monitorIcon = (await monitor.locator("svg").boundingBox())!;
+    const reportRow = (await reports.boundingBox())!;
+    expect(reportIcon.x).toBeCloseTo(monitorIcon.x);
+    expect(reportIcon.y + reportIcon.height / 2).toBeCloseTo(reportRow.y + reportRow.height / 2);
+  });
+}
+
 test("central link and searchable shortcuts are separate actions", async ({ page }) => {
   await page.goto(baseUrl);
   const nav = navigation(page);

@@ -66,6 +66,15 @@ const whatsapp = {
       ? resolveFeatureParameters("homolog", {})
       : { feature_telephony_monitoring_enabled: monitorQuery.has("telephony-off") ? "false" : "true" }),
     ...(monitorQuery.has("meta-navigation") ? { feature_meta_management_enabled: "true" } : {}),
+    ...(monitorQuery.has("menu-sections")
+      ? {
+          feature_mass_messages_enabled: "true",
+          feature_whatsapp_session_monitoring_enabled: "true",
+          feature_ai_enabled: "true",
+          feature_ai_settings_enabled: "true",
+          feature_ai_agents_enabled: "true",
+        }
+      : {}),
     ...(monitorQuery.has("wait-warning") ? { "monitor:wait_warning_minutes": monitorQuery.get("wait-warning")! } : {}),
     ...(monitorQuery.has("wait-critical") ? { "monitor:wait_critical_minutes": monitorQuery.get("wait-critical")! } : {}),
   } as Record<string, string>,

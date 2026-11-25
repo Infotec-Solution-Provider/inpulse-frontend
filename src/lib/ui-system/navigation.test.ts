@@ -139,6 +139,47 @@ describe("pilot route and scoped navigation preferences", () => {
 
 describe("hierarchical application navigation", () => {
   const tree = getNavigationItems(CRM_PARAMETERS, UserRole.ADMIN, "homolog");
+  it("groups tools, channels and AI settings under their new sections", () => {
+    const parameters = {
+      ...CRM_PARAMETERS,
+      feature_mass_messages_enabled: "true",
+      feature_whatsapp_session_monitoring_enabled: "true",
+      feature_ai_enabled: "true",
+      feature_ai_settings_enabled: "true",
+      feature_ai_agents_enabled: "true",
+    };
+    const items = getNavigationItems(parameters, UserRole.ADMIN, "homolog");
+    for (const [href, trail] of [
+      ["/crm-imports", ["Ferramentas", "Importar", "Mail List"]],
+      ["/tools/mass-messages", ["Ferramentas", "Disparos"]],
+      ["/channels", ["Comunicação", "Canais"]],
+      ["/ai-settings", ["Configurações", "Configurações IA"]],
+      ["/ai-agents", ["IA", "Agentes"]],
+    ] as const) {
+      expect(
+        activeNavigationPath(items, "/homolog" + href, "homolog").map(({ title }) => title),
+      ).toEqual(trail);
+      expect(navigationLeaves(items).filter((item) => item.href === href)).toHaveLength(1);
+      expect(routes(UserRole.ACTIVE, parameters)).not.toContain(href);
+    }
+  });
+  it("omits empty sections when optional destinations are disabled", () => {
+    const admin = (parameters: Record<string, string>) =>
+      getNavigationItems(parameters, UserRole.ADMIN, "homolog");
+    const dispatchOnly = admin({ feature_mass_messages_enabled: "true" });
+    expect(dispatchOnly.find(({ id }) => id === "tools")?.routes?.map(({ id }) => id)).toEqual([
+      "mass-messages",
+    ]);
+    expect(admin({}).some(({ id }) => id === "tools")).toBe(false);
+    const settingsOnly = admin({ feature_ai_enabled: "true", feature_ai_settings_enabled: "true" });
+    expect(settingsOnly.find(({ id }) => id === "settings")?.routes?.map(({ id }) => id)).toEqual([
+      "ai-settings",
+    ]);
+    expect(settingsOnly.some(({ id }) => id === "ai")).toBe(false);
+    expect(routes(UserRole.ADMIN, { feature_ai_settings_enabled: "true" })).not.toContain(
+      "/ai-settings",
+    );
+  });
   it("uses unique stable identities, expandable groups and direct catalog destinations", () => {
     const ids: string[] = [];
     const inspect = (nodes: typeof tree) =>

@@ -11,13 +11,12 @@ export interface NavigationRoute {
 export type NavigationIcon =
   | "headset"
   | "monitor"
-  | "channels"
   | "records"
   | "customers"
   | "users"
   | "communication"
   | "settings"
-  | "dispatch"
+  | "tools"
   | "pipelines"
   | "ai"
   | "campaign"
@@ -104,7 +103,7 @@ export function getNavigationItems(
   instance: string,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
-  const ai = aiRoutes(parameters);
+  const ai = aiRoutes(parameters).filter((route) => route.href !== "/ai-settings");
   const link = (id: string, title: string, href: string, aliases?: string[]): NavigationItem => ({
     id,
     title,
@@ -146,7 +145,6 @@ export function getNavigationItems(
     );
   }
   if (isAdmin) {
-    items.push(group("imports", "Importar", [link("crm-imports", "Mail List", "/crm-imports")]));
     items.push(
       group(
         "users",
@@ -216,6 +214,7 @@ export function getNavigationItems(
     communication.push(group("communication-internal-groups", "Grupos Internos", internalGroups));
   if (isAdmin)
     communication.push(
+      link("channels", "Canais", "/channels"),
       link("ready-messages", "Mensagens prontas", "/ready-messages"),
       link("auto-response", "Resposta automática", "/auto-response"),
     );
@@ -231,6 +230,7 @@ export function getNavigationItems(
         "Configurações",
         [
           link("parameters", "Parâmetros", "/parameters"),
+          link("ai-settings", "Configurações IA", "/ai-settings"),
           ...(isFeatureEnabled(parameters, FEATURE_FLAGS.sipConfig)
             ? [link("sip-config", "Configuração SIP", "/sip-config")]
             : []),
@@ -238,9 +238,6 @@ export function getNavigationItems(
         "settings",
       ),
     );
-  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
-    items.push({ ...link("channels", "Canais WhatsApp", "/channels"), icon: "channels" });
-  }
   if (isAdmin && !isExternalOperator(role) && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels)) {
     items.push({ ...link("pipelines", "Pipelines", "/funnel"), icon: "pipelines" });
   }
@@ -253,8 +250,18 @@ export function getNavigationItems(
         "ai",
       ),
     );
-  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)) {
-    items.push({ ...link("mass-messages", "Disparos", "/tools/mass-messages"), icon: "dispatch" });
+  if (isAdmin) {
+    items.push(
+      group(
+        "tools",
+        "Ferramentas",
+        [
+          group("imports", "Importar", [link("crm-imports", "Mail List", "/crm-imports")]),
+          link("mass-messages", "Disparos", "/tools/mass-messages"),
+        ],
+        "tools",
+      ),
+    );
   }
   if (isAdmin || (role && !isExternalOperator(role) && canAccessCallOrder(instance))) {
     items.push({ ...link("reports", "Relatórios", "/reports"), icon: "reports" });

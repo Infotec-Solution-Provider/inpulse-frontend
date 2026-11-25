@@ -17,7 +17,6 @@ import {
   UserRound,
   MessageCircle,
   Settings,
-  Send,
   Newspaper,
   Blocks,
   ChartNoAxesCombined,
@@ -26,9 +25,9 @@ import {
   ChevronRight,
   Headset,
   Megaphone,
-  RadioTower,
   Sparkles,
   Workflow,
+  Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -39,13 +38,12 @@ import { navigationGroupTrail, type NavigationIcon, type NavigationItem } from "
 const icons: Record<NavigationIcon, typeof Headset> = {
   headset: Headset,
   monitor: Monitor,
-  channels: RadioTower,
   records: Blocks,
   customers: BriefcaseBusiness,
   users: UserRound,
   communication: MessageCircle,
   settings: Settings,
-  dispatch: Send,
+  tools: Wrench,
   pipelines: Workflow,
   ai: Sparkles,
   campaign: Megaphone,
@@ -179,11 +177,10 @@ function Entry({
               ? {
                   ...sx,
                   mx: 0,
+                  ml: 0,
                   mb: 0,
-                  px: expanded ? 1.5 : 0,
+                  pr: expanded ? 1.5 : 0,
                   flex: 1,
-                  justifyContent: expanded ? "flex-start" : "center",
-                  "& > .MuiListItemIcon-root": { minWidth: expanded ? 30 : 0 },
                 }
               : sx
           }

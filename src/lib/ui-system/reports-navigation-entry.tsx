@@ -51,7 +51,14 @@ export function ReportsNavigationEntry({
 
   return (
     <Box
-      sx={{ display: "flex", alignItems: "center", mx: expanded ? 1 : 0.5, mb: 0.25, minWidth: 0 }}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        ml: 1,
+        mr: expanded ? 1 : 0,
+        mb: 0.25,
+        minWidth: 0,
+      }}
     >
       {children}
       <Tooltip
@@ -70,8 +77,9 @@ export function ReportsNavigationEntry({
               setAnchor(event.currentTarget);
             }}
             sx={{
-              width: expanded ? { xs: 44, lg: 36 } : 26,
+              width: expanded ? { xs: 44, lg: 36 } : 24,
               height: { xs: 44, lg: 36 },
+              p: 0,
               flexShrink: 0,
               borderRadius: "8px",
               color: open ? "var(--ip-accent)" : "var(--ip-muted)",

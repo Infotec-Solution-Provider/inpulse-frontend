@@ -28,6 +28,40 @@ for (const { layout, width } of [
     await expect(page.getByLabel("Conteúdo legado")).toHaveAttribute("data-pathname", "/tenant-a/meta");
   });
 }
+test("the reorganized menu links to tools, channels and AI settings", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/tests/monitor/index.html?homolog-no-flags&menu-sections");
+  const nav = page.getByRole("navigation", { name: "Navegação principal" });
+
+  await nav.getByRole("button", { name: "Ferramentas", exact: true }).click();
+  const tools = page.locator("#navigation-tools");
+  await expect(tools.getByRole("link", { name: "Disparos", exact: true })).toHaveAttribute(
+    "href",
+    "/tenant-a/tools/mass-messages",
+  );
+  await tools.getByRole("button", { name: "Importar", exact: true }).click();
+  await expect(tools.getByRole("link", { name: "Mail List", exact: true })).toHaveAttribute(
+    "href",
+    "/tenant-a/crm-imports",
+  );
+  await nav.getByRole("button", { name: "Comunicação", exact: true }).click();
+  await expect(
+    page.locator("#navigation-communication").getByRole("link", { name: "Canais", exact: true }),
+  ).toHaveAttribute("href", "/tenant-a/channels");
+
+  await nav.getByRole("button", { name: "Configurações", exact: true }).click();
+  await nav.getByRole("button", { name: "IA", exact: true }).click();
+  await expect(page.locator("#navigation-ai").getByRole("link")).toHaveText(["Agentes"]);
+  const aiSettings = page
+    .locator("#navigation-settings")
+    .getByRole("link", { name: "Configurações IA", exact: true });
+  await aiSettings.click();
+  await expect(page.getByLabel("Conteúdo legado")).toHaveAttribute(
+    "data-pathname",
+    "/tenant-a/ai-settings",
+  );
+});
+
 test("expanded groups do not navigate, show Cadastro first and preserve navigation on legacy content", async ({
   page,
 }) => {
