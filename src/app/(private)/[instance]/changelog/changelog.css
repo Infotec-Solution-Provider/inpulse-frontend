@@ -1,0 +1,60 @@
+.ip-changelog {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
+.ip-changelog-filters,
+.ip-changelog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ip-changelog-month {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding-bottom: 8px;
+}
+
+.ip-changelog-month h2::first-letter {
+  text-transform: uppercase;
+}
+
+.ip-changelog-month ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-changelog-month article {
+  display: grid;
+  gap: 4px;
+}
+
+.ip-changelog-meta {
+  column-gap: 12px;
+  font-size: 12px;
+}
+
+.ip-changelog-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.ip-changelog-month h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ip-changelog-month p,
+.ip-changelog-status {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
