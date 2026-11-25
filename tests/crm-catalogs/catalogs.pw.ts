@@ -18,6 +18,95 @@ async function initial(page: Page, query = "") {
   await page.goto(`${url}${query}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: "Atualizar lista", exact: true })).toBeEnabled();
 }
+
+test("brands fill the available desktop height and keep pagination visible", async ({ page }) => {
+  const height = 900;
+  await page.setViewportSize({ width: 1440, height });
+  await initial(page, "?catalog=brands");
+
+  const table = page.getByRole("table", { name: "Marcas" });
+  const records = page.locator(".MuiTableContainer-root");
+  const pagination = page.locator(".MuiTablePagination-root");
+  const singleRow = table.getByRole("row", { name: /Marca inicial/ });
+  await expect(singleRow).toBeVisible();
+  const singleRowBox = (await singleRow.boundingBox())!;
+  const paginationBox = (await pagination.boundingBox())!;
+  expect(singleRowBox.height).toBeLessThan(80);
+  expect(paginationBox.y + paginationBox.height).toBeGreaterThan(height - 64);
+  await expect(pagination).toBeInViewport({ ratio: 1 });
+
+  const search = page.getByRole("textbox", { name: "Buscar por nome ou descrição" });
+  const searchButton = page.getByRole("button", { name: "Buscar", exact: true });
+  await search.fill("Marca inexistente");
+  await searchButton.click();
+  await expect(records.getByText("Nenhum registro encontrado.")).toBeVisible();
+  await expect(pagination.getByText("0–0 de 0")).toBeVisible();
+  expect((await pagination.boundingBox())!.y).toBeCloseTo(paginationBox.y, 0);
+
+  await page.evaluate(() => {
+    window.catalogTest.rows.brands.splice(
+      0,
+      1,
+      ...Array.from({ length: 25 }, (_, index) => ({
+        CODIGO: index + 1,
+        DESCRICAO: `Marca ${String(index + 1).padStart(2, "0")}`,
+        COD_ERPMARCA: null,
+        UNIDADE: 2,
+      })),
+    );
+  });
+  await search.clear();
+  await searchButton.click();
+  await expect(pagination.getByText("1–20 de 25")).toBeVisible();
+
+  const header = table.getByRole("columnheader", { name: "Descrição" });
+  const headerTop = (await header.boundingBox())!.y;
+  const scrollTop = await records.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  expect((await header.boundingBox())!.y).toBeCloseTo(headerTop, 0);
+  await expect(pagination).toBeInViewport({ ratio: 1 });
+  await pagination.getByRole("button", { name: "Próxima página" }).click();
+  await expect(pagination.getByText("21–25 de 25")).toBeVisible();
+  await expect(records).toHaveJSProperty("scrollTop", 0);
+});
+
+test("brands show a centered empty state within the expanded mobile results", async ({ page }) => {
+  const width = 390;
+  const height = 844;
+  await page.setViewportSize({ width, height });
+  await initial(page, "?catalog=brands");
+  await page
+    .getByRole("textbox", { name: "Buscar por nome ou descrição" })
+    .fill("Marca inexistente");
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  const empty = page.getByText("Nenhum registro encontrado.");
+  await expect(empty).toBeVisible();
+
+  const layout = await empty.evaluate((element) => {
+    const region = element.closest(".MuiTableContainer-root")!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const text = range.getBoundingClientRect();
+    return {
+      height: region.height,
+      offsetX: text.left + text.width / 2 - (region.left + region.width / 2),
+      offsetY: text.top + text.height / 2 - (region.top + region.height / 2),
+      scrollWidth: document.documentElement.scrollWidth,
+    };
+  });
+  expect(layout.height).toBeGreaterThan(200);
+  expect(Math.abs(layout.offsetX)).toBeLessThan(10);
+  expect(Math.abs(layout.offsetY)).toBeLessThan(20);
+  expect(layout.scrollWidth).toBe(width);
+  const pagination = page.locator(".MuiTablePagination-root");
+  const paginationBox = (await pagination.boundingBox())!;
+  expect(paginationBox.y + paginationBox.height).toBeGreaterThan(height - 48);
+  await expect(pagination).toBeInViewport({ ratio: 1 });
+});
+
 for (const fixture of catalogCases)
   test(`${fixture.catalog}: creates, edits with original snapshot and deletes`, async ({
     page,

@@ -9,6 +9,14 @@
   gap: 16px;
   color: var(--ip-text);
 }
+.ip-ui .ip-crud-page-fill {
+  min-height: 100%;
+}
+@media (min-width: 1024px) {
+  .ip-ui .ip-crud-page-fill {
+    height: 100%;
+  }
+}
 .ip-ui .ip-crud-header {
   display: flex;
   align-items: flex-start;
@@ -337,6 +345,39 @@
 @media (max-width: 1023px) {
   .ip-ui .ip-crud-table tbody .MuiTableRow-root {
     background: var(--ip-surface);
+  }
+}
+
+.ip-ui .ip-crud-table-fill,
+.ip-ui .ip-crud-table-fill > .MuiTableContainer-root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.ip-ui .ip-crud-table-fill {
+  min-height: 10rem;
+  overflow: hidden;
+  border: 1px solid var(--ip-border-subtle);
+  border-radius: 12px;
+  background: var(--ip-surface);
+}
+.ip-ui .ip-crud-table-fill > .MuiTableContainer-root {
+  min-height: 0;
+  overflow: auto;
+}
+.ip-ui .ip-crud-table-fill > :is(.MuiLinearProgress-root, .MuiTablePagination-root),
+.ip-ui .ip-crud-table-fill table {
+  flex-shrink: 0;
+}
+.ip-ui .ip-crud-table-fill .ip-crud-state {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  text-align: center;
+}
+@media (max-width: 1023px) {
+  .ip-ui .ip-crud-table-fill tbody:not(:empty) {
+    padding: 8px;
   }
 }
 

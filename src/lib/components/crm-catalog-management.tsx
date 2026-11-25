@@ -199,6 +199,11 @@ export function GenericCatalogManagement({
   currentToken.current = token;
   const requestSequence = useRef(0);
   const writing = useRef(false);
+  const listContainer = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (listContainer.current) listContainer.current.scrollTop = 0;
+  }, [page, perPage, sortBy, sortDirection, filters]);
 
   useEffect(() => {
     alive.current = true;
@@ -546,6 +551,7 @@ export function GenericCatalogManagement({
   };
   return (
     <CrmPage
+      fillHeight
       title={definition.title}
       description={definition.description}
       count={loading ? undefined : total}
@@ -575,7 +581,7 @@ export function GenericCatalogManagement({
           Organizar prioridades
         </Button>
       )}
-      <Stack spacing={2}>
+      <Stack spacing={2} sx={{ flex: 1, minHeight: 0 }}>
         {success && (
           <Alert severity="success" onClose={() => setSuccess("")}>
             {success}
@@ -705,18 +711,10 @@ export function GenericCatalogManagement({
             {loadError}
           </Alert>
         )}
-        <Box
-          sx={{
-            border: 1,
-            borderColor: "divider",
-            borderRadius: 2,
-            overflow: "hidden",
-            position: "relative",
-          }}
-        >
+        <div className="ip-crud-table ip-crud-table-fill">
           {loading && <LinearProgress aria-label="Carregando registros" />}
-          <TableContainer className="ip-crud-table">
-            <Table size="small" aria-label={definition.title}>
+          <TableContainer ref={listContainer}>
+            <Table stickyHeader size="small" aria-label={definition.title}>
               <TableHead>
                 <TableRow>
                   {columns.map((column) => (
@@ -793,15 +791,13 @@ export function GenericCatalogManagement({
                       </TableCell>
                     </TableRow>
                   ))}
-                {!loading && !loadError && rows.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={columns.length + 1} align="center" sx={{ py: 5 }}>
-                      Nenhum registro encontrado.
-                    </TableCell>
-                  </TableRow>
-                )}
               </TableBody>
             </Table>
+            {!loading && !loadError && rows.length === 0 && (
+              <div className="ip-crud-state" role="status">
+                Nenhum registro encontrado.
+              </div>
+            )}
           </TableContainer>
           <TablePagination
             component="div"
@@ -820,7 +816,7 @@ export function GenericCatalogManagement({
               type === "next" ? "Próxima página" : type === "previous" ? "Página anterior" : type
             }
           />
-        </Box>
+        </div>
       </Stack>
 
       <Dialog
