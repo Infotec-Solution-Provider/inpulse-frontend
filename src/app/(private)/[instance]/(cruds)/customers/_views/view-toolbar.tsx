@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, ListItemIcon, Menu, MenuItem, TextField,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
+  Divider, FormControlLabel, ListItemIcon, Menu, MenuItem, TextField,
 } from "@mui/material";
-import { BookmarkPlus, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, Columns3, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Columns3, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CrmToolbar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
 import { CSV_EXPORT_LIMIT, exportCustomerView, readPresets, removePreset, savePreset, type ExportOptions } from "./api";
@@ -20,6 +20,7 @@ interface Props {
   builtIn?: NamedView;
   exportFilters?: Record<string, unknown>;
   leadingControls?: ReactNode;
+  refreshControl: ReactNode;
   onLayout: (columns: string[], sort: Sort | undefined) => void;
   onApply: (preset: ViewDefinition) => void;
 }
@@ -35,7 +36,7 @@ type PresetAction = keyof typeof PRESET_ACTION_LABELS;
 
 export default function ViewToolbar({
   instance, definition, columnLabels, sortFields, total, exportDisabled, builtIn, exportFilters,
-  leadingControls, onLayout, onApply,
+  leadingControls, refreshControl, onLayout, onApply,
 }: Props) {
   const [presets, setPresets] = useState<SavedView[]>([]);
   const [loadingPresets, setLoadingPresets] = useState(true);
@@ -50,12 +51,20 @@ export default function ViewToolbar({
   const [action, setAction] = useState<PresetAction>();
   const [name, setName] = useState("");
   const [dialogError, setDialogError] = useState("");
+  const [presetAnchor, setPresetAnchor] = useState<HTMLButtonElement | null>(null);
   const [exportAnchor, setExportAnchor] = useState<HTMLButtonElement | null>(null);
   const [choosingCsvFormat, setChoosingCsvFormat] = useState(false);
+  const presetMenuId = useId();
   const exportMenuId = useId();
   const presetDialogId = useId();
   const operation = useRef<AbortController | null>(null);
   const current = presets.find(({ id }) => id === selected);
+  const selectedName = selected === BUILT_IN_ID ? builtIn?.name : current?.name;
+  const presetOptions = [
+    { id: "", name: "Sem filtro rápido" },
+    ...(builtIn ? [{ id: BUILT_IN_ID, name: builtIn.name }] : []),
+    ...presets,
+  ];
   const effectiveSortFields = sortFields ?? Object.keys(columnLabels);
 
   useEffect(() => {
@@ -77,6 +86,7 @@ export default function ViewToolbar({
   useEffect(() => () => operation.current?.abort(), []);
 
   function selectPreset(id: string) {
+    setPresetAnchor(null);
     setSelected(id);
     const preset = id === BUILT_IN_ID ? builtIn : presets.find((item) => item.id === id);
     if (preset) onApply(preset);
@@ -95,6 +105,7 @@ export default function ViewToolbar({
   }
 
   function openAction(kind: PresetAction) {
+    setPresetAnchor(null);
     setName(kind === "create" ? "" : current?.name ?? "");
     setDialogError("");
     setAction(kind);
@@ -163,54 +174,62 @@ export default function ViewToolbar({
   return (
     <div className="flex flex-col gap-2">
       <CrmToolbar>
-        {leadingControls}
-        <TextField
-          select size="small" label="Filtro rápido" value={selected}
-          disabled={loadingPresets || busy}
-          sx={{ minWidth: 160, flex: "1 1 170px", maxWidth: 280 }}
-          onChange={(event) => selectPreset(event.target.value)}
+        <Box sx={{ display: "flex", flex: "1 1 24rem", minWidth: 0, flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+          <Button
+            variant="outlined" size="small" aria-label="Filtro rápido"
+            aria-haspopup="menu" aria-expanded={Boolean(presetAnchor)}
+            aria-controls={presetAnchor ? presetMenuId : undefined}
+            disabled={loadingPresets || busy}
+            endIcon={<UiIcon icon={ChevronDown} scale="row" />}
+            sx={{ maxWidth: "min(100%, 16rem)", textTransform: "none" }}
+            onClick={(event) => setPresetAnchor(event.currentTarget)}
+          >
+            <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={selectedName}>
+              {selectedName || "Filtro rápido"}
+            </Box>
+          </Button>
+          {leadingControls}
+        </Box>
+        <Box sx={{ display: "flex", ml: "auto", flexShrink: 0, alignItems: "center", gap: 1 }}>
+          {refreshControl}
+          <OperationalIconButton
+            label="Colunas e ordenação"
+            onClick={() => {
+              setColumns(definition.columns);
+              setSort(definition.sort);
+              setLayoutOpen(true);
+            }}
+          >
+            <UiIcon icon={Columns3} scale="toolbar" style={{ color: "var(--ip-warning)" }} />
+          </OperationalIconButton>
+          <OperationalIconButton
+            label="Exportar"
+            disabled={busy || exportDisabled}
+            aria-haspopup="menu"
+            aria-expanded={Boolean(exportAnchor)}
+            aria-controls={exportAnchor ? exportMenuId : undefined}
+            onClick={(event) => setExportAnchor(event.currentTarget)}
+          >
+            <UiIcon icon={Download} scale="toolbar" style={{ color: "var(--ip-success)" }} />
+          </OperationalIconButton>
+        </Box>
+        <Menu
+          anchorEl={presetAnchor}
+          open={Boolean(presetAnchor)}
+          onClose={() => setPresetAnchor(null)}
+          slotProps={{ list: { id: presetMenuId, "aria-label": "Filtro rápido" } }}
         >
-          <MenuItem value="">Sem filtro rápido</MenuItem>
-          {builtIn && <MenuItem value={BUILT_IN_ID}>{builtIn.name}</MenuItem>}
-          {presets.map((item) => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
-        </TextField>
-        {selected && <OperationalIconButton
-          label="Reaplicar filtro rápido" disabled={loadingPresets || busy}
-          onClick={() => selectPreset(selected)}
-        ><UiIcon name="refresh" scale="toolbar" style={{ color: "var(--ip-accent)" }} /></OperationalIconButton>}
-        <OperationalIconButton label={PRESET_ACTION_LABELS.create} disabled={busy || loadingPresets} onClick={() => openAction("create")}>
-          <UiIcon icon={BookmarkPlus} scale="toolbar" style={{ color: "var(--ip-accent)" }} />
-        </OperationalIconButton>
-        {current && (
-          <>
-            <OperationalIconButton label={PRESET_ACTION_LABELS.edit} disabled={busy} onClick={() => openAction("edit")}>
-              <UiIcon icon={BookmarkCheck} scale="toolbar" style={{ color: "var(--ip-success)" }} />
-            </OperationalIconButton>
-            <OperationalIconButton label={PRESET_ACTION_LABELS.delete} disabled={busy} onClick={() => openAction("delete")}>
-              <UiIcon name="delete" scale="toolbar" style={{ color: "var(--ip-danger)" }} />
-            </OperationalIconButton>
-          </>
-        )}
-        <OperationalIconButton
-          label="Colunas e ordenação"
-          onClick={() => {
-            setColumns(definition.columns);
-            setSort(definition.sort);
-            setLayoutOpen(true);
-          }}
-        >
-          <UiIcon icon={Columns3} scale="toolbar" style={{ color: "var(--ip-warning)" }} />
-        </OperationalIconButton>
-        <OperationalIconButton
-          label="Exportar"
-          disabled={busy || exportDisabled}
-          aria-haspopup="menu"
-          aria-expanded={Boolean(exportAnchor)}
-          aria-controls={exportAnchor ? exportMenuId : undefined}
-          onClick={(event) => setExportAnchor(event.currentTarget)}
-        >
-          <UiIcon icon={Download} scale="toolbar" style={{ color: "var(--ip-success)" }} />
-        </OperationalIconButton>
+          {presetOptions.map(({ id, name }) => (
+            <MenuItem
+              key={id} role="menuitemradio" aria-checked={selected === id}
+              selected={selected === id} onClick={() => selectPreset(id)}
+            >{name}</MenuItem>
+          ))}
+          <Divider />
+          <MenuItem onClick={() => openAction("create")}>{PRESET_ACTION_LABELS.create}</MenuItem>
+          {current && <MenuItem onClick={() => openAction("edit")}>{PRESET_ACTION_LABELS.edit}</MenuItem>}
+          {current && <MenuItem onClick={() => openAction("delete")}>{PRESET_ACTION_LABELS.delete}</MenuItem>}
+        </Menu>
         <Menu
           anchorEl={exportAnchor}
           open={Boolean(exportAnchor)}
@@ -309,7 +328,7 @@ export default function ViewToolbar({
         <form onSubmit={(event) => { event.preventDefault(); void applyAction(); }}>
           <DialogContent>
             {dialogError && <Alert severity="error" sx={{ mb: 2 }}>{dialogError}</Alert>}
-            {action === "delete" ? <p>Excluir “{current?.name}” para a empresa?</p> :
+            {action === "delete" ? <p>Excluir o filtro rápido “{current?.name}”?</p> :
               <TextField autoFocus fullWidth label="Nome do filtro rápido" value={name} required
                 slotProps={{ htmlInput: { maxLength: 80 } }} onChange={(event) => setName(event.target.value)} />}
           </DialogContent>

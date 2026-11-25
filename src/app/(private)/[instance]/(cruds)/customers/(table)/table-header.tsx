@@ -60,7 +60,7 @@ function businessFrom(filters: CustomerListFilters): CustomerBusinessFilters {
 }
 interface Props {
   customizable?: boolean;
-  renderToolbar?: (controls: ReactNode) => ReactNode;
+  renderToolbar?: (controls: ReactNode, refreshControl: ReactNode) => ReactNode;
 }
 
 export default function CustomerFilters({ customizable = false, renderToolbar }: Props) {
@@ -119,14 +119,16 @@ export default function CustomerFilters({ customizable = false, renderToolbar }:
       <OperationalIconButton label="Filtros de clientes" tooltip="Filtros" onClick={openFilters}>
         <UiIcon name="filter" scale="toolbar" />
       </OperationalIconButton>
-      <OperationalIconButton label="Atualizar clientes" tooltip="Atualizar" disabled={state.isLoading} onClick={loadCustomers}>
-        <UiIcon name="refresh" scale="toolbar" />
-      </OperationalIconButton>
     </>
+  );
+  const refreshControl = (
+    <OperationalIconButton label="Atualizar clientes" tooltip="Atualizar" disabled={state.isLoading} onClick={loadCustomers}>
+      <UiIcon name="refresh" scale="toolbar" />
+    </OperationalIconButton>
   );
   return (
     <>
-      {renderToolbar ? renderToolbar(controls) : <CrmToolbar>{controls}</CrmToolbar>}
+      {renderToolbar ? renderToolbar(controls, refreshControl) : <CrmToolbar>{controls}{refreshControl}</CrmToolbar>}
       <FilterChipBar
         items={chips}
         onShowAll={openFilters}

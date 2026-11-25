@@ -83,9 +83,10 @@ export default function CustomersTable({ customizable = false }: { customizable?
       <ClientTableHeader
         key={`${instance}:${user?.CODIGO}`}
         customizable={customizable}
-        renderToolbar={customizable ? (controls) => (
+        renderToolbar={customizable ? (controls, refreshControl) => (
           <ViewToolbar
             leadingControls={controls}
+            refreshControl={refreshControl}
             instance={instance}
             definition={{
               view: "customers", filters, columns,

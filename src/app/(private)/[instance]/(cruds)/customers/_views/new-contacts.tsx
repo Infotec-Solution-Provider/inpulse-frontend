@@ -10,8 +10,8 @@ import useCustomerBusinessFilterOptions from "@/lib/hooks/use-customer-business-
 import { OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
 import { queryContacts } from "./api";
 import {
-  CONTACT_COLUMNS, CONTACT_STATUSES, DEFAULT_CONTACT_COLUMNS, formatReplyTime, formatReportDate,
-  ownerSummary, PILOT_OWNERS, resolvePeriod, validColumns, validatePeriod,
+  CONTACT_COLUMNS, CONTACT_STATUSES, DEFAULT_CONTACT_COLUMNS, formatRegistrationDate, formatReplyTime, formatReportDate,
+  ownerSummary, resolvePeriod, validColumns, validatePeriod,
   type ContactColumn, type ContactFilters, type ContactResult, type ContactRow,
   type NamedView, type Sort, type ViewDefinition,
 } from "./model";
@@ -22,7 +22,7 @@ type Option = { id: number; label: string };
 
 const FIRST_ENTRY_SORT = { field: "firstInboundAt", direction: "desc" } satisfies Sort;
 const BUILT_IN: NamedView = {
-  name: "Novos contatos — Valéria e Simone",
+  name: "Este mês",
   view: "new-contacts",
   filters: { period: "current-month" },
   columns: DEFAULT_CONTACT_COLUMNS,
@@ -88,6 +88,7 @@ export default function NewContactsView({ instance, active }: { instance: string
   const [refresh, setRefresh] = useState(0);
   const [fetchState, setFetchState] = useState<{ key: string; result?: ContactResult; error?: string }>();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [focusPeriod, setFocusPeriod] = useState(false);
   const [draft, setDraft] = useState(filters);
   const [draftPeriod, setDraftPeriod] = useState(period);
   const [draftError, setDraftError] = useState("");
@@ -102,12 +103,14 @@ export default function NewContactsView({ instance, active }: { instance: string
     delete presetFilters.to;
     presetFilters.period = period;
   }
-  const ownerOptions = new Map<number, Option>(PILOT_OWNERS.map((option) => [option.id, option]));
-  for (const row of options.operators) {
-    if (row.CODIGO > 0) ownerOptions.set(row.CODIGO, {
-      id: row.CODIGO, label: row.NOME || ownerOptions.get(row.CODIGO)?.label || `#${row.CODIGO}`,
-    });
+  const operatorNames = new Map<number, string>();
+  for (const { CODIGO, NOME } of options.operators) {
+    if (CODIGO > 0) operatorNames.set(CODIGO, NOME?.trim() || `Operador #${CODIGO}`);
   }
+  const summary = result ? ownerSummary(result.byOwner, operatorNames) : undefined;
+  const ownerOptions = new Map(operatorNames);
+  for (const { id, label } of summary?.owners ?? []) ownerOptions.set(id, label);
+  const operatorOptions = Array.from(ownerOptions, ([id, label]) => ({ id, label }));
 
   useEffect(() => {
     if (!active) return;
@@ -133,6 +136,14 @@ export default function NewContactsView({ instance, active }: { instance: string
     setDraftError("");
   }
 
+  function openFilters(focusDate: boolean) {
+    setDraft(filters);
+    setDraftPeriod(period);
+    setDraftError("");
+    setFocusPeriod(focusDate);
+    setDrawerOpen(true);
+  }
+
   function applyDraft() {
     const dateRange = draftPeriod === "custom" ? { from: draft.from, to: draft.to } : resolvePeriod(draftPeriod);
     const invalid = validatePeriod(dateRange);
@@ -155,6 +166,7 @@ export default function NewContactsView({ instance, active }: { instance: string
       setDraftError("Esse filtro rápido tem um período inválido. Revise as datas para aplicar os filtros.");
       setDraft({ ...nextFilters, ...resolvePeriod("current-month") });
       setDraftPeriod("custom");
+      setFocusPeriod(true);
       setDrawerOpen(true);
       return;
     }
@@ -165,44 +177,43 @@ export default function NewContactsView({ instance, active }: { instance: string
     setPage(1);
   }
 
-  const summary = result ? [
-    { label: "Novos contatos", count: result.total },
-    ...ownerSummary(result.byOwner),
-  ] : undefined;
   const extraFilters = Object.entries(filters).filter(([field, value]) =>
     field !== "from" && field !== "to" && value !== undefined,
   ).length;
-  const dateRange = (date: string) => date.split("-").reverse().join("/");
   return (
     <section aria-label="Relatório de novos contatos" className="flex min-w-0 flex-col gap-3">
       <ViewToolbar
         leadingControls={
           <>
+            <Button
+              variant="outlined" size="small" aria-label="Período" aria-expanded={drawerOpen}
+              startIcon={<UiIcon name="calendar" scale="row" />}
+              title="Horário de Brasília" sx={{ textTransform: "none" }}
+              onClick={() => openFilters(true)}
+            >
+              {formatRegistrationDate(filters.from)} – {formatRegistrationDate(filters.to)}
+            </Button>
             <OperationalIconButton
               label="Filtros de novos contatos"
-              tooltip={extraFilters ? `Filtros de novos contatos (${extraFilters})` : undefined}
+              tooltip={extraFilters ? `Filtros (${extraFilters})` : "Filtros"}
               aria-expanded={drawerOpen}
-              onClick={() => {
-                setDraft(filters);
-                setDraftPeriod(period);
-                setDraftError("");
-                setDrawerOpen(true);
-              }}
+              onClick={() => openFilters(false)}
             >
               <UiIcon name="filter" scale="toolbar" />
               {extraFilters > 0 && <span className="ip-icon-action-count" aria-hidden="true">{extraFilters}</span>}
             </OperationalIconButton>
-            <span className="ip-muted text-sm">{dateRange(filters.from)} – {dateRange(filters.to)} · horário de Brasília</span>
-            <OperationalIconButton
-              label="Atualizar novos contatos" tooltip="Atualizar" disabled={loading}
-              onClick={() => {
-                if (period !== "custom") setFilters((old) => ({ ...old, ...resolvePeriod(period) }));
-                setRefresh((revision) => revision + 1);
-              }}
-            >
-              <UiIcon name="refresh" scale="toolbar" />
-            </OperationalIconButton>
           </>
+        }
+        refreshControl={
+          <OperationalIconButton
+            label="Atualizar novos contatos" tooltip="Atualizar" disabled={loading}
+            onClick={() => {
+              if (period !== "custom") setFilters((old) => ({ ...old, ...resolvePeriod(period) }));
+              setRefresh((revision) => revision + 1);
+            }}
+          >
+            <UiIcon name="refresh" scale="toolbar" />
+          </OperationalIconButton>
         }
         instance={instance} builtIn={BUILT_IN}
         definition={{ view: "new-contacts", filters: presetFilters, columns, sort }}
@@ -218,13 +229,32 @@ export default function NewContactsView({ instance, active }: { instance: string
           }
         }}
       />
-      {summary && (
-        <div aria-label="Resumo dos novos contatos" className="grid grid-cols-2 gap-2 md:grid-cols-5">
-          {summary.map(({ label, count }) => <div className="ip-crud-table p-3" key={label}>
-            <div className="ip-muted text-sm">{label}</div>
-            <strong className="block text-xl font-semibold tabular-nums">{count.toLocaleString("pt-BR")}</strong>
-          </div>)}
-        </div>
+      {result && summary && (
+        <section aria-label="Resumo dos novos contatos" className="ip-crud-table">
+          <dl className="grid grid-cols-3 gap-2 p-3">
+            {[
+              { label: "Novos contatos", count: result.total },
+              { label: "Com responsável", count: summary.assigned },
+              { label: "Sem responsável", count: summary.unassigned },
+            ].map(({ label, count }) => <div key={label}>
+              <dt className="ip-muted text-sm">{label}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{count.toLocaleString("pt-BR")}</dd>
+            </div>)}
+          </dl>
+          {summary.owners.length > 0 && (
+            <div className="px-3 pb-3">
+              <h3 className="ip-muted mb-1 text-sm">Por responsável</h3>
+              <ul aria-label="Por responsável" className="flex max-h-32 flex-wrap gap-2 overflow-auto">
+                {summary.owners.map(({ id, label, count }) => (
+                  <li key={id} className="ip-crud-table flex max-w-full items-center gap-2 px-2 py-1 text-sm">
+                    <span className="truncate" title={label}>{label}</span>
+                    <strong className="tabular-nums">{count.toLocaleString("pt-BR")}</strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
       )}
       {result && <span className="ip-muted text-xs">Posição consultada em {formatReportDate(result.queriedAt)}</span>}
       {error && <Alert severity="error" action={<Button color="inherit" onClick={() => setRefresh((revision) => revision + 1)}>Tentar novamente</Button>}>{error}</Alert>}
@@ -277,7 +307,7 @@ export default function NewContactsView({ instance, active }: { instance: string
         {draftError && <Alert severity="error" sx={{ mb: 2 }}>{draftError}</Alert>}
         {operatorsError && <Alert severity="warning" sx={{ mb: 2 }}>A lista completa de operadores está indisponível.</Alert>}
         <div className="ip-crud-grid">
-          <TextField select size="small" label="Período" value={draftPeriod}
+          <TextField select size="small" label="Período" value={draftPeriod} autoFocus={focusPeriod}
             onChange={(event) => {
               const next = readPeriod(event.target.value);
               setDraftPeriod(next);
@@ -301,10 +331,10 @@ export default function NewContactsView({ instance, active }: { instance: string
             options={sectors.map(({ id, name }) => ({ id, label: name || `#${id}` }))}
             onChange={(values) => updateDraft("sectorIds", values.length ? values : undefined)} />
           <MultipleFilter label="Responsável atual ou último" ids={draft.ownerIds}
-            options={[...ownerOptions.values()]} disabled={draft.ownership === "unassigned"}
+            options={operatorOptions} disabled={draft.ownership === "unassigned"}
             onChange={(values) => updateDraft("ownerIds", values.length ? values : undefined)} />
           <MultipleFilter label="Quem respondeu primeiro" ids={draft.firstResponderIds}
-            options={[...ownerOptions.values()]}
+            options={operatorOptions}
             onChange={(values) => updateDraft("firstResponderIds", values.length ? values : undefined)} />
           <TextField select size="small" label="Atribuição" value={draft.ownership ?? ""}
             onChange={(event) => {

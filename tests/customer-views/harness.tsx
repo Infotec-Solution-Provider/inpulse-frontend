@@ -9,7 +9,7 @@ createRoot(document.getElementById("root")!).render(
     <CssBaseline />
     <PilotDesignProvider style={{ minHeight: "100dvh" }}>
       <CrmPage title="Clientes">
-        <NewContactsView instance="suprimaxxi" active />
+        <NewContactsView instance="tenant-exemplo" active />
       </CrmPage>
     </PilotDesignProvider>
   </ThemeProvider>,

@@ -44,11 +44,6 @@ export const CONTACT_STATUSES = {
   no_chat: "Sem conversa",
 } as const;
 
-export const PILOT_OWNERS = [
-  { id: 12, label: "Valéria" },
-  { id: 11, label: "Simone" },
-] as const;
-
 type ContactStatus = keyof typeof CONTACT_STATUSES;
 type RelativePeriod = "current-month" | "last-30-days";
 
@@ -166,19 +161,20 @@ export function validColumns<K extends string>(
   return valid.length ? valid : defaults;
 }
 
-export function ownerSummary(groups: ContactResult["byOwner"]) {
-  const shown = PILOT_OWNERS.map(({ id, label }) => ({
-    label,
-    count: groups.find(({ ownerId }) => ownerId === id)?.count ?? 0,
-  }));
-  const others = groups.reduce(
-    (total, group) => group.ownerId !== null && !PILOT_OWNERS.some(({ id }) => id === group.ownerId)
-      ? total + group.count : total,
-    0,
-  );
-  return [
-    ...shown,
-    { label: "Outros responsáveis", count: others },
-    { label: "Sem responsável", count: groups.find(({ ownerId }) => ownerId === null)?.count ?? 0 },
-  ];
+export function ownerSummary(groups: ContactResult["byOwner"], operatorNames: ReadonlyMap<number, string>) {
+  const owners: { id: number; label: string; count: number }[] = [];
+  let assigned = 0;
+  let unassigned = 0;
+  for (const { ownerId, ownerName, count } of groups) {
+    if (ownerId === null || ownerId <= 0) {
+      unassigned += count;
+      continue;
+    }
+    assigned += count;
+    owners.push({
+      id: ownerId, label: ownerName?.trim() || operatorNames.get(ownerId) || `Operador #${ownerId}`, count,
+    });
+  }
+  owners.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "pt-BR") || a.id - b.id);
+  return { owners, assigned, unassigned };
 }

@@ -12,7 +12,7 @@ import CreateCustomerModal from "./(table)/(modal)/create-customer-modal";
 import CustomersTable from "./(table)/table";
 import NewContactsView from "./_views/new-contacts";
 
-function CustomerViews({ instance }: { instance: string }) {
+function CustomerViews({ instance, customizable }: { instance: string; customizable: boolean }) {
   const [view, setView] = useState<"customers" | "new-contacts">("customers");
   const [visitedContacts, setVisitedContacts] = useState(false);
   return (
@@ -29,7 +29,7 @@ function CustomerViews({ instance }: { instance: string }) {
         <Tab id="new-contacts-tab" aria-controls="new-contacts-panel" label="Novos contatos" value="new-contacts" />
       </Tabs>
       <div role="tabpanel" id="customers-panel" aria-labelledby="customers-tab" hidden={view !== "customers"}>
-        <CustomersTable customizable />
+        <CustomersTable customizable={customizable} />
       </div>
       <div role="tabpanel" id="new-contacts-panel" aria-labelledby="new-contacts-tab" hidden={view !== "new-contacts"}>
         {visitedContacts && <NewContactsView instance={instance} active={view === "new-contacts"} />}
@@ -45,7 +45,8 @@ export default function CustomersManagementPage() {
     { user, instance } = useAuthContext(),
     { openModal } = useContext(AppContext),
     router = useRouter();
-  const canCustomize = instance.trim().toLowerCase() === "suprimaxxi" && user?.NIVEL === "ADMIN";
+  const canViewNewContacts = Boolean(instance.trim()) && user?.NIVEL === "ADMIN";
+  const canCustomizeCustomers = canViewNewContacts && instance.trim().toLowerCase() === "suprimaxxi";
   const create = () =>
     user?.NIVEL === "ADMIN" && fullRegistration
       ? router.push(`/${instance}/crm-customers/new`)
@@ -54,7 +55,7 @@ export default function CustomersManagementPage() {
     <CrmPage
       title="Clientes"
       description="Consulte e mantenha os clientes e seus dados comerciais."
-      count={canCustomize || state.isLoading ? undefined : state.totalRows}
+      count={canViewNewContacts || state.isLoading ? undefined : state.totalRows}
       actions={
         <Button
           onClick={create}
@@ -65,8 +66,8 @@ export default function CustomersManagementPage() {
         </Button>
       }
     >
-      {canCustomize
-        ? <CustomerViews key={`${instance}:${user?.CODIGO}`} instance={instance} />
+      {canViewNewContacts
+        ? <CustomerViews key={`${instance}:${user?.CODIGO}`} instance={instance} customizable={canCustomizeCustomers} />
         : <CustomersTable />}
     </CrmPage>
   );
