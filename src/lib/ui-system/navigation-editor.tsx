@@ -257,9 +257,11 @@ export function NavigationEditor({
           role="status"
           sx={{
             position: "absolute",
+            top: 0,
+            left: 0,
             overflow: "hidden",
-            width: 1,
-            height: 1,
+            width: "1px",
+            height: "1px",
             clipPath: "inset(50%)",
           }}
         >
