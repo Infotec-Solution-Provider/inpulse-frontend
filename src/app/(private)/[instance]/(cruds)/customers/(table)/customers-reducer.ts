@@ -1,7 +1,9 @@
 import { Customer, RequestFilters, UpdateCustomerDTO } from "@/lib/sdk-local";
 import { CustomerBusinessQueryFilters } from "@/lib/types/customer-business-filters";
 
-export type CustomerListFilters = RequestFilters<Customer> & CustomerBusinessQueryFilters;
+export type CustomerListFilters = RequestFilters<Customer> & CustomerBusinessQueryFilters & {
+  sortDirection?: "asc" | "desc";
+};
 export type CustomerListFilterKey = keyof Customer | keyof CustomerBusinessQueryFilters;
 
 // State Type
@@ -11,6 +13,7 @@ export interface CustomersContextState {
   totalRows: number;
   filters: CustomerListFilters;
   isLoading: boolean;
+  loadError?: boolean;
 }
 
 // Action Types
@@ -39,6 +42,7 @@ export type ChangeCustomersStateAction =
   | FilterActions
   | CustomerActions
   | ChanngeLoadingAction
+  | { type: "load-error" }
   | { type: "apply-filters"; filters: CustomerListFilters }
   | { type: "reset-context"; scope: string };
 
@@ -61,7 +65,9 @@ export default function customersReducer(
     case "apply-filters":
       return { ...next, filters: { ...action.filters, page: "1" } };
     case "change-loading":
-      return { ...next, isLoading: action.isLoading };
+      return { ...next, isLoading: action.isLoading, loadError: false };
+    case "load-error":
+      return { ...next, isLoading: false, loadError: true };
     case "change-page":
       // MUI uses 0-based pages, backend uses 1-based, so we add 1
       next.filters.page = (action.page + 1).toString();

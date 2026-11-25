@@ -156,7 +156,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       });
     } catch (err) {
       if (!active()) return;
-      dispatch({ type: "change-loading", isLoading: false });
+      dispatch({ type: "load-error" });
       Logger.error("Error loading customers", err as Error);
       toast.error("Falha ao carregar clientes!");
     }

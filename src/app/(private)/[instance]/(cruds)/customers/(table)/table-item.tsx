@@ -4,14 +4,29 @@ import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { Customer } from "@/lib/sdk-local";
 import { TableCell, TableRow } from "@mui/material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
+import { CUSTOMER_COLUMNS, formatRegistrationDate, type CustomerColumn } from "../_views/model";
 interface Props {
   customer: Customer;
+  columns?: CustomerColumn[];
   openEditModalHandler: (customer: Customer) => void;
   openContactModalHandler: (customer: Customer) => void;
   openDetailsHandler: (customer: Customer) => void;
 }
+
+function customerCell(customer: Customer, column: CustomerColumn) {
+  switch (column) {
+    case "RAZAO": return <strong style={{ fontWeight: 500 }}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</strong>;
+    case "ATIVO": return customer.ATIVO === "SIM" ? "Ativo" : customer.ATIVO === "NAO" ? "Inativo" : "Não informada";
+    case "PESSOA": return customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : "—";
+    case "CPF_CNPJ": return customer.CPF_CNPJ ? formatCpfCnpj(customer.CPF_CNPJ) : "—";
+    case "DATACAD": return formatRegistrationDate(customer.DATACAD);
+    default: return customer[column] ?? "—";
+  }
+}
+
 export default function CustomersTableItem({
   customer,
+  columns,
   openEditModalHandler,
   openContactModalHandler,
   openDetailsHandler,
@@ -20,6 +35,9 @@ export default function CustomersTableItem({
     name = customer.RAZAO || `Cliente #${customer.CODIGO}`;
   return (
     <TableRow hover>
+      {columns ? columns.map((column) => (
+        <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customerCell(customer, column)}</TableCell>
+      )) : <>
       <TableCell className="ip-crud-customer-identity" data-label="Cliente" sx={{ width: "45%" }}>
         <div>
           <strong style={{ fontWeight: 500 }}>{name}</strong>
@@ -41,6 +59,7 @@ export default function CustomersTableItem({
       </TableCell>
       <TableCell data-label="Cidade">{customer.CIDADE || "—"}</TableCell>
       <TableCell data-label="Código ERP">{customer.COD_ERP || "—"}</TableCell>
+      </>}
       <TableCell data-label="Ações" align="right" sx={{ whiteSpace: "nowrap" }}>
         <div className="flex justify-end gap-1">
           <OperationalIconButton

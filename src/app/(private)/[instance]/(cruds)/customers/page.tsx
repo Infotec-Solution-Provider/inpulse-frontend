@@ -5,11 +5,39 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { AppContext } from "../../app-context";
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@mui/material";
+import { Button, Tab, Tabs } from "@mui/material";
 import CreateCustomerModal from "./(table)/(modal)/create-customer-modal";
 import CustomersTable from "./(table)/table";
+import NewContactsView from "./_views/new-contacts";
+
+function CustomerViews({ instance }: { instance: string }) {
+  const [view, setView] = useState<"customers" | "new-contacts">("customers");
+  const [visitedContacts, setVisitedContacts] = useState(false);
+  return (
+    <>
+      <Tabs
+        value={view}
+        aria-label="Visões de clientes"
+        onChange={(_event, next: typeof view) => {
+          setView(next);
+          if (next === "new-contacts") setVisitedContacts(true);
+        }}
+      >
+        <Tab id="customers-tab" aria-controls="customers-panel" label="Clientes cadastrados" value="customers" />
+        <Tab id="new-contacts-tab" aria-controls="new-contacts-panel" label="Novos contatos" value="new-contacts" />
+      </Tabs>
+      <div role="tabpanel" id="customers-panel" aria-labelledby="customers-tab" hidden={view !== "customers"}>
+        <CustomersTable customizable />
+      </div>
+      <div role="tabpanel" id="new-contacts-panel" aria-labelledby="new-contacts-tab" hidden={view !== "new-contacts"}>
+        {visitedContacts && <NewContactsView instance={instance} active={view === "new-contacts"} />}
+      </div>
+    </>
+  );
+}
+
 export default function CustomersManagementPage() {
   const { parameters } = useWhatsappContext();
   const fullRegistration = isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
@@ -17,6 +45,7 @@ export default function CustomersManagementPage() {
     { user, instance } = useAuthContext(),
     { openModal } = useContext(AppContext),
     router = useRouter();
+  const canCustomize = instance.trim().toLowerCase() === "suprimaxxi" && user?.NIVEL === "ADMIN";
   const create = () =>
     user?.NIVEL === "ADMIN" && fullRegistration
       ? router.push(`/${instance}/crm-customers/new`)
@@ -25,7 +54,7 @@ export default function CustomersManagementPage() {
     <CrmPage
       title="Clientes"
       description="Consulte e mantenha os clientes e seus dados comerciais."
-      count={state.isLoading ? undefined : state.totalRows}
+      count={canCustomize || state.isLoading ? undefined : state.totalRows}
       actions={
         <Button
           onClick={create}
@@ -36,7 +65,9 @@ export default function CustomersManagementPage() {
         </Button>
       }
     >
-      <CustomersTable />
+      {canCustomize
+        ? <CustomerViews key={`${instance}:${user?.CODIGO}`} instance={instance} />
+        : <CustomersTable />}
     </CrmPage>
   );
 }

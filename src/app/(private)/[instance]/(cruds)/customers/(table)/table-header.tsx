@@ -1,6 +1,6 @@
 "use client";
 import { Button, MenuItem, TextField } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CrmToolbar,
   OperationalPanel,
@@ -20,6 +20,7 @@ import type { CustomerListFilters } from "./customers-reducer";
 const labels: Record<string, string> = {
   CODIGO: "Código",
   RAZAO: "Nome",
+  FANTASIA: "Nome fantasia",
   CPF_CNPJ: "CPF/CNPJ",
   COD_ERP: "Código ERP",
   CIDADE: "Cidade",
@@ -57,12 +58,13 @@ function businessFrom(filters: CustomerListFilters): CustomerBusinessFilters {
   }
   return result;
 }
-export default function CustomerFilters() {
+export default function CustomerFilters({ customizable = false }: { customizable?: boolean }) {
   const { state, dispatch, loadCustomers } = useCustomersContext();
   const { options, loading } = useCustomerBusinessFilterOptions();
   const [open, setOpen] = useState(false),
     [name, setName] = useState(state.filters.RAZAO ?? ""),
     [draft, setDraft] = useState<CustomerListFilters>({ ...state.filters });
+  useEffect(() => setName(state.filters.RAZAO ?? ""), [state.filters.RAZAO]);
   const apply = (filters: CustomerListFilters) => {
     const clean = Object.fromEntries(
       Object.entries(filters).filter(
@@ -131,7 +133,12 @@ export default function CustomerFilters() {
         onShowAll={openFilters}
         onClearAll={() => {
           setName("");
-          apply({ page: "1", perPage: state.filters.perPage });
+          apply({
+            page: "1",
+            perPage: state.filters.perPage,
+            sortBy: state.filters.sortBy,
+            sortDirection: state.filters.sortDirection,
+          });
         }}
       />
       <OperationalPanel
@@ -155,7 +162,7 @@ export default function CustomerFilters() {
         }
       >
         <div className="ip-crud-grid">
-          {(["CODIGO", "CPF_CNPJ", "COD_ERP", "CIDADE"] as const).map((key) => (
+          {(["CODIGO", "CPF_CNPJ", "COD_ERP", "CIDADE", ...(customizable ? ["FANTASIA"] as const : [])] as const).map((key) => (
             <TextField
               key={key}
               label={labels[key]}
