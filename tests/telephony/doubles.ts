@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { WebrtcSettingsDTO } from "../../src/lib/services/users.service";
+import type { DialingParameters, WebrtcSettingsDTO } from "../../src/lib/services/users.service";
 type Listener = (...args: any[]) => void; // Test transport mimics the event emitter used by JsSIP.
 class Emitter {
   listeners = new Map<string, Listener[]>();
@@ -15,6 +15,7 @@ export const harness = {
   settingsSaveCount: 0,
   settingsLoadError: new URLSearchParams(location.search).has("settings-load-error"),
   settingsSaveError: false,
+  dialingParameters: { localDdd: "51", carrier: null, intervalSeconds: 5 } as DialingParameters,
   gatewayAvailable: new URLSearchParams(location.search).has("gateway"),
   runtimeEnabled: new URLSearchParams(location.search).has("runtime"),
   dialerEnabled: !query.has("dialer-off"),
@@ -44,6 +45,12 @@ export const usersService = {
   setAuth() {},
   async getAutomaticPhoneConnection() { return harness.autoConnect; },
   async getDialingPolicy() { return { available: true, delphiDialing: false, outsidePrefix: "", ninthDigit: false, autoConnect: false, autoNext: false }; },
+  async getDialingParameters() { return structuredClone(harness.dialingParameters); },
+  async saveDialingParameters(_token: string, parameters: DialingParameters, previous: DialingParameters) {
+    if (JSON.stringify(previous) !== JSON.stringify(harness.dialingParameters)) throw new Error("Edição desatualizada");
+    harness.dialingParameters = structuredClone(parameters);
+    return structuredClone(harness.dialingParameters);
+  },
   async getWebrtcSettings() {
     if (harness.settingsLoadError) throw new Error("test read failure");
     return { ...structuredClone(harness.settings), gatewayAvailable: harness.gatewayAvailable };

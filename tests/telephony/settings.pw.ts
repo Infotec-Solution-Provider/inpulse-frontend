@@ -1,6 +1,31 @@
 import { expect, test } from "@playwright/test";
 import type {} from "./doubles";
 
+test("admin saves dialing parameters with leading zeros and an immediate next call", async ({ page }) => {
+  await page.goto("/tests/telephony/settings.html");
+  const ddd = page.getByLabel("DDD local");
+  const carrier = page.getByLabel("Código da operadora");
+  const interval = page.getByLabel("Intervalo entre chamadas (segundos)");
+  const save = page.getByRole("button", { name: "Salvar parâmetros" });
+
+  await expect(ddd).toHaveValue("51");
+  await expect(carrier).toHaveValue("");
+  await expect(interval).toHaveValue("5");
+  await ddd.fill("01");
+  await expect(save).toBeDisabled();
+  await ddd.fill("11");
+  await carrier.fill("00");
+  await interval.fill("");
+  await expect(save).toBeDisabled();
+  await interval.fill("0");
+  await save.click();
+  await expect(page.getByText("Parâmetros de discagem salvos.")).toBeVisible();
+  expect(await page.evaluate(() => window.phoneHarness.dialingParameters))
+    .toEqual({ localDdd: "11", carrier: "00", intervalSeconds: 0 });
+  await expect(carrier).toHaveValue("00");
+  await expect(save).toBeDisabled();
+});
+
 test("admin edits WebRTC and TURN settings and reloads saved values", async ({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/tests/telephony/settings.html");

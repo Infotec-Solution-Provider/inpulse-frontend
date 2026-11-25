@@ -14,6 +14,12 @@ export interface DialingPolicy {
   autoNext: boolean;
 }
 
+export interface DialingParameters {
+  localDdd: string | null;
+  carrier: string | null;
+  intervalSeconds: number | null;
+}
+
 function authorization(token: string) {
   return { Authorization: /^Bearer\s/i.test(token) ? token : `Bearer ${token}` };
 }
@@ -147,6 +153,16 @@ export class FrontendUsersService extends UsersClient {
 
 	public async saveDialingPolicy(token: string, policy: Omit<DialingPolicy, "available">) {
 		const response = await this.ax.put<{ data: DialingPolicy }>("/api/telephony/dialing-policy", policy, { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async getDialingParameters(token: string) {
+		const response = await this.ax.get<{ data: DialingParameters }>("/api/telephony/dialing-parameters", { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async saveDialingParameters(token: string, parameters: DialingParameters, previous: DialingParameters) {
+		const response = await this.ax.put<{ data: DialingParameters }>("/api/telephony/dialing-parameters", { ...parameters, previous }, { headers: authorization(token) });
 		return response.data.data;
 	}
 
