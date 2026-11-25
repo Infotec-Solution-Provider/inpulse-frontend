@@ -1,8 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const contentType = "image/png";
-export const size = {
+const size = {
   width: 512,
   height: 512,
 };
@@ -46,6 +45,6 @@ function Icon({ size }: { size: number }) {
   );
 }
 
-export default function IconRoute() {
+export function GET() {
   return new ImageResponse(<Icon size={size.width} />, size);
 }

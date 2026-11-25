@@ -42,6 +42,7 @@ for (const next of [false, true]) for (const switching of [false, true])
     const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_frontend_switch_enabled: String(switching) });
     await page.goto("/odim");
     await expect(page.locator(".chats-menu")).toBeVisible();
+    await expect(page).toHaveTitle("Área de Atendimento");
     await expect(page).toHaveURL(next ? /\/nova\/odim$/ : /\/odim$/);
     const toggle = page.getByRole("link", { name: next ? "Voltar à versão anterior" : "Experimentar nova versão", exact: true });
     if (switching) {
@@ -64,6 +65,11 @@ test("both public logins have no version switch and the nova manifest/assets use
   for (const path of ["/odim/login", "/nova/odim/login"]) {
     await page.goto(path);
     await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+    await expect(page).toHaveTitle("Login");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+      "href",
+      path.startsWith("/nova/") ? /^\/nova\/icon\.png\?/ : /^\/icon\.png\?/,
+    );
     await expect(page.getByRole("link", { name: /Experimentar nova versão|Voltar à versão anterior/ })).toHaveCount(0);
   }
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/nova/manifest.webmanifest");

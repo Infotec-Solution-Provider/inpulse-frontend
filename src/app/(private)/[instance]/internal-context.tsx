@@ -8,6 +8,7 @@ import InternalMessageDeleteHandler from "@/lib/event-handlers/internal-message-
 import InternalMessageReactionHandler from "@/lib/event-handlers/internal-message-reaction";
 import InternalMessageStatusHandler from "@/lib/event-handlers/internal-message-status";
 import processInternalChatsAndMessages from "@/lib/process-internal-chats-and-messages";
+import { getCrmPageTitle } from "@/lib/crm-page-title";
 import usersService from "@/lib/services/users.service";
 import { retryLimitedRead } from "@/lib/utils/retry-limited-read";
 import {
@@ -31,6 +32,7 @@ import {
   SetStateAction,
 } from "react";
 import { toast } from "react-toastify";
+import { usePathname } from "next/navigation";
 import { SocketContext } from "./socket-context";
 import { DetailedChat, useWhatsappContext } from "./whatsapp-context";
 import {
@@ -125,6 +127,7 @@ export default function useInternalChatContext() {
 
 export function InternalChatProvider({ children }: { children: React.ReactNode }) {
   const { socket } = useContext(SocketContext);
+  const pageTitle = getCrmPageTitle(usePathname());
 
   const {
     setCurrentChat,
@@ -409,20 +412,10 @@ export function InternalChatProvider({ children }: { children: React.ReactNode }
   }, [refreshWhatsappSenderNames, sessionScope]);
 
   useEffect(() => {
-    const originalTitle = "InPulse";
     const chats = [...internalChats, ...wppChats];
-    const unreadChats = chats.filter((chat) => chat.isUnread);
-
-    if (unreadChats.length > 0) {
-      document.title = `🔔 InPulse (${unreadChats.length})`;
-    } else {
-      document.title = originalTitle;
-    }
-
-    return () => {
-      document.title = originalTitle;
-    };
-  }, [internalChats, wppChats]);
+    const unreadCount = chats.filter((chat) => chat.isUnread).length;
+    document.title = unreadCount ? `🔔 ${pageTitle} (${unreadCount})` : pageTitle;
+  }, [internalChats, wppChats, pageTitle]);
 
   const openInternalChat = useCallback(
     (chat: DetailedInternalChat, markAsRead: boolean = true, preloadedMessages?: InternalMessage[]) => {
