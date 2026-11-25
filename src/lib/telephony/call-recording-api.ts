@@ -2,13 +2,14 @@ const base = (process.env.NEXT_PUBLIC_CUSTOMERS_URL || "http://localhost:8002").
 const route = `${base}/api/telephony/recordings`;
 
 export interface RecordingSession { instance: string; token: string }
-interface RecordingPolicy { enabled: boolean; maxBytes: number }
+interface RecordingPolicy { enabled: boolean }
 export interface CallRecording {
   id: string;
   direction: "incoming" | "outgoing";
   answeredAt: string;
   operatorId?: number;
   number?: string;
+  extension?: string;
 }
 export type RecordingFilter = { historyId: number } | { scheduleId: number } | { unlinked: true };
 
@@ -33,22 +34,4 @@ export async function fetchRecording(session: RecordingSession, id: string, sign
   const response = await fetch(`${route}/${encodeURIComponent(id)}`, { headers: headers(session), cache: "no-store", signal });
   if (!response.ok) throw new Error("A gravação está indisponível.");
   return response.blob();
-}
-
-export async function uploadRecording(getSession: () => RecordingSession | null, id: string, data: Blob) {
-  for (const delay of [0, 1500, 4000]) {
-    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    const session = getSession();
-    if (!session) return;
-    const response = await fetch(`${route}/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      headers: { ...headers(session), "Content-Type": data.type },
-      cache: "no-store",
-      body: data,
-      signal: AbortSignal.timeout(30000),
-    }).catch(() => null);
-    if (response?.ok) return;
-    if (response && response.status < 500 && ![404, 409].includes(response.status)) break;
-  }
-  throw new Error("A ligação terminou, mas a gravação não foi salva.");
 }

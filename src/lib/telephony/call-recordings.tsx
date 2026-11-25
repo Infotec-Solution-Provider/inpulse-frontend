@@ -69,7 +69,10 @@ function RecordingList({ session: { token, instance }, kind, reference }: Action
       <Typography variant="body2">
         {record.direction === "incoming" ? "Recebida" : "Realizada"} · {new Date(record.answeredAt).toLocaleString("pt-BR")}
       </Typography>
-      {record.operatorId && <Typography variant="body2">Operador #{record.operatorId}{record.number && ` · ${record.number}`}</Typography>}
+      {(record.operatorId || record.extension || record.number) && <Typography variant="body2">
+        {[record.operatorId && `Operador #${record.operatorId}`, record.extension && `Ramal ${record.extension}`, record.number]
+          .filter(Boolean).join(" · ")}
+      </Typography>}
       {selected === record.id
         ? <RecordingPlayer key={record.id} token={token} instance={instance} id={record.id} />
         : <Button size="small" onClick={() => setSelected(record.id)}>Carregar áudio</Button>}

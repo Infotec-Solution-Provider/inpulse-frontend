@@ -2,7 +2,6 @@ import { applyCodecPreferences } from "./audio-preferences";
 import type { UA } from "jssip";
 import type { RTCSessionEvent } from "jssip/lib/UA";
 import type { RTCSession } from "jssip/lib/RTCSession";
-import { startBrowserCallRecording, type BrowserCallRecording } from "./browser-call-recording";
 import { initialPhoneState, isCallBusy, normalizeDialTarget, type PhoneState, type WebrtcConfig } from "./types";
 
 export interface ScheduledCall { scheduleId: number; callId: string }
@@ -21,11 +20,6 @@ interface Dependencies {
   onAudio: (stream: MediaStream | null) => void;
   prepareSchedule?: (scheduleId: number, phone: string) => Promise<ScheduledCall>;
   reportSchedule?: (call: ScheduledCall, state: "answered" | "ended" | "failed") => void;
-  recording?: {
-    maxBytes: number;
-    save: (callId: string, data: Blob) => Promise<void>;
-    onError: () => void;
-  };
 }
 
 export class BrowserPhone {
@@ -36,7 +30,6 @@ export class BrowserPhone {
   private scheduledCall: ScheduledCall | null = null;
   private attempt = 0;
   private callId: string | null = null;
-  private recording: { callId: string; capture: BrowserCallRecording } | null = null;
   private transferTimer: ReturnType<typeof setTimeout> | null = null;
   private state: PhoneState = { ...initialPhoneState };
   private registrationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -57,7 +50,7 @@ export class BrowserPhone {
     this.config = config;
     const agent = this.deps.createAgent(config);
     this.agent = agent;
-    this.update({ ...initialPhoneState, connection: "connecting", extension: config.extension, recordingConfigured: !!this.deps.recording });
+    this.update({ ...initialPhoneState, connection: "connecting", extension: config.extension });
     const clearTimer = () => {
       if (this.registrationTimer) clearTimeout(this.registrationTimer);
       this.registrationTimer = null;
@@ -185,37 +178,12 @@ export class BrowserPhone {
     if (this.session === session) return;
     this.session = session;
     const current = () => this.session === session;
-    let remoteTrack: MediaStreamTrack | undefined;
-    let attemptedRecording = false;
-    const captureAudio = () => {
-      const settings = this.deps.recording;
-      if (!current() || !settings || !this.callId || this.state.phase !== "active" ||
-        remoteTrack?.readyState !== "live" || remoteTrack.muted) return;
-      try {
-        if (this.recording) {
-          this.recording.capture.setRemoteTrack(remoteTrack);
-        } else if (!attemptedRecording) {
-          const localTrack = this.localStream?.getAudioTracks().find(track => track.readyState === "live");
-          if (!localTrack) return;
-          attemptedRecording = true;
-          this.recording = { callId: this.callId, capture: startBrowserCallRecording(localTrack, remoteTrack, settings.maxBytes) };
-          this.recording.capture.setMicrophoneAudible(!this.state.muted && !this.state.held);
-          this.update({ recording: true });
-        }
-      } catch {
-        this.stopRecording(false);
-        this.update({ recording: false });
-      }
-    };
     const attachAudio = (connection: RTCPeerConnection) => {
       const remote = this.deps.createStream();
       const addTrack = (track: MediaStreamTrack) => {
         if (!current() || track.kind !== "audio") return;
         if (!remote.getTracks().some(item => item.id === track.id)) remote.addTrack(track);
         this.deps.onAudio(remote);
-        remoteTrack = track;
-        if (this.deps.recording && track.muted) track.addEventListener("unmute", captureAudio, { once: true });
-        captureAudio();
       };
       connection.getReceivers().forEach(receiver => { if (receiver.track) addTrack(receiver.track); });
       connection.addEventListener("track", event => addTrack(event.track));
@@ -236,34 +204,15 @@ export class BrowserPhone {
       this.update({ phase: "active", startedAt: this.state.startedAt || answeredAt, answeredAt });
       this.report("answered");
       if (this.scheduledCall) this.deps.reportSchedule?.(this.scheduledCall, "answered");
-      captureAudio();
     });
     session.on("ended", () => { if (current()) this.complete("ended"); });
     session.on("failed", () => { if (current()) this.complete("failed", "A ligação não foi completada ou foi recusada."); });
-  }
-
-  private stopRecording(save: boolean) {
-    const recording = this.recording;
-    const settings = this.deps.recording;
-    this.recording = null;
-    if (!recording || !settings) return;
-    try {
-      void recording.capture.finish().then(async data => {
-        if (!save) return;
-        if (data) await settings.save(recording.callId, data);
-        else settings.onError();
-      }).catch(settings.onError);
-    } catch {
-      settings.onError();
-    }
   }
 
   private complete(phase: "ended" | "failed", error: string | null = null, report = true) {
     this.attempt++;
     const session = this.session;
     this.session = null;
-    if (this.state.phase === "active" && !this.recording) this.deps.recording?.onError();
-    this.stopRecording(true);
     this.localStream?.getTracks().forEach(track => track.stop());
     this.localStream = null;
     this.deps.onAudio(null);
@@ -272,7 +221,7 @@ export class BrowserPhone {
     this.transferTimer = null;
     if (this.scheduledCall) this.deps.reportSchedule?.(this.scheduledCall, phase);
     this.scheduledCall = null;
-    this.update({ phase, error, recording: false, muted: false, transferPending: false, held: false, holdPending: false, endedAt: new Date().toISOString() });
+    this.update({ phase, error, muted: false, transferPending: false, held: false, holdPending: false, endedAt: new Date().toISOString() });
     if (phase === "failed") {
       try { if (session && !session.isEnded()) session.terminate(); } catch { /* Already released media. */ }
     }
@@ -318,7 +267,6 @@ export class BrowserPhone {
     const muted = !this.state.muted;
     if (muted) this.session.mute({ audio: true });
     else this.session.unmute({ audio: true });
-    this.recording?.capture.setMicrophoneAudible(!muted && !this.state.held);
     this.update({ muted });
   }
 
@@ -328,10 +276,7 @@ export class BrowserPhone {
     const held = Boolean(this.state.held);
     this.update({ holdPending: true, error: null });
     const confirmed = () => {
-      if (this.session === session) {
-        this.recording?.capture.setMicrophoneAudible(held && !this.state.muted);
-        this.update({ held: !held, holdPending: false });
-      }
+      if (this.session === session) this.update({ held: !held, holdPending: false });
     };
     try {
       if (held ? session.unhold({}, confirmed) : session.hold({}, confirmed)) return;
@@ -356,6 +301,6 @@ export class BrowserPhone {
     if (this.registrationTimer) clearTimeout(this.registrationTimer);
     this.registrationTimer = null;
     agent?.stop();
-    this.update({ connection: "disconnected", recordingConfigured: false });
+    this.update({ connection: "disconnected" });
   }
 }
