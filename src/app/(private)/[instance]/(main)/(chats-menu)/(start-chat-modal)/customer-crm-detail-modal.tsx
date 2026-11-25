@@ -50,6 +50,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuthContext } from "../../../../../auth-context";
+import { CallRecordingAction, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import {
   CustomerCallHistoryDetail,
   CustomerContactDetail,
@@ -164,6 +165,7 @@ function getUniqueOptions(values: Array<string | null | undefined>) {
 
 export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, presentation = "modal", initialTab = "main" }: CustomerCrmDetailModalProps) {
   const { token, user, instance } = useAuthContext();
+  const recordingSession = useRecordingAdminSession();
   const segmentContext = useRef({ instance, customerId, token });
   segmentContext.current = { instance, customerId, token };
   const [correctResultId, setCorrectResultId] = useState<number | null>(null);
@@ -1661,6 +1663,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Telefone:</span> {phone || "-"}</Typography>
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Início:</span> {formatDate(startedAt)}</Typography>
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Fim:</span> {formatDate(finishedAt)}</Typography>
+                {!isWhatsapp && recordingSession && <CallRecordingAction kind="history" reference={call.CODIGO} session={recordingSession} />}
                 {isWhatsapp ? (
                   <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Contato WhatsApp:</span> {call.WHATSAPP_CONTATO_NOME ?? "-"}</Typography>
                 ) : null}
@@ -2039,6 +2042,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
               <CalendarMonthIcon fontSize="small" className="text-slate-500" />
               <Typography fontWeight={600}>{formatDate(schedule.DT_AGENDAMENTO)}</Typography>
               {schedule.RESULTADO ? <Chip label={String(schedule.RESULTADO)} size="small" variant="outlined" /> : null}
+              {recordingSession && <CallRecordingAction kind="schedule" reference={schedule.CODIGO} session={recordingSession} />}
               {user?.NIVEL === "ADMIN" && schedule.CONCLUIDO === "SIM" && <IconButton title="Alterar resultado da ficha" onClick={() => setCorrectResultId(schedule.CODIGO)}><EditIcon fontSize="small" /></IconButton>}
             </div>
             <Divider />

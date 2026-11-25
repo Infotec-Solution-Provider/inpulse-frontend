@@ -2,6 +2,7 @@
 
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
 import { useAuthContext } from "@/app/auth-context";
+import { CallRecordingAction, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { Alert, Button, Skeleton } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
@@ -33,6 +34,7 @@ import "./customer-detail-panel.css";
 
 function ScopedTelephonyMonitor() {
   const { instance, user } = useAuthContext();
+  const recordingSession = useRecordingAdminSession();
   const viewKey = instance && user ? telephonyViewStorageKey(instance, user.CODIGO) : null;
   const [mode, setMode] = useState<TelephonyMonitorMode>("schedules");
   // The table stays the default; storage is optional (private mode, quota).
@@ -141,6 +143,7 @@ function ScopedTelephonyMonitor() {
         state={state}
         now={now}
       />
+      {recordingSession && <div><CallRecordingAction kind="unlinked" session={recordingSession} /></div>}
       {savedNotice && (
         <Alert severity="success" onClose={() => setSavedNotice(false)}>
           Agendamento atualizado.

@@ -26,6 +26,8 @@ export interface PhoneState {
   transferPending?: boolean;
   held?: boolean;
   holdPending?: boolean;
+  recordingConfigured?: boolean;
+  recording?: boolean;
 }
 
 export const initialPhoneState: PhoneState = {

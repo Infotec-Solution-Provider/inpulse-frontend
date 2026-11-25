@@ -13,6 +13,7 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "../feature-flags";
 import usersService from "../services/users.service";
+import { toast } from "react-toastify";
 import {
   createTelephonyRuntimeClient,
   type RuntimeOperatorState,
@@ -25,6 +26,7 @@ import {
 } from "./audio-preferences";
 import { startPhoneTone, resumePhoneTone } from "./phone-tone";
 import type { AutomaticNext, BrowserPhone } from "./browser-phone";
+import { getRecordingPolicy, uploadRecording } from "./call-recording-api";
 import { acquirePhoneTabLock } from "./phone-tab-lock";
 import { initialPhoneState, isCallBusy, type PhoneState } from "./types";
 import { TelephonyPanel } from "./telephony-panel";
@@ -306,9 +308,15 @@ function PhoneSession({
       }
       releaseRef.current = release;
       usersService.setAuth(tokenRef.current);
-      const [config, { createBrowserPhone }] = await Promise.all([
+      const recordingInstance = identity.split(":")[0]!;
+      const getRecordingSession = () => mountedRef.current && tokenRef.current
+        ? { instance: recordingInstance, token: tokenRef.current }
+        : null;
+      const recordingSession = getRecordingSession();
+      const [config, { createBrowserPhone }, recordingPolicy] = await Promise.all([
         usersService.getWebrtcConfig(),
         import("./create-browser-phone"),
+        recordingSession && getRecordingPolicy(recordingSession, AbortSignal.timeout(3500)).catch(() => null),
       ]);
       if (epoch !== epochRef.current) {
         release();
@@ -320,6 +328,10 @@ function PhoneSession({
           "Estado do CRM indisponível. Chamadas recebidas terão sincronização pendente.",
         );
       });
+      if (epoch !== epochRef.current) {
+        release();
+        return;
+      }
       const phone = createBrowserPhone(
         {
           onState: (next) => {
@@ -360,6 +372,16 @@ function PhoneSession({
           },
           prepareCall: (input) => runtimeRef.current!.prepareCall(input),
           reportCall: (input) => runtimeRef.current!.reportCall(input),
+          ...(recordingPolicy?.enabled && operatorStateRef.current?.enabled ? { recording: {
+            maxBytes: recordingPolicy.maxBytes,
+            save: async (callId: string, data: Blob) => {
+              await runtimeRef.current!.waitForSync().catch(() => {});
+              await uploadRecording(getRecordingSession, callId, data);
+            },
+            onError: () => {
+              if (mountedRef.current) toast.error("A gravação da ligação não pôde ser salva.");
+            },
+          } } : {}),
           canAutoAnswer: () =>
             preferencesRef.current.autoAnswer &&
             !!operatorStateRef.current &&

@@ -31,6 +31,8 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
         </div>
         <div className="attendance-call-status" role="status">
           <strong>{phase}</strong>
+          {state.recording && <span>Gravando ligação</span>}
+          {state.recordingConfigured && !connected && <span>A ligação será gravada ao atender.</span>}
           <span>
             {state.number}
             {state.dialedNumber && <span> · Número discado: {state.dialedNumber}</span>}

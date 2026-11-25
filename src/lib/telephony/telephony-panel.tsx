@@ -112,6 +112,8 @@ export function TelephonyPanel({ placement = "sidebar" }: { placement?: "sidebar
                 <strong>{state.number}</strong><br />
                 {state.dialedNumber && <span>Número discado: {state.dialedNumber}<br /></span>}
                 {statusLabel}
+                {state.recording && <span> · Gravando ligação</span>}
+                {state.recordingConfigured && state.phase !== "active" && <span> · A ligação será gravada ao atender.</span>}
               </p>
               <div className="flex flex-wrap gap-2">
                 {state.phase === "incoming" && (

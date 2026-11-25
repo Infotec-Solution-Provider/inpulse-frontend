@@ -2,13 +2,15 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UA } from "jssip";
 import { BrowserPhone, type CallPreparation } from "./browser-phone";
+import { startBrowserCallRecording } from "./browser-call-recording";
 import { initialPhoneState, normalizeDialTarget, type PhoneState, type WebrtcConfig } from "./types";
 
 const config: WebrtcConfig = { websocketUrl: "wss://pbx.example.test/ws", domain: "pbx.example.test", uri: "sip:101@pbx.example.test", extension: "101", authorizationUser: "101", password: "test-only", iceServers: [] };
+vi.mock("./browser-call-recording");
 function stream() {
-  const track = { id: "audio-1", kind: "audio", stop: vi.fn() };
+  const track = { id: "audio-1", kind: "audio", readyState: "live", stop: vi.fn() };
   const tracks = [track];
-  return { track, value: { getTracks: () => tracks, addTrack: (item: typeof track) => tracks.push(item) } as unknown as MediaStream };
+  return { track, value: { getTracks: () => tracks, getAudioTracks: () => tracks, addTrack: (item: typeof track) => tracks.push(item) } as unknown as MediaStream };
 }
 class Session extends EventEmitter {
   direction = "outgoing";
@@ -28,7 +30,7 @@ class Agent extends EventEmitter {
 }
 const phones: BrowserPhone[] = [];
 afterEach(() => { phones.splice(0).forEach(phone => phone.disconnect()); vi.useRealTimers(); });
-function setup() {
+function setup(recording?: NonNullable<ConstructorParameters<typeof BrowserPhone>[0]["recording"]>) {
   const agent = new Agent(); const microphone = stream();
   let state: PhoneState = { ...initialPhoneState };
   const deps = {
@@ -37,11 +39,41 @@ function setup() {
     onState: (next: PhoneState) => { state = next; }, onAudio: vi.fn(),
     prepareSchedule: vi.fn(async (scheduleId: number, _phone: string) => ({ scheduleId, callId: "crm-1" })),
     reportSchedule: vi.fn(),
+    ...(recording ? { recording } : {}),
   };
   const phone = new BrowserPhone(deps); phones.push(phone); phone.connect(config); agent.emit("registered");
   return { phone, agent, microphone, deps, state: () => state };
 }
 describe("BrowserPhone", () => {
+  it.each(["incoming", "outgoing"])("records both tracks only after answer and saves the %s call ID once", async direction => {
+    const audio = new Blob(["synthetic"], { type: "audio/webm" });
+    const capture = { setRemoteTrack: vi.fn(), setMicrophoneAudible: vi.fn(), finish: vi.fn(async () => audio) };
+    vi.mocked(startBrowserCallRecording).mockReset().mockReturnValue(capture);
+    const save = vi.fn(async () => {});
+    const { phone, agent, state, microphone } = setup({ maxBytes: 100, save, onError: vi.fn() });
+    if (direction === "incoming") {
+      agent.session.direction = direction;
+      agent.emit("newRTCSession", { originator: "remote", session: agent.session });
+      await phone.answer();
+    } else {
+      await phone.dial("102");
+    }
+    const callId = state().callId;
+    const remote = { id: "remote-1", kind: "audio", readyState: "live" };
+    const track = () => agent.session.connection.dispatchEvent(Object.assign(new Event("track"), { track: remote }));
+    if (direction === "outgoing") track();
+    expect(startBrowserCallRecording).not.toHaveBeenCalled();
+    agent.session.emit("confirmed");
+    if (direction === "incoming") track();
+    expect(state().recording).toBe(true);
+    expect(startBrowserCallRecording).toHaveBeenCalledWith(microphone.track, remote, 100);
+    phone.toggleMute();
+    expect(capture.setMicrophoneAudible).toHaveBeenLastCalledWith(false);
+    phone.hangup();
+    agent.session.emit("ended");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(callId, audio));
+    expect(capture.finish).toHaveBeenCalledTimes(1);
+  });
   it("changes local hold only after SIP confirmation and ignores confirmation after hangup", async () => {
     const { phone, agent, state } = setup();
     await phone.dial("102");
