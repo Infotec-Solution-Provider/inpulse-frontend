@@ -107,7 +107,7 @@ test("real customer rows reflow in six dimensions with no page overflow", async 
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Escuro", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
   await expect(page.locator('[data-ui-theme="dark"]')).not.toHaveCount(0);
   await expect(page.getByRole("menu")).toHaveCount(0);
   const selected = page
@@ -232,7 +232,7 @@ test("campaigns, results, exceptions, ordering and purchases fit six sizes and b
   for (const dark of [false, true]) {
     if (dark) {
       await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Escuro", exact: true }).click();
+      await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
     }
     for (const width of [1440, 1280, 1024, 390, 320, 844]) {
       await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });

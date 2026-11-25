@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readThemePreference, resolveTheme } from "./theme-preference";
+import { readThemePreference, readThemeProfile, resolveTheme } from "./theme-preference";
 
 describe("theme preference compatibility", () => {
   it("migrates an existing explicit light or dark choice", () => {
@@ -18,5 +18,16 @@ describe("theme preference compatibility", () => {
   it("ignores OS changes while the user has an explicit preference", () => {
     expect(resolveTheme("light", true)).toBe("light");
     expect(resolveTheme("dark", false)).toBe("dark");
+  });
+});
+
+describe("theme palette preference", () => {
+  it("only accepts a known palette and falls back to the current palette", () => {
+    expect(readThemeProfile("old")).toBe("old");
+    expect(readThemeProfile("classic")).toBe("classic");
+    expect(readThemeProfile("atlantic")).toBe("atlantic");
+    expect(readThemeProfile(null)).toBe("current");
+    expect(readThemeProfile("unknown")).toBe("current");
+    expect(readThemeProfile("constructor")).toBe("current");
   });
 });

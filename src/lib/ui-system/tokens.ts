@@ -45,6 +45,121 @@ export const uiPalette = {
 } as const;
 
 export type UiMode = keyof typeof uiPalette;
+type UiColors = { [Role in keyof (typeof uiPalette)["light"]]: string };
+
+export const DEFAULT_UI_THEME_PROFILE = "current";
+
+export const UI_THEME_PROFILES = {
+  current: { label: "in.pulse atual" },
+  classic: { label: "Clássico índigo" },
+  old: { label: "in.pulse Old" },
+  atlantic: { label: "Atlântico" },
+} as const;
+
+export type UiThemeProfile = keyof typeof UI_THEME_PROFILES;
+
+const profileColors: Record<
+  Exclude<UiThemeProfile, typeof DEFAULT_UI_THEME_PROFILE>,
+  Record<UiMode, Partial<UiColors>>
+> = {
+  classic: {
+    light: {
+      bg: "#f1f5f9",
+      surfaceMuted: "#e2e8f0",
+      pressed: "#cbd5e1",
+      borderSubtle: "#e2e8f0",
+      border: "#cbd5e1",
+      text: "#0f172a",
+      muted: "#475569",
+      accent: "#4338ca",
+      accentSoft: "#e0e7ff",
+      focus: "#4f46e5",
+    },
+    dark: {
+      bg: "#0f172a",
+      surface: "#1e293b",
+      surfaceMuted: "#273449",
+      surfaceRaised: "#263449",
+      pressed: "#334155",
+      borderSubtle: "#334155",
+      border: "#475569",
+      text: "#f1f5f9",
+      muted: "#cbd5e1",
+      accent: "#a5b4fc",
+      accentSoft: "#312e55",
+      onAccent: "#1e1b4b",
+      focus: "#a5b4fc",
+    },
+  },
+  old: {
+    light: {
+      bg: "#f8f9fa",
+      surfaceMuted: "#f0f1f3",
+      pressed: "#dee2e6",
+      borderSubtle: "#e9ecef",
+      border: "#ced4da",
+      text: "#15171a",
+      muted: "#495057",
+      accent: "#b53627",
+      accentSoft: "#fce9e5",
+      focus: "#b53627",
+    },
+    dark: {
+      bg: "#15171a",
+      surface: "#212529",
+      surfaceMuted: "#2b2f33",
+      surfaceRaised: "#2b2f33",
+      pressed: "#383d42",
+      borderSubtle: "#383d42",
+      border: "#495057",
+      text: "#f0f5fa",
+      muted: "#adb5bd",
+      accent: "#ff9a8b",
+      accentSoft: "#482b28",
+      onAccent: "#38150f",
+      focus: "#ff9a8b",
+    },
+  },
+  atlantic: {
+    light: {
+      bg: "#eff7f5",
+      surfaceMuted: "#e3f0ed",
+      pressed: "#cfe5df",
+      borderSubtle: "#dbece7",
+      border: "#c2dcd5",
+      text: "#102c2a",
+      muted: "#405d58",
+      accent: "#126b61",
+      accentSoft: "#d8efe8",
+      focus: "#126b61",
+    },
+    dark: {
+      bg: "#0c1b1a",
+      surface: "#122725",
+      surfaceMuted: "#19332f",
+      surfaceRaised: "#19332f",
+      pressed: "#24423e",
+      borderSubtle: "#24423e",
+      border: "#385650",
+      text: "#e8f5f2",
+      muted: "#abc7c1",
+      accent: "#77ddc6",
+      accentSoft: "#173e36",
+      onAccent: "#0b3027",
+      focus: "#77ddc6",
+    },
+  },
+};
+
+export function getUiPalette(
+  mode: UiMode,
+  profile: UiThemeProfile = DEFAULT_UI_THEME_PROFILE,
+): UiColors {
+  return profile === DEFAULT_UI_THEME_PROFILE
+    ? uiPalette[mode]
+    : { ...uiPalette[mode], ...profileColors[profile][mode] };
+}
+
 export const uiShadows = {
   light: {
     menu: "0 8px 28px rgb(20 20 30 / 12%)",
@@ -70,10 +185,10 @@ export const uiMetrics = {
   motionMs: 160,
 } as const;
 
-export function uiCssVariables(mode: UiMode): Record<string, string> {
+export function uiCssVariables(mode: UiMode, profile?: UiThemeProfile): Record<string, string> {
   return Object.fromEntries(
     Object.entries({
-      ...uiPalette[mode],
+      ...getUiPalette(mode, profile),
       shadowMenu: uiShadows[mode].menu,
       shadowOverlay: uiShadows[mode].overlay,
     }).map(([key, value]) => [

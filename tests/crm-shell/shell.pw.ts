@@ -70,7 +70,7 @@ test("global pause survives routes and document reload while SIP remains disconn
     await expect(pause.getByRole("button", { name: "Retomar", exact: true })).toBeInViewport();
   }
   await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Escuro", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   const touch = await page.context().newCDPSession(page);
   await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });

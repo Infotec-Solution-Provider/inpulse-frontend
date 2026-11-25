@@ -107,7 +107,7 @@ test("the feed fits a narrow viewport and uses the CRM dark theme", async ({ pag
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Escuro", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(firstEntry).toHaveCSS("background-color", "rgb(25, 26, 31)");
   const currentFilter = main.getByRole("button", { name: "Todas", exact: true });

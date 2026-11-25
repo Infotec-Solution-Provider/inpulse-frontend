@@ -5,17 +5,22 @@ import darkTheme from "@/lib/themes/dark";
 import lightTheme from "@/lib/themes/light";
 import {
   readThemePreference,
+  readThemeProfile,
   resolveTheme,
   THEME_PREFERENCE_KEY,
+  THEME_PROFILE_KEY,
   type ResolvedTheme,
   type ThemePreference,
 } from "@/lib/ui-system/theme-preference";
+import { DEFAULT_UI_THEME_PROFILE, type UiThemeProfile } from "@/lib/ui-system/tokens";
 
 interface ThemeContextValue {
   theme: ResolvedTheme;
   toggleTheme: () => void;
   preference: ThemePreference;
   setPreference: (preference: ThemePreference) => void;
+  profile: UiThemeProfile;
+  setProfile: (profile: UiThemeProfile) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -23,6 +28,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   preference: "system",
   toggleTheme: () => {},
   setPreference: () => {},
+  profile: DEFAULT_UI_THEME_PROFILE,
+  setProfile: () => {},
 });
 
 export function useThemeContext() {
@@ -31,6 +38,7 @@ export function useThemeContext() {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreference] = useState<ThemePreference>("system");
+  const [profile, setActiveProfile] = useState<UiThemeProfile>(DEFAULT_UI_THEME_PROFILE);
   const [systemDark, setSystemDark] = useState(true);
   const [ready, setReady] = useState(false);
   const themeMode = resolveTheme(preference, systemDark);
@@ -50,13 +58,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         setPreference("system");
       }
     };
+    const syncProfile = () => {
+      try {
+        setActiveProfile(readThemeProfile(localStorage.getItem(THEME_PROFILE_KEY)));
+      } catch {
+        setActiveProfile(DEFAULT_UI_THEME_PROFILE);
+      }
+    };
     syncSystem();
     syncPreference();
+    syncProfile();
     setReady(true);
     media.addEventListener("change", syncSystem);
     const onStorage = (event: StorageEvent) => {
       if (event.key === THEME_PREFERENCE_KEY || event.key === "themeMode" || event.key === null)
         syncPreference();
+      if (event.key === THEME_PROFILE_KEY || event.key === null) syncProfile();
     };
     window.addEventListener("storage", onStorage);
     return () => {
@@ -81,9 +98,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setPreference(themeMode === "dark" ? "light" : "dark");
   }, [themeMode]);
+  const setProfile = useCallback((nextProfile: UiThemeProfile) => {
+    setActiveProfile(nextProfile);
+    try {
+      localStorage.setItem(THEME_PROFILE_KEY, nextProfile);
+    } catch {
+      // The current tab can still apply the palette when storage is unavailable.
+    }
+  }, []);
   const value = useMemo(
-    () => ({ theme: themeMode, toggleTheme, preference, setPreference }),
-    [themeMode, toggleTheme, preference],
+    () => ({ theme: themeMode, toggleTheme, preference, setPreference, profile, setProfile }),
+    [themeMode, toggleTheme, preference, profile, setProfile],
   );
 
   return (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { uiCssVariables, uiPalette } from "./tokens";
+import { createPilotTheme } from "./theme";
+import { getUiPalette, UI_THEME_PROFILES, uiCssVariables, type UiThemeProfile } from "./tokens";
 
 function luminance(hex: string) {
   const channels = hex
@@ -14,8 +15,13 @@ function contrast(first: string, second: string) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-describe.each(["light", "dark"] as const)("%s operational palette", (mode) => {
-  const colors = uiPalette[mode];
+const profiles = Object.keys(UI_THEME_PROFILES) as UiThemeProfile[];
+const variants = profiles.flatMap((profile) =>
+  (["light", "dark"] as const).map((mode) => ({ profile, mode })),
+);
+
+describe.each(variants)("$profile $mode operational palette", ({ profile, mode }) => {
+  const colors = getUiPalette(mode, profile);
   it("keeps primary and secondary text readable on all operational surfaces", () => {
     for (const foreground of [colors.text, colors.muted]) {
       for (const background of [
@@ -35,10 +41,13 @@ describe.each(["light", "dark"] as const)("%s operational palette", (mode) => {
       expect(contrast(colors[role], colors[`${role}Soft`])).toBeGreaterThanOrEqual(4.5);
     }
   });
-  it("exposes the same semantic roles to CSS without hardcoded mode checks in consumers", () => {
-    const variables = uiCssVariables(mode);
+  it("uses the same palette in CSS and Material UI", () => {
+    const variables = uiCssVariables(mode, profile);
+    const theme = createPilotTheme(mode, undefined, profile);
     expect(variables["--ip-surface-muted"]).toBe(colors.surfaceMuted);
     expect(variables["--ip-on-accent"]).toBe(colors.onAccent);
+    expect(variables["--ip-accent"]).toBe(theme.palette.primary.main);
+    expect(variables["--ip-surface"]).toBe(theme.palette.background.paper);
     expect(contrast(variables["--ip-focus"], colors.bg)).toBeGreaterThanOrEqual(3);
   });
 });

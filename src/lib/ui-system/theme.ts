@@ -1,8 +1,19 @@
 import { createTheme } from "@mui/material/styles";
-import { uiFontFamily, uiMetrics, uiPalette, uiShadows, type UiMode } from "./tokens";
+import {
+  getUiPalette,
+  uiFontFamily,
+  uiMetrics,
+  uiShadows,
+  type UiMode,
+  type UiThemeProfile,
+} from "./tokens";
 
-export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | null) {
-  const colors = uiPalette[mode];
+export function createPilotTheme(
+  mode: UiMode,
+  container?: () => HTMLElement | null,
+  profile?: UiThemeProfile,
+) {
+  const colors = getUiPalette(mode, profile);
   return createTheme({
     palette: {
       mode,

@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { getUiPalette, type UiThemeProfile } from "../../src/lib/ui-system/tokens";
+import { THEME_PROFILE_KEY } from "../../src/lib/ui-system/theme-preference";
 import { setupTelephony } from "./telephony-fixtures";
 
 // These checks exercise keyboard and ARIA behavior; they do not claim a manual
@@ -29,7 +31,18 @@ async function expectTheme(page: Page, mode: "light" | "dark") {
 
 async function chooseTheme(page: Page, name: "Claro" | "Escuro" | "Sistema") {
   await themeButton(page).click();
-  await page.getByRole("menuitem", { name: new RegExp(`^${name}`) }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+async function expectPalette(page: Page, profile: UiThemeProfile, mode: "light" | "dark") {
+  const scope = page.getByRole("main").locator("[data-ui-palette]").first();
+  await expect(scope).toHaveAttribute("data-ui-palette", profile);
+  await expect(scope).toHaveAttribute("data-ui-theme", mode);
+  await expect
+    .poll(() =>
+      scope.evaluate((element) => getComputedStyle(element).getPropertyValue("--ip-accent").trim()),
+    )
+    .toBe(getUiPalette(mode, profile).accent);
 }
 
 async function expectSidebarWidth(page: Page, width: number) {
@@ -84,6 +97,49 @@ test("tema legado é preservado, escolha explícita persiste e Sistema pode ser 
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("themePreference")))
     .toBe("system");
+});
+
+test("paleta e modo são independentes e a paleta sincroniza entre abas", async ({ page, context }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await setupTelephony(page);
+  await expectPalette(page, "current", "light");
+
+  await themeButton(page).click();
+  const menu = page.getByRole("menu", { name: "Aparência" });
+  const old = menu.getByRole("menuitemradio", { name: "in.pulse Old", exact: true });
+  await expect(old).toBeInViewport();
+  await old.click();
+  await expectPalette(page, "old", "light");
+  await chooseTheme(page, "Escuro");
+  await expectPalette(page, "old", "dark");
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), THEME_PROFILE_KEY))
+    .toBe("old");
+
+  await page.reload();
+  await expectPalette(page, "old", "dark");
+  await themeButton(page).click();
+  await expect(old).toHaveAttribute("aria-checked", "true");
+  await expect(menu.getByRole("menuitemradio", { name: "Escuro", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await chooseTheme(page, "Sistema");
+  await expectPalette(page, "old", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expectPalette(page, "old", "dark");
+
+  const otherTab = await context.newPage();
+  await otherTab.emulateMedia({ colorScheme: "dark" });
+  await setupTelephony(otherTab);
+  await expectPalette(otherTab, "old", "dark");
+  await themeButton(otherTab).click();
+  await otherTab.getByRole("menuitemradio", { name: "Clássico índigo", exact: true }).click();
+  await expectPalette(otherTab, "classic", "dark");
+  await expectPalette(page, "classic", "dark");
+  await otherTab.close();
 });
 
 test("lateral preserva 240 ou 64px e isola a preferência por usuário e tenant", async ({
@@ -162,7 +218,7 @@ test("menus de tema, notificações e usuário funcionam por teclado e restauram
   await theme.focus();
   await page.keyboard.press("Enter");
   const appearance = page.getByRole("menu");
-  await expect(appearance.getByRole("menuitem", { name: /^Sistema/ })).toBeVisible();
+  await expect(appearance.getByRole("menuitemradio", { name: "Sistema", exact: true })).toBeVisible();
   await expect
     .poll(() => appearance.evaluate((element) => element.contains(document.activeElement)))
     .toBe(true);

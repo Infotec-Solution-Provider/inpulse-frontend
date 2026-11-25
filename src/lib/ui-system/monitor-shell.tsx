@@ -19,7 +19,6 @@ import {
   List,
   ListItemButton,
   ListItemIcon,
-  ListItemText,
   Menu,
   MenuItem,
   Tooltip,
@@ -30,22 +29,18 @@ import {
   AudioLines,
   Blocks,
   ChartNoAxesCombined,
-  Check,
   ChevronDown,
   ChevronRight,
   Headset,
   LogOut,
   Megaphone,
   Menu as MenuIcon,
-  Monitor,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RadioTower,
   Settings,
   SlidersHorizontal,
   Sparkles,
-  Sun,
   Workflow,
 } from "lucide-react";
 import Image from "next/image";
@@ -61,7 +56,7 @@ import {
   type NavigationItem,
   type NavigationIcon,
 } from "./navigation";
-import type { ThemePreference } from "./theme-preference";
+import { AppearanceMenu } from "./appearance-menu";
 import { UiIcon } from "./icons";
 import { NavigationEditor } from "./navigation-editor";
 import {
@@ -250,17 +245,11 @@ function Sidebar({
   );
 }
 
-const themeChoices: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
-  { value: "light", label: "Claro", icon: Sun },
-  { value: "dark", label: "Escuro", icon: Moon },
-  { value: "system", label: "Sistema", icon: Monitor },
-];
-
 /** Page chrome lives below persistent chat and phone providers. */
 export default function MonitorShell({ children }: { children: ReactNode }) {
   const { instance, user, signOut, impersonating } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
-  const { preference, setPreference, theme } = useThemeContext();
+  const { theme, profile } = useThemeContext();
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
   const desktop = useMediaQuery("(min-width:1024px)");
@@ -268,7 +257,6 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null);
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
   const [navigationSettings, setNavigationSettings] = useState<{
@@ -369,13 +357,12 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     }
   };
   const pageTitle = activePath[0]?.title ?? "in.pulse";
-  const ThemeIcon = themeChoices.find((choice) => choice.value === preference)?.icon ?? Monitor;
   const closeNavigation = () => setMobileOpen(false);
   const customizeNavigation = navigationReady ? () => setEditorScope(navigationKey) : undefined;
 
   return (
     <Box
-      style={uiCssVariables(theme)}
+      style={uiCssVariables(theme, profile)}
       sx={{
         display: "flex",
         width: "100%",
@@ -533,16 +520,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               sx={{ display: "flex", alignItems: "center", gap: { xs: 0, sm: 0.5 }, flexShrink: 0 }}
             >
               <OperatorPause />
-              <Tooltip title="Preferência de tema">
-                <IconButton
-                  aria-label="Preferência de tema"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(themeAnchor)}
-                  onClick={(event) => setThemeAnchor(event.currentTarget)}
-                >
-                  <UiIcon icon={ThemeIcon} scale="toolbar" />
-                </IconButton>
-              </Tooltip>
+              <AppearanceMenu />
               <LazyNotificationsDropdown />
               <Divider orientation="vertical" flexItem sx={{ mx: { xs: 0.5, sm: 1 }, my: 1 }} />
               <Button
@@ -604,32 +582,6 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               onCustomize={customizeNavigation}
             />
           </Drawer>
-          <Menu
-            anchorEl={themeAnchor}
-            open={Boolean(themeAnchor)}
-            onClose={() => setThemeAnchor(null)}
-          >
-            <Typography sx={{ px: 2, py: 1, fontSize: 12, color: "text.secondary" }}>
-              Aparência
-            </Typography>
-            {themeChoices.map((choice) => (
-              <MenuItem
-                key={choice.value}
-                selected={choice.value === preference}
-                onClick={() => {
-                  setPreference(choice.value);
-                  setThemeAnchor(null);
-                }}
-                sx={{ minWidth: 180, gap: 1.5 }}
-              >
-                <UiIcon icon={choice.icon} scale="metadata" />
-                <ListItemText primary={choice.label} />
-                {choice.value === preference && (
-                  <UiIcon icon={Check} scale="metadata" aria-label="Selecionado" />
-                )}
-              </MenuItem>
-            ))}
-          </Menu>
           <Menu
             anchorEl={userAnchor}
             open={Boolean(userAnchor)}
