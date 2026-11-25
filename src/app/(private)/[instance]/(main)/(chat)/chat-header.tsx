@@ -32,6 +32,7 @@ import TransferChatModal from "./(actions)/transfer-chat-modal";
 import CustomerCrmDetailModal from "../(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
 import LegacyChatHistoryModal from "@/lib/components/legacy-chat-history-modal";
 import AgentAuditDrawer from "./(actions)/agent-audit-drawer";
+import WhatsAppCallPanel from "./whatsapp-call-panel";
 import { useAuthContext } from "@/app/auth-context";
 import { chatHasAgentMessages } from "@/lib/utils/ai-agent-labels";
 import { attendanceViewItems, type AttendanceViewOptions } from "../attendance-view-menu";
@@ -78,9 +79,12 @@ export default function ChatHeader({
   const { instance, user, token } = useAuthContext();
   const router = useRouter();
   const { openModal, closeModal } = useContext(AppContext);
-  const { currentChat, currentChatMessages, parameters, tenantPolicy } = useWhatsappContext();
+  const { currentChat, currentChatMessages, parameters, tenantPolicy, wppApi } = useWhatsappContext();
   const { applySuggestedText, isReadOnlyMode } = useContext(ChatContext);
   const canInteract = !isReadOnlyMode && currentChat?.isFinished === false;
+  const whatsappCallChat = currentChat?.chatType === "wpp" && canInteract && token && user &&
+    currentChat.userId === user.CODIGO && currentChat.contact &&
+    !currentChat.contact.isBlocked && !currentChat.contact.whatsappId?.endsWith("@g.us") ? currentChat : null;
   const userLevel = String(user?.NIVEL ?? "");
   const canExportChat =
     (userLevel === UserRole.ADMIN || userLevel === "SUPERVISOR") &&
@@ -340,6 +344,9 @@ export default function ChatHeader({
               )}
             </div>
           </div>
+          {whatsappCallChat && token && (
+            <WhatsAppCallPanel key={whatsappCallChat.id} api={wppApi.current.ax} token={token} chatId={whatsappCallChat.id} name={name} />
+          )}
           <div className="ip-attendance-header-actions">
             {primaryActions.map((action) => (
               <OperationalIconButton

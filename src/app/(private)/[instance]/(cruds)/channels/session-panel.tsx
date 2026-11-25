@@ -7,7 +7,8 @@ import { AuthContext } from "@/app/auth-context";
 import { AppContext } from "@/app/(private)/[instance]/app-context";
 import { SocketContext } from "@/app/(private)/[instance]/socket-context";
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
-import { SocketEventType, WWEBJSSessionStatusEventData } from "@/lib/sdk-local";
+import { SocketEventType, UserRole, WWEBJSSessionStatusEventData } from "@/lib/sdk-local";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { History as HistoryIcon } from "@/lib/ui-system/crm-icons";
 import { QrCode2 as QrCode2Icon } from "@/lib/ui-system/crm-icons";
 import { Refresh as RefreshIcon } from "@/lib/ui-system/crm-icons";
@@ -37,12 +38,14 @@ import {
 } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
 import { AxiosInstance } from "axios";
+import { Network } from "lucide-react";
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import ChannelHealthSummary, {
   ChannelFunctionalHealth,
   ChannelMessageHealth,
 } from "./channel-health-summary";
+import SessionTopologyPanel, { type SessionLibrary } from "./session-topology";
 
 interface SessionOperation {
   id: string;
@@ -90,7 +93,7 @@ interface ChannelSession {
   connectedUptimeSeconds: number;
   events?: SessionEvent[];
   sessionId: string | null;
-  library: "BAILEYS" | "ZAPO" | null;
+  library: SessionLibrary | null;
   monitorGroupId: string | null;
   monitorRole: "PRIMARY" | "SHADOW" | null;
   authBatchId: string | null;
@@ -111,7 +114,7 @@ interface AuthBatchItem {
   sessionId: string;
   clientId: number;
   instance: string;
-  library: "BAILEYS" | "ZAPO";
+  library: SessionLibrary;
   role: "PRIMARY" | "SHADOW";
   position: number;
   status: AuthItemStatus;
@@ -202,8 +205,9 @@ function StabilityChip({ value }: { value: ChannelSession["stability"] }) {
 }
 
 export default function ChannelSessionPanel() {
-  const { token } = useContext(AuthContext);
-  const { wppApi } = useContext(WhatsappContext);
+  const { token, user } = useContext(AuthContext);
+  const { wppApi, parameters } = useContext(WhatsappContext);
+  const canManageTopology = user?.NIVEL === UserRole.ADMIN && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring);
   const { socket } = useContext(SocketContext);
   const { openModal, closeModal } = useContext(AppContext);
   const theme = useTheme();
@@ -324,6 +328,22 @@ export default function ChannelSessionPanel() {
     [closeModal, openModal, wppApi],
   );
 
+  const showTopology = (channel: ChannelSession) => {
+    if (!canManageTopology) return;
+    openModal(
+      <SessionTopologyPanel
+        key={channel.id}
+        api={wppApi.current.ax}
+        clientId={channel.id}
+        channelName={channel.name}
+        currentPhone={channel.phone}
+        onClose={closeModal}
+        onChanged={() => void loadChannels(true)}
+        onAuthenticate={groupId => showGroupAuthentication({ ...channel, monitorGroupId: groupId })}
+      />,
+    );
+  };
+
   const executeAction = async () => {
     if (!confirmAction) return;
     const { channel, action } = confirmAction;
@@ -353,7 +373,14 @@ export default function ChannelSessionPanel() {
   const actions = (channel: ChannelSession) => {
     const busy = !!channel.snapshot?.currentOperationId || pending?.clientId === channel.id;
     return (
-      <div className="flex min-w-[132px] justify-end gap-1">
+      <div className="flex flex-wrap justify-end gap-1 sm:min-w-[132px]">
+        {canManageTopology && (
+          <Tooltip title="Gerenciar sessões do canal">
+            <IconButton aria-label="Gerenciar sessões do canal" size="small" onClick={() => showTopology(channel)}>
+              <Network size={18} />
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip title="Saúde do canal e histórico de 24 horas">
           <span>
             <IconButton aria-label="Saúde do canal e histórico de 24 horas" size="small" onClick={() => void showDetails(channel)}>

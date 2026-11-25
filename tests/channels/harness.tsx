@@ -2,9 +2,13 @@ import { PilotDesignProvider } from "../../src/lib/ui-system/provider";
 import { createRoot } from "react-dom/client";
 import { useState, type ReactNode } from "react";
 import { createTheme, ThemeProvider, Modal } from "@mui/material";
+import axios from "axios";
 import ChannelSessionPanel from "../../src/app/(private)/[instance]/(cruds)/channels/session-panel";
+import WhatsAppCallPanel from "../../src/app/(private)/[instance]/(main)/(chat)/whatsapp-call-panel";
 import { AppContext } from "./doubles";
 import "../monitor/harness.css";
+
+const api = axios.create();
 
 function Harness() {
   const [modal, setModal] = useState<ReactNode>(null);
@@ -12,7 +16,9 @@ function Harness() {
     <ThemeProvider theme={createTheme()}>
       <PilotDesignProvider>
         <AppContext.Provider value={{ openModal: setModal, closeModal: () => setModal(null) }}>
-          <ChannelSessionPanel />
+          {new URLSearchParams(location.search).has("calls")
+            ? <WhatsAppCallPanel api={api} token="test-token" chatId={4} name="Contato de teste" />
+            : <ChannelSessionPanel />}
           <Modal
             open={!!modal}
             onClose={() => setModal(null)}

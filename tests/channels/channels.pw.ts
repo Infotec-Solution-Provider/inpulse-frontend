@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+
 function channel() {
   const now = new Date().toISOString();
   return {
@@ -88,3 +90,102 @@ test("shows unavailable data without presenting zero failures", async ({ page })
   await expect(page.getByText("Dados de mensagens indisponíveis.")).toBeVisible();
   await expect(page.getByText("Falhas técnicas de envio", { exact: true })).toHaveCount(0);
 });
+
+test("creates and disables whatsmeow support using the channel topology", async ({ page }) => {
+  const requests: Array<{ path: string; data: unknown }> = [];
+  const primary = { sessionId: "primary-1", library: "ZAPO", enabled: true, monitorRole: "PRIMARY", available: true, connectionState: "CONNECTED" };
+  const shadow = { sessionId: "shadow-1", library: "WHATSMEOW", enabled: true, monitorRole: "SHADOW", available: false, enrollmentPending: true, canPromote: false };
+  const group = { groupId: "group-1", expectedPhone: "5511900000000", inboundDeliveryEnabled: false };
+  const topology = { group, primarySessionId: primary.sessionId, availableLibraries: ["BAILEYS", "WHATSMEOW"] };
+  await page.route("**/api/whatsapp/session-monitor/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/topology")) return route.fulfill({ json: { ...topology, sessions: [primary] } });
+    if (path.includes("/topology/")) {
+      requests.push({ path, data: request.postDataJSON() });
+      const enabled = path.endsWith("/shadows");
+      return route.fulfill({ json: { ...topology, sessions: [primary, { ...shadow, enabled }] } });
+    }
+    return route.fulfill({ json: [channel()] });
+  });
+
+  await page.goto("/tests/channels/index.html");
+  await page.getByRole("button", { name: "Gerenciar sessões do canal" }).click();
+  await page.getByRole("combobox", { name: "Biblioteca" }).click();
+  await page.getByRole("option", { name: "whatsmeow" }).click();
+  await page.getByRole("button", { name: "Adicionar sessão de apoio" }).click();
+  await expect(page.getByText("Aguardando autenticação")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tornar principal" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Desativar apoio" }).click();
+  await page.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await expect(page.getByText("Desativada", { exact: true })).toBeVisible();
+  expect(requests).toEqual([
+    { path: "/api/whatsapp/session-monitor/clients/1/topology/shadows", data: { library: "WHATSMEOW" } },
+    { path: "/api/whatsapp/session-monitor/clients/1/topology/sessions/shadow-1/disable", data: null },
+  ]);
+});
+
+test("hides WhatsApp call actions for conversations outside the pilot", async ({ page }) => {
+  await page.route("**/api/whatsapp/chats/4/calls?*", route => route.fulfill({ json: { available: false, calls: [], media: [], cursor: 0 } }));
+  await page.goto("/tests/channels/index.html?calls");
+  await expect(page.getByRole("button", { name: /Chamadas pelo WhatsApp/ })).toHaveCount(0);
+});
+
+test("offers an incoming call and rejects it in the same tab", async ({ page }) => {
+  const incoming = { id: "incoming-1", direction: "INCOMING", video: false, state: "incoming_ringing", isOwner: false };
+  const ids: string[] = [];
+  let rejected = false;
+  await page.route("**/api/whatsapp/chats/4/calls**", route => {
+    const request = route.request();
+    ids.push(request.headers()["x-whatsapp-call-tab"] || "");
+    expect(request.headers()["authorization"]).toBe("Bearer test-token");
+    if (request.method() === "POST") {
+      expect(new URL(request.url()).pathname).toBe("/api/whatsapp/chats/4/calls/incoming-1/reject");
+      rejected = true;
+      return route.fulfill({ json: { call: { ...incoming, state: "ended" } } });
+    }
+    return route.fulfill({ json: { available: true, ready: true, canVideo: false, calls: rejected ? [] : [incoming], media: [], cursor: 0 } });
+  });
+  await page.goto("/tests/channels/index.html?calls");
+  await expect(page.getByRole("status").getByText("Chamada recebida · Voz")).toBeVisible();
+  await page.getByRole("button", { name: "Rejeitar" }).click();
+  await expect(page.getByRole("button", { name: "Ligar por voz" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ligar por vídeo" })).toHaveCount(0);
+  expect(ids.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(ids).size).toBe(1);
+  expect(ids[0]).toMatch(/^[\da-f-]{36}$/);
+});
+
+for (const video of [false, true]) {
+  test(`starts and stops the ${video ? "video" : "voice"} media host after signaling`, async ({ page }) => {
+    const outgoing = { id: "outgoing-1", direction: "OUTGOING", video, state: "active", isOwner: true };
+    let call: typeof outgoing | null = null;
+    let mediaEvent: unknown;
+    await page.route("**/api/whatsapp/chats/4/calls**", route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith("/start")) {
+        expect(request.postDataJSON()).toEqual({ video });
+        call = outgoing;
+        return route.fulfill({ json: { call } });
+      }
+      if (path.endsWith("/media")) {
+        mediaEvent = JSON.parse(request.postDataJSON().event);
+        return route.fulfill({ json: {} });
+      }
+      if (path.endsWith("/end")) {
+        call = null;
+        return route.fulfill({ json: { call: { ...outgoing, state: "ended" } } });
+      }
+      return route.fulfill({ json: { available: true, ready: true, canVideo: video, calls: call ? [call] : [], media: [], cursor: 0 } });
+    });
+    await page.goto("/tests/channels/index.html?calls");
+    await page.getByRole("button", { name: /Chamadas pelo WhatsApp/ }).click();
+    await page.getByRole("button", { name: video ? "Ligar por vídeo" : "Ligar por voz" }).click();
+    await expect.poll(() => mediaEvent).not.toBeUndefined();
+    await expect(page.getByRole("button", { name: "Encerrar chamada" })).toBeEnabled();
+    if (video) await expect(page.getByLabel("Preview da sua câmera")).toBeVisible();
+    await page.getByRole("button", { name: "Encerrar chamada" }).click();
+    await expect(page.getByRole("button", { name: "Ligar por voz" })).toBeEnabled();
+  });
+}
