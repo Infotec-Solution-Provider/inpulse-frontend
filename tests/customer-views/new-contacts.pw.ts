@@ -35,6 +35,13 @@ test("keeps the first responder separate from the latest owner and exports the s
     expect(body.filters).not.toHaveProperty("period");
     expect(body.columns).toMatchObject(presets[0]?.columns);
     expect(body.columns[0]).toBe("firstInboundAt");
+    if (body.format === "pdf") {
+      await route.fulfill({
+        status: 422,
+        json: { message: "A exportação aceita até 500 linhas. Refine os filtros e tente novamente." },
+      });
+      return;
+    }
     await route.fulfill({
       headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="novos-contatos.csv"' },
       body: "Contato\nContato Exemplo",
@@ -76,4 +83,6 @@ test("keeps the first responder separate from the latest owner and exports the s
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar CSV" }).click();
   expect((await download).suggestedFilename()).toBe("novos-contatos.csv");
+  await page.getByRole("button", { name: "Exportar PDF" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "A exportação aceita até 500 linhas." })).toBeVisible();
 });

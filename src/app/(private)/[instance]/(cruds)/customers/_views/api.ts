@@ -14,11 +14,22 @@ async function request(url: string, instance: string, init: RequestInit = {}) {
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
   const response = await authenticatedFetch(url, { ...init, headers, cache: "no-store" });
   if (!response.ok) {
-    const message = response.status === 409
-      ? "Já existe um preset com esse nome nesta visão."
-      : response.status === 403 ? "Sua conta não tem acesso a esta visão."
-        : response.status === 413 ? "O resultado excede o limite. Aplique mais filtros e tente novamente."
-          : "Não foi possível concluir a operação. Tente novamente.";
+    const body = await response.json().catch(() => null) as { message?: unknown } | null;
+    const detail = typeof body?.message === "string" ? body.message : "";
+    const duplicate = "Já existe um preset com esse nome nesta visão.";
+    let message: string;
+    switch (response.status) {
+      case 400: message = "Confira os filtros, as colunas e a ordenação da visão."; break;
+      case 403: message = "Sua conta não tem acesso a esta visão."; break;
+      case 409: message = detail === duplicate ? duplicate : "A empresa mudou. Reabra a tela de clientes."; break;
+      case 413: message = "O resultado excede o limite. Aplique mais filtros e tente novamente."; break;
+      case 422:
+        message = /^A exportação aceita até [0-9.]+ linhas\. Refine os filtros e tente novamente\.$/.test(detail)
+          ? detail
+          : "Não foi possível exportar a visão. Confira os filtros e o acesso à empresa.";
+        break;
+      default: message = "Não foi possível concluir a operação. Tente novamente.";
+    }
     throw new Error(message);
   }
   return response;
