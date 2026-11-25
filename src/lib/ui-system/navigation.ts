@@ -38,9 +38,13 @@ export const crudsRoutes = (
   isAdmin: boolean,
   role: UserRole | null | undefined,
   instance?: string,
+  triageDelegated = false,
 ) => {
   const isExternal = isExternalOperator(role);
   const arr: { title: string; href: string }[] = [];
+  if ((isAdmin || triageDelegated) && isFeatureEnabled(params, FEATURE_FLAGS.triage)) {
+    arr.push({ title: "Bots de atendimento", href: "/triage" });
+  }
 
   if (!isExternal) {
     arr.push({ title: "Clientes", href: "/customers" });
@@ -101,6 +105,7 @@ export function getNavigationItems(
   parameters: Record<string, string>,
   role: UserRole | null | undefined,
   instance: string,
+  triageDelegated = false,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
   const ai = aiRoutes(parameters);
@@ -194,6 +199,9 @@ export function getNavigationItems(
     );
   }
   const communication: NavigationItem[] = [];
+  if ((isAdmin || triageDelegated) && isFeatureEnabled(parameters, FEATURE_FLAGS.triage)) {
+    communication.push(link("triage", "Bots de atendimento", "/triage"));
+  }
   if (!isExternalOperator(role))
     communication.push(
       group("crm-email", "Email", [
@@ -387,6 +395,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "ai-settings",
     "ai-supervisor",
     "channels",
+    "triage",
     "meta",
     "funnel",
   ].includes(route);

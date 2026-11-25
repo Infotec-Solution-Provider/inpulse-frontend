@@ -34,6 +34,15 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("shows triage in Comunicação only for an enabled administrator or delegated supervisor", () => {
+    const flag = { enable_whatsapp_triage: "true" };
+    const delegated = getNavigationItems(flag, UserRole.ACTIVE, "homolog", true);
+    expect(activeNavigationPath(delegated, "/homolog/triage", "homolog").map(i=>i.title)).toEqual(["Comunicação", "Bots de atendimento"]);
+    expect(isModernCrmPath("/homolog/triage")).toBe(true);
+    expect(routes(UserRole.ADMIN, flag)).toContain("/triage");
+    expect(routes(UserRole.ACTIVE, flag)).not.toContain("/triage");
+    expect(routes(UserRole.ADMIN)).not.toContain("/triage");
+  });
   it("uses the CRM design shell for the administrator-only changelog", () => {
     expect(isModernCrmPath("/homolog/changelog")).toBe(true);
     expect(routes(UserRole.ADMIN)).toContain("/changelog");
