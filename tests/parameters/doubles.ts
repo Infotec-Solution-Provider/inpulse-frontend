@@ -39,6 +39,7 @@ const state = {
   refreshes: 0,
   failLoad: new URLSearchParams(location.search).has("load-error"),
   failSave: false,
+  closedDates: [] as string[],
   delays: {} as Record<string, number>,
   completedReads: [] as string[],
 };
@@ -117,6 +118,16 @@ export function useWhatsappContext() {
   };
 }
 export const parameterSettingsService = {
+  async getClosedDates() {
+    return { data: [...state.closedDates], enabled: true };
+  },
+  async addClosedDate(date: string) {
+    if (state.failSave) throw new Error("Falha ao salvar a data");
+    state.closedDates = [...new Set([...state.closedDates, date])].sort();
+  },
+  async removeClosedDate(date: string) {
+    state.closedDates = state.closedDates.filter((item) => item !== date);
+  },
   async getTargets(scope: "SECTOR" | "USER", search: string) {
     return {
       sectors: sectorOptions,

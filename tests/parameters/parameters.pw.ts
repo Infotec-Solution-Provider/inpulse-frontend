@@ -125,6 +125,28 @@ test("denies non-admin access without loading settings", async ({ page }) => {
   await page.goto("/tests/parameters/index.html?operator");
   await expect(page.getByRole("alert")).toContainText("Acesso restrito a administradores");
   await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Dias de fechamento" })).toHaveCount(0);
+});
+
+test("manages closure dates only in the company scope", async ({ page }) => {
+  const calendar = page.getByRole("region", { name: "Dias de fechamento" });
+  await expect(calendar.getByText("Nenhuma data cadastrada.")).toBeVisible();
+  const date = calendar.getByLabel("Data de fechamento");
+  await date.fill("2026-12-25");
+  await page.evaluate(() => { window.parameterTest.failSave = true; });
+  await calendar.getByRole("button", { name: "Adicionar data" }).click();
+  await expect(calendar.getByRole("alert")).toContainText("Não foi possível adicionar a data");
+  await expect(date).toHaveValue("2026-12-25");
+  await page.evaluate(() => { window.parameterTest.failSave = false; });
+  await calendar.getByRole("button", { name: "Adicionar data" }).click();
+  await expect(calendar.getByText("25/12/2026", { exact: true })).toBeVisible();
+
+  await scope(page, "Setor");
+  await expect(calendar).toHaveCount(0);
+  await scope(page, "Instância");
+  await expect(calendar.getByText("25/12/2026", { exact: true })).toBeVisible();
+  await calendar.getByRole("button", { name: "Remover 25/12/2026" }).click();
+  await expect(calendar.getByText("Nenhuma data cadastrada.")).toBeVisible();
 });
 
 test("offers a retry after a failed load without showing editable defaults", async ({ page }) => {

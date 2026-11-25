@@ -12,8 +12,19 @@ const clients = {
   crm: new ApiClient(process.env.NEXT_PUBLIC_USERS_URL || "http://localhost:8001"),
 };
 const paths = { whatsapp: "/api/whatsapp/parameter-settings", crm: "/api/crm/parameter-settings" };
+const closedDatesPath = `${paths.whatsapp}/closed-dates`;
 
 const parameterSettingsService = {
+  async getClosedDates(signal?: AbortSignal) {
+    const response = await clients.whatsapp.ax.get<{ data: string[]; enabled: boolean }>(closedDatesPath, { signal });
+    return response.data;
+  },
+  async addClosedDate(date: string) {
+    await clients.whatsapp.ax.put(`${closedDatesPath}/${encodeURIComponent(date)}`);
+  },
+  async removeClosedDate(date: string) {
+    await clients.whatsapp.ax.delete(`${closedDatesPath}/${encodeURIComponent(date)}`);
+  },
   async getTargets(scope: "SECTOR" | "USER", search: string, signal?: AbortSignal) {
     const response = await clients.whatsapp.ax.get<{ data: ParameterTargets }>(
       `${paths.whatsapp}/targets`,
