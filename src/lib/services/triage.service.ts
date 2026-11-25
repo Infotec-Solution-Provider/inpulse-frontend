@@ -51,7 +51,23 @@ export interface Draft {
   name: string;
   definition: Definition;
 }
+export interface LibraryBot extends Named {
+  activeVersionId: number | null;
+  paused: boolean;
+  revision: number;
+}
+export interface ChannelBots {
+  bots: LibraryBot[];
+  defaultBotId: number | null;
+}
+export interface ManualChoice {
+  botId: number;
+  name: string;
+  channelId: number;
+  version: number;
+}
 export interface Detail extends Draft {
+  botId: number;
   channelId: number;
   channelName: string;
   sectors: Named[];
@@ -102,19 +118,22 @@ export function triageApi(token: string, signal?: AbortSignal) {
     takeover: (id: number, chatId: number) =>
       request("post", `/channels/${id}/chats/${chatId}/takeover`),
     manualOption: (id: number, chatId: number) =>
-      request<{ available: boolean; botId: number | null; name: string | null }>(
+      request<{ available: boolean; bots: ManualChoice[] }>(
         "get",
         `/channels/${id}/chats/${chatId}/start`,
       ),
-    startManual: (id: number, chatId: number, requestId: string) =>
+    startManual: (id: number, chatId: number, botId: number, requestId: string) =>
       request<{ chatId: number; started: boolean }>(
         "post",
         `/channels/${id}/chats/${chatId}/start`,
-        { requestId },
+        { botId, requestId },
       ),
-    detail: (id: number) => request<Detail>("get", `/channels/${id}`),
-    save: (id: number, revision: number, draft: Draft) =>
-      request<Detail>("put", `/channels/${id}/draft`, { revision, ...draft }),
+    bots: (id: number) => request<ChannelBots>("get", `/channels/${id}/bots`),
+    createBot: (id: number, name: string) =>
+      request<Detail>("post", `/channels/${id}/bots`, { name }),
+    detail: (id: number, botId: number) => request<Detail>("get", `/channels/${id}/bots/${botId}`),
+    save: (id: number, botId: number, revision: number, draft: Draft) =>
+      request<Detail>("put", `/channels/${id}/bots/${botId}/draft`, { revision, ...draft }),
     validate: (id: number, definition: Definition) =>
       request<{ issues: Issue[] }>("post", `/channels/${id}/validate`, { definition }),
     simulate: (id: number, definition: Definition, events: SimEvent[], startTime: string) =>
@@ -125,10 +144,11 @@ export function triageApi(token: string, signal?: AbortSignal) {
       }),
     action: (
       id: number,
+      botId: number,
       kind: "publish" | "pause" | "rollback",
       revision: number,
       versionId?: number,
-    ) => request<Detail>("post", `/channels/${id}/${kind}`, { revision, versionId }),
+    ) => request<Detail>("post", `/channels/${id}/bots/${botId}/${kind}`, { revision, versionId }),
     grants: (id: number) => request<{ users: Named[] }>("get", `/channels/${id}/grants`),
     operators: (search: string) =>
       request<{ users: Named[] }>("get", `/operators?search=${encodeURIComponent(search)}`),

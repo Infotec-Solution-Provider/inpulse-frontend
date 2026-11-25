@@ -14,6 +14,12 @@
 .workspace * {
   box-sizing: border-box;
 }
+.libraryBody {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
 .workspace h2,
 .workspace h3,
 .workspace h4,

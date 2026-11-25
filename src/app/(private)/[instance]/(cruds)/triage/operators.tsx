@@ -55,7 +55,7 @@ export function Operators({ api, id }: { api: TriageApi; id: number }) {
   return (
     <div className={s.fields}>
       <h3>Supervisores do canal</h3>
-      <p>Quem tem acesso pode editar, publicar, pausar e reverter o bot deste número.</p>
+      <p>Quem tem acesso pode criar, editar, publicar, pausar e reverter os bots deste número.</p>
       {error && <p role="alert">{error}</p>}
       {grants.length === 0 && <p>Nenhuma delegação neste canal.</p>}
       {grants.map((u) => (

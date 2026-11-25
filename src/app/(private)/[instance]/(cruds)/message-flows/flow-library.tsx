@@ -278,7 +278,14 @@ export default function StudioLibrary({
             users={users}
             channels={
               botsEnabled && botSettings
-                ? botSettings.bots.map((b) => ({ id: b.channelId, name: b.channelName }))
+                ? Array.from(
+                    new Map(
+                      botSettings.bots.map((b) => [
+                        b.channelId,
+                        { id: b.channelId, name: b.channelName },
+                      ]),
+                    ).values(),
+                  )
                 : []
             }
             onClose={() => simulate(false)}

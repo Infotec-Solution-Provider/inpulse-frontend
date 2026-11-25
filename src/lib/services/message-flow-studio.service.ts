@@ -52,6 +52,7 @@ export interface BotTriggers {
   bots: CatalogBot[];
 }
 export interface TriggerScenario {
+  botId?: number;
   type: BotTrigger["type"];
   channelId: number;
   text?: string;

@@ -24,7 +24,7 @@ export function useDraft(api: TriageApi, initial: Detail) {
   function markConflict() {
     halted.current = true;
     setConflict(true);
-    setError("Outro usuário atualizou este canal. Confira a nova revisão antes de continuar.");
+    setError("Outro usuário atualizou este bot. Confira a nova revisão antes de continuar.");
   }
   const flush = useCallback(
     function save(): Promise<Detail> {
@@ -37,7 +37,7 @@ export function useDraft(api: TriageApi, initial: Detail) {
         return Promise.resolve(server);
       setSaving(true);
       const task = api
-        .save(initial.channelId, server.revision, snapshot)
+        .save(initial.channelId, initial.botId, server.revision, snapshot)
         .then((d) => {
           accept(d);
           if (current.current === snapshot) {
@@ -63,7 +63,7 @@ export function useDraft(api: TriageApi, initial: Detail) {
       inFlight.current = task;
       return task.then(save);
     },
-    [api, initial.channelId, accept],
+    [api, initial.channelId, initial.botId, accept],
   );
   const dirty = draft.name !== detail.name || !same(draft.definition, detail.definition);
   useEffect(
@@ -89,7 +89,7 @@ export function useDraft(api: TriageApi, initial: Detail) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   async function reload() {
-    const next = await api.detail(initial.channelId);
+    const next = await api.detail(initial.channelId, initial.botId);
     halted.current = false;
     setConflict(false);
     setError("");

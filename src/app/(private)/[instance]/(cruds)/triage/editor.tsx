@@ -11,28 +11,22 @@ import { BlockForm, Settings } from "./block-form";
 import { BlockPicker, FlowMap } from "./flow-map";
 import { changes, connect, exits, makeBlock, removeBlock } from "./graph";
 import { Preview } from "./preview";
-import { Operators } from "./operators";
-import { ActivityPanel } from "./activity";
 import { useDraft } from "./use-draft";
 import s from "./triage.module.css";
 
-type Tab =
-  | "Fluxo"
-  | "Expediente e contingência"
-  | "Testar conversa"
-  | "Versões"
-  | "Atividade"
-  | "Acessos";
+type Tab = "Fluxo" | "Expediente e contingência" | "Testar conversa" | "Versões";
 type Intent = { kind: "publish" | "pause" | "rollback"; versionId?: number };
 export function Editor({
   api,
   initial,
-  isAdmin,
+  onChange,
+  onLock,
   bindFlush,
 }: {
   api: TriageApi;
   initial: Detail;
-  isAdmin: boolean;
+  onChange: (detail: Detail) => void;
+  onLock: (locked: boolean) => void;
   bindFlush: (f: (() => Promise<Detail>) | null) => void;
 }) {
   const model = useDraft(api, initial);
@@ -46,6 +40,13 @@ export function Editor({
     [busy, setBusy] = useState(false);
   const [validated, setValidated] = useState(false);
   const [intent, setIntent] = useState<Intent | null>(null);
+  useEffect(() => {
+    onChange(detail);
+  }, [detail, onChange]);
+  useEffect(() => {
+    onLock(busy || !!intent);
+    return () => onLock(false);
+  }, [busy, intent, onLock]);
   const [confirm, setConfirm] = useState<"delete" | "blank" | "template" | "reload" | null>(null);
   const node = flow.nodes.find((n) => n.id === selected);
   const active = detail.versions.find((v) => v.id === detail.activeVersionId);
@@ -122,10 +123,16 @@ export function Editor({
     if (!intent) return;
     let saved = await flush();
     if (intent.kind === "publish" && saved.revision === 0) {
-      saved = await api.save(detail.channelId, 0, draft);
+      saved = await api.save(detail.channelId, detail.botId, 0, draft);
       model.accept(saved);
     }
-    const next = await api.action(detail.channelId, intent.kind, saved.revision, intent.versionId);
+    const next = await api.action(
+      detail.channelId,
+      detail.botId,
+      intent.kind,
+      saved.revision,
+      intent.versionId,
+    );
     model.accept(next);
     setIntent(null);
     setTab("Versões");
@@ -242,7 +249,7 @@ export function Editor({
               : intent.kind === "pause"
                 ? "Pausar novas entradas"
                 : "Reativar versão anterior"}{" "}
-            · {detail.channelName}
+            · {draft.name} · {detail.channelName}
           </h3>
           {intent.kind === "publish" && (
             <ul>
@@ -253,8 +260,8 @@ export function Editor({
           )}
           <p>
             {intent.kind === "pause"
-              ? "Os fluxos e gatilhos deste canal deixarão de iniciar o bot."
-              : "Esta versão ficará disponível para os fluxos e gatilhos configurados para este canal. Defina quando iniciar o bot em Fluxos de mensagens."}{" "}
+              ? "Os fluxos e gatilhos que selecionam este bot deixarão de iniciá-lo."
+              : "Os fluxos e gatilhos que selecionam este bot passarão a usar esta versão. Defina quando iniciá-lo em Fluxos de mensagens."}{" "}
             Conversas em andamento continuam na versão em que começaram.
           </p>
           <div className={s.actions}>
@@ -303,20 +310,13 @@ export function Editor({
         style={{ border: 0, margin: 0, padding: 0, minWidth: 0, display: "grid", gap: "1rem" }}
       >
         <div className={s.tabs} aria-label="Seções do bot">
-          {(
-            [
-              "Fluxo",
-              "Expediente e contingência",
-              "Testar conversa",
-              "Versões",
-              "Atividade",
-              ...(isAdmin ? ["Acessos"] : []),
-            ] as Tab[]
-          ).map((t) => (
-            <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
-              {t}
-            </button>
-          ))}
+          {(["Fluxo", "Expediente e contingência", "Testar conversa", "Versões"] as Tab[]).map(
+            (t) => (
+              <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
+                {t}
+              </button>
+            ),
+          )}
         </div>
         {tab === "Fluxo" && (
           <>
@@ -382,12 +382,10 @@ export function Editor({
         {tab === "Testar conversa" && (
           <Preview api={api} detail={detail} draft={draft} issues={setIssues} />
         )}
-        {tab === "Atividade" && <ActivityPanel api={api} id={detail.channelId} />}
-        {tab === "Acessos" && isAdmin && <Operators api={api} id={detail.channelId} />}
         {tab === "Versões" && (
           <div className={s.fields}>
             <h3>Versões publicadas</h3>
-            {!detail.versions.length && <p>O canal ainda não tem uma versão publicada.</p>}
+            {!detail.versions.length && <p>Este bot ainda não tem uma versão publicada.</p>}
             <div className={s.list}>
               {detail.versions.map((v) => (
                 <div key={v.id}>
@@ -412,7 +410,7 @@ export function Editor({
             </div>
             {!!detail.history.length && (
               <>
-                <h3>Histórico do canal</h3>
+                <h3>Histórico do bot</h3>
                 <div className={s.list}>
                   {detail.history.map((a, i) => (
                     <div key={i}>

@@ -152,18 +152,33 @@ export default function TriggerDialog({
               <div className="fs-trigger-options">
                 {kinds.map((type) => {
                   const enabled = rules.some((r) => r.botId === botId && r.type === type);
+                  const other =
+                    bot &&
+                    (type === "transfer" || type === "closed") &&
+                    base.bots.find(
+                      (b) =>
+                        b.channelId === bot.channelId &&
+                        b.botId !== botId &&
+                        rules.some((r) => r.botId === b.botId && r.type === type),
+                    );
                   return (
                     <div key={type} className="fs-trigger-option">
                       <label>
                         <input
                           type="checkbox"
                           checked={enabled}
-                          disabled={!bot && !enabled}
+                          disabled={!enabled && (!bot || !!other)}
                           onChange={(e) => update(type, e.target.checked)}
                         />
                         <span>
                           <strong>{events[type].title}</strong>
-                          <small>{events[type].description}</small>
+                          <small>
+                            {other
+                              ? "Este gatilho já está atribuído a " +
+                                other.name +
+                                " neste canal. Desative-o nesse bot para trocar o destino."
+                              : events[type].description}
+                          </small>
                         </span>
                       </label>
                       {type === "keyword" && keywordRule?.type === "keyword" && (
@@ -229,6 +244,7 @@ export default function TriggerDialog({
                             {
                               type: event,
                               channelId: bot.channelId,
+                              ...(event === "manual" ? { botId: bot.botId } : {}),
                               ...(event === "keyword" ? { text: sample } : {}),
                             },
                             signal,

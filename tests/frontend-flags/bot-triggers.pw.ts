@@ -10,6 +10,7 @@ const bot = {
   versionId: 123,
 };
 const fixture = "/odim?mode=message-flows&route=/nova/odim/message-flows";
+const survey = { ...bot, botId: 43, name: "Pesquisa", version: 3, versionId: 125 };
 test("início manual aguarda confirmação, repete a mesma chave após falha e oculta o comando em chat sem autorização", async ({
   page,
 }) => {
@@ -18,7 +19,8 @@ test("início manual aguarda confirmação, repete a mesma chave após falha e o
     expect(route.request().headers().authorization).toBe("Bearer fixture-token");
     if (route.request().url().includes("/52/")) return route.fulfill({ status: 403, json: {} });
     if (route.request().method() === "GET")
-      return route.fulfill({ json: { data: { available: true, botId: 33, name: bot.name } } });
+      return route.fulfill({ json: { data: { available: true, bots: [bot, survey] } } });
+    expect(route.request().postDataJSON().botId).toBe(survey.botId);
     ids.push(route.request().postDataJSON().requestId);
     return ids.length === 1
       ? route.fulfill({ status: 503, json: {} })
@@ -28,7 +30,9 @@ test("início manual aguarda confirmação, repete a mesma chave após falha e o
   const open = page.getByRole("button", { name: "Abrir início manual" });
   await open.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Recepção");
+  await expect(dialog.getByRole("button", { name: "Iniciar bot", exact: true })).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Bot para iniciar" }).selectOption("43");
+  await expect(dialog).toContainText("Pesquisa");
   expect(ids).toHaveLength(0);
   await dialog.getByRole("button", { name: "Iniciar bot", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("Falha ao confirmar");
@@ -88,36 +92,39 @@ test("gestor simula e aplica os quatro gatilhos e testa a etapa de entrada no ca
     const path = new URL(request.url()).pathname.split("/sectors/7/")[1];
     if (path === "flows" && request.method() === "GET") return route.fulfill({ json: library });
     if (path === "bot-triggers" && request.method() === "GET")
-      return route.fulfill({ json: { data: { bots: [bot], rules: saved, revision: 7 } } });
+      return route.fulfill({ json: { data: { bots: [bot, survey], rules: saved, revision: 7 } } });
     const data = request.postDataJSON();
     if (path === "bot-triggers/simulate") {
       expect(data.channelId).toBe(33);
-      expect(data.rules).toHaveLength(4);
+      expect(data.rules.length).toBe(data.botId === 43 ? 5 : 4);
+      if (data.type === "manual") expect([33, 43]).toContain(data.botId);
       expect(data.rules.find((r: BotTrigger) => r.type === "keyword").keywords).toEqual([
         "atenção",
         "vendas",
       ]);
       if (data.type === "keyword") expect(data.text).toBe("ATENCAO");
       observed.push(data.type);
-      return route.fulfill({ json: { data: { matched: true, bot } } });
+      return route.fulfill({
+        json: { data: { matched: true, bot: data.botId === 43 ? survey : bot } },
+      });
     }
     if (path === "bot-triggers" && request.method() === "PUT") {
       expect(data.revision).toBe(7);
       saved = data.rules;
-      return route.fulfill({ json: { data: { revision: 8, rules: saved, bots: [bot] } } });
+      return route.fulfill({ json: { data: { revision: 8, rules: saved, bots: [bot, survey] } } });
     }
     if (path === "simulate") {
       expect(data.channelId).toBe(33);
       expect(data.steps[0]).toMatchObject({
         type: "START_BOT",
-        config: { botId: 33 },
+        config: { botId: 43 },
         fallbackStepId: 2,
       });
       expect(data.steps[0].nextStepId).toBeUndefined();
       return route.fulfill({
         json: {
           status: "assigned",
-          destination: { kind: "bot", id: 33, name: "Recepção", version: 2 },
+          destination: { kind: "bot", id: 43, name: survey.name, version: 3 },
           reason: "Entrada configurada",
           observedAt: "2026-11-25T12:00:00Z",
           trace: [
@@ -151,18 +158,27 @@ test("gestor simula e aplica os quatro gatilhos e testa a etapa de entrada no ca
   }
   expect(saved).toHaveLength(0);
   expect(observed).toEqual(["keyword", "manual", "transfer", "closed"]);
+  await dialog.getByLabel("Bot e canal").selectOption("43");
+  await expect(dialog.getByRole("checkbox", { name: /Transferência/ })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: /Início manual/ }).check();
+  await dialog.getByLabel("Evento para simular").selectOption("manual");
+  await dialog.getByRole("button", { name: "Testar gatilho" }).click();
+  await expect(dialog.getByText(/Iniciaria Pesquisa/)).toBeVisible();
   await dialog.getByRole("button", { name: "Salvar e aplicar gatilhos" }).click();
-  await expect(page.getByText("4 gatilhos configurados em Atendimento.")).toBeVisible();
+  await expect(page.getByText("5 gatilhos configurados em Atendimento.")).toBeVisible();
   await page.getByRole("button", { name: "Abrir fluxo em uso" }).click();
-  await page.getByLabel("Bot publicado").selectOption("33");
+  await page.getByLabel("Bot publicado").selectOption("43");
   await expect(page.getByLabel("Se o bot estiver indisponível (obrigatório)")).toHaveValue("2");
   await expect(page.getByLabel("Próxima etapa")).toHaveCount(0);
   await page.getByRole("button", { name: "Simular fluxo" }).click();
   await page.getByRole("searchbox").fill("Lia");
   await page.getByRole("button", { name: /Lia.*Sem cliente vinculado/ }).click();
+  await expect(
+    page.getByLabel("Canal de entrada simulado").locator("option[value='33']"),
+  ).toHaveCount(1);
   await page.getByLabel("Canal de entrada simulado").selectOption("33");
   await page.getByRole("button", { name: "Simular", exact: true }).click();
-  await expect(page.getByText("Bot publicado · versão 2")).toBeVisible();
+  await expect(page.getByText("Bot publicado · versão 3")).toBeVisible();
   await page.getByRole("button", { name: "Voltar ao editor" }).click();
   await page.getByRole("button", { name: "Salvar rascunho" }).click();
   await expect(page.getByText(/Rascunho salvo · revisão 1/)).toBeVisible();
