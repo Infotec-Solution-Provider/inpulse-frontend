@@ -108,7 +108,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await themeButton(page).click();
   const menu = page.getByRole("menu", { name: "Aparência" });
   await expect(menu.getByRole("menuitemradio")).toHaveText([
-    "Claro", "Escuro", "Sistema", "New", "Classic", "Legacy", "Atlantic", "Pinky",
+    "Claro", "Escuro", "Sistema", "New", "Classic", "Legacy", "Atlantic", "Pinky", "Graphite", "Forest", "Amber",
   ]);
   const legacy = menu.getByRole("menuitemradio", { name: "Legacy", exact: true });
   await expect(legacy).toBeInViewport();
@@ -144,13 +144,18 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await expectPalette(page, "classic", "dark");
   await otherTab.close();
 
-  await themeButton(page).click();
-  await menu.getByRole("menuitemradio", { name: "Pinky", exact: true }).click();
-  await expectPalette(page, "pinky", "dark");
-  await page.emulateMedia({ colorScheme: "light" });
-  await expectPalette(page, "pinky", "light");
+  for (const [name, profile] of [
+    ["Pinky", "pinky"], ["Graphite", "graphite"], ["Forest", "forest"], ["Amber", "amber"],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await themeButton(page).click();
+    await menu.getByRole("menuitemradio", { name, exact: true }).click();
+    await expectPalette(page, profile, "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expectPalette(page, profile, "light");
+  }
   await page.reload();
-  await expectPalette(page, "pinky", "light");
+  await expectPalette(page, "amber", "light");
 });
 
 test("lateral preserva 240 ou 64px e isola a preferência por usuário e tenant", async ({

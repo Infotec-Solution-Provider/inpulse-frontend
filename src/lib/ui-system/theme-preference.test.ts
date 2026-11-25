@@ -27,6 +27,9 @@ describe("theme palette preference", () => {
     expect(readThemeProfile("classic")).toBe("classic");
     expect(readThemeProfile("atlantic")).toBe("atlantic");
     expect(readThemeProfile("pinky")).toBe("pinky");
+    expect(readThemeProfile("graphite")).toBe("graphite");
+    expect(readThemeProfile("forest")).toBe("forest");
+    expect(readThemeProfile("amber")).toBe("amber");
     expect(readThemeProfile(null)).toBe("current");
     expect(readThemeProfile("unknown")).toBe("current");
     expect(readThemeProfile("constructor")).toBe("current");
