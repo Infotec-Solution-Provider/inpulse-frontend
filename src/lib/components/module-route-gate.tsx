@@ -13,7 +13,7 @@ export default function RouteFeatureGate({ children }: { children: ReactNode }) 
   const { loaded, parameters } = useWhatsappContext();
   const routeConfig = featureRoute(pathname, instance);
 
-  const hasRoleAccess = routeConfig?.segment === "/meta"
+  const hasRoleAccess = routeConfig?.segment === "/meta" || routeConfig?.segment === "/message-flows"
     ? user?.NIVEL === UserRole.ADMIN
     : routeConfig?.segment === "/channels" || canAccessPrivatePathForRole(pathname, user?.NIVEL);
 

@@ -29,5 +29,6 @@ const wppApi = { current: { ax: { async get(url: string, config: any) {
   const older = config.params.beforeId !== undefined;
   return { data: { data: { entries: state.historyEmpty ? [] : [{ id: older ? 99 : 100, body: older ? "Registro anterior" : "<img src=x onerror=alert(1)>\n  Texto com espaços", occurredAt: "2026-11-09T12:30:00Z" }], nextBeforeId: state.historyEmpty || older ? null : 100 } } };
 } } } };
-export function useWhatsappContext() { watch(); return { loaded: state.loaded, parameters: state.parameters, templates: state.templates, wppApi }; }
+const sectors = [{ id: 7, name: "Atendimento" }, { id: 8, name: "Vendas" }];
+export function useWhatsappContext() { watch(); return { loaded: state.loaded, parameters: state.parameters, templates: state.templates, sectors, wppApi }; }
 export function usePathname() { watch(); return state.route; }

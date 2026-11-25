@@ -225,6 +225,9 @@ export function getNavigationItems(
   if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
     communication.push(link("meta", "Meta", "/meta"));
   }
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor)) {
+    communication.push(link("message-flows", "Fluxos de mensagens", "/message-flows"));
+  }
   if (communication.length)
     items.push(group("communication", "Comunicação", communication, "communication"));
   if (isAdmin)
@@ -388,6 +391,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "ai-supervisor",
     "channels",
     "meta",
+    "message-flows",
     "funnel",
   ].includes(route);
 }
