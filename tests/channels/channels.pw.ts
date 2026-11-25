@@ -191,16 +191,32 @@ test("offers an incoming call and rejects it in the same tab", async ({ page }) 
 });
 
 for (const video of [false, true]) {
-  test(`starts and stops the ${video ? "video" : "voice"} media host after signaling`, async ({ page }) => {
+  test(`controls and releases ${video ? "video" : "voice"} tracks in the browser media host`, async ({ page }) => {
     const outgoing = { id: "outgoing-1", direction: "OUTGOING", video, state: "active", isOwner: true };
     let call: typeof outgoing | null = null;
     let mediaEvent: unknown;
+    let starts = 0;
+    let ends = 0;
+    await page.addInitScript(() => {
+      const getUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        const stream = await getUserMedia(constraints);
+        Reflect.set(window, "whatsappTestStream", stream);
+        return stream;
+      };
+    });
+    const trackState = (kind: "audio" | "video") => page.evaluate(kind => {
+      const stream = Reflect.get(window, "whatsappTestStream") as MediaStream | undefined;
+      const track = stream?.getTracks().find(track => track.kind === kind);
+      return track ? { enabled: track.enabled, state: track.readyState } : null;
+    }, kind);
     await page.route("**/api/whatsapp/chats/4/calls**", route => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       if (path.endsWith("/start")) {
         expect(request.postDataJSON()).toEqual({ video });
-        call = outgoing;
+        starts += 1;
+        call = { ...outgoing, id: `outgoing-${starts}` };
         return route.fulfill({ json: { call } });
       }
       if (path.endsWith("/media")) {
@@ -208,18 +224,55 @@ for (const video of [false, true]) {
         return route.fulfill({ json: {} });
       }
       if (path.endsWith("/end")) {
+        ends += 1;
+        const ended = { ...call, state: "ended" };
         call = null;
-        return route.fulfill({ json: { call: { ...outgoing, state: "ended" } } });
+        return route.fulfill({ json: { call: ended } });
       }
       return route.fulfill({ json: { available: true, ready: true, canVideo: video, calls: call ? [call] : [], media: [], cursor: 0 } });
     });
     await page.goto("/tests/channels/index.html?calls");
     await page.getByRole("button", { name: /Chamadas pelo WhatsApp/ }).click();
-    await page.getByRole("button", { name: video ? "Ligar por vídeo" : "Ligar por voz" }).click();
+    const start = page.getByRole("button", { name: video ? "Ligar por vídeo" : "Ligar por voz" });
+    const microphone = page.getByRole("button", { name: "Microfone", exact: true });
+    const camera = page.getByRole("button", { name: "Câmera", exact: true });
+    const end = page.getByRole("button", { name: "Encerrar chamada" });
+    await start.click();
     await expect.poll(() => mediaEvent).not.toBeUndefined();
-    await expect(page.getByRole("button", { name: "Encerrar chamada" })).toBeEnabled();
-    if (video) await expect(page.getByLabel("Preview da sua câmera")).toBeVisible();
-    await page.getByRole("button", { name: "Encerrar chamada" }).click();
+    await expect(end).toBeEnabled();
+    await expect(microphone).toHaveAttribute("aria-pressed", "true");
+    await microphone.click();
+    await expect(microphone).toHaveAttribute("aria-pressed", "false");
+    expect(await trackState("audio")).toEqual({ enabled: false, state: "live" });
+    await microphone.click();
+    expect(await trackState("audio")).toEqual({ enabled: true, state: "live" });
+    if (video) {
+      const preview = page.getByLabel("Preview da sua câmera");
+      await expect(preview).toBeVisible();
+      await expect(camera).toHaveAttribute("aria-pressed", "true");
+      await camera.click();
+      await expect(camera).toHaveAttribute("aria-pressed", "false");
+      await expect(preview).toBeHidden();
+      expect(await trackState("video")).toEqual({ enabled: false, state: "live" });
+      expect(await trackState("audio")).toEqual({ enabled: true, state: "live" });
+      await camera.click();
+      await expect(preview).toBeVisible();
+      expect(await trackState("video")).toEqual({ enabled: true, state: "live" });
+      await camera.click();
+    } else {
+      await expect(camera).toHaveCount(0);
+    }
+    await microphone.click();
+    expect({ starts, ends }).toEqual({ starts: 1, ends: 0 });
+    await end.click();
+    await expect(start).toBeEnabled();
+    await expect(microphone).toHaveCount(0);
+    expect((await trackState("audio"))?.state).toBe("ended");
+
+    await start.click();
+    await expect(microphone).toHaveAttribute("aria-pressed", "true");
+    if (video) await expect(camera).toHaveAttribute("aria-pressed", "true");
+    await end.click();
     await expect(page.getByRole("button", { name: "Ligar por voz" })).toBeEnabled();
   });
 }

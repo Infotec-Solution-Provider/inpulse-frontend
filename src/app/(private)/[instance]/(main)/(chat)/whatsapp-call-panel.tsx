@@ -2,7 +2,7 @@
 
 import { Alert, Button, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { isAxiosError, type AxiosInstance } from "axios";
-import { Phone, PhoneOff, Video } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { CrmDialog } from "@/lib/ui-system/crm-dialog";
@@ -33,6 +33,20 @@ interface CallRuntime {
   devices: CallDevices;
   media: BrowserCallMedia | null;
   cursor: number;
+}
+
+interface LocalCapture {
+  stream: MediaStream;
+  microphone: boolean | null;
+  camera: boolean | null;
+}
+
+function readLocalCapture(stream: MediaStream): LocalCapture {
+  return {
+    stream,
+    microphone: stream.getAudioTracks().find(track => track.readyState === "live")?.enabled ?? null,
+    camera: stream.getVideoTracks().find(track => track.readyState === "live")?.enabled ?? null,
+  };
 }
 
 const stateLabels: Record<WhatsAppCall["state"], string> = {
@@ -69,13 +83,12 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
   const [busy, setBusy] = useState(false);
   const [waitingForStatus, setWaitingForStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<MediaStream | null>(null);
+  const [capture, setCapture] = useState<LocalCapture | null>(null);
   const active = useRef(false);
   const running = useRef(false);
   const snapshotEpoch = useRef(0);
   const runtime = useRef<CallRuntime | null>(null);
   const seenIncoming = useRef<string | null>(null);
-  const localVideo = useRef<HTMLVideoElement | null>(null);
   const remoteCanvas = useRef<HTMLCanvasElement | null>(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -93,7 +106,7 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
     if (!local) return;
     void releaseCallDevices(local.devices);
     void local.media?.stop().catch(() => undefined);
-    if (active.current) setPreview(null);
+    if (active.current) setCapture(null);
     if (end) void post(`${encodeURIComponent(local.id)}/end`).catch(() => undefined);
   }, [post]);
 
@@ -170,9 +183,21 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
     };
   }, [api, closeMedia, path]);
 
+  const localStream = capture?.stream;
   useEffect(() => {
-    if (localVideo.current && open) localVideo.current.srcObject = preview;
-  }, [open, preview]);
+    if (!localStream) return;
+    const tracks = localStream.getTracks();
+    const update = () => {
+      if (runtime.current?.devices.stream === localStream) setCapture(readLocalCapture(localStream));
+    };
+    tracks.forEach(track => track.addEventListener("ended", update));
+    update();
+    return () => tracks.forEach(track => track.removeEventListener("ended", update));
+  }, [localStream]);
+
+  const attachLocalVideo = useCallback((element: HTMLVideoElement | null) => {
+    if (element) element.srcObject = localStream ?? null;
+  }, [localStream]);
 
   const updateCall = (call: WhatsAppCall) => {
     snapshotEpoch.current += 1;
@@ -199,7 +224,6 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
       if (started.state === "ended" || !started.isOwner) throw new Error("A chamada não pertence a esta aba");
       const local: CallRuntime = { id: started.id, devices, media: null, cursor: 0 };
       runtime.current = local;
-      if (video) setPreview(devices.stream);
       const callPath = `${encodeURIComponent(local.id)}/media`;
       const media = await openCallMedia({
         callId: local.id, devices,
@@ -222,7 +246,10 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
         },
       });
       if (runtime.current !== local || !active.current) await media.stop();
-      else local.media = media;
+      else {
+        local.media = media;
+        setCapture(readLocalCapture(devices.stream));
+      }
     } catch (error) {
       if (active.current) {
         const uncertain = requestedSignal && !started &&
@@ -270,6 +297,16 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
   const incoming = call?.direction === "INCOMING" && call.state === "incoming_ringing";
   const canAnswer = voiceAvailable && snapshot.ready !== false && (!call?.video || videoAvailable);
   const pendingAction = busy || waitingForStatus;
+  const ownedCapture = call?.isOwner && runtime.current?.id === call.id ? capture : null;
+
+  const toggleCapture = (kind: "audio" | "video") => {
+    const local = runtime.current;
+    if (!ownedCapture || !local?.media || local.devices.stream !== ownedCapture.stream) return;
+    const track = ownedCapture.stream.getTracks().find(track => track.kind === kind && track.readyState === "live");
+    if (!track) return;
+    track.enabled = !track.enabled;
+    setCapture(readLocalCapture(ownedCapture.stream));
+  };
 
   return (
     <>
@@ -292,10 +329,30 @@ export default function WhatsAppCallPanel({ api, token, chatId, name }: {
           )}
           {!voiceAvailable && <Alert severity="warning" className="mt-3">Este navegador não oferece acesso ao microfone para chamadas.</Alert>}
           {incoming && call.video && !videoAvailable && <Alert severity="warning" className="mt-3">A chamada de vídeo requer um navegador com suporte a WebCodecs.</Alert>}
-          {call?.video && call.isOwner && preview && (
+          {call?.video && ownedCapture && (
             <div className="relative mt-3 overflow-hidden rounded-md bg-black">
               <canvas ref={remoteCanvas} aria-label="Vídeo do contato" className="block aspect-video w-full object-contain" />
-              <video ref={localVideo} autoPlay muted playsInline aria-label="Preview da sua câmera" className="absolute bottom-2 right-2 w-1/4 rounded border border-white object-cover" />
+              <video ref={attachLocalVideo} autoPlay muted playsInline aria-label="Preview da sua câmera" hidden={!ownedCapture.camera} className="absolute bottom-2 right-2 w-1/4 rounded border border-white object-cover" />
+            </div>
+          )}
+          {ownedCapture && (
+            <div role="group" aria-label="Controles de mídia local" className="mt-3 flex flex-wrap gap-2">
+              <Button
+                variant={ownedCapture.microphone ? "contained" : "outlined"}
+                startIcon={ownedCapture.microphone ? <Mic size={18} /> : <MicOff size={18} />}
+                aria-pressed={ownedCapture.microphone === true} disabled={ownedCapture.microphone === null}
+                title={ownedCapture.microphone === null ? "Microfone indisponível" : ownedCapture.microphone ? "Silenciar microfone" : "Reativar microfone"}
+                onClick={() => toggleCapture("audio")}
+              >Microfone</Button>
+              {call?.video && (
+                <Button
+                  variant={ownedCapture.camera ? "contained" : "outlined"}
+                  startIcon={ownedCapture.camera ? <Video size={18} /> : <VideoOff size={18} />}
+                  aria-pressed={ownedCapture.camera === true} disabled={ownedCapture.camera === null}
+                  title={ownedCapture.camera === null ? "Câmera indisponível" : ownedCapture.camera ? "Desligar câmera" : "Reativar câmera"}
+                  onClick={() => toggleCapture("video")}
+                >Câmera</Button>
+              )}
             </div>
           )}
         </DialogContent>
