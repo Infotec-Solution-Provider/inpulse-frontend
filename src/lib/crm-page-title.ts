@@ -9,6 +9,7 @@ const crmPageTitles: ReadonlyMap<string, string> = new Map([
   ["/ai-supervisor", "Assistente"],
   ["/auto-response", "Resposta automática"],
   ["/channels", "Canais"],
+  ["/triage", "Bots de atendimento"],
   ["/changelog", "Novidades"],
   ["/contact-requests", "Desativações"],
   ["/contacts", "Contatos"],

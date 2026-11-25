@@ -1,5 +1,6 @@
 "use client";
 import { AuthContext } from "@/app/auth-context";
+import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
 import NotificationPreferencesModal from "@/lib/components/notification-preferences-modal";
@@ -53,6 +54,7 @@ const MobileMenu = ({
   onClose,
   instance,
   isUserAdmin,
+  triageDelegated,
   userRole,
   signOut,
   reportsRoutes,
@@ -61,6 +63,7 @@ const MobileMenu = ({
   onClose: () => void;
   instance: string;
   isUserAdmin: boolean;
+  triageDelegated: boolean;
   userRole: UserRole | null | undefined;
   signOut: () => void;
   reportsRoutes: { title: string; href: string }[];
@@ -77,7 +80,7 @@ const MobileMenu = ({
   const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
   const showMessageFlows = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor);
 
-  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance);
+  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance, triageDelegated);
 
   const renderMenuItems = (routes: { title: string; href: string }[]) => {
     return routes.map((route) => (
@@ -241,7 +244,8 @@ const MobileMenu = ({
 
 export default function Header() {
   const { currentChat, parameters } = useContext(WhatsappContext);
-  const { signOut, user, instance } = useContext(AuthContext);
+  const { signOut, user, instance, token } = useContext(AuthContext);
+  const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
@@ -269,7 +273,7 @@ export default function Header() {
   const isUserAdmin = user?.NIVEL === UserRole.ADMIN;
   const isExternal = isExternalOperator(user?.NIVEL);
 
-  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, user?.NIVEL, instance);
+  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, user?.NIVEL, instance, triageDelegated);
   const visibleAiRoutes = aiRoutes(parameters);
   const visibleReportsRoutes = reportsRoutes(parameters, instance);
   const showFunnels = !isExternal && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels);
@@ -403,6 +407,7 @@ export default function Header() {
         onClose={() => setMobileOpen(false)}
         instance={instance}
         isUserAdmin={isUserAdmin}
+        triageDelegated={triageDelegated}
         userRole={user?.NIVEL}
         signOut={signOut}
         reportsRoutes={visibleReportsRoutes}

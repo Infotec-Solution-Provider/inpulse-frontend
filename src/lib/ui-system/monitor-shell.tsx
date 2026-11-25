@@ -1,6 +1,8 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import { FEATURE_FLAGS } from "@/lib/feature-flags";
+import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { useThemeContext } from "@/app/theme-context";
@@ -247,8 +249,9 @@ function Sidebar({
 
 /** Page chrome lives below persistent chat and phone providers. */
 export default function MonitorShell({ children }: { children: ReactNode }) {
-  const { instance, user, signOut, impersonating } = useContext(AuthContext);
+  const { instance, user, signOut, impersonating, token } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
+  const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
   const { theme, profile } = useThemeContext();
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
@@ -272,8 +275,8 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     ? navigationSettings.preferences
     : defaultNavigationPreferences;
   const catalog = useMemo(
-    () => getNavigationItems(parameters, user?.NIVEL, instance),
-    [parameters, user?.NIVEL, instance],
+    () => getNavigationItems(parameters, user?.NIVEL, instance, triageDelegated),
+    [parameters, user?.NIVEL, instance, triageDelegated],
   );
   const items = useMemo(() => visibleNavigation(catalog, preferences), [catalog, preferences]);
   const activePath = useMemo(

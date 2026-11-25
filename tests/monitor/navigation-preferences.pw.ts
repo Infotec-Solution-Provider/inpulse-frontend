@@ -217,6 +217,24 @@ test("updates the open compact submenu when another tab saves a preference", asy
   await expect(page.getByRole("menuitem", { name: "Enviar", exact: true })).toBeVisible();
 });
 
+test("keeps overflow inside the list without making the dialog itself scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 650 });
+  await open(page);
+  await trigger(page).click();
+  const dialog = editor(page);
+  const outerOverflow = () =>
+    dialog.evaluate((el) => ({
+      horizontal: el.scrollWidth - el.clientWidth,
+      vertical: el.scrollHeight - el.clientHeight,
+    }));
+  await expect.poll(outerOverflow).toEqual({ horizontal: 0, vertical: 0 });
+  await dialog.getByRole("button", { name: "Editar submenu Comunicação" }).click();
+  await dialog.getByRole("button", { name: "Editar submenu Email" }).click();
+  await expect.poll(outerOverflow).toEqual({ horizontal: 0, vertical: 0 });
+});
+
 test.describe("mobile navigation", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
