@@ -107,9 +107,12 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
 
   await themeButton(page).click();
   const menu = page.getByRole("menu", { name: "Aparência" });
-  const old = menu.getByRole("menuitemradio", { name: "in.pulse Old", exact: true });
-  await expect(old).toBeInViewport();
-  await old.click();
+  await expect(menu.getByRole("menuitemradio")).toHaveText([
+    "Claro", "Escuro", "Sistema", "New", "Classic", "Legacy", "Atlantic", "Pinky",
+  ]);
+  const legacy = menu.getByRole("menuitemradio", { name: "Legacy", exact: true });
+  await expect(legacy).toBeInViewport();
+  await legacy.click();
   await expectPalette(page, "old", "light");
   await chooseTheme(page, "Escuro");
   await expectPalette(page, "old", "dark");
@@ -120,7 +123,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await page.reload();
   await expectPalette(page, "old", "dark");
   await themeButton(page).click();
-  await expect(old).toHaveAttribute("aria-checked", "true");
+  await expect(legacy).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio", { name: "Escuro", exact: true })).toHaveAttribute(
     "aria-checked",
     "true",
@@ -136,10 +139,18 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await setupTelephony(otherTab);
   await expectPalette(otherTab, "old", "dark");
   await themeButton(otherTab).click();
-  await otherTab.getByRole("menuitemradio", { name: "Clássico índigo", exact: true }).click();
+  await otherTab.getByRole("menuitemradio", { name: "Classic", exact: true }).click();
   await expectPalette(otherTab, "classic", "dark");
   await expectPalette(page, "classic", "dark");
   await otherTab.close();
+
+  await themeButton(page).click();
+  await menu.getByRole("menuitemradio", { name: "Pinky", exact: true }).click();
+  await expectPalette(page, "pinky", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expectPalette(page, "pinky", "light");
+  await page.reload();
+  await expectPalette(page, "pinky", "light");
 });
 
 test("lateral preserva 240 ou 64px e isola a preferência por usuário e tenant", async ({

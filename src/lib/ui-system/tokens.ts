@@ -50,10 +50,11 @@ type UiColors = { [Role in keyof (typeof uiPalette)["light"]]: string };
 export const DEFAULT_UI_THEME_PROFILE = "current";
 
 export const UI_THEME_PROFILES = {
-  current: { label: "in.pulse atual" },
-  classic: { label: "Clássico índigo" },
-  old: { label: "in.pulse Old" },
-  atlantic: { label: "Atlântico" },
+  current: { label: "New" },
+  classic: { label: "Classic" },
+  old: { label: "Legacy" },
+  atlantic: { label: "Atlantic" },
+  pinky: { label: "Pinky" },
 } as const;
 
 export type UiThemeProfile = keyof typeof UI_THEME_PROFILES;
@@ -147,6 +148,35 @@ const profileColors: Record<
       accentSoft: "#173e36",
       onAccent: "#0b3027",
       focus: "#77ddc6",
+    },
+  },
+  pinky: {
+    light: {
+      bg: "#fff5f8",
+      surfaceMuted: "#faeaf0",
+      pressed: "#f2dce6",
+      borderSubtle: "#f3e1e8",
+      border: "#e7cdd9",
+      text: "#311522",
+      muted: "#6d4659",
+      accent: "#a61b58",
+      accentSoft: "#fbe3ee",
+      focus: "#a61b58",
+    },
+    dark: {
+      bg: "#201219",
+      surface: "#2b1924",
+      surfaceMuted: "#372333",
+      surfaceRaised: "#372333",
+      pressed: "#462d3e",
+      borderSubtle: "#462d3e",
+      border: "#64445a",
+      text: "#fff1f7",
+      muted: "#d5afc1",
+      accent: "#ffa9cf",
+      accentSoft: "#4c233b",
+      onAccent: "#3b1228",
+      focus: "#ffa9cf",
     },
   },
 };
