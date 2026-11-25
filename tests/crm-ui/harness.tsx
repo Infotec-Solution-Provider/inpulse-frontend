@@ -9,6 +9,7 @@ import CustomersPage from "../../src/app/(private)/[instance]/(cruds)/customers/
 import SegmentPage from "../../src/app/(private)/[instance]/(cruds)/customer-segments/page";
 import UserCatalog from "../../src/lib/components/crm-user-catalog-management";
 import UsersProvider from "../../src/app/(private)/[instance]/(cruds)/users/users-context";
+import ChangelogPage from "../../src/app/(private)/[instance]/changelog/page";
 import UsersPage from "../../src/app/(private)/[instance]/(cruds)/users/page";
 import CustomerManagement from "../../src/lib/components/crm-customer-management";
 import { CrmLeaveGuardProvider } from "../../src/lib/ui-system/leave-guard";
@@ -42,6 +43,8 @@ function Harness() {
   });
   const content = path.endsWith("/customers") ? (
     <CustomersPage />
+  ) : path.endsWith("/changelog") ? (
+    <ChangelogPage />
   ) : path.endsWith("/users") ? (
     <UsersProvider key={`${tenant}:${actor}`}>
       <UsersPage />

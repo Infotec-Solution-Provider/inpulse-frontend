@@ -361,6 +361,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "crm-imports",
     "crm-administration",
     "operational-log",
+    "changelog",
     "crm-satisfaction",
     "customer-segments",
     "crm-catalogs",

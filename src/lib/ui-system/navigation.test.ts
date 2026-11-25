@@ -34,6 +34,11 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("uses the CRM design shell for the administrator-only changelog", () => {
+    expect(isModernCrmPath("/homolog/changelog")).toBe(true);
+    expect(routes(UserRole.ADMIN)).toContain("/changelog");
+    expect(routes(UserRole.ACTIVE)).not.toContain("/changelog");
+  });
   it("offers the operational log to administrators", () => {
     expect(routes(UserRole.ADMIN)).toContain("/operational-log");
     expect(routes(UserRole.EXTERNAL)).not.toContain("/operational-log");
