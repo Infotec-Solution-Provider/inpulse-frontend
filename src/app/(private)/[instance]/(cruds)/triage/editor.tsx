@@ -253,8 +253,8 @@ export function Editor({
           )}
           <p>
             {intent.kind === "pause"
-              ? "Novas conversas voltarão ao atendimento anterior do canal."
-              : "O bot assumirá novas entradas deste número, incluindo a saudação, a escolha de setor e a triagem antes da IA."}{" "}
+              ? "Os fluxos e gatilhos deste canal deixarão de iniciar o bot."
+              : "Esta versão ficará disponível para os fluxos e gatilhos configurados para este canal. Defina quando iniciar o bot em Fluxos de mensagens."}{" "}
             Conversas em andamento continuam na versão em que começaram.
           </p>
           <div className={s.actions}>

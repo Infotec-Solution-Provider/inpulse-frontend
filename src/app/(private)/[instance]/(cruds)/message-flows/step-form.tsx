@@ -199,6 +199,7 @@ export function StepForm({
   onChange,
   operators: users,
   wallets,
+  bots,
   onInvalid,
 }: {
   step: StudioStep;
@@ -206,6 +207,7 @@ export function StepForm({
   onChange: (s: StudioStep) => void;
   operators: Operator[];
   wallets: NamedItem[];
+  bots: NamedItem[];
   onInvalid: (invalid: boolean) => void;
 }) {
   const cfg = step.config || {},
@@ -242,10 +244,20 @@ export function StepForm({
         value={typeof target === "number" ? target : ""}
         onChange={(e) => change(e.target.value ? Number(e.target.value) : null)}
       >
-        <option value="">Sem conexão explícita</option>
+        <option value="">
+          {step.type === "START_BOT"
+            ? "Selecione a etapa de contingência"
+            : "Sem conexão explícita"}
+        </option>
         <OptionList
           value={target}
-          items={sorted(steps).map((s) => ({ id: s.stepNumber, name: stepName(s) }))}
+          items={sorted(steps)
+            .filter(
+              (s) =>
+                step.type !== "START_BOT" ||
+                (s.stepNumber !== step.stepNumber && s.enabled !== false),
+            )
+            .map((s) => ({ id: s.stepNumber, name: stepName(s) }))}
         />
       </select>
     </Field>
@@ -381,6 +393,24 @@ export function StepForm({
         </>
       )}
       {step.type === "CHECK_USER_ONLINE" && text("userIdField", "Campo com o operador")}
+      {step.type === "START_BOT" && (
+        <>
+          <Field label="Bot publicado">
+            <select
+              value={typeof cfg.botId === "number" ? cfg.botId : ""}
+              onChange={(e) => set("botId", e.target.value ? Number(e.target.value) : undefined)}
+            >
+              <option value="">Selecione um bot</option>
+              <OptionList items={bots} value={cfg.botId} />
+            </select>
+          </Field>
+          <small>
+            {bots.length
+              ? "Ao iniciar o bot, o fluxo entrega a conversa à versão publicada no canal."
+              : "Nenhum bot publicado disponível neste setor."}
+          </small>
+        </>
+      )}
 
       {step.type === "SEND_TO_SECTOR_USER" && bool("preferAdmin", "Priorizar administrador")}
       {step.type === "ASSIGN" && text("systemMessage", "Mensagem de sistema")}
@@ -397,9 +427,14 @@ export function StepForm({
       )}
       <fieldset>
         <legend>Conexões</legend>
-        {link("Próxima etapa", step.nextStepId, (n) => onChange({ ...step, nextStepId: n }))}
-        {link("Etapa de contingência", step.fallbackStepId, (n) =>
-          onChange({ ...step, fallbackStepId: n }),
+        {step.type !== "START_BOT" &&
+          link("Próxima etapa", step.nextStepId, (n) => onChange({ ...step, nextStepId: n }))}
+        {link(
+          step.type === "START_BOT"
+            ? "Se o bot estiver indisponível (obrigatório)"
+            : "Etapa de contingência",
+          step.fallbackStepId,
+          (n) => onChange({ ...step, fallbackStepId: n }),
         )}
         {["CONDITION", "CHECK_USER_ONLINE"].includes(step.type) && (
           <>

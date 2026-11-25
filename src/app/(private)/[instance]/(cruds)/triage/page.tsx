@@ -18,7 +18,7 @@ export default function TriagePage() {
   return (
     <CrmPage
       title="Bots de atendimento"
-      description="Configure a triagem na entrada de cada número de WhatsApp."
+      description="Configure a conversa do bot de cada número de WhatsApp. Os acionamentos são definidos em Fluxos de mensagens."
     >
       <Channels key={`${instance}:${user.CODIGO}`} token={token} />
     </CrmPage>

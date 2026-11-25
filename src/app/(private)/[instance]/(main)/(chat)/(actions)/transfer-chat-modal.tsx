@@ -1,6 +1,7 @@
 import { Alert, Button, IconButton, MenuItem, TextField } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { AppContext } from "../../../app-context";
 import { WhatsappContext } from "../../../whatsapp-context";
 import { InternalChatContext } from "../../../internal-context";
@@ -15,29 +16,44 @@ interface TransferChatModalProps {
 export default function TransferChatModal({ chatId, onSuccess }: TransferChatModalProps = {}) {
   const scope = useChatActionScope();
   const { closeModal } = useContext(AppContext);
-  const { currentChat, transferAttendance, tenantPolicy } = useContext(WhatsappContext);
+  const { currentChat, transferAttendance, transferToSector, tenantPolicy, parameters, wppApi } = useContext(WhatsappContext);
   const { users } = useContext(InternalChatContext);
 
   const [selectedUser, setSelectedUser] = useState<number | null>(null);
+  const [targetId] = useState(chatId ?? currentChat?.id);
+  const [destination, setDestination] = useState<"user" | "sector">("user");
+  const [sectors, setSectors] = useState<{ id: number; name: string }[]>([]);
+  const [selectedSector, setSelectedSector] = useState<number | null>(null);
+  const canChooseSector = scope.valid && tenantPolicy?.canTransferAttendance !== false && isFeatureEnabled(parameters, FEATURE_FLAGS.triage);
+  useEffect(() => {
+    if (!canChooseSector || !targetId) return;
+    const ctl = new AbortController();
+    void wppApi.current.transferSectors(targetId, ctl.signal)
+      .then((items) => { if (!ctl.signal.aborted) setSectors(items); })
+      .catch(() => { if (!ctl.signal.aborted) setSectors([]); });
+    return () => ctl.abort();
+  }, [canChooseSector, targetId, wppApi]);
+  const toSector = canChooseSector && destination === "sector";
+  const ready = toSector ? sectors.some((s) => s.id === selectedSector) : selectedUser !== null && canTransferTo(tenantPolicy, selectedUser);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
 
   const handleTransfer = async () => {
-    const targetId = chatId ?? currentChat?.id;
-    if (!selectedUser || !targetId || submitting.current || !scope.isActive() || !canTransferTo(tenantPolicy, selectedUser)) return;
+    if (!ready || !targetId || submitting.current || !scope.isActive()) return;
     submitting.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
-      await transferAttendance(targetId, selectedUser);
+      if (toSector && selectedSector !== null) await transferToSector(targetId, selectedSector);
+      else if (selectedUser !== null) await transferAttendance(targetId, selectedUser);
       if (!scope.isActive()) return;
       closeModal();
       onSuccess?.();
     } catch {
       if (scope.isActive())
         setError(
-          "Não foi possível confirmar a transferência. Confira o atendente da conversa antes de tentar novamente.",
+          "Não foi possível confirmar a transferência. Confira o destino da conversa antes de tentar novamente.",
         );
     } finally {
       submitting.current = false;
@@ -64,7 +80,15 @@ export default function TransferChatModal({ chatId, onSuccess }: TransferChatMod
       </header>
       <form className="flex flex-col gap-6">
         {error && <Alert severity="error">{error}</Alert>}
-        <TextField
+        {canChooseSector && sectors.length > 0 && <TextField select label="Tipo de destino" value={destination} disabled={isSubmitting}
+          onChange={(e) => { setError(null); setDestination(e.target.value as "user" | "sector"); }}>
+          <MenuItem value="user">Atendente</MenuItem><MenuItem value="sector">Fila do setor</MenuItem>
+        </TextField>}
+        {toSector ? <TextField select required label="Setor de destino" value={selectedSector ?? ""} disabled={isSubmitting}
+          helperText="O atendimento ficará disponível para o setor. Seus gatilhos de transferência poderão iniciar um bot."
+          onChange={(e) => setSelectedSector(Number(e.target.value))}>
+          {sectors.map((s) => <MenuItem key={s.id} value={s.id}>{s.name}</MenuItem>)}
+        </TextField> : <TextField
           select
           label="Usuário"
           required
@@ -97,7 +121,7 @@ export default function TransferChatModal({ chatId, onSuccess }: TransferChatMod
               {user.NOME_EXIBICAO || user.NOME}
             </MenuItem>
           ))}
-        </TextField>
+        </TextField>}
         <div className="flex items-center justify-end gap-2">
           <Button
             type="button"
@@ -114,7 +138,7 @@ export default function TransferChatModal({ chatId, onSuccess }: TransferChatMod
             variant="contained"
             color="primary"
             className="w-32"
-            disabled={!selectedUser || isSubmitting || !canTransferTo(tenantPolicy, selectedUser)}
+            disabled={!ready || isSubmitting}
             onClick={handleTransfer}
           >
             {isSubmitting ? "Transferindo..." : "Transferir"}

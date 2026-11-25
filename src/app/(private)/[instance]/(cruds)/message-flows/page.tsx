@@ -44,6 +44,7 @@ export default function MessageFlowsPage() {
       <Workspace
         key={instance + ":" + user.CODIGO}
         token={token}
+        botsEnabled={isFeatureEnabled(parameters, FEATURE_FLAGS.triage)}
         sectors={sectors || []}
         operators={operators}
         crmByWhatsapp={namespace.crmByWhatsapp}
@@ -54,11 +55,13 @@ export default function MessageFlowsPage() {
 
 function Workspace({
   token,
+  botsEnabled,
   sectors,
   operators,
   crmByWhatsapp,
 }: {
   token: string;
+  botsEnabled: boolean;
   sectors: NamedItem[];
   operators: (Operator & { sector: number })[];
   crmByWhatsapp: ReadonlyMap<number, number>;
@@ -92,6 +95,7 @@ function Workspace({
         <StudioLibrary
           key={sector.id}
           api={api}
+          botsEnabled={botsEnabled}
           sector={sector}
           users={operators.filter((u) => u.sector === (crmByWhatsapp.get(sector.id) ?? sector.id))}
           onDirty={setDirty}

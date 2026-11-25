@@ -21,6 +21,43 @@
   border-bottom: 1px solid var(--fs-border);
   padding-bottom: 16px;
 }
+.fs-trigger-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+.fs-trigger-options {
+  display: grid;
+  gap: 16px;
+}
+.fs-trigger-option label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.fs-trigger-option input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  flex: none;
+}
+.fs-trigger-option small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.fs-trigger-keywords {
+  margin: 8px 0 0 24px;
+}
+.fs-trigger-simulator {
+  padding: 12px;
+  border: 1px solid var(--fs-border, #9da9b8);
+  border-radius: 6px;
+}
 .fs-sector .fs-field {
   width: min(100%, 360px);
 }

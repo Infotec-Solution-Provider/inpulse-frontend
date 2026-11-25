@@ -11,6 +11,7 @@ import { ArrowLeft, Check, Copy, GitBranch, Pencil, Play, Plus, Save } from "luc
 import { useEffect, useRef, useState } from "react";
 import type {
   Definition,
+  BotTriggers,
   FlowLibrary,
   NamedItem,
   Operator,
@@ -22,6 +23,7 @@ import { Field } from "./step-form";
 import { changedSteps } from "./step-model";
 import FlowEditor from "./flow-editor";
 import Simulator from "./simulator";
+import TriggerDialog, { botLabel } from "./trigger-dialog";
 
 import { errorMessage, errorResponse, validationMessage } from "./validation-message";
 interface Working {
@@ -32,11 +34,13 @@ interface Working {
 const copy = (d: Definition): Definition => ({ name: d.name, steps: structuredClone(d.steps) });
 export default function StudioLibrary({
   api,
+  botsEnabled,
   sector,
   users,
   onDirty,
 }: {
   api: StudioApi;
+  botsEnabled: boolean;
   sector: NamedItem;
   users: Operator[];
   onDirty: (dirty: boolean) => void;
@@ -55,6 +59,24 @@ export default function StudioLibrary({
   const [validation, validate] = useState<{ valid: boolean; errors: string[] } | null>(null);
   const [wallets, setWallets] = useState<NamedItem[]>([]),
     [walletError, setWalletError] = useState(false);
+  const [botSettings, setBotSettings] = useState<BotTriggers | null>(null);
+  const [editingTriggers, setEditingTriggers] = useState(false);
+  const [botError, setBotError] = useState("");
+  const [botReload, reloadBots] = useState(0);
+  useEffect(() => {
+    if (!botsEnabled) return;
+    const ctl = new AbortController();
+    setBotError("");
+    void api
+      .botTriggers(ctl.signal)
+      .then((settings) => {
+        if (!ctl.signal.aborted) setBotSettings(settings);
+      })
+      .catch((e) => {
+        if (!ctl.signal.aborted) setBotError(errorMessage(e));
+      });
+    return () => ctl.abort();
+  }, [api, botsEnabled, botReload]);
   const [generation, setGeneration] = useState(0),
     [walletReload, reloadWallets] = useState(0);
   const [editorKey, setEditorKey] = useState(0),
@@ -241,11 +263,24 @@ export default function StudioLibrary({
   return (
     <div className="fs-library">
       {alerts}
+      {botsEnabled && botError && (
+        <Alert
+          severity="warning"
+          action={<Button onClick={() => reloadBots((n) => n + 1)}>Tentar novamente</Button>}
+        >
+          Falha ao carregar os gatilhos e os bots deste setor. {botError}
+        </Alert>
+      )}
       {editor ? (
         simulating ? (
           <Simulator
             api={api}
             users={users}
+            channels={
+              botsEnabled && botSettings
+                ? botSettings.bots.map((b) => ({ id: b.channelId, name: b.channelName }))
+                : []
+            }
             onClose={() => simulate(false)}
             choices={[
               {
@@ -373,9 +408,14 @@ export default function StudioLibrary({
               <FlowEditor
                 key={editorKey}
                 steps={editor.definition.steps}
-                types={library.stepTypes}
+                types={library.stepTypes.filter((type) => type !== "START_BOT" || botsEnabled)}
                 users={users}
                 wallets={wallets}
+                bots={
+                  botsEnabled && botSettings
+                    ? botSettings.bots.map((b) => ({ id: b.botId, name: botLabel(b) }))
+                    : []
+                }
                 onInvalid={setInvalidEntry}
                 onChange={(steps) => edit({ ...editor.definition, steps })}
               />
@@ -415,6 +455,22 @@ export default function StudioLibrary({
               </Button>
             </div>
           </section>
+          {botsEnabled && botSettings && (
+            <section className="fs-panel fs-trigger-summary" aria-label="Gatilhos do setor">
+              <div>
+                <h3>Gatilhos de bot</h3>
+                <p>
+                  {botSettings.rules.length === 1
+                    ? "1 gatilho configurado"
+                    : botSettings.rules.length + " gatilhos configurados"}{" "}
+                  em {sector.name}.
+                </p>
+              </div>
+              <Button variant="outlined" onClick={() => setEditingTriggers(true)}>
+                Configurar gatilhos
+              </Button>
+            </section>
+          )}
           <div className="fs-section-title">
             <div>
               <h2>Biblioteca de fluxos</h2>
@@ -478,6 +534,15 @@ export default function StudioLibrary({
             </ul>
           )}
         </>
+      )}
+      {botsEnabled && editingTriggers && botSettings && (
+        <TriggerDialog
+          initial={botSettings}
+          api={api}
+          sectorName={sector.name}
+          onSaved={setBotSettings}
+          onClose={() => setEditingTriggers(false)}
+        />
       )}
       <Dialog
         open={!!duplicate}

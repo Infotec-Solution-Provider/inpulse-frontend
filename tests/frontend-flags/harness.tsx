@@ -6,6 +6,7 @@ import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history
 import ModuleRouteGate from "../../src/lib/components/module-route-gate";
 import MetaPage from "../../src/app/(private)/[instance]/(cruds)/meta/page";
 import MessageFlowsPage from "../../src/app/(private)/[instance]/(cruds)/message-flows/page";
+import { useManualBot } from "../../src/app/(private)/[instance]/(main)/(chat)/(actions)/manual-bot";
 import SendTemplateModal, { type SendTemplateData } from "../../src/lib/components/send-template-modal";
 import { CrmLeaveGuardProvider, useCrmLeaveGuard } from "../../src/lib/ui-system/leave-guard";
 import "./doubles";
@@ -14,6 +15,12 @@ function Probe() {
   (window as any).flagTest.state.renders++;
   useEffect(() => { (window as any).flagTest.state.effects++; }, []);
   return <p>Módulo montado</p>;
+}
+function ManualAction() {
+  const [chatId, select] = useState(51);
+  const action = useManualBot("fixture-token", 33, chatId, "7/23//");
+  return <><button onClick={() => select(52)}>Trocar atendimento</button>
+    {action.available && <button onClick={action.open}>Abrir início manual</button>}{action.dialog}</>;
 }
 function Draft() {
   const [value, setValue] = useState("");
@@ -36,6 +43,7 @@ function SendTemplate() {
 const mode = new URLSearchParams(location.search).get("mode");
 createRoot(document.getElementById("root")!).render(
   mode === "message-flows" ? <ModuleRouteGate><MessageFlowsPage /></ModuleRouteGate> :
+  mode === "manual-bot" ? <ManualAction /> :
   mode === "meta" ? <MetaPage /> :
   mode === "send-template" ? <SendTemplate /> :
   mode === "history" ? <History /> :

@@ -11,6 +11,7 @@ export default function FlowEditor({
   types,
   users,
   wallets,
+  bots,
   onChange,
   onInvalid,
 }: {
@@ -18,6 +19,7 @@ export default function FlowEditor({
   types: string[];
   users: Operator[];
   wallets: NamedItem[];
+  bots: NamedItem[];
   onChange: (steps: StudioStep[]) => void;
   onInvalid: (invalid: boolean) => void;
 }) {
@@ -121,6 +123,7 @@ export default function FlowEditor({
                 steps={steps}
                 operators={users}
                 wallets={wallets}
+                bots={bots}
                 onInvalid={onInvalid}
                 onChange={(changed) =>
                   onChange(steps.map((s) => (s.stepNumber === step.stepNumber ? changed : s)))

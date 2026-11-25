@@ -66,6 +66,7 @@ const whatsapp = {
       ? resolveFeatureParameters("homolog", {})
       : { feature_telephony_monitoring_enabled: monitorQuery.has("telephony-off") ? "false" : "true" }),
     ...(monitorQuery.has("meta-navigation") ? { feature_meta_management_enabled: "true" } : {}),
+    ...(monitorQuery.has("bot-transfer") ? { enable_whatsapp_triage: "true" } : {}),
     ...(monitorQuery.has("menu-sections")
       ? {
           feature_mass_messages_enabled: "true",
@@ -87,7 +88,11 @@ const whatsapp = {
   isReadOnlyMode: false,
   finishChat: (id: number) => pendingAction("finish", id),
   transferAttendance: (id: number) => pendingAction("transfer", id),
-  wppApi: { current: { getResults: async () => [{ id: 1, name: "Concluído" }] } },
+  transferToSector: (id: number, sectorId: number) => pendingAction("transfer-sector/" + sectorId, id),
+  wppApi: { current: {
+    getResults: async () => [{ id: 1, name: "Concluído" }],
+    transferSectors: async () => [{ id: 8, name: "Suporte" }],
+  } },
 };
 export const WhatsappContext = createContext(whatsapp);
 export const useWhatsappContext = () => useContext(WhatsappContext);

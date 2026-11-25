@@ -12,6 +12,7 @@ export const titles: Record<string, string> = {
   ROUTER: "Escolher caminho por valor",
   QUERY: "Identificar cliente",
   AI_AGENT: "Acionar agente de IA",
+  START_BOT: "Iniciar bot",
 };
 export const isLegacyQuery = (s: StudioStep) =>
   s.type === "QUERY" && typeof s.config?.query === "string";
@@ -56,8 +57,8 @@ export function edgesOf(step: StudioStep) {
       for (const [name, target] of Object.entries(c.routes)) edge(name, target);
     }
     edge("Padrão", c.defaultRoute ?? step.nextStepId);
-  } else edge("Seguinte", step.nextStepId);
-  edge("Contingência", step.fallbackStepId);
+  } else if (step.type !== "START_BOT") edge("Seguinte", step.nextStepId);
+  edge(step.type === "START_BOT" ? "Bot indisponível" : "Contingência", step.fallbackStepId);
   return edges;
 }
 export function remapSteps(steps: StudioStep[], map: ReadonlyMap<number, number>): StudioStep[] {
