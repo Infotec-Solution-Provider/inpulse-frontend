@@ -44,6 +44,62 @@ async function noOverflow(page: Page) {
     .toBe(true);
 }
 
+test("attendance columns redistribute space and remember pointer and keyboard adjustments", async ({ page }) => {
+  const errors = await open(page, 1440, 900, "?integrated-fixture");
+  const area = page.getByRole("region", { name: "Área de atendimento", exact: true });
+  const navigation = page.locator("#attendance-navigation");
+  const chat = page.getByRole("region", { name: "Conversa com Ana Souza", exact: true });
+  const details = page.getByRole("complementary", { name: "Dados do atendimento", exact: true });
+  const navigationDivider = page.getByRole("separator", { name: "Redimensionar navegação", exact: true });
+  const detailsDivider = page.getByRole("separator", { name: "Redimensionar ligação e cliente", exact: true });
+
+  await selectIntegratedAttendance(page);
+  await selectAna(page);
+  await expect(detailsDivider).toBeVisible();
+  const defaults = await area.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const workspace = element.querySelector(".attendance-workspace")!;
+    const width = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const navigation = Math.min(312, Math.max(278, width * 0.23));
+    const details = 258;
+    const conversation = width - navigation - details -
+      parseFloat(style.columnGap) - parseFloat(getComputedStyle(workspace).columnGap);
+    return { navigation, conversation, details };
+  });
+  const leftBefore = (await navigation.boundingBox())!.width;
+  const rightBefore = (await details.boundingBox())!.width;
+  expect(leftBefore).toBeCloseTo(defaults.navigation + defaults.conversation * 0.15, 0);
+  expect(rightBefore).toBeCloseTo(defaults.details + defaults.conversation * 0.15, 0);
+  expect((await chat.boundingBox())!.width).toBeCloseTo(defaults.conversation * 0.7, 0);
+
+  const handle = (await navigationDivider.boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y, { steps: 5 });
+  await expect.poll(async () => (await navigation.boundingBox())!.width).toBeCloseTo(leftBefore + 30, 0);
+  await page.mouse.up();
+  await detailsDivider.press("ArrowLeft");
+  await expect.poll(async () => (await details.boundingBox())!.width).toBeCloseTo(rightBefore + 16, 0);
+  await noOverflow(page);
+
+  await page.reload();
+  await selectAna(page);
+  await expect.poll(async () => (await navigation.boundingBox())!.width).toBeCloseTo(leftBefore + 30, 0);
+  await expect.poll(async () => (await details.boundingBox())!.width).toBeCloseTo(rightBefore + 16, 0);
+  await detailsDivider.press("End");
+  await expect.poll(async () => (await chat.boundingBox())!.width).toBeCloseTo(300, 0);
+  await noOverflow(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(navigationDivider).toBeHidden();
+  await expect(detailsDivider).toBeHidden();
+  await expect(draft(page)).toBeInViewport();
+  await noOverflow(page);
+  expect(errors).toEqual([]);
+});
+
 test("transfer and finish use accessible icons in the conversation header", async ({ page }) => {
   await open(page);
   await selectAna(page);
@@ -365,7 +421,7 @@ for (const { device, width, height } of [
       if (customerPanelWidth !== null) {
         expect(geometry.width).toBeGreaterThan(customerPanelWidth);
         expect(geometry.width).toBeGreaterThanOrEqual(300);
-        expect((await details.boundingBox())!.width).toBeLessThanOrEqual(360);
+        expect((await details.boundingBox())!.width).toBeGreaterThan(360);
       } else {
         expect(geometry.width).toBeLessThanOrEqual(width);
       }

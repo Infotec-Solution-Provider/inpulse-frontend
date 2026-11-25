@@ -13,6 +13,8 @@ import { useTelephony } from "@/lib/telephony/telephony-provider";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { useAttendanceView } from "./attendance-view";
 import { AttendanceViewMenu } from "./attendance-view-menu";
+import { AttendancePanelDivider } from "./attendance-panel-divider";
+import { useAttendancePanelWidths } from "./attendance-panel-widths";
 import { useIntegratedCallHistory } from "./integrated-call-history";
 import { IntegratedCustomer } from "./integrated-customer";
 import IntegratedCallContact, { hasWhatsappLookup } from "./integrated-call-contact";
@@ -84,6 +86,15 @@ export default function Home() {
   const showAppointment = activeAppointment !== null;
   const showWorkspace = !!currentChat || showAppointment;
   const whatsappChat = currentChat?.chatType === "wpp" ? currentChat : null;
+  const detailsVisible = integrated && (showAppointment || (!!whatsappChat && customerOpen));
+  const { areaRef, navigation, details, previewWidth, saveWidth, cancelResize } =
+    useAttendancePanelWidths({
+      instance,
+      userId: user?.CODIGO,
+      integrated,
+      detailsVisible,
+      appointment: showAppointment,
+    });
   const dockCall = integrated && phone.busy;
   const dockInQueue = mobile && !showWorkspace;
   const canOpenDialer = integrated && mobile && !dockCall;
@@ -165,11 +176,16 @@ export default function Home() {
 
   return (
     <section
+      ref={areaRef}
       aria-label="Área de atendimento"
       className={`ip-attendance ${showWorkspace ? "chat-open" : ""}`}
       data-attendance-view={integrated ? "integrated" : "classic"}
+      style={{
+        "--attendance-navigation-width": navigation && `${navigation.width}px`,
+        "--attendance-details-width": details && `${details.width}px`,
+      } as React.CSSProperties}
     >
-      <div className={`chats-menu min-h-0 ${showWorkspace ? "hidden" : "block"} md:block`}>
+      <div id="attendance-navigation" className={`chats-menu min-h-0 min-w-0 ${showWorkspace ? "hidden" : "block"} md:block`}>
         <div className="attendance-queue-stack">
           {dockInQueue && callBar}
           <ChatsMenu
@@ -194,6 +210,17 @@ export default function Home() {
             onAppointmentFinished={refreshHistory}
           />
         </div>
+        {navigation && (
+          <AttendancePanelDivider
+            {...navigation}
+            label="Redimensionar navegação"
+            controls="attendance-navigation"
+            edge="right"
+            onPreview={(width) => previewWidth("navigation", width)}
+            onSave={(width) => saveWidth("navigation", width)}
+            onCancel={cancelResize}
+          />
+        )}
       </div>
       <div
         className={`chat-panel-container min-h-0 min-w-0 overflow-hidden ${showWorkspace ? "flex" : "hidden"} h-full flex-col md:flex`}
@@ -285,10 +312,22 @@ export default function Home() {
               />
             )}
           </div>
+          {details && (
+            <AttendancePanelDivider
+              {...details}
+              label="Redimensionar ligação e cliente"
+              controls="attendance-details"
+              edge="left"
+              onPreview={(width) => previewWidth("details", width)}
+              onSave={(width) => saveWidth("details", width)}
+              onCancel={cancelResize}
+            />
+          )}
           <aside
+            id="attendance-details"
             className="attendance-integrated-details"
             aria-label="Dados do atendimento"
-            hidden={!integrated || (!showAppointment && (!whatsappChat || !customerOpen))}
+            hidden={!detailsVisible}
             data-appointment-open={showAppointment}
           >
             {mobile && !currentChat && showAppointment && viewOptions && (

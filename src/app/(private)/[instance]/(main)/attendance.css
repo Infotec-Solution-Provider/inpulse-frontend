@@ -218,8 +218,9 @@
 }
 @media (min-width: 768px) {
   .ip-attendance {
-    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
-    gap: 12px;
+    --attendance-gap: 12px;
+    grid-template-columns: var(--attendance-navigation-width, 320px) minmax(0, 1fr);
+    gap: var(--attendance-gap);
     padding: 12px;
   }
   .ip-attendance-chat {
@@ -229,8 +230,8 @@
 }
 @media (min-width: 1440px) {
   .ip-attendance {
-    grid-template-columns: 344px minmax(0, 1fr);
-    gap: 16px;
+    --attendance-gap: 16px;
+    grid-template-columns: var(--attendance-navigation-width, 344px) minmax(0, 1fr);
     padding: 16px;
   }
 }
@@ -259,6 +260,45 @@
   height: 100%;
   min-height: 0;
   flex-direction: column;
+}
+.ip-attendance .chats-menu,
+.attendance-workspace {
+  position: relative;
+}
+.attendance-divider {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.attendance-divider[data-edge="right"] {
+  inset-inline-start: 100%;
+  width: var(--attendance-gap);
+}
+.attendance-divider[data-edge="left"] {
+  inset-inline-end: var(--attendance-details-width);
+  width: var(--attendance-column-gap);
+}
+.attendance-divider::before {
+  content: "";
+  width: 3px;
+  height: 40px;
+  border-radius: 3px;
+  background: var(--ip-muted);
+  opacity: 0.55;
+}
+.attendance-divider:is(:hover, :focus-visible)::before {
+  background: var(--ip-accent);
+  opacity: 1;
+}
+.attendance-divider:focus-visible {
+  outline: 2px solid var(--ip-accent);
+  outline-offset: -2px;
+  border-radius: 3px;
 }
 .ip-attendance .attendance-queue-stack > .attendance-sidebar {
   height: auto;
@@ -359,7 +399,7 @@
 }
 @media (min-width: 1140px) {
   .ip-attendance[data-attendance-view="integrated"] {
-    grid-template-columns: clamp(278px, 23%, 312px) minmax(0, 1fr);
+    grid-template-columns: var(--attendance-navigation-width, clamp(278px, 23%, 312px)) minmax(0, 1fr);
   }
   .ip-attendance[data-attendance-view="integrated"] .attendance-workspace {
     --attendance-column-gap: 10px;
@@ -367,14 +407,14 @@
     gap: var(--attendance-column-gap);
   }
   .attendance-integrated-details:not([hidden]) {
-    flex: 0 0 clamp(208px, 19vw, 258px);
+    flex: 0 0 var(--attendance-details-width, clamp(208px, 19vw, 258px));
     max-height: none;
   }
   .attendance-integrated-details[data-appointment-open="true"] {
     --attendance-chat-min-width: 300px;
-    flex-basis: min(
-      clamp(270px, 38%, 360px),
-      calc(100% - var(--attendance-chat-min-width) - var(--attendance-column-gap))
+    flex-basis: var(
+      --attendance-details-width,
+      min(clamp(270px, 38%, 360px), calc(100% - var(--attendance-chat-min-width) - var(--attendance-column-gap)))
     );
   }
 }
