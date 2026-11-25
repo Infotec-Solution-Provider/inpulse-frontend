@@ -4,9 +4,10 @@ import { AuthContext } from "@/app/auth-context";
 import { UserRole } from "@/lib/sdk-local";
 import { CrmPage, CrmToolbar } from "@/lib/ui-system/crm-components";
 import { UiIcon } from "@/lib/ui-system/icons";
-import { Alert, Chip } from "@mui/material";
+import { normalizeSearchText } from "@/lib/utils/normalize-search-text";
+import { Alert, Button, Chip, InputAdornment, TextField } from "@mui/material";
 import { Bug, Sparkles, TrendingUp } from "lucide-react";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { CHANGELOG_ENTRIES, type ChangelogCategory, type ChangelogEntry } from "./changelog-data";
 import "./changelog.css";
 
@@ -37,6 +38,8 @@ const dateFormat = new Intl.DateTimeFormat("pt-BR", {
 export default function ChangelogPage() {
   const { user } = useContext(AuthContext);
   const [category, setCategory] = useState<ChangelogCategory | "todos">("todos");
+  const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
 
   if (!user) {
     return (
@@ -56,9 +59,16 @@ export default function ChangelogPage() {
     );
   }
 
+  const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+  const visibleEntries = CHANGELOG_ENTRIES.filter((entry) => {
+    if (category !== "todos" && entry.category !== category) return false;
+    const text = normalizeSearchText(`${entry.title} ${entry.description}`);
+    return terms.every((term) => text.includes(term));
+  });
+  const resultCount = visibleEntries.length;
+  const resultLabel = resultCount === 1 ? "atualização encontrada" : "atualizações encontradas";
   const months = new Map<string, ChangelogEntry[]>();
-  for (const entry of CHANGELOG_ENTRIES) {
-    if (category !== "todos" && entry.category !== category) continue;
+  for (const entry of visibleEntries) {
     const month = entry.date.slice(0, 7);
     const entries = months.get(month);
     if (entries) entries.push(entry);
@@ -72,6 +82,25 @@ export default function ChangelogPage() {
         description="Acompanhe as entregas recentes do in.pulse."
       >
         <CrmToolbar>
+          <div className="ip-crud-search">
+            <TextField
+              size="small"
+              type="search"
+              label="Buscar nas novidades"
+              inputRef={searchInput}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <UiIcon name="search" scale="metadata" />
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </div>
           <div className="ip-changelog-filters" role="group" aria-label="Filtrar por categoria">
             {FILTERS.map((item) => (
               <Chip
@@ -86,8 +115,23 @@ export default function ChangelogPage() {
           </div>
         </CrmToolbar>
 
-        {months.size === 0 && (
-          <Alert severity="info">Nenhuma atualização encontrada nesta categoria.</Alert>
+        <p className="ip-changelog-results ip-muted" role="status">
+          {resultCount === 0 ? "Nenhuma atualização encontrada." : `${resultCount} ${resultLabel}`}
+        </p>
+
+        {resultCount === 0 && (
+          <div>
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setQuery("");
+                setCategory("todos");
+                searchInput.current?.focus();
+              }}
+            >
+              Limpar filtros
+            </Button>
+          </div>
         )}
 
         {[...months].map(([month, entries]) => (

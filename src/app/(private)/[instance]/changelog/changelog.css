@@ -58,3 +58,8 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.ip-changelog-results {
+  font-size: 13px;
+  margin: 0;
+}

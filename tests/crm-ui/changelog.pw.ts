@@ -35,6 +35,50 @@ test("administrators can browse recent and historical updates and filter by keyb
   await expect(dates).toHaveCount(published.length);
 });
 
+test("search finds terms across the title and description and combines them with the category", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tests/crm-ui/index.html");
+  await expect(page.getByRole("heading", { name: "Clientes", exact: true })).toBeVisible();
+  await page.evaluate(() => window.crmUiTest.navigate("/tenant-a/changelog"));
+
+  const main = page.getByRole("main");
+  const search = main.getByRole("searchbox", { name: "Buscar nas novidades" });
+  await expect(search).toBeVisible();
+  const articles = main.getByRole("article");
+  const initialCount = await articles.count();
+  await search.fill("  WHATSAPP   REACOES  ");
+  await expect.poll(() => articles.count()).toBeLessThan(initialCount);
+  const matchedCount = await articles.count();
+  expect(matchedCount).toBeGreaterThan(1);
+  await expect(main.getByRole("status")).toHaveText(`${matchedCount} atualizações encontradas`);
+  const newReaction = main.getByRole("heading", { name: "Reações em conversas individuais" });
+  const reactionFix = main.getByRole("heading", {
+    name: "Atualização das reações do WhatsApp oficial",
+  });
+  await expect(newReaction).toBeVisible();
+  await expect(reactionFix).toBeVisible();
+
+  const categories = main.getByRole("group", { name: "Filtrar por categoria" });
+  await categories.getByRole("button", { name: "Novidades" }).click();
+  await expect(reactionFix).toHaveCount(0);
+  await expect(newReaction).toBeVisible();
+  await expect(articles.getByText("Novidade", { exact: true })).toHaveCount(await articles.count());
+
+  await search.fill("item sem correspondencia");
+  await expect(main.getByRole("status")).toHaveText("Nenhuma atualização encontrada.");
+  await expect(articles).toHaveCount(0);
+  await main.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(search).toHaveValue("");
+  await expect(search).toBeFocused();
+  await expect(categories.getByRole("button", { name: "Todas" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(articles).toHaveCount(initialCount);
+});
+
 test("direct access keeps news entries hidden from other roles", async ({ page }) => {
   await page.goto("/tests/crm-ui/index.html");
   await expect(page.getByRole("heading", { name: "Clientes", exact: true })).toBeVisible();
@@ -44,6 +88,7 @@ test("direct access keeps news entries hidden from other roles", async ({ page }
   });
   await expect(page.getByText("Acesso restrito a administradores.")).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(page.getByRole("searchbox", { name: "Buscar nas novidades" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Novidades", exact: true })).toHaveCount(0);
 });
 

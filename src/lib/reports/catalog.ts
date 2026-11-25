@@ -1,7 +1,10 @@
+import { normalizeSearchText } from "@/lib/utils/normalize-search-text";
 import { attendanceReportPaths } from "./attendance-routes";
 import { canAccessCallOrder } from "./call-order-access";
 import { FEATURE_FLAGS as F, isFeatureEnabled } from "@/lib/feature-flags";
 import { UserRole } from "@/lib/sdk-local";
+
+export { normalizeSearchText as normalizeReportSearch };
 
 export const REPORT_CATEGORIES = [
   { id: "attendance", title: "Atendimento e WhatsApp" },
@@ -240,14 +243,6 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
   },
 ];
 
-export function normalizeReportSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-}
-
 export function availableReports(
   parameters: Record<string, string>,
   role: UserRole | null | undefined,
@@ -268,11 +263,11 @@ export function searchReports(
   query: string,
   category = "all",
 ) {
-  const terms = normalizeReportSearch(query).split(/\s+/).filter(Boolean);
+  const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
   return reports.filter((report) => {
     const categoryTitle =
       REPORT_CATEGORIES.find((item) => item.id === report.category)?.title ?? "";
-    const text = normalizeReportSearch(
+    const text = normalizeSearchText(
       [report.title, report.description, categoryTitle, ...report.keywords].join(" "),
     );
     return (
