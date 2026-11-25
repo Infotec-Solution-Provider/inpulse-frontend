@@ -152,7 +152,7 @@ export default function NewContactsView({ instance, active }: { instance: string
     const nextFilters = values as unknown as ContactFilters;
     const dates = nextPeriod === "custom" ? nextFilters : resolvePeriod(nextPeriod);
     if (validatePeriod(dates)) {
-      setDraftError("Esse preset tem um período inválido. Revise as datas para aplicar os filtros.");
+      setDraftError("Esse filtro rápido tem um período inválido. Revise as datas para aplicar os filtros.");
       setDraft({ ...nextFilters, ...resolvePeriod("current-month") });
       setDraftPeriod("custom");
       setDrawerOpen(true);

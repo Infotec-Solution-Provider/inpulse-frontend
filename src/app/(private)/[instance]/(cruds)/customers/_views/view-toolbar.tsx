@@ -2,12 +2,12 @@
 
 import {
   Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControlLabel, MenuItem, TextField,
+  FormControlLabel, ListItemIcon, Menu, MenuItem, TextField,
 } from "@mui/material";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { BookmarkPlus, BookmarkCheck, ChevronDown, ChevronRight, ChevronUp, Columns3, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CrmToolbar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
-import { EXPORT_LIMITS, exportCustomerView, readPresets, removePreset, savePreset, type ExportFormat } from "./api";
+import { EXPORT_LIMITS, exportCustomerView, readPresets, removePreset, savePreset, type ExportOptions } from "./api";
 import type { NamedView, SavedView, Sort, ViewDefinition } from "./model";
 
 interface Props {
@@ -24,8 +24,13 @@ interface Props {
 }
 
 const BUILT_IN_ID = "built-in";
-
-type PresetAction = "create" | "edit" | "delete";
+const PRESET_LOAD_ERROR = "Não foi possível carregar os filtros rápidos.";
+const PRESET_ACTION_LABELS = {
+  create: "Salvar como filtro rápido",
+  edit: "Atualizar filtro rápido",
+  delete: "Excluir filtro rápido",
+} as const;
+type PresetAction = keyof typeof PRESET_ACTION_LABELS;
 
 export default function ViewToolbar({
   instance, definition, columnLabels, sortFields, total, exportDisabled, builtIn, exportFilters,
@@ -44,6 +49,10 @@ export default function ViewToolbar({
   const [action, setAction] = useState<PresetAction>();
   const [name, setName] = useState("");
   const [dialogError, setDialogError] = useState("");
+  const [exportAnchor, setExportAnchor] = useState<HTMLButtonElement | null>(null);
+  const [choosingCsvFormat, setChoosingCsvFormat] = useState(false);
+  const exportMenuId = useId();
+  const presetDialogId = useId();
   const operation = useRef<AbortController | null>(null);
   const current = presets.find(({ id }) => id === selected);
   const effectiveSortFields = sortFields ?? Object.keys(columnLabels);
@@ -56,7 +65,7 @@ export default function ViewToolbar({
         if (!ctrl.signal.aborted) setPresets(items.filter((item) => item.view === definition.view));
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setError("Não foi possível carregar os presets da empresa.");
+        if (!ctrl.signal.aborted) setError(PRESET_LOAD_ERROR);
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoadingPresets(false);
@@ -105,26 +114,33 @@ export default function ViewToolbar({
         if (ctrl.signal.aborted) return;
         setPresets((items) => items.filter((item) => item.id !== current.id));
         setSelected("");
-        setNotice("Preset excluído.");
+        setNotice("Filtro rápido excluído.");
       } else {
         const saved = await savePreset(instance, { ...definition, name: name.trim() }, ctrl.signal, current && action === "edit" ? current.id : undefined);
         if (ctrl.signal.aborted) return;
         setPresets((items) => [...items.filter((item) => item.id !== saved.id), saved]);
         setSelected(saved.id);
-        setNotice("Preset salvo para a empresa.");
+        setNotice("Filtro rápido salvo.");
       }
       setAction(undefined);
     } catch (cause) {
-      if (!ctrl.signal.aborted) setDialogError(cause instanceof Error ? cause.message : "Falha ao alterar o preset.");
+      if (!ctrl.signal.aborted) setDialogError(cause instanceof Error ? cause.message : "Falha ao alterar o filtro rápido.");
     } finally {
       if (!ctrl.signal.aborted) setBusy(false);
     }
   }
 
-  async function download(format: ExportFormat) {
-    if (busy) return;
+  function closeExportMenu() {
+    setExportAnchor(null);
+    setChoosingCsvFormat(false);
+  }
+
+  async function download(options: ExportOptions) {
+    closeExportMenu();
+    if (busy || exportDisabled) return;
     setError("");
     setNotice("");
+    const { format } = options;
     const limit = EXPORT_LIMITS[format];
     if (total > limit) {
       setError(`O limite de ${format.toUpperCase()} é de ${limit.toLocaleString("pt-BR")} linhas. Aplique mais filtros.`);
@@ -135,7 +151,7 @@ export default function ViewToolbar({
     setBusy(true);
     try {
       await exportCustomerView(
-        instance, { ...definition, filters: exportFilters ?? definition.filters }, format, ctrl.signal,
+        instance, { ...definition, filters: exportFilters ?? definition.filters }, options, ctrl.signal,
       );
     } catch (cause) {
       if (!ctrl.signal.aborted) setError(cause instanceof Error ? cause.message : "Falha na exportação.");
@@ -149,43 +165,86 @@ export default function ViewToolbar({
     <div className="flex flex-col gap-2">
       <CrmToolbar>
         <TextField
-          select size="small" label="Preset da empresa" value={selected}
+          select size="small" label="Filtro rápido" value={selected}
           disabled={loadingPresets || busy}
           sx={{ minWidth: 210, flex: "1 1 210px", maxWidth: 320 }}
           onChange={(event) => selectPreset(event.target.value)}
         >
-          <MenuItem value="">Sem preset</MenuItem>
+          <MenuItem value="">Sem filtro rápido</MenuItem>
           {builtIn && <MenuItem value={BUILT_IN_ID}>{builtIn.name}</MenuItem>}
           {presets.map((item) => <MenuItem key={item.id} value={item.id}>{item.name}</MenuItem>)}
         </TextField>
-        {selected && <Button
-          size="small" disabled={loadingPresets || busy}
+        {selected && <OperationalIconButton
+          label="Reaplicar filtro rápido" disabled={loadingPresets || busy}
           onClick={() => selectPreset(selected)}
-        >Reaplicar preset</Button>}
-        <Button size="small" disabled={busy || loadingPresets} onClick={() => openAction("create")}>Salvar como preset</Button>
+        ><UiIcon name="refresh" scale="toolbar" style={{ color: "var(--ip-accent)" }} /></OperationalIconButton>}
+        <OperationalIconButton label={PRESET_ACTION_LABELS.create} disabled={busy || loadingPresets} onClick={() => openAction("create")}>
+          <UiIcon icon={BookmarkPlus} scale="toolbar" style={{ color: "var(--ip-accent)" }} />
+        </OperationalIconButton>
         {current && (
           <>
-            <Button size="small" disabled={busy} onClick={() => openAction("edit")}>Atualizar preset</Button>
-            <OperationalIconButton label="Excluir preset" tooltip="Excluir preset" disabled={busy} onClick={() => openAction("delete")}>
-              <UiIcon name="delete" scale="toolbar" />
+            <OperationalIconButton label={PRESET_ACTION_LABELS.edit} disabled={busy} onClick={() => openAction("edit")}>
+              <UiIcon icon={BookmarkCheck} scale="toolbar" style={{ color: "var(--ip-success)" }} />
+            </OperationalIconButton>
+            <OperationalIconButton label={PRESET_ACTION_LABELS.delete} disabled={busy} onClick={() => openAction("delete")}>
+              <UiIcon name="delete" scale="toolbar" style={{ color: "var(--ip-danger)" }} />
             </OperationalIconButton>
           </>
         )}
-        <Button
-          size="small" startIcon={<UiIcon name="sort" scale="toolbar" />}
+        <OperationalIconButton
+          label="Colunas e ordenação"
           onClick={() => {
             setColumns(definition.columns);
             setSort(definition.sort);
             setLayoutOpen(true);
           }}
         >
-          Colunas e ordenação
-        </Button>
-        <Button size="small" variant="outlined" disabled={busy || exportDisabled} onClick={() => void download("csv")}>Exportar CSV</Button>
-        <Button size="small" variant="outlined" disabled={busy || exportDisabled} onClick={() => void download("pdf")}>Exportar PDF</Button>
+          <UiIcon icon={Columns3} scale="toolbar" style={{ color: "var(--ip-warning)" }} />
+        </OperationalIconButton>
+        <OperationalIconButton
+          label="Exportar"
+          disabled={busy || exportDisabled}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(exportAnchor)}
+          aria-controls={exportAnchor ? exportMenuId : undefined}
+          onClick={(event) => setExportAnchor(event.currentTarget)}
+        >
+          <UiIcon icon={Download} scale="toolbar" style={{ color: "var(--ip-success)" }} />
+        </OperationalIconButton>
+        <Menu
+          anchorEl={exportAnchor}
+          open={Boolean(exportAnchor)}
+          onClose={closeExportMenu}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{ list: { id: exportMenuId, "aria-label": choosingCsvFormat ? "Formato do CSV" : "Exportar" } }}
+        >
+          {choosingCsvFormat ? [
+            <MenuItem key="comma" autoFocus onClick={() => void download({ format: "csv", csvDelimiter: "," })}>
+              CSV padrão (vírgula)
+            </MenuItem>,
+            <MenuItem key="semicolon" onClick={() => void download({ format: "csv", csvDelimiter: ";" })}>
+              CSV para Excel (ponto e vírgula)
+            </MenuItem>,
+            <MenuItem key="back" onClick={() => setChoosingCsvFormat(false)}>
+              <ListItemIcon><UiIcon name="back" scale="row" /></ListItemIcon>
+              Voltar
+            </MenuItem>,
+          ] : [
+            <MenuItem key="csv" autoFocus onClick={() => setChoosingCsvFormat(true)}>
+              <ListItemIcon sx={{ color: "success.main" }}><UiIcon icon={FileSpreadsheet} /></ListItemIcon>
+              CSV
+              <UiIcon icon={ChevronRight} scale="metadata" className="ml-auto" />
+            </MenuItem>,
+            <MenuItem key="pdf" onClick={() => void download({ format: "pdf" })}>
+              <ListItemIcon sx={{ color: "error.main" }}><UiIcon icon={FileText} /></ListItemIcon>
+              PDF
+            </MenuItem>,
+          ]}
+        </Menu>
       </CrmToolbar>
       {error && <Alert severity="error" onClose={() => setError("")} action={
-        error.includes("carregar os presets") ? <Button color="inherit" onClick={() => { setError(""); setReload((n) => n + 1); }}>Tentar novamente</Button> : undefined
+        error === PRESET_LOAD_ERROR ? <Button color="inherit" onClick={() => { setError(""); setReload((n) => n + 1); }}>Tentar novamente</Button> : undefined
       }>{error}</Alert>}
       {notice && <Alert severity="success" onClose={() => setNotice("")}>{notice}</Alert>}
       <OperationalPanel
@@ -245,13 +304,13 @@ export default function ViewToolbar({
           })}
         </div>
       </OperationalPanel>
-      <Dialog open={Boolean(action)} onClose={busy ? undefined : () => setAction(undefined)} fullWidth maxWidth="xs">
-        <DialogTitle id="customer-view-preset-title">{action === "delete" ? "Excluir preset" : action === "edit" ? "Atualizar preset" : "Salvar como preset"}</DialogTitle>
-        <form aria-labelledby="customer-view-preset-title" onSubmit={(event) => { event.preventDefault(); void applyAction(); }}>
+      <Dialog open={Boolean(action)} onClose={busy ? undefined : () => setAction(undefined)} aria-labelledby={presetDialogId} fullWidth maxWidth="xs">
+        <DialogTitle id={presetDialogId}>{action && PRESET_ACTION_LABELS[action]}</DialogTitle>
+        <form onSubmit={(event) => { event.preventDefault(); void applyAction(); }}>
           <DialogContent>
             {dialogError && <Alert severity="error" sx={{ mb: 2 }}>{dialogError}</Alert>}
             {action === "delete" ? <p>Excluir “{current?.name}” para a empresa?</p> :
-              <TextField autoFocus fullWidth label="Nome do preset" value={name} required
+              <TextField autoFocus fullWidth label="Nome do filtro rápido" value={name} required
                 slotProps={{ htmlInput: { maxLength: 80 } }} onChange={(event) => setName(event.target.value)} />}
           </DialogContent>
           <DialogActions>

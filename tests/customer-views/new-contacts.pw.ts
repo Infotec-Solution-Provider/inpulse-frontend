@@ -3,6 +3,7 @@ import type { SavedView } from "../../src/app/(private)/[instance]/(cruds)/custo
 
 test("keeps the first responder separate from the latest owner and exports the saved view", async ({ page }) => {
   const presets: SavedView[] = [];
+  const exportedDelimiters: string[] = [];
   await page.route("**/api/whatsapp/reports/new-contacts/query", async (route) => {
     const { page, pageSize } = route.request().postDataJSON();
     expect(route.request().headers()["x-crm-instance"]).toBe("suprimaxxi");
@@ -36,12 +37,15 @@ test("keeps the first responder separate from the latest owner and exports the s
     expect(body.columns).toMatchObject(presets[0]?.columns);
     expect(body.columns[0]).toBe("firstInboundAt");
     if (body.format === "pdf") {
+      expect(body).not.toHaveProperty("csvDelimiter");
       await route.fulfill({
         status: 422,
         json: { message: "A exportação aceita até 500 linhas. Refine os filtros e tente novamente." },
       });
       return;
     }
+    expect(body.format).toBe("csv");
+    exportedDelimiters.push(body.csvDelimiter);
     await route.fulfill({
       headers: { "content-type": "text/csv", "content-disposition": 'attachment; filename="novos-contatos.csv"' },
       body: "Contato\nContato Exemplo",
@@ -68,21 +72,33 @@ test("keeps the first responder separate from the latest owner and exports the s
   await expect(table.getByRole("columnheader").first()).toHaveText("Primeira mensagem recebida");
   await expect(table.getByRole("columnheader", { name: "Tempo até a primeira resposta" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Salvar como preset" }).click();
-  await page.getByLabel("Nome do preset").fill("Sem vínculo");
+  const saveFilter = page.getByRole("button", { name: "Salvar como filtro rápido" });
+  await expect(saveFilter).toHaveText("");
+  await saveFilter.click();
+  await page.getByLabel("Nome do filtro rápido").fill("Sem vínculo");
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page.getByText("Preset salvo para a empresa.")).toBeVisible();
+  await expect(page.getByText("Filtro rápido salvo.")).toBeVisible();
   expect(presets[0]?.filters).toEqual({ period: "current-month", linked: false });
 
   await page.reload();
-  await page.getByRole("combobox", { name: "Preset da empresa" }).click();
+  await page.getByRole("combobox", { name: "Filtro rápido" }).click();
   await page.getByRole("option", { name: "Sem vínculo" }).click();
   await expect(table.getByRole("columnheader").first()).toHaveText("Primeira mensagem recebida");
   await expect(table.getByRole("columnheader", { name: "Tempo até a primeira resposta" })).toHaveCount(0);
 
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Exportar CSV" }).click();
-  expect((await download).suggestedFilename()).toBe("novos-contatos.csv");
-  await page.getByRole("button", { name: "Exportar PDF" }).click();
+  const exportButton = page.getByRole("button", { name: "Exportar", exact: true });
+  await expect(exportButton).toHaveText("");
+  for (const option of [/CSV padrão/, /CSV para Excel/]) {
+    await exportButton.click();
+    await page.getByRole("menuitem", { name: "CSV", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("menu", { name: "Formato do CSV" }).getByRole("menuitem", { name: option }).click();
+    expect((await download).suggestedFilename()).toBe("novos-contatos.csv");
+  }
+  expect(exportedDelimiters).toEqual([",", ";"]);
+  await exportButton.press("Enter");
+  await page.getByRole("menuitem", { name: "CSV", exact: true }).press("Enter");
+  await page.getByRole("menuitem", { name: "Voltar", exact: true }).click();
+  await page.getByRole("menuitem", { name: "PDF", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "A exportação aceita até 500 linhas." })).toBeVisible();
 });

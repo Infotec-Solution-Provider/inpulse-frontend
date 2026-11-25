@@ -6,7 +6,9 @@ const whatsappBase = process.env.NEXT_PUBLIC_WHATSAPP_URL || "http://localhost:8
 const presetUrl = `${reportsBase}/api/reports/customer-views/presets`;
 
 export const EXPORT_LIMITS = { csv: 10_000, pdf: 500 } as const;
-export type ExportFormat = keyof typeof EXPORT_LIMITS;
+export type ExportOptions =
+  | { format: "pdf" }
+  | { format: "csv"; csvDelimiter: "," | ";" };
 
 async function request(url: string, instance: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
@@ -16,12 +18,16 @@ async function request(url: string, instance: string, init: RequestInit = {}) {
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: unknown } | null;
     const detail = typeof body?.message === "string" ? body.message : "";
-    const duplicate = "Já existe um preset com esse nome nesta visão.";
+    const duplicate = "Já existe um filtro rápido com esse nome nesta visão.";
     let message: string;
     switch (response.status) {
       case 400: message = "Confira os filtros, as colunas e a ordenação da visão."; break;
       case 403: message = "Sua conta não tem acesso a esta visão."; break;
-      case 409: message = detail === duplicate ? duplicate : "A empresa mudou. Reabra a tela de clientes."; break;
+      case 409:
+        message = detail === duplicate || detail === "Já existe um preset com esse nome nesta visão."
+          ? duplicate
+          : "A empresa mudou. Reabra a tela de clientes.";
+        break;
       case 413: message = "O resultado excede o limite. Aplique mais filtros e tente novamente."; break;
       case 422:
         message = /^A exportação aceita até [0-9.]+ linhas\. Refine os filtros e tente novamente\.$/.test(detail)
@@ -74,12 +80,12 @@ export function queryContacts(
 export async function exportCustomerView(
   instance: string,
   { view, ...definition }: ViewDefinition,
-  format: ExportFormat,
+  options: ExportOptions,
   signal: AbortSignal,
 ) {
   const response = await request(`${reportsBase}/api/reports/customer-views/${view}/export`, instance, {
     method: "POST",
-    body: JSON.stringify({ ...definition, format }),
+    body: JSON.stringify({ ...definition, ...options }),
     signal,
   });
   const blob = await response.blob();
@@ -88,7 +94,7 @@ export async function exportCustomerView(
   const link = document.createElement("a");
   const disposition = response.headers.get("content-disposition");
   link.href = url;
-  link.download = disposition?.match(/filename="([^"]+)"/)?.[1] ?? `${view}.${format}`;
+  link.download = disposition?.match(/filename="([^"]+)"/)?.[1] ?? `${view}.${options.format}`;
   document.body.append(link);
   link.click();
   link.remove();
