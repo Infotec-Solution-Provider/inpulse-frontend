@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import customersService from "@/lib/services/customers.service";
 import { crmMutationConfig } from "@/lib/sdk-local/crm-request-context";
-import type { CustomerCallHistoryDetail } from "./(chats-menu)/(start-chat-modal)/customer-crm-detail-modal.types";
+import type { CustomerCallHistoryDetail, CustomerFullDetail } from "./(chats-menu)/(start-chat-modal)/customer-crm-detail-modal.types";
 
 export interface AttendanceCall {
   id: number;
@@ -17,6 +17,10 @@ export interface AttendanceCall {
 export interface AttendanceHistory {
   calls: AttendanceCall[];
   status: "loading" | "ready" | "error" | "unlinked";
+}
+
+export interface IntegratedCustomerDetails extends AttendanceHistory {
+  detail?: CustomerFullDetail;
 }
 
 const NO_CALLS: AttendanceCall[] = [];
@@ -49,10 +53,10 @@ export function useIntegratedCallHistory(
   enabled: boolean,
   customerId: number | null,
   version: string,
-) {
+): IntegratedCustomerDetails | undefined {
   const { instance, token, user } = useAuthContext();
   const scope = enabled && token && customerId ? `${instance}:${user?.CODIGO}:${customerId}` : null;
-  const [result, setResult] = useState<{ scope: string; history: AttendanceHistory } | null>(null);
+  const [result, setResult] = useState<{ scope: string; history: IntegratedCustomerDetails } | null>(null);
 
   useEffect(() => {
     if (!scope || !token || !customerId) return;
@@ -60,7 +64,7 @@ export function useIntegratedCallHistory(
     void (async () => {
       try {
         const response = await customersService.ax.get<{
-          data: { callHistory: CustomerCallHistoryDetail[] };
+          data: CustomerFullDetail;
         }>(`/api/customers/${customerId}/full`, {
           ...crmMutationConfig({ instance, token }),
           signal: controller.signal,
@@ -68,7 +72,11 @@ export function useIntegratedCallHistory(
         if (!controller.signal.aborted) {
           setResult({
             scope,
-            history: { status: "ready", calls: mapAttendanceCalls(response.data.data.callHistory) },
+            history: {
+              status: "ready",
+              calls: mapAttendanceCalls(response.data.data.callHistory),
+              detail: response.data.data,
+            },
           });
         }
       } catch {

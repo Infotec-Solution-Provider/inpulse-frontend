@@ -11,6 +11,7 @@ const date = new Date("2026-10-19T12:00:00.000Z");
 const fixtureOptions = new URLSearchParams(location.search);
 const integratedFixture = fixtureOptions.has("integrated-fixture");
 const appointmentOverflowFixture = fixtureOptions.has("appointment-overflow");
+const exclusiveAttendanceFixture = fixtureOptions.has("exclusive-attendance");
 export const user = {
   CODIGO: 1,
   NOME: "Operadora demonstrativa",
@@ -49,9 +50,18 @@ export const initialMessage = {
 } as WppMessage;
 const makeChat = (id: number, name: string) => ({
   id,
+  instance: auth.instance,
   chatType: "wpp",
   contactId: 100 + id,
-  contact: { id: 100 + id, name, phone: `551190000000${id}` },
+  contact: {
+    id: 100 + id,
+    instance: auth.instance,
+    name,
+    phone: `551190000000${id}`,
+    customerId: id,
+    isBlocked: false,
+    isOnlyAdmin: false,
+  },
   customer: {
     CODIGO: id,
     RAZAO: `Empresa demonstrativa ${id}`,
@@ -59,7 +69,10 @@ const makeChat = (id: number, name: string) => ({
     CPF_CNPJ: "00000000000000",
   },
   startedAt: new Date(date.getTime() - id * 60_000).toISOString(),
+  sectorId: user.SETOR,
   isFinished: false,
+  // Imported conversations can be active and still carry the migration's scheduling flag.
+  isSchedule: id === 1,
   isUnread: id === 2,
   isPinned: false,
   userId: id,
@@ -77,13 +90,34 @@ const initialChats = [
   makeChat(4, "Diego Alves"),
 ];
 type Chat = (typeof initialChats)[number];
+const phoneContactChat = { ...makeChat(5, "Paula Ferreira"), userId: user.CODIGO };
+const fixtureChats = [...initialChats, phoneContactChat];
+const phoneContactHistory = {
+  ...initialMessage,
+  id: 83,
+  chatId: phoneContactChat.id,
+  contactId: phoneContactChat.contactId,
+  from: phoneContactChat.contact.phone,
+  body: "Mensagem anterior do contato do atendimento telefônico.",
+};
 type Send = {
   to: string;
   data: Record<string, any>;
   resolve: (value: WppMessage) => void;
   reject: (error: Error) => void;
 };
-export const state = { sends: [] as Send[], lookups: [] as unknown[][], toasts: [] as string[] };
+export const state = {
+  sends: [] as Send[],
+  lookups: [] as unknown[][],
+  toasts: [] as string[],
+  scheduleRequests: [] as { chatId: number; contactId: number; date: string }[],
+};
+let completePhoneChat: (() => void) | null = null;
+export function resolvePhoneChat() {
+  if (!completePhoneChat) throw new Error("No WhatsApp chat creation is pending.");
+  completePhoneChat();
+  completePhoneChat = null;
+}
 let snapshot = {
   currentChat: null as Chat | null,
   chats: initialChats,
@@ -125,8 +159,18 @@ const update = (patch: Partial<typeof snapshot>) => {
   snapshot = { ...snapshot, ...patch };
   listeners.forEach((listener) => listener());
 };
-export const openChat = (chat: Chat) => update({ currentChat: chat });
-export const setCurrentChat = (chat: Chat | null) => update({ currentChat: chat });
+const currentChatRef = { current: null as Chat | null };
+export const setCurrentChat = (chat: Chat | null) => {
+  currentChatRef.current = chat;
+  update({ currentChat: chat });
+};
+export const openChat = (chat: Chat, messages?: WppMessage[]) => {
+  currentChatRef.current = chat;
+  update({
+    currentChat: chat,
+    ...(messages && { messages: { ...snapshot.messages, [chat.contactId]: messages } }),
+  });
+};
 export const changeChatFilters = (action: ChangeFiltersAction) =>
   update({ filters: chatsFilterReducer(snapshot.filters, action) });
 export function useEnvironment() {
@@ -225,7 +269,7 @@ export function makeWhatsapp(env: ReturnType<typeof useEnvironment>) {
   return {
     ...env,
     chatFilters: env.filters,
-    currentChatMessages: env.currentChat ? env.messages[env.currentChat.contactId] : [],
+    currentChatMessages: (env.currentChat && env.messages[env.currentChat.contactId]) || [],
     parameters,
     channels,
     loaded: true,
@@ -234,10 +278,19 @@ export function makeWhatsapp(env: ReturnType<typeof useEnvironment>) {
     globalChannel,
     chatsChannels,
     changeChatFilters,
+    currentChatRef,
     openChat,
     setCurrentChat,
     sendMessage,
+    createSchedule: async (chat: Chat, selectedDate: Date) => {
+      state.scheduleRequests.push({
+        chatId: chat.id,
+        contactId: chat.contactId,
+        date: selectedDate.toISOString(),
+      });
+    },
     isReadOnlyMode: false,
+    prepareReadOnlyOpen: () => {},
     setSelectedChannel,
     updateChatPreference: preferences,
     lookupMessageAttempt: async (...args: unknown[]) => {
@@ -253,8 +306,30 @@ export function makeWhatsapp(env: ReturnType<typeof useEnvironment>) {
         getSectors: async () => [],
         getResults: async () => [],
         getChannels: async () => channels,
-        getCustomerContacts: async () => [initialChats[0].contact],
+        getSchedules: async () => ({ data: [] }),
+        getCustomerContacts: async (customerId: number) => {
+          const chat = fixtureChats.find((item) => item.customer.CODIGO === customerId);
+          return chat ? [chat.contact] : [];
+        },
         getContactsWithCustomer: async () => ({ data: [initialChats[0].contact, { ...initialChats[1].contact, phone: initialChats[0].contact.phone }] }),
+        startChatByContactId: async (contactId: number) => {
+          if (!exclusiveAttendanceFixture || contactId !== phoneContactChat.contactId) {
+            throw new Error(`Unexpected contact ID: ${contactId}`);
+          }
+          if (fixtureOptions.has("defer-phone-chat")) {
+            await new Promise<void>((resolve) => { completePhoneChat = resolve; });
+          }
+          update({ chats: [...snapshot.chats, phoneContactChat] });
+          return { id: phoneContactChat.id };
+        },
+        getChatById: async (chatId: number) => {
+          const chat = snapshot.chats.find((item) => item.id === chatId);
+          if (!chat) throw new Error(`Unexpected chat ID: ${chatId}`);
+          const messages = chatId === phoneContactChat.id
+            ? [phoneContactHistory]
+            : snapshot.messages[chat.contactId];
+          return { ...chat, messages };
+        },
       },
     },
   };
@@ -263,6 +338,28 @@ export const filesService = {
   setAuth() {},
   getFileDownloadUrl: () => "data:text/plain,dados-ficticios",
 };
+const anaAppointment = {
+  CODIGO: 1042,
+  CLIENTE: 1,
+  CLIENTE_FANTASIA: appointmentOverflowFixture ? "SUPERMERCADO DEMONSTRATIVO FILIAL CENTRAL" : "Ana da fila",
+  CAMPANHA_NOME: appointmentOverflowFixture ? "Campanha demonstrativa para retornos do departamento de compras" : "Retorno de pós-venda",
+  FONE1: "11900000001",
+  FONE2: "11900000008",
+  CONCLUIDO: "NAO",
+  DT_AGENDAMENTO: date.toISOString(),
+};
+const phoneAppointment = {
+  ...anaAppointment,
+  CODIGO: 1043,
+  CLIENTE: phoneContactChat.customer.CODIGO,
+  CLIENTE_FANTASIA: "Paula da fila",
+  CAMPANHA_NOME: "Retorno da central de pedidos",
+  FONE1: "11900000005",
+  FONE2: null,
+};
+const schedules = exclusiveAttendanceFixture
+  ? [phoneAppointment, { ...anaAppointment, DT_AGENDAMENTO: "2099-10-19T12:00:00.000Z" }]
+  : integratedFixture ? [anaAppointment] : [];
 export const customersService = {
   setAuth() {},
   ax: {
@@ -273,7 +370,10 @@ export const customersService = {
         FANTASIA: "SUPERMERCADOEXEMPLOCOMNOMECOMERCIALMUITOLONGO",
         CPF_CNPJ: "00841236000145",
         OBS_OPERADOR: "Empresa fictícia com observação longa para conferir a leitura no painel. O retorno foi agendado para o departamento de compras.",
-      } : initialChats[0].customer,
+      } : fixtureChats.find((chat) =>
+        path.includes(`/customers/${chat.customer.CODIGO}/full`),
+      )?.customer ?? initialChats[0].customer,
+      schedules: schedules.filter((item) => path.includes(`/customers/${item.CLIENTE}/full`)),
       purchases: appointmentOverflowFixture ? [{
         CODIGO: 105,
         DESCRICAO: "Pedido demonstrativo com uma descrição longa para o setor de compras",
@@ -287,16 +387,7 @@ export const customersService = {
       ] : [],
     } } }),
   },
-  getTelephonySchedules: async () => ({ data: integratedFixture ? [{
-    CODIGO: 1042,
-    CLIENTE: 1,
-    CLIENTE_FANTASIA: appointmentOverflowFixture ? "SUPERMERCADO DEMONSTRATIVO FILIAL CENTRAL" : "Ana da fila",
-    CAMPANHA_NOME: appointmentOverflowFixture ? "Campanha demonstrativa para retornos do departamento de compras" : "Retorno de pós-venda",
-    FONE1: "11900000001",
-    FONE2: "11900000008",
-    CONCLUIDO: "NAO",
-    DT_AGENDAMENTO: date.toISOString(),
-  }] : [] }),
+  getTelephonySchedules: async () => ({ data: schedules }),
   getTelephonyFinishResults: async () => ({ data: [] }),
   startTelephonyScheduleCall: async () => ({ callId: "fixture" }),
   reportTelephonyCall: async () => {},

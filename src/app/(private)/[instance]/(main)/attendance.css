@@ -323,28 +323,13 @@
   min-height: 0;
   min-width: 0;
 }
+.attendance-appointment-whatsapp-host {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
 .attendance-integrated-details[data-appointment-open="true"] {
   overflow: hidden;
-}
-.attendance-customer {
-  display: grid;
-  gap: 6px;
-  padding: 12px;
-  overflow-wrap: anywhere;
-}
-.attendance-customer h2 {
-  font-size: 14px;
-  font-weight: 700;
-}
-.attendance-customer p {
-  color: var(--ip-muted);
-  font-size: 12px;
-}
-.attendance-customer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 .attendance-channel-filter {
   display: flex;
@@ -394,6 +379,13 @@
   }
 }
 @media (max-width: 1139px) {
+  .attendance-workspace > [data-appointment-whatsapp="true"] {
+    flex: 0 1 auto;
+    max-height: 43%;
+  }
+  .attendance-appointment-whatsapp-host {
+    max-height: min(36dvh, 320px);
+  }
   .attendance-integrated-details[data-appointment-open="true"] {
     flex: 1 1 0;
   }

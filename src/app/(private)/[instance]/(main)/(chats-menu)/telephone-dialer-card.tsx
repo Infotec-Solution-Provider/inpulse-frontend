@@ -12,17 +12,23 @@ import { toast } from "react-toastify";
 import { useTelephony } from "@/lib/telephony/telephony-provider";
 import { callPhaseLabels } from "@/lib/telephony/types";
 import { useAutomaticNext } from "@/lib/telephony/use-automatic-next";
-import TelephoneAttendanceDrawer from "./telephone-attendance-drawer";
+import TelephoneAttendanceDrawer, { type TelephoneAttendanceWhatsappPane } from "./telephone-attendance-drawer";
 import TelephoneFinishModal from "./telephone-finish-modal";
 import { mapTelephonyScheduleToQueueItem, TelephoneQueueItem } from "./telephone-dialer.types";
 
+export interface TelephoneAppointmentWorkspace {
+  appointment: TelephoneQueueItem | null;
+  host: HTMLDivElement | null;
+  whatsappPane?: TelephoneAttendanceWhatsappPane;
+  onOpen: (appointment: TelephoneQueueItem) => void;
+  onClose: () => void;
+}
+
 export default function TelephoneDialerCard({
-  inlineHost,
-  onOpenChange,
+  workspace,
   onFinished,
 }: {
-  inlineHost?: HTMLDivElement | null;
-  onOpenChange?: (open: boolean) => void;
+  workspace?: TelephoneAppointmentWorkspace;
   onFinished?: () => void;
 } = {}) {
   const { token, instance, user, impersonating } = useAuthContext();
@@ -35,36 +41,29 @@ export default function TelephoneDialerCard({
   const [isLoadingQueue, setIsLoadingQueue] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [selectedPhone, setSelectedPhone] = useState("");
+  const [phoneSelection, setPhoneSelection] = useState<{ appointmentId: number; phone: string }>();
   const [isStartingDial, setIsStartingDial] = useState(false);
 
   const nextAppointment = useMemo(() =>
     automatic.dialing?.scheduleId === phone.state.scheduleId && automatic.dialing
       ? mapTelephonyScheduleToQueueItem(automatic.dialing.schedule) : queue[0] ?? null,
     [automatic.dialing, phone.state.scheduleId, queue]);
-  const matchesCall = nextAppointment?.id === phone.state.scheduleId;
+  const appointment = workspace ? workspace.appointment : nextAppointment;
+  const matchesCall = appointment != null && appointment.id === phone.state.scheduleId;
+  const nextMatchesCall = nextAppointment != null && nextAppointment.id === phone.state.scheduleId;
   const isDialing = matchesCall && phone.busy;
   const startedAt = matchesCall ? phone.state.startedAt : null;
   const callStatusLabel = matchesCall ? callPhaseLabels[phone.state.phase] : "Não iniciado";
+  const dialedPhone = phoneSelection && appointment?.id === phoneSelection.appointmentId &&
+    appointment.phoneOptions.some(({ phone }) => phone === phoneSelection.phone)
+    ? phoneSelection.phone
+    : appointment?.phone || "";
+  const closeAttendance = workspace?.onClose ?? (() => setIsDrawerOpen(false));
 
+  const integrated = workspace !== undefined;
   useEffect(() => {
-    onOpenChange?.(isDrawerOpen && !!nextAppointment && !isLoadingQueue && !queueError);
-  }, [isDrawerOpen, nextAppointment, isLoadingQueue, queueError, onOpenChange]);
-
-  useEffect(() => {
-    if (!nextAppointment) {
-      setSelectedPhone("");
-      return;
-    }
-
-    const hasSelectedPhone = nextAppointment.phoneOptions.some(
-      (phoneOption) => phoneOption.phone === selectedPhone,
-    );
-
-    if (!hasSelectedPhone) {
-      setSelectedPhone(nextAppointment.phone);
-    }
-  }, [nextAppointment, selectedPhone]);
+    if (integrated) setIsDrawerOpen(false);
+  }, [integrated]);
 
   useEffect(() => {
     if (!token) {
@@ -137,7 +136,7 @@ export default function TelephoneDialerCard({
   };
 
   const handleStartDial = async () => {
-    if (!nextAppointment) return;
+    if (!appointment || !dialedPhone) return;
     automatic.cancel();
 
     if (!token) {
@@ -148,7 +147,7 @@ export default function TelephoneDialerCard({
     setIsStartingDial(true);
 
     try {
-      await phone.dial(selectedPhone || nextAppointment.phone, nextAppointment.id);
+      await phone.dial(dialedPhone, appointment.id);
     } catch (err) {
       toast.error(`Falha ao iniciar ligacao: ${sanitizeErrorMessage(err)}`);
     } finally {
@@ -163,7 +162,7 @@ export default function TelephoneDialerCard({
     finishedAt: string,
     extensions?: import("./telephone-dialer.types").TelephoneFinishExtensions,
   ) => {
-    if (!nextAppointment) return;
+    if (!appointment) return;
     if (phone.busy) throw new Error("Desligue a chamada antes de finalizar o atendimento.");
 
     if (!token) {
@@ -175,27 +174,27 @@ export default function TelephoneDialerCard({
       if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
         throw new Error("A empresa ou o usuário mudou. Releia a fila antes de finalizar.");
       await customersService.finishTelephonySchedule(
-        nextAppointment.id,
+        appointment.id,
         {
           operationId,
           resultId,
           scheduleDate,
           startedAt: startedAt || undefined,
           finishedAt: (matchesCall && phone.state.endedAt) || finishedAt,
-          dialedPhone: selectedPhone || nextAppointment.phone,
+          dialedPhone,
           ...extensions,
         },
         { instance, token },
       );
       if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
         return;
-      setIsDrawerOpen(false);
+      closeAttendance();
       onFinished?.();
       toast.success("Atendimento telefonico finalizado com sucesso.");
       try {
         await reloadQueue();
         await phone.refreshOperator();
-        void automatic.afterFinish(operationId, nextAppointment.id);
+        void automatic.afterFinish(operationId, appointment.id);
       } catch { /* The finalization committed. Keep a queue/connection error separate. */ }
     } catch (err) {
       toast.error(`Falha ao finalizar atendimento: ${sanitizeErrorMessage(err)}`);
@@ -204,12 +203,12 @@ export default function TelephoneDialerCard({
   };
 
   const handleOpenFinishModal = () => {
-    if (!nextAppointment) return;
+    if (!appointment) return;
     automatic.cancel();
 
     openModal(
       <TelephoneFinishModal
-        appointment={nextAppointment}
+        appointment={appointment}
         callId={matchesCall ? phone.state.callId || undefined : undefined}
         beforeV2Confirm={async () => {
           if (phone.busy) throw new Error("Desligue a ligação antes de finalizar.");
@@ -217,11 +216,11 @@ export default function TelephoneDialerCard({
         }}
         onV2Committed={async (operationId, recovered) => {
           onFinished?.();
-          setIsDrawerOpen(false);
+          closeAttendance();
           try {
             await reloadQueue();
             await phone.refreshOperator();
-            if (!recovered) void automatic.afterFinish(operationId, nextAppointment.id);
+            if (!recovered) void automatic.afterFinish(operationId, appointment.id);
           } catch { /* The finalization committed. Keep a queue/connection error separate. */ }
         }}
         onConfirm={handleFinishAppointment}
@@ -233,14 +232,14 @@ export default function TelephoneDialerCard({
           )
             throw new Error("Reabra a fila na sessão atual.");
           const response = await customersService.getTelephonyFinishStatus(
-            nextAppointment.id,
+            appointment.id,
             operationId,
             { instance, token },
           );
           if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
             throw new Error("A sessão mudou. Releia a fila.");
           if (response.data.status === "applied") {
-            setIsDrawerOpen(false);
+            closeAttendance();
             onFinished?.();
             await reloadQueue();
             toast.success("Finalização confirmada. A fila foi atualizada.");
@@ -253,106 +252,119 @@ export default function TelephoneDialerCard({
 
   const handleOpenDrawer = () => {
     if (!nextAppointment) return;
-    setIsDrawerOpen(true);
+    if (workspace) workspace.onOpen(nextAppointment);
+    else setIsDrawerOpen(true);
   };
 
-  if (isLoadingQueue) {
-    return (
-      <section
-        aria-label="Próxima ligação"
-        className="ip-attendance-next-call attendance-next-call attendance-next-call-summary"
-        role="status"
-      >
-        <h2>Próxima ligação</h2>
-        <span>Carregando…</span>
-      </section>
-    );
-  }
-
-  if (queueError) {
-    return (
-      <section
-        data-queue-state="error"
-        aria-label="Próxima ligação"
-        className="ip-attendance-next-call attendance-next-call attendance-next-call-error"
-      >
-        <div>
+  const renderNextCall = () => {
+    if (isLoadingQueue) {
+      return (
+        <section
+          aria-label="Próxima ligação"
+          className="ip-attendance-next-call attendance-next-call attendance-next-call-summary"
+          role="status"
+        >
           <h2>Próxima ligação</h2>
-          <p role="status">{queueError}</p>
-        </div>
-        <Button size="small" color="error" onClick={() => void reloadQueue()}>
-          Tentar novamente
-        </Button>
-      </section>
-    );
-  }
+          <span>Carregando…</span>
+        </section>
+      );
+    }
 
-  if (!nextAppointment) {
+    if (queueError) {
+      return (
+        <section
+          data-queue-state="error"
+          aria-label="Próxima ligação"
+          className="ip-attendance-next-call attendance-next-call attendance-next-call-error"
+        >
+          <div>
+            <h2>Próxima ligação</h2>
+            <p role="status">{queueError}</p>
+          </div>
+          <Button size="small" color="error" onClick={() => void reloadQueue()}>
+            Tentar novamente
+          </Button>
+        </section>
+      );
+    }
+
+    if (!nextAppointment) {
+      return (
+        <section
+          aria-label="Próxima ligação"
+          className="ip-attendance-next-call attendance-next-call attendance-next-call-summary"
+        >
+          <h2>Próxima ligação</h2>
+          <span>
+            {phone.operatorState?.state === "paused" ? "Operação em pausa" : "Sem pendências"}
+          </span>
+        </section>
+      );
+    }
+
     return (
-      <section
-        aria-label="Próxima ligação"
-        className="ip-attendance-next-call attendance-next-call attendance-next-call-summary"
-      >
-        <h2>Próxima ligação</h2>
-        <span>
-          {phone.operatorState?.state === "paused" ? "Operação em pausa" : "Sem pendências"}
-        </span>
-      </section>
+      <>
+        {automatic.pending && <div className="attendance-next-call" role="status">
+          <span>Próxima discagem: {automatic.pending.dialedNumber} em {automatic.seconds} s</span>
+          <Button size="small" onClick={automatic.cancel}>Cancelar</Button>
+        </div>}
+        {automatic.error && <p role="status">{automatic.error}</p>}
+        <button
+          type="button"
+          className="ip-attendance-next-call attendance-next-call attendance-next-call-open"
+          aria-label={`Abrir próxima ligação: ${nextAppointment.contactName}`}
+          onClick={handleOpenDrawer}
+        >
+          <span className="attendance-next-call-copy">
+            <span className="attendance-next-call-label">
+              Próxima ligação{nextMatchesCall ? ` · ${callPhaseLabels[phone.state.phase]}` : ""}
+            </span>
+            <strong title={nextAppointment.contactName}>{nextAppointment.contactName}</strong>
+            {nextAppointment.customerName &&
+              nextAppointment.customerName !== nextAppointment.contactName && (
+                <span className="attendance-next-call-customer" title={nextAppointment.customerName}>
+                  {nextAppointment.customerName}
+                </span>
+              )}
+            <span className="attendance-next-call-meta" title={nextAppointment.campaignName}>
+              {nextAppointment.campaignName} · #{nextAppointment.campaignClientId}
+            </span>
+            {nextMatchesCall && phone.state.dialedNumber && <span>Número discado: {phone.state.dialedNumber}</span>}
+          </span>
+          <UiIcon icon={ChevronRight} scale="row" />
+        </button>
+      </>
     );
-  }
+  };
 
-  const callUnavailableReason = phone.state.connection !== "ready" ? "Conecte o ramal no discador para ligar."
+  const callUnavailableReason = !dialedPhone ? "O cliente não tem um telefone disponível."
+    : phone.state.connection !== "ready" ? "Conecte o ramal no discador para ligar."
     : phone.busy ? "Encerre a ligação atual antes de discar."
     : phone.operatorState?.state === "paused" ? "Retome o atendimento para ligar."
     : null;
 
   return (
     <>
-      {automatic.pending && <div className="attendance-next-call" role="status">
-        <span>Próxima discagem: {automatic.pending.dialedNumber} em {automatic.seconds} s</span>
-        <Button size="small" onClick={automatic.cancel}>Cancelar</Button>
-      </div>}
-      {automatic.error && <p role="status">{automatic.error}</p>}
-      <button
-        type="button"
-        className="ip-attendance-next-call attendance-next-call attendance-next-call-open"
-        aria-label={`Abrir próxima ligação: ${nextAppointment.contactName}`}
-        onClick={handleOpenDrawer}
-      >
-        <span className="attendance-next-call-copy">
-          <span className="attendance-next-call-label">
-            Próxima ligação{matchesCall ? ` · ${callStatusLabel}` : ""}
-          </span>
-          <strong title={nextAppointment.contactName}>{nextAppointment.contactName}</strong>
-          {nextAppointment.customerName &&
-            nextAppointment.customerName !== nextAppointment.contactName && (
-              <span className="attendance-next-call-customer" title={nextAppointment.customerName}>
-                {nextAppointment.customerName}
-              </span>
-            )}
-          <span className="attendance-next-call-meta" title={nextAppointment.campaignName}>
-            {nextAppointment.campaignName} · #{nextAppointment.campaignClientId}
-          </span>
-          {matchesCall && phone.state.dialedNumber && <span>Número discado: {phone.state.dialedNumber}</span>}
-        </span>
-        <UiIcon icon={ChevronRight} scale="row" />
-      </button>
-
-      <TelephoneAttendanceDrawer
-        open={isDrawerOpen}
-        inlineHost={inlineHost}
-        appointment={nextAppointment}
-        isDialing={isDialing || isStartingDial}
-        callStatusLabel={callStatusLabel}
-        canStartCall={!callUnavailableReason && !isStartingDial}
-        callUnavailableReason={callUnavailableReason}
-        canFinish={!phone.busy && !isStartingDial}
-        dialedPhone={selectedPhone || nextAppointment.phone}
-        onClose={() => setIsDrawerOpen(false)}
-        onSelectPhone={setSelectedPhone}
-        onStartDial={handleStartDial}
-        onOpenFinishModal={handleOpenFinishModal}
-      />
+      {renderNextCall()}
+      {appointment && (workspace || (!isLoadingQueue && !queueError)) && (
+        <TelephoneAttendanceDrawer
+          key={appointment.id}
+          open={workspace ? true : isDrawerOpen}
+          inlineHost={workspace?.host}
+          whatsappPane={workspace?.whatsappPane}
+          appointment={appointment}
+          isDialing={isDialing || isStartingDial}
+          callStatusLabel={callStatusLabel}
+          canStartCall={!callUnavailableReason && !isStartingDial}
+          callUnavailableReason={callUnavailableReason}
+          canFinish={!phone.busy && !isStartingDial}
+          dialedPhone={dialedPhone}
+          onClose={closeAttendance}
+          onSelectPhone={(phone) => setPhoneSelection({ appointmentId: appointment.id, phone })}
+          onStartDial={handleStartDial}
+          onOpenFinishModal={handleOpenFinishModal}
+        />
+      )}
     </>
   );
 }

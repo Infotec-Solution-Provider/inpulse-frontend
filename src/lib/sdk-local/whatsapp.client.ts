@@ -241,7 +241,8 @@ export default class WhatsappClient extends ApiClient {
   public async startChatByContactId(contactId: number, template?: any) {
     const url = `/api/whatsapp/chats`;
     const body = { contactId, template };
-    await this.ax.post<DataResponse<WppChatWithDetailsAndMessages>>(url, body);
+    const { data: response } = await this.ax.post<DataResponse<{ id: number }>>(url, body);
+    return response.data;
   }
 
   public async getResults() {
@@ -536,6 +537,7 @@ export default class WhatsappClient extends ApiClient {
     userId?: string,
     sectorId?: string,
     filters?: RequestFilters<WppSchedule>,
+    signal?: AbortSignal,
   ) {
     let baseUrl = `/api/whatsapp/schedules`;
     const params = new URLSearchParams(filters);
@@ -558,7 +560,7 @@ export default class WhatsappClient extends ApiClient {
         baseUrl += `?sectorId=${sectorId}`;
       }
     }
-    const response = await this.ax.get(baseUrl);
+    const response = await this.ax.get<{ data: WppSchedule[]; message: string }>(baseUrl, { signal });
     return response.data;
   }
 

@@ -1,0 +1,96 @@
+.telephone-attendance-whatsapp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 100%;
+  inline-size: 100%;
+  padding: clamp(12px, 3vw, 24px);
+  color: var(--ip-text);
+  overflow-wrap: anywhere;
+}
+
+.telephone-attendance-whatsapp-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  inline-size: min(100%, 25rem);
+  margin: auto;
+  text-align: center;
+}
+
+.telephone-attendance-whatsapp-icon {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--ip-surface-muted);
+  color: var(--ip-muted);
+}
+
+.telephone-attendance-whatsapp h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.telephone-attendance-whatsapp-chooser {
+  inline-size: 100%;
+}
+
+.telephone-attendance-whatsapp-chooser p {
+  margin-block: 0 8px;
+  color: var(--ip-muted);
+  font-size: 13px;
+}
+
+.telephone-attendance-whatsapp-chooser ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.telephone-attendance-whatsapp-chooser li button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--ip-border-subtle);
+  border-radius: 8px;
+  background: var(--ip-surface);
+  text-align: start;
+  font-size: 13px;
+}
+
+.telephone-attendance-whatsapp-chooser li button:not(:disabled):hover {
+  border-color: var(--ip-border);
+  background: var(--ip-surface-muted);
+}
+
+.telephone-attendance-whatsapp-chooser li button:focus-visible {
+  outline: 2px solid var(--ip-accent);
+  outline-offset: 1px;
+}
+
+.telephone-attendance-whatsapp-chooser li button:disabled {
+  opacity: 0.65;
+}
+
+.telephone-attendance-whatsapp-contact {
+  display: grid;
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+
+.telephone-attendance-whatsapp-contact span,
+.telephone-attendance-whatsapp-action {
+  color: var(--ip-muted);
+  font-size: 12px;
+}

@@ -30,6 +30,10 @@ async function selectAna(page: Page) {
   await rows(page).filter({ hasText: "Ana Souza" }).click();
   await expect(draft(page)).toBeVisible();
 }
+async function selectIntegratedAttendance(page: Page) {
+  await page.getByRole("button", { name: "Opções de visualização", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Integrado", exact: true }).click();
+}
 async function choose(page: Page, label: string, option: string) {
   await page.getByRole("dialog").getByLabel(label, { exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -179,6 +183,99 @@ test("view options keep the call and WhatsApp draft while switching layouts on d
     "aria-checked",
     "true",
   );
+  expect(errors).toEqual([]);
+});
+
+test("integrated attendance shows one customer with the linked WhatsApp and callback context", async ({ page }) => {
+  const errors = await open(page, 1440, 900, "?exclusive-attendance");
+  const details = page.getByRole("complementary", { name: "Dados do atendimento", exact: true });
+  const phone = details.getByRole("region", { name: "Atendimento telefônico", exact: true });
+  const ana = page.getByRole("region", { name: "Conversa com Ana Souza", exact: true });
+  const paula = page.getByRole("region", { name: "Conversa com Paula Ferreira", exact: true });
+  const bruno = page.getByRole("region", { name: "Conversa com Bruno Lima", exact: true });
+
+  await selectIntegratedAttendance(page);
+  await selectAna(page);
+  await expect(details.getByText("Ligação agendada", { exact: true })).toBeVisible();
+  await expect(details).toContainText(/19\/10\/2099/);
+
+  await page.getByRole("button", { name: "Abrir próxima ligação: Paula da fila", exact: true }).click();
+  await expect(phone).toContainText("Retorno da central de pedidos");
+  await expect(ana).toBeHidden();
+  await expect(draft(page)).toBeHidden();
+  await expect(page.getByText("Nenhuma conversa de WhatsApp iniciada", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Selecionar contato", exact: true }).click();
+  await page.getByRole("button", { name: /Paula Ferreira/ }).click();
+
+  await expect(paula.getByText("Mensagem anterior do contato do atendimento telefônico.")).toBeVisible();
+  await expect(draft(page)).toBeVisible();
+  await expect(phone).toContainText("Retorno da central de pedidos");
+  await expect(phone.getByRole("button", { name: "Iniciar ligação", exact: true })).toBeVisible();
+  await expect(details).toHaveCount(1);
+
+  await rows(page).filter({ hasText: "Bruno Lima" }).click();
+  await expect(bruno).toBeVisible();
+  await expect(paula).toBeHidden();
+  await expect(phone).toBeHidden();
+  await expect(details.getByRole("button", { name: "Iniciar ligação", exact: true })).toBeHidden();
+  await expect(details.getByRole("button", { name: "Finalizar atendimento", exact: true })).toBeHidden();
+  await expect(details.getByText("Sem agendamento", { exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Agendar retorno", exact: true }).click();
+  const schedule = page.getByRole("dialog", { name: "Agendar retorno", exact: true });
+  const callbackDate = "2099-10-20T14:30";
+  await schedule.getByLabel(/^Data e hora/).fill(callbackDate);
+  await schedule.getByRole("button", { name: "Agendar", exact: true }).click();
+  await expect(schedule).toBeHidden();
+  const expectedDate = await page.evaluate((date) => new Date(date).toISOString(), callbackDate);
+  expect(await page.evaluate(() => window.attendanceFixture.state.scheduleRequests)).toEqual([
+    { chatId: 2, contactId: 102, date: expectedDate },
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("an asynchronous WhatsApp creation cannot reopen a previous phone attendance", async ({ page }) => {
+  const errors = await open(page, 1440, 900, "?exclusive-attendance&defer-phone-chat");
+  const details = page.getByRole("complementary", { name: "Dados do atendimento", exact: true });
+  const phone = details.getByRole("region", { name: "Atendimento telefônico", exact: true });
+  const bruno = page.getByRole("region", { name: "Conversa com Bruno Lima", exact: true });
+
+  await selectIntegratedAttendance(page);
+  await page.getByRole("button", { name: "Abrir próxima ligação: Paula da fila", exact: true }).click();
+  await page.getByRole("button", { name: "Selecionar contato", exact: true }).click();
+  const contact = page.getByRole("button", { name: /Paula Ferreira/ });
+  await contact.click();
+  await expect(contact).toBeDisabled();
+
+  await rows(page).filter({ hasText: "Bruno Lima" }).click();
+  await expect(bruno).toBeVisible();
+  await expect(phone).toBeHidden();
+  await page.evaluate(() => window.attendanceFixture.resolvePhoneChat());
+  await expect(rows(page).filter({ hasText: "Paula Ferreira" })).toBeVisible();
+  await expect(bruno).toBeVisible();
+  await expect(phone).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("the mobile phone workspace offers contact selection and returns to the queue", async ({ page }) => {
+  const errors = await open(page, 320, 844, "?exclusive-attendance");
+  await selectIntegratedAttendance(page);
+  await page.getByRole("button", { name: "Abrir próxima ligação: Paula da fila", exact: true }).click();
+  const whatsapp = page.getByRole("region", { name: "Conversa do WhatsApp", exact: true });
+  await expect(whatsapp.getByRole("heading", { name: "Nenhuma conversa de WhatsApp iniciada" })).toBeInViewport();
+  await whatsapp.getByRole("button", { name: "Selecionar contato", exact: true }).click();
+  const contact = whatsapp.getByRole("button", { name: /Paula Ferreira/ });
+  await expect(contact).toBeInViewport();
+  await noOverflow(page);
+  await contact.click();
+
+  const conversation = page.getByRole("region", { name: "Conversa com Paula Ferreira", exact: true });
+  await expect(conversation).toBeVisible();
+  await expect(draft(page)).toBeInViewport();
+  await conversation.getByRole("button", { name: "Voltar para conversas", exact: true }).click();
+  await expect(rows(page).filter({ hasText: "Paula Ferreira" })).toBeVisible();
+  await expect(conversation).toBeHidden();
+  await expect(whatsapp).toBeHidden();
+  await expect(page.getByRole("region", { name: "Atendimento telefônico", exact: true })).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -419,10 +516,14 @@ test("compact telephony can hide without unmounting and reopens when the call be
   const errors = await open(page, 1280, 540);
   const section = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
   const phone = page.locator('section[aria-label="Telefone web"]');
+  const dialpad = page.getByRole("dialog", { name: "Discador", exact: true });
+  const openDialpad = section.getByRole("button", { name: "Abrir discador", exact: true });
   const expanded = (await section.boundingBox())!.height;
-  await section.getByRole("button", { name: "Abrir telefone", exact: true }).click();
   await section.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
-  await phone.getByLabel("Telefone ou ramal", { exact: true }).fill("102");
+  await openDialpad.click();
+  await dialpad.getByLabel("Telefone ou ramal", { exact: true }).fill("102");
+  await dialpad.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(dialpad).toBeHidden();
   await page
     .getByRole("button", { name: "Ocultar telefonia e próxima ligação", exact: true })
     .click();
@@ -435,8 +536,9 @@ test("compact telephony can hide without unmounting and reopens when the call be
     .getByRole("button", { name: "Mostrar telefonia e próxima ligação", exact: true })
     .click();
   await expect(section.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
-  await expect(phone.getByLabel("Telefone ou ramal", { exact: true })).toHaveValue("102");
-  await phone.getByRole("button", { name: "Ligar", exact: true }).click();
+  await openDialpad.click();
+  await expect(dialpad.getByLabel("Telefone ou ramal", { exact: true })).toHaveValue("102");
+  await dialpad.getByRole("button", { name: "Ligar", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phoneHarness.session !== null)).toBe(true);
   await page.evaluate(() => {
     (window as any).originalCollapseSession = window.phoneHarness.session;
@@ -681,10 +783,11 @@ test("an active phone leaves the real composer reachable on desktop and mobile",
   await selectAna(page);
   const phone = page.locator('section[aria-label="Telefone web"]:visible');
   const section = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
-  await section.getByRole("button", { name: "Abrir telefone", exact: true }).click();
+  const dialpad = page.getByRole("dialog", { name: "Discador", exact: true });
   await section.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
-  await phone.getByLabel("Telefone ou ramal", { exact: true }).fill("102");
-  await phone.getByRole("button", { name: "Ligar", exact: true }).click();
+  await section.getByRole("button", { name: "Abrir discador", exact: true }).click();
+  await dialpad.getByLabel("Telefone ou ramal", { exact: true }).fill("102");
+  await dialpad.getByRole("button", { name: "Ligar", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phoneHarness.session !== null)).toBe(true);
   await page.evaluate(() => window.phoneHarness.session?.emit("confirmed"));
   for (const [width, height] of [

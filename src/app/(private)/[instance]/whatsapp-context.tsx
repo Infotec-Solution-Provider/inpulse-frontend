@@ -169,7 +169,7 @@ interface IWhatsappContext {
   monitorChats: DetailedChat[];
   getChats: () => void;
   getChatById: (chatId: number) => void;
-  createSchedule: (chat: WppChat, date: Date) => void;
+  createSchedule: (chat: WppChat, date: Date) => Promise<void>;
   notifications: AppNotification[];
   getNotifications: (params: GetNotificationsParams) => Promise<GetNotificationsResponse>;
   markAllAsReadNotification: () => void;

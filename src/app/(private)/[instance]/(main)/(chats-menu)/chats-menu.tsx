@@ -1,7 +1,7 @@
 "use client";
 import ChatsMenuFilters from "./chats-menu-filters";
 import ChatsMenuList from "./chats-menu-list";
-import TelephoneDialerCard from "./telephone-dialer-card";
+import TelephoneDialerCard, { type TelephoneAppointmentWorkspace } from "./telephone-dialer-card";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { useWhatsappChatList } from "../../whatsapp-chat-list-context";
 import { TelephonyPanelSlot } from "@/lib/telephony/telephony-panel";
@@ -12,8 +12,7 @@ interface ChatsMenuProps {
   integrated?: boolean;
   dockCall?: boolean;
   viewOptions?: AttendanceViewOptions;
-  appointmentHost?: HTMLDivElement | null;
-  onAppointmentOpenChange?: (open: boolean) => void;
+  appointmentWorkspace?: TelephoneAppointmentWorkspace;
   onAppointmentFinished?: () => void;
 }
 
@@ -21,8 +20,7 @@ export default function ChatsMenu({
   integrated = false,
   dockCall = false,
   viewOptions,
-  appointmentHost,
-  onAppointmentOpenChange,
+  appointmentWorkspace,
   onAppointmentFinished,
 }: ChatsMenuProps) {
   const { parameters } = useWhatsappChatList();
@@ -38,8 +36,7 @@ export default function ChatsMenu({
           <>
             {!dockCall && <TelephonyPanelSlot className="attendance-telephony-phone-slot" />}
             <TelephoneDialerCard
-              inlineHost={integrated ? appointmentHost : undefined}
-              onOpenChange={onAppointmentOpenChange}
+              workspace={appointmentWorkspace}
               onFinished={onAppointmentFinished}
             />
           </>

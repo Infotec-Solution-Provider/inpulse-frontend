@@ -1,62 +1,86 @@
-import { Button, IconButton, TextField } from "@mui/material";
+import { Button, IconButton, Paper, TextField, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { useContext, useState } from "react";
+import { useContext, useId, useState, type FormEvent } from "react";
 import { AppContext } from "../../../app-context";
 import { WhatsappContext } from "../../../whatsapp-context";
 
-export default function ScheduleChatModal() {
+interface ScheduleChatModalProps {
+  integratedChatId?: number;
+  onScheduleStart?: () => void;
+  onScheduleAttempt?: () => void;
+}
+
+export default function ScheduleChatModal({
+  integratedChatId,
+  onScheduleStart,
+  onScheduleAttempt,
+}: ScheduleChatModalProps) {
+  const titleId = useId();
+  const descriptionId = useId();
   const { closeModal } = useContext(AppContext);
-  const { createSchedule, currentChat } = useContext(WhatsappContext);
-  const [date, setDate] = useState<Date | null>(null);
+  const { createSchedule, currentChat, currentChatRef, isReadOnlyMode } =
+    useContext(WhatsappContext);
+  const [date, setDate] = useState("");
+  const integrated = integratedChatId !== undefined;
 
-  const handleClickSchedule = () => {
+  const handleClickSchedule = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (currentChat?.chatType !== "wpp" || !date) return;
+    if (integrated && (
+      currentChat.id !== integratedChatId ||
+      currentChatRef.current?.chatType !== "wpp" ||
+      currentChatRef.current.id !== currentChat.id ||
+      currentChat.isFinished ||
+      isReadOnlyMode
+    )) return;
 
-    createSchedule(currentChat, date);
+    const selectedDate = new Date(date);
+    if (Number.isNaN(selectedDate.getTime())) return;
+
+    onScheduleStart?.();
+    void createSchedule(currentChat, selectedDate).finally(onScheduleAttempt);
     closeModal();
   };
 
-  const handleChangeDate = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedDate = new Date(e.currentTarget.value);
-    setDate(selectedDate);
-  };
-
   return (
-    <div className="w-[26rem] rounded-md bg-white text-gray-800 px-4 py-4 dark:bg-slate-800 dark:text-white">
-      <header className="flex items-center justify-between pb-8">
-        <h1 className="text-xl">Agendar retorno</h1>
-        <IconButton onClick={closeModal}>
+    <Paper
+      component="section"
+      elevation={0}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={integrated ? descriptionId : undefined}
+      sx={{ width: "26rem", maxWidth: "calc(100vw - 24px)", p: 2 }}
+    >
+      <header className="flex items-center justify-between pb-4">
+        <h2 id={titleId} className="text-xl">Agendar retorno</h2>
+        <IconButton onClick={closeModal} aria-label="Fechar agendamento">
           <CloseIcon />
         </IconButton>
       </header>
-      <form className="flex flex-col gap-6">
+      {integrated && (
+        <Typography id={descriptionId} color="text.secondary" variant="body2" sx={{ pb: 2 }}>
+          Ao agendar o retorno pelo WhatsApp, a conversa atual será encerrada.
+        </Typography>
+      )}
+      <form className="flex flex-col gap-4" onSubmit={handleClickSchedule}>
         <TextField
-            className="dark:input-dark"
-            type="datetime-local"
-            required
-            onChange={handleChangeDate}
+          label="Data e hora"
+          type="datetime-local"
+          required
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+          slotProps={{ inputLabel: { shrink: true } }}
         />
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            className="w-32"
-            onClick={closeModal}
-          >
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" onClick={closeModal}>
             Cancelar
           </Button>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            className="w-32"
-            onClick={handleClickSchedule}
-          >
+          <Button type="submit" variant="contained" disabled={!date}>
             Agendar
           </Button>
         </div>
       </form>
-    </div>
+    </Paper>
   );
 }

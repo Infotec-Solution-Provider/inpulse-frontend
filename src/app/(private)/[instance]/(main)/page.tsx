@@ -3,7 +3,8 @@ import Chat from "./(chat)/chat";
 import ChatsMenu from "./(chats-menu)/chats-menu";
 import React, { useContext } from "react";
 import { Dialog, DialogContent, DialogTitle, useMediaQuery } from "@mui/material";
-import { WhatsappContext } from "../whatsapp-context";
+import { WhatsappContext, type DetailedChat } from "../whatsapp-context";
+import type { WppMessage } from "@/lib/sdk-local";
 import { AuthContext } from "@/app/auth-context";
 import filesService from "@/lib/services/files.service";
 import { TelephonyPanel, TelephonyPanelSlot } from "@/lib/telephony/telephony-panel";
@@ -15,24 +16,72 @@ import { AttendanceViewMenu } from "./attendance-view-menu";
 import { useIntegratedCallHistory } from "./integrated-call-history";
 import { IntegratedCustomer } from "./integrated-customer";
 import IntegratedCallContact, { hasWhatsappLookup } from "./integrated-call-contact";
+import type { TelephoneQueueItem } from "./(chats-menu)/telephone-dialer.types";
+import { normalizeWhatsappPhone } from "./(chats-menu)/telephone-attendance-format";
 import "./attendance.css";
 
+interface AppointmentSelection {
+  key: symbol;
+  appointment: TelephoneQueueItem;
+  scope: string;
+  contactId?: number;
+}
+
+function isAppointmentChat(
+  chat: React.ContextType<typeof WhatsappContext>["currentChat"],
+  selection: AppointmentSelection,
+) {
+  if (chat?.chatType !== "wpp" || chat.isFinished || chat.contactId == null) {
+    return false;
+  }
+  if (chat.contactId === selection.contactId) return true;
+  const { customerId, phoneOptions } = selection.appointment;
+  if (customerId != null) return (chat.customer?.CODIGO ?? chat.contact?.customerId) === customerId;
+
+  const chatNumber = normalizeWhatsappPhone(chat.contact?.phone);
+  return !!chatNumber && phoneOptions.some(({ phone }) => (
+    normalizeWhatsappPhone(phone) === chatNumber
+  ));
+}
+
 export default function Home() {
-  const { currentChat, setCurrentChat } = useContext(WhatsappContext);
-  const { user, instance } = useContext(AuthContext);
+  const {
+    chats, currentChat, currentChatRef, isReadOnlyMode, openChat, prepareReadOnlyOpen, setCurrentChat,
+  } = useContext(WhatsappContext);
+  const { user, instance, impersonating, token } = useContext(AuthContext);
   const phone = useTelephony();
   const [view, selectView] = useAttendanceView(instance, user?.CODIGO);
-  const viewOptions = phone.enabled ? { view, selectView } : undefined;
   const integrated = phone.enabled && view === "integrated";
   const mobile = useMediaQuery("(max-width: 767px)");
   const wide = useMediaQuery("(min-width: 1140px)");
   const [appointmentHost, setAppointmentHost] = React.useState<HTMLDivElement | null>(null);
-  const [appointmentOpen, setAppointmentOpen] = React.useState(false);
+  const [whatsappHost, setWhatsappHost] = React.useState<HTMLDivElement | null>(null);
+  const [appointmentSelection, setAppointmentSelection] = React.useState<AppointmentSelection | null>(null);
+  const liveSelection = React.useRef<AppointmentSelection | null>(null);
+  const scope = JSON.stringify([instance, user?.CODIGO, impersonating, !!token, integrated]);
+  const liveScope = React.useRef(scope);
+  liveScope.current = scope;
+  const selectAppointment = React.useCallback((selection: AppointmentSelection | null) => {
+    liveSelection.current = selection;
+    setAppointmentSelection(selection);
+  }, []);
+  const viewOptions = phone.enabled ? {
+    view,
+    selectView: (next: typeof view) => {
+      if (next !== view) selectAppointment(null);
+      selectView(next);
+    },
+  } : undefined;
   const [customerPreference, setCustomerPreference] = React.useState<boolean | null>(null);
   const customerOpen = customerPreference ?? wide;
   const [dialerOpen, setDialerOpen] = React.useState(false);
   const [historyVersion, refreshHistory] = React.useReducer((version: number) => version + 1, 0);
-  const showAppointment = integrated && appointmentOpen;
+  const activeAppointment =
+    integrated && appointmentSelection?.scope === scope &&
+    (!currentChat || isAppointmentChat(currentChat, appointmentSelection))
+      ? appointmentSelection
+      : null;
+  const showAppointment = activeAppointment !== null;
   const showWorkspace = !!currentChat || showAppointment;
   const whatsappChat = currentChat?.chatType === "wpp" ? currentChat : null;
   const dockCall = integrated && phone.busy;
@@ -53,30 +102,66 @@ export default function Home() {
   React.useEffect(() => {
     if (!canOpenDialer) setDialerOpen(false);
   }, [canOpenDialer]);
+  React.useEffect(() => {
+    if (appointmentSelection && !activeAppointment && liveSelection.current === appointmentSelection) {
+      selectAppointment(null);
+    }
+  }, [activeAppointment, appointmentSelection, selectAppointment]);
+
+  const handleOpenAppointment = (appointment: TelephoneQueueItem) => {
+    if (activeAppointment?.appointment.id === appointment.id) return;
+    const selection = { key: Symbol(), appointment, scope };
+    selectAppointment(selection);
+    if (!isReadOnlyMode && isAppointmentChat(currentChat, selection)) return;
+
+    const linkedChats = chats.filter((chat) => (
+      chat.instance === instance && isAppointmentChat(chat, selection)
+    ));
+    if (linkedChats.length === 1) {
+      prepareReadOnlyOpen(false);
+      openChat(linkedChats[0]);
+    } else {
+      currentChatRef.current = null;
+      setCurrentChat(null);
+    }
+  };
+
+  const canOpenAppointmentChat = () => {
+    if (!activeAppointment || liveSelection.current !== activeAppointment ||
+      activeAppointment.scope !== liveScope.current) return false;
+    // openChat updates this ref before rendering the requested conversation.
+    const latestChat = currentChatRef.current;
+    return !latestChat || isAppointmentChat(latestChat, activeAppointment);
+  };
+
+  const handleOpenAppointmentChat = (chat: DetailedChat, messages?: WppMessage[]) => {
+    if (!activeAppointment || !canOpenAppointmentChat()) return;
+    if (currentChatRef.current?.id === chat.id && currentChatRef.current.chatType === "wpp") return;
+    selectAppointment({ ...activeAppointment, contactId: chat.contactId ?? undefined });
+    prepareReadOnlyOpen(false);
+    openChat(chat, messages);
+  };
+
+  const handleCloseChat = React.useCallback(() => {
+    selectAppointment(null);
+    currentChatRef.current = null;
+    setCurrentChat(null);
+  }, [currentChatRef, selectAppointment, setCurrentChat]);
+
   const attendanceHistory = useIntegratedCallHistory(
     integrated && !!whatsappChat,
-    whatsappChat?.customer?.CODIGO ?? null,
+    whatsappChat?.customer?.CODIGO ?? whatsappChat?.contact?.customerId ?? null,
     `${historyVersion}:${phone.state.endedAt ?? ""}`,
   );
 
-  // Handle browser/hardware back to close chat on mobile
+  // Opening the WhatsApp conversation within a phone attendance keeps the same back target.
   React.useEffect(() => {
-    if (currentChat) {
+    if (showWorkspace) {
       window.history.pushState({ chatOpen: true }, "");
-
-      const handlePopState = () => {
-        setCurrentChat(null);
-      };
-
-      window.addEventListener("popstate", handlePopState);
-
-      return () => window.removeEventListener("popstate", handlePopState);
+      window.addEventListener("popstate", handleCloseChat);
+      return () => window.removeEventListener("popstate", handleCloseChat);
     }
-  }, [currentChat, setCurrentChat]);
-
-  const handleCloseChat = () => {
-    setCurrentChat(null);
-  };
+  }, [showWorkspace, handleCloseChat]);
 
   return (
     <section
@@ -91,8 +176,21 @@ export default function Home() {
             integrated={integrated}
             dockCall={dockCall}
             viewOptions={viewOptions}
-            appointmentHost={appointmentHost}
-            onAppointmentOpenChange={setAppointmentOpen}
+            appointmentWorkspace={integrated ? {
+              appointment: activeAppointment?.appointment ?? null,
+              host: appointmentHost,
+              whatsappPane: activeAppointment ? {
+                host: currentChat ? null : whatsappHost,
+                canOpenChat: canOpenAppointmentChat,
+                onOpenChat: handleOpenAppointmentChat,
+              } : undefined,
+              onOpen: handleOpenAppointment,
+              onClose: () => {
+                if (activeAppointment && liveSelection.current?.key === activeAppointment.key) {
+                  selectAppointment(null);
+                }
+              },
+            } : undefined}
             onAppointmentFinished={refreshHistory}
           />
         </div>
@@ -106,21 +204,19 @@ export default function Home() {
         {!currentChat && !dockInQueue && callBar}
         <div className="attendance-workspace" data-has-chat={!!currentChat}>
           <div
-            className={`min-h-0 min-w-0 flex-1 overflow-hidden ${showAppointment && !currentChat ? "hidden md:block" : ""}`}
+            className="min-h-0 min-w-0 flex-1 overflow-hidden"
+            data-appointment-whatsapp={showAppointment && !currentChat}
           >
-            {!currentChat && (
+            {showAppointment && !currentChat && (
+              <div ref={setWhatsappHost} className="attendance-appointment-whatsapp-host" />
+            )}
+            {!currentChat && !showAppointment && (
               <div className="ip-attendance-welcome">
                 <span className="ip-attendance-welcome-icon">
                   <UiIcon name="conversations" scale="empty" />
                 </span>
-                <h1>
-                  {showAppointment ? "Atendimento telefônico aberto" : "Selecione uma conversa"}
-                </h1>
-                <p>
-                  {showAppointment
-                    ? "Use os contatos no painel ao lado para abrir o WhatsApp."
-                    : "Abra um contato da fila para acompanhar o histórico e responder."}
-                </p>
+                <h1>Selecione uma conversa</h1>
+                <p>Abra um contato da fila para acompanhar o histórico e responder.</p>
               </div>
             )}
             {currentChat?.chatType === "internal" && (
@@ -209,9 +305,10 @@ export default function Home() {
               id="attendance-customer-summary"
               hidden={showAppointment || !whatsappChat || !customerOpen}
             >
-              {integrated && whatsappChat && (
+              {integrated && !showAppointment && whatsappChat && customerOpen && (
                 <IntegratedCustomer
                   key={whatsappChat.id}
+                  details={attendanceHistory}
                   onClose={() => setCustomerPreference(false)}
                 />
               )}

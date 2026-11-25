@@ -35,14 +35,8 @@ interface TelephoneAttendancePanelProps {
     onStart: () => void;
     onFinish: () => void;
   };
-  customer: {
-    data: CustomerFullDetail["customer"] | null;
-    loading: boolean;
-    purchases: CustomerPurchaseDetail[];
-    history: CustomerCallHistoryDetail[];
-    onOpen: () => void;
-  };
-  whatsapp: {
+  customer: Omit<AttendancePanelCustomer, "id">;
+  whatsapp?: {
     contacts: WppContact[];
     loading: boolean;
     error: string | null;
@@ -62,193 +56,136 @@ function PanelLoading({ label }: { label: string }) {
   );
 }
 
-export default function TelephoneAttendancePanel({
-  appointment,
+export interface AttendancePanelCustomer {
+  id: number | null;
+  data: CustomerFullDetail["customer"] | null;
+  loading: boolean;
+  purchases: CustomerPurchaseDetail[];
+  history: CustomerCallHistoryDetail[];
+  onOpen: () => void;
+  onOpenObservations?: () => void;
+}
+
+interface AttendancePanelHeaderProps {
+  label: string;
+  closeLabel: string;
+  onClose: () => void;
+  title: string;
+  subtitle?: string | null;
+  status?: { label: string; active: boolean };
+  metadata: ReadonlyArray<{ label: string; value: string }>;
+}
+
+export function AttendancePanelHeader({
+  label,
+  closeLabel,
   onClose,
-  call,
-  customer,
-  whatsapp,
-}: TelephoneAttendancePanelProps) {
+  title,
+  subtitle,
+  status,
+  metadata,
+}: AttendancePanelHeaderProps) {
+  return (
+    <header className="telephone-attendance-panel-header">
+      <div className="telephone-attendance-panel-top">
+        <span>{label}</span>
+        <OperationalIconButton label={closeLabel} onClick={onClose}>
+          <UiIcon name="close" scale="toolbar" />
+        </OperationalIconButton>
+      </div>
+      <h2 className="telephone-attendance-panel-title">{title}</h2>
+      {subtitle && <p className="telephone-attendance-panel-muted">{subtitle}</p>}
+      {status && (
+        <span className="telephone-attendance-panel-status" role="status" data-active={status.active}>
+          {status.label}
+        </span>
+      )}
+      <dl className="telephone-attendance-panel-metadata">
+        {metadata.map((item) => (
+          <div key={item.label}>
+            <dt>{item.label}</dt>
+            <dd>{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </header>
+  );
+}
+
+export function AttendanceCustomerSummary({ customer }: { customer: AttendancePanelCustomer }) {
   const summaryId = useId();
   const { data } = customer;
   const observation = data?.OBS_OPERADOR || data?.OBS_ADMIN;
   return (
-    <section className="telephone-attendance-panel" aria-label="Atendimento telefônico">
-      <header className="telephone-attendance-panel-header">
-        <div className="telephone-attendance-panel-top">
-          <span>Atendimento telefônico</span>
-          <OperationalIconButton label="Fechar atendimento telefônico" onClick={onClose}>
-            <UiIcon name="close" scale="toolbar" />
-          </OperationalIconButton>
-        </div>
-        <h2 className="telephone-attendance-panel-title">{appointment.contactName}</h2>
-        <p className="telephone-attendance-panel-muted">{appointment.campaignName}</p>
-        <span
-          className="telephone-attendance-panel-status"
-          role="status"
-          data-active={call.dialing}
-        >
-          {call.status}
-        </span>
-        <dl className="telephone-attendance-panel-metadata">
-          <div>
-            <dt>Agendado</dt>
-            <dd>{formatDateTime(appointment.scheduledAt)}</dd>
-          </div>
-          <div>
-            <dt>Telefone atual</dt>
-            <dd>{formatPhone(call.phone)}</dd>
-          </div>
-        </dl>
-      </header>
-
-      <div className="telephone-attendance-panel-actions">
-        <Button
-          variant="contained"
-          size="small"
-          startIcon={<UiIcon icon={Phone} scale="row" />}
-          onClick={call.onStart}
-          disabled={!call.canStart}
-        >
-          {call.dialing ? "Ligação em andamento" : "Iniciar ligação"}
-        </Button>
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<UiIcon icon={SquareCheck} scale="row" />}
-          onClick={call.onFinish}
-          disabled={!call.canFinish}
-        >
-          Finalizar atendimento
-        </Button>
-        {!call.canStart && !call.dialing && call.unavailableReason && (
-          <p className="telephone-attendance-panel-muted">{call.unavailableReason}</p>
-        )}
-      </div>
-
-      <section className="telephone-attendance-panel-group" aria-labelledby={summaryId}>
-        <div className="telephone-attendance-panel-heading">
-          <h3 id={summaryId}>Resumo do cliente</h3>
-          {appointment.customerId != null && (
+    <section className="telephone-attendance-panel-group" aria-labelledby={summaryId}>
+      <div className="telephone-attendance-panel-heading">
+        <h3 id={summaryId}>Resumo do cliente</h3>
+        {customer.id != null && (
+          <div className="telephone-attendance-panel-customer-actions">
             <Button size="small" aria-label="Detalhes do cliente" onClick={customer.onOpen}>
               Ver cadastro
             </Button>
-          )}
-        </div>
-        {customer.loading ? (
-          <PanelLoading label="Carregando dados do cliente" />
-        ) : data ? (
-          <dl className="telephone-attendance-panel-facts">
-            {data.RAZAO && (
-              <div>
-                <dt>Razão social</dt>
-                <dd>{data.RAZAO}</dd>
-              </div>
+            {customer.onOpenObservations && (
+              <Button size="small" onClick={customer.onOpenObservations}>
+                Observações
+              </Button>
             )}
-            {data.FANTASIA && (
-              <div>
-                <dt>Nome fantasia</dt>
-                <dd>{data.FANTASIA}</dd>
-              </div>
-            )}
-            {data.CPF_CNPJ && (
-              <div>
-                <dt>CPF/CNPJ</dt>
-                <dd>{data.CPF_CNPJ}</dd>
-              </div>
-            )}
-            {customer.purchases[0]?.DATA && (
-              <div>
-                <dt>Última compra</dt>
-                <dd>{formatDateTime(customer.purchases[0].DATA)}</dd>
-              </div>
-            )}
-            {observation && (
-              <div>
-                <dt>Observações do operador</dt>
-                <dd>{observation}</dd>
-              </div>
-            )}
-          </dl>
-        ) : (
-          <p className="telephone-attendance-panel-muted">
-            {appointment.customerId == null
-              ? "Cliente sem cadastro vinculado."
-              : "Dados do cliente indisponíveis."}
-          </p>
-        )}
-      </section>
-
-      {(appointment.phoneOptions.length > 1 || appointment.notes) && (
-        <details className="telephone-attendance-panel-group">
-          <summary>Telefones do atendimento</summary>
-          <div className="telephone-attendance-panel-items">
-            {appointment.phoneOptions.map((option) => (
-              <button
-                type="button"
-                key={option.key}
-                className="telephone-attendance-panel-row"
-                aria-pressed={call.phone === option.phone}
-                disabled={call.dialing}
-                onClick={() => call.onSelectPhone(option.phone)}
-              >
-                <strong>{formatPhone(option.phone)}</strong>
-                {option.description && <span>{option.description}</span>}
-              </button>
-            ))}
-            {appointment.notes &&
-              !appointment.phoneOptions.some(
-                (option) => option.description === appointment.notes,
-              ) && <p className="telephone-attendance-panel-muted">{appointment.notes}</p>}
           </div>
-        </details>
+        )}
+      </div>
+      {customer.loading ? (
+        <PanelLoading label="Carregando dados do cliente" />
+      ) : data ? (
+        <dl className="telephone-attendance-panel-facts">
+          {data.RAZAO && (
+            <div>
+              <dt>Razão social</dt>
+              <dd>{data.RAZAO}</dd>
+            </div>
+          )}
+          {data.FANTASIA && (
+            <div>
+              <dt>Nome fantasia</dt>
+              <dd>{data.FANTASIA}</dd>
+            </div>
+          )}
+          {data.CPF_CNPJ && (
+            <div>
+              <dt>CPF/CNPJ</dt>
+              <dd>{data.CPF_CNPJ}</dd>
+            </div>
+          )}
+          {customer.purchases[0]?.DATA && (
+            <div>
+              <dt>Última compra</dt>
+              <dd>{formatDateTime(customer.purchases[0].DATA)}</dd>
+            </div>
+          )}
+          {observation && (
+            <div>
+              <dt>Observações do operador</dt>
+              <dd>{observation}</dd>
+            </div>
+          )}
+        </dl>
+      ) : (
+        <p className="telephone-attendance-panel-muted">
+          {customer.id == null
+            ? "Cliente sem cadastro vinculado."
+            : "Dados do cliente indisponíveis."}
+        </p>
       )}
+    </section>
+  );
+}
 
-      <details className="telephone-attendance-panel-group">
-        <summary>Contatos do WhatsApp</summary>
-        <div className="telephone-attendance-panel-items">
-          {whatsapp.loading ? (
-            <PanelLoading label="Carregando contatos do WhatsApp" />
-          ) : whatsapp.error ? (
-            <p className="telephone-attendance-panel-error" role="alert">
-              {whatsapp.error}
-            </p>
-          ) : whatsapp.contacts.length ? (
-            whatsapp.contacts.map((contact) => (
-              <button
-                type="button"
-                key={contact.id}
-                className="telephone-attendance-panel-row"
-                onClick={() => whatsapp.onOpen(contact)}
-                disabled={whatsapp.startingContactId !== null}
-              >
-                <strong>{contact.name}</strong>
-                <span>
-                  {formatPhone(contact.phone)}
-                  {normalizePhone(contact.phone) === normalizePhone(call.phone) &&
-                    " · Telefone atual"}
-                </span>
-                <span>{whatsapp.startingContactId === contact.id ? "Abrindo…" : "Conversar"}</span>
-              </button>
-            ))
-          ) : (
-            <p className="telephone-attendance-panel-muted">
-              Nenhum contato de WhatsApp encontrado.
-            </p>
-          )}
-          {whatsapp.canRegister && (
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={whatsapp.onRegister}
-              disabled={whatsapp.registering}
-            >
-              {whatsapp.registering ? "Cadastrando…" : "Cadastrar telefone atual"}
-            </Button>
-          )}
-        </div>
-      </details>
-
+export function AttendanceCustomerActivity({
+  customer,
+}: {
+  customer: Pick<AttendancePanelCustomer, "loading" | "purchases" | "history">;
+}) {
+  return (
+    <>
       <details className="telephone-attendance-panel-group">
         <summary>Últimas compras</summary>
         <div className="telephone-attendance-panel-items">
@@ -293,6 +230,131 @@ export default function TelephoneAttendancePanel({
           )}
         </div>
       </details>
+    </>
+  );
+}
+
+export default function TelephoneAttendancePanel({
+  appointment,
+  onClose,
+  call,
+  customer,
+  whatsapp,
+}: TelephoneAttendancePanelProps) {
+  return (
+    <section className="telephone-attendance-panel" aria-label="Atendimento telefônico">
+      <AttendancePanelHeader
+        label="Atendimento telefônico"
+        closeLabel="Fechar atendimento telefônico"
+        onClose={onClose}
+        title={appointment.contactName}
+        subtitle={appointment.campaignName}
+        status={{ label: call.status, active: call.dialing }}
+        metadata={[
+          { label: "Agendado", value: formatDateTime(appointment.scheduledAt) },
+          { label: "Telefone atual", value: formatPhone(call.phone) },
+        ]}
+      />
+
+      <div className="telephone-attendance-panel-actions">
+        <Button
+          variant="contained"
+          size="small"
+          startIcon={<UiIcon icon={Phone} scale="row" />}
+          onClick={call.onStart}
+          disabled={!call.canStart}
+        >
+          {call.dialing ? "Ligação em andamento" : "Iniciar ligação"}
+        </Button>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<UiIcon icon={SquareCheck} scale="row" />}
+          onClick={call.onFinish}
+          disabled={!call.canFinish}
+        >
+          Finalizar atendimento
+        </Button>
+        {!call.canStart && !call.dialing && call.unavailableReason && (
+          <p className="telephone-attendance-panel-muted">{call.unavailableReason}</p>
+        )}
+      </div>
+
+      <AttendanceCustomerSummary customer={{ ...customer, id: appointment.customerId }} />
+
+      {(appointment.phoneOptions.length > 1 || appointment.notes) && (
+        <details className="telephone-attendance-panel-group">
+          <summary>Telefones do atendimento</summary>
+          <div className="telephone-attendance-panel-items">
+            {appointment.phoneOptions.map((option) => (
+              <button
+                type="button"
+                key={option.key}
+                className="telephone-attendance-panel-row"
+                aria-pressed={call.phone === option.phone}
+                disabled={call.dialing}
+                onClick={() => call.onSelectPhone(option.phone)}
+              >
+                <strong>{formatPhone(option.phone)}</strong>
+                {option.description && <span>{option.description}</span>}
+              </button>
+            ))}
+            {appointment.notes &&
+              !appointment.phoneOptions.some(
+                (option) => option.description === appointment.notes,
+              ) && <p className="telephone-attendance-panel-muted">{appointment.notes}</p>}
+          </div>
+        </details>
+      )}
+
+      {whatsapp && (
+        <details className="telephone-attendance-panel-group">
+          <summary>Contatos do WhatsApp</summary>
+          <div className="telephone-attendance-panel-items">
+            {whatsapp.loading ? (
+              <PanelLoading label="Carregando contatos do WhatsApp" />
+            ) : whatsapp.error ? (
+              <p className="telephone-attendance-panel-error" role="alert">
+                {whatsapp.error}
+              </p>
+            ) : whatsapp.contacts.length ? (
+              whatsapp.contacts.map((contact) => (
+                <button
+                  type="button"
+                  key={contact.id}
+                  className="telephone-attendance-panel-row"
+                  onClick={() => whatsapp.onOpen(contact)}
+                  disabled={whatsapp.startingContactId !== null}
+                >
+                  <strong>{contact.name}</strong>
+                  <span>
+                    {formatPhone(contact.phone)}
+                    {normalizePhone(contact.phone) === normalizePhone(call.phone) &&
+                      " · Telefone atual"}
+                  </span>
+                  <span>{whatsapp.startingContactId === contact.id ? "Abrindo…" : "Conversar"}</span>
+                </button>
+              ))
+            ) : (
+              <p className="telephone-attendance-panel-muted">
+                Nenhum contato de WhatsApp encontrado.
+              </p>
+            )}
+            {whatsapp.canRegister && (
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={whatsapp.onRegister}
+                disabled={whatsapp.registering}
+              >
+                {whatsapp.registering ? "Cadastrando…" : "Cadastrar telefone atual"}
+              </Button>
+            )}
+          </div>
+        </details>
+      )}
+
+      <AttendanceCustomerActivity customer={customer} />
 
       <footer className="telephone-attendance-panel-footer">
         Atendimento #{appointment.campaignClientId}

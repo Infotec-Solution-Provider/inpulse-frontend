@@ -18,6 +18,7 @@ import {
   internal,
   makeWhatsapp,
   rejectUnknown,
+  resolvePhoneChat,
   resolveSend,
   state,
   useEnvironment,
@@ -25,7 +26,7 @@ import {
 } from "./doubles";
 
 navigate("/tenant-a/");
-const fixture = { state, resolveSend, rejectUnknown, theme: (_mode: "light" | "dark") => {} };
+const fixture = { state, resolveSend, rejectUnknown, resolvePhoneChat, theme: (_mode: "light" | "dark") => {} };
 declare global {
   interface Window {
     attendanceFixture: typeof fixture;

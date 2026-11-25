@@ -4,9 +4,10 @@ import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { createPortal } from "react-dom";
 import { useAuthContext } from "@/app/auth-context";
 import { useContactsContext } from "@/app/(private)/[instance]/(cruds)/contacts/contacts-context";
-import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import { type DetailedChat, useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import SendTemplateModal, { type SendTemplateData } from "@/lib/components/send-template-modal";
 import customersService from "@/lib/services/customers.service";
-import { WppContact } from "@/lib/sdk-local";
+import type { WppContact, WppMessage } from "@/lib/sdk-local";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import AddIcCallIcon from "@mui/icons-material/AddIcCall";
 import AssignmentTurnedInIcon from "@mui/icons-material/AssignmentTurnedIn";
@@ -25,7 +26,7 @@ import {
   Drawer,
   IconButton,
 } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import CustomerCrmDetailModal from "./(start-chat-modal)/customer-crm-detail-modal";
 import {
@@ -35,11 +36,26 @@ import {
 } from "./(start-chat-modal)/customer-crm-detail-modal.types";
 import { TelephoneQueueItem } from "./telephone-dialer.types";
 import TelephoneAttendancePanel from "./telephone-attendance-panel";
-import { formatCurrency, formatDateTime, formatPhone, getHistoryResultLabel, normalizePhone } from "./telephone-attendance-format";
+import TelephoneAttendanceWhatsapp from "./telephone-attendance-whatsapp-pane";
+import {
+  formatCurrency,
+  formatDateTime,
+  formatPhone,
+  getHistoryResultLabel,
+  normalizePhone,
+  normalizeWhatsappPhone,
+} from "./telephone-attendance-format";
+
+export interface TelephoneAttendanceWhatsappPane {
+  host: HTMLElement | null;
+  canOpenChat: () => boolean;
+  onOpenChat: (chat: DetailedChat, messages?: WppMessage[]) => void;
+}
 
 interface TelephoneAttendanceDrawerProps {
   open: boolean;
   inlineHost?: HTMLDivElement | null;
+  whatsappPane?: TelephoneAttendanceWhatsappPane;
   appointment: TelephoneQueueItem | null;
   isDialing: boolean;
   callStatusLabel: string;
@@ -53,9 +69,12 @@ interface TelephoneAttendanceDrawerProps {
   onOpenFinishModal: () => void;
 }
 
+const emptyContacts: WppContact[] = [];
+
 export default function TelephoneAttendanceDrawer({
   open,
   inlineHost,
+  whatsappPane,
   appointment,
   isDialing,
   callStatusLabel,
@@ -68,17 +87,52 @@ export default function TelephoneAttendanceDrawer({
   onStartDial,
   onOpenFinishModal,
 }: TelephoneAttendanceDrawerProps) {
-  const { token } = useAuthContext();
-  const { parameters, startChatByContactId, wppApi } = useWhatsappContext();
+  const { instance, token, user } = useAuthContext();
+  const { chats, parameters, startChatByContactId, whatsappSectorId, wppApi } = useWhatsappContext();
   const { createContact } = useContactsContext();
   const { openModal, closeModal } = useAppContext();
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [loadingWhatsappContacts, setLoadingWhatsappContacts] = useState(false);
   const [registeringWhatsappContact, setRegisteringWhatsappContact] = useState(false);
   const [startingContactId, setStartingContactId] = useState<number | null>(null);
-  const [whatsappContacts, setWhatsappContacts] = useState<WppContact[]>([]);
-  const [whatsappContactsError, setWhatsappContactsError] = useState<string | null>(null);
+  const [contactsResult, setContactsResult] = useState<{
+    scope: string;
+    contacts: WppContact[];
+    error: string | null;
+  } | null>(null);
   const [detail, setDetail] = useState<CustomerFullDetail | null>(null);
+
+  const isIntegrated = whatsappPane !== undefined;
+  const customerId = appointment?.customerId;
+  const lookupPhone = customerId ? "" : isIntegrated
+    ? normalizeWhatsappPhone(dialedPhone)
+    : normalizePhone(dialedPhone);
+  const contactScope = open && appointment
+    ? JSON.stringify([
+      instance, user?.CODIGO, user?.NIVEL, whatsappSectorId, !!token,
+      appointment.id, customerId, lookupPhone, isIntegrated,
+    ])
+    : null;
+  const liveContactScope = useRef(contactScope);
+  liveContactScope.current = contactScope;
+  useEffect(() => {
+    liveContactScope.current = contactScope;
+    return () => { liveContactScope.current = null; };
+  }, [contactScope]);
+
+  const [openingContact, setOpeningContact] = useState<{ scope: string; id: number } | null>(null);
+  const pendingOpening = useRef<typeof openingContact>(null);
+  const activeSessionChats = useMemo(() => {
+    const byContact = new Map<number, DetailedChat>();
+    if (!isIntegrated || user?.CODIGO == null) return byContact;
+    for (const chat of chats) {
+      if (!chat.isFinished && chat.instance === instance && chat.contactId != null) {
+        byContact.set(chat.contactId, chat);
+      }
+    }
+    return byContact;
+  }, [chats, instance, isIntegrated, user?.CODIGO]);
+  const liveActiveSessionChats = useRef(activeSessionChats);
+  liveActiveSessionChats.current = activeSessionChats;
 
   useEffect(() => {
     let cancelled = false;
@@ -123,14 +177,12 @@ export default function TelephoneAttendanceDrawer({
     let cancelled = false;
 
     async function loadWhatsappContacts() {
-      if (!open || !appointment) {
-        setWhatsappContacts([]);
-        setWhatsappContactsError(null);
+      if (contactScope === null) {
+        setContactsResult(null);
         return;
       }
 
-      setLoadingWhatsappContacts(true);
-      setWhatsappContactsError(null);
+      setContactsResult(null);
 
       try {
         if (token) {
@@ -139,11 +191,11 @@ export default function TelephoneAttendanceDrawer({
 
         let contacts: WppContact[] = [];
 
-        if (appointment.customerId) {
-          contacts = await wppApi.current.getCustomerContacts(appointment.customerId);
-        } else if (dialedPhone) {
+        if (customerId) {
+          contacts = await wppApi.current.getCustomerContacts(customerId);
+        } else if (lookupPhone) {
           const response = await wppApi.current.getContactsWithCustomer({
-            phone: normalizePhone(dialedPhone),
+            phone: lookupPhone,
             page: 1,
             perPage: 20,
           });
@@ -162,21 +214,19 @@ export default function TelephoneAttendanceDrawer({
         }
 
         if (!cancelled) {
-          const dedupedContacts = contacts.filter((contact, index, allContacts) => {
-            return (
-              allContacts.findIndex((candidate) => candidate.id === contact.id) === index
-            );
-          });
-          setWhatsappContacts(dedupedContacts);
+          const matching = new Map<number, WppContact>();
+          for (const contact of contacts) {
+            const matchesCustomer = customerId != null
+              ? contact.customerId === customerId
+              : normalizeWhatsappPhone(contact.phone) === lookupPhone;
+            if (isIntegrated && (contact.instance !== instance || !matchesCustomer)) continue;
+            matching.set(contact.id, contact);
+          }
+          setContactsResult({ scope: contactScope, contacts: [...matching.values()], error: null });
         }
       } catch (err) {
         if (!cancelled) {
-          setWhatsappContacts([]);
-          setWhatsappContactsError(sanitizeErrorMessage(err));
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingWhatsappContacts(false);
+          setContactsResult({ scope: contactScope, contacts: [], error: sanitizeErrorMessage(err) });
         }
       }
     }
@@ -186,19 +236,24 @@ export default function TelephoneAttendanceDrawer({
     return () => {
       cancelled = true;
     };
-  }, [appointment, dialedPhone, open, token, wppApi]);
+  }, [contactScope, customerId, instance, isIntegrated, lookupPhone, token, wppApi]);
 
-  const recentPurchases = useMemo(() => detail?.purchases.slice(0, 3) ?? [], [detail]);
-  const recentHistory = useMemo(() => detail?.callHistory.slice(0, 5) ?? [], [detail]);
+  const appointmentDetail = isIntegrated && detail?.customer.CODIGO !== customerId ? null : detail;
+  const recentPurchases = useMemo(() => appointmentDetail?.purchases.slice(0, 3) ?? [], [appointmentDetail]);
+  const recentHistory = useMemo(() => appointmentDetail?.callHistory.slice(0, 5) ?? [], [appointmentDetail]);
   const latestPurchaseAt = useMemo(() => {
     return detail?.purchases[0]?.DATA ?? null;
   }, [detail]);
+  const currentContacts = contactsResult?.scope === contactScope ? contactsResult : null;
+  const whatsappContacts = currentContacts?.contacts ?? emptyContacts;
+  const loadingWhatsappContacts = contactScope !== null && !currentContacts;
+  const whatsappContactsError = currentContacts?.error ?? null;
   const selectedPhoneNormalized = normalizePhone(dialedPhone);
+  const samePhone = isIntegrated ? normalizeWhatsappPhone : normalizePhone;
   const hasMatchingWhatsappContact = useMemo(() => {
-    return whatsappContacts.some(
-      (contact) => normalizePhone(contact.phone) === selectedPhoneNormalized,
-    );
-  }, [selectedPhoneNormalized, whatsappContacts]);
+    const selectedPhone = samePhone(dialedPhone);
+    return !!selectedPhone && whatsappContacts.some((contact) => samePhone(contact.phone) === selectedPhone);
+  }, [dialedPhone, samePhone, whatsappContacts]);
 
   const handleStartWhatsappConversation = async (contact: WppContact) => {
     setStartingContactId(contact.id);
@@ -210,6 +265,65 @@ export default function TelephoneAttendanceDrawer({
       toast.error(`Falha ao iniciar conversa no WhatsApp: ${sanitizeErrorMessage(err)}`);
     } finally {
       setStartingContactId(null);
+    }
+  };
+
+  const handleOpenIntegratedConversation = (contact: WppContact) => {
+    if (!whatsappPane || !contactScope || !token || user?.CODIGO == null) return;
+    const canOpen = () => liveContactScope.current === contactScope && whatsappPane.canOpenChat();
+    const openExisting = () => {
+      const existing = liveActiveSessionChats.current.get(contact.id);
+      if (existing) whatsappPane.onOpenChat(existing);
+      return !!existing;
+    };
+    if (!canOpen() || pendingOpening.current?.scope === contactScope || openExisting()) return;
+
+    const startConversation = async (template?: SendTemplateData) => {
+      if (!canOpen() || pendingOpening.current?.scope === contactScope || openExisting()) return;
+      const operation = { scope: contactScope, id: contact.id };
+      pendingOpening.current = operation;
+      setOpeningContact(operation);
+
+      try {
+        const api = wppApi.current;
+        api.setAuth(token);
+        const { id } = await api.startChatByContactId(contact.id, template);
+        if (!canOpen()) return;
+        const { messages, ...chat } = await api.getChatById(id);
+        if (!canOpen()) return;
+        const isSectorAdminChat = parameters["start_chats_as_admin"] === "true" &&
+          user.NIVEL === "ADMIN" && chat.userId === -1 && whatsappSectorId != null && chat.sectorId === whatsappSectorId;
+        if (chat.instance !== instance || chat.contactId !== contact.id || chat.isFinished ||
+          (chat.userId !== user.CODIGO && !isSectorAdminChat)) {
+          throw new Error("A conversa não está disponível para este operador.");
+        }
+        const lastMessage = messages?.reduce<WppMessage | null>((latest, message) =>
+          Number(message.timestamp) >= Number(latest?.timestamp ?? 0) ? message : latest, null) ?? null;
+        whatsappPane.onOpenChat({ ...chat, isUnread: false, lastMessage, chatType: "wpp" }, messages);
+      } catch (err) {
+        if (canOpen()) toast.error(`Falha ao abrir conversa no WhatsApp: ${sanitizeErrorMessage(err)}`);
+      } finally {
+        if (pendingOpening.current === operation) {
+          pendingOpening.current = null;
+          setOpeningContact(null);
+        }
+      }
+    };
+
+    if (parameters["is_official"] === "true") {
+      openModal(
+        <SendTemplateModal
+          contact={contact}
+          customer={appointmentDetail?.customer ?? null}
+          onClose={closeModal}
+          onSendTemplate={(data) => {
+            closeModal();
+            void startConversation(data);
+          }}
+        />,
+      );
+    } else {
+      void startConversation();
     }
   };
 
@@ -233,7 +347,9 @@ export default function TelephoneAttendanceDrawer({
         throw new Error("Nao foi possivel cadastrar o contato de WhatsApp.");
       }
 
-      setWhatsappContacts((currentContacts) => [...currentContacts, createdContact]);
+      setContactsResult((result) => result && result.scope === contactScope
+        ? { ...result, contacts: [...result.contacts, createdContact] }
+        : result);
       toast.success("Contato do WhatsApp cadastrado com sucesso.");
     } catch (err) {
       toast.error(`Falha ao cadastrar contato do WhatsApp: ${sanitizeErrorMessage(err)}`);
@@ -259,40 +375,57 @@ export default function TelephoneAttendanceDrawer({
 
   if (inlineHost !== undefined) {
     if (!open || !inlineHost || !appointment) return null;
-    return createPortal(
-      <TelephoneAttendancePanel
-        appointment={appointment}
-        onClose={onClose}
-        call={{
-          phone: dialedPhone,
-          status: callStatusLabel,
-          dialing: isDialing,
-          canStart: canStartCall,
-          canFinish,
-          unavailableReason: callUnavailableReason,
-          onSelectPhone,
-          onStart: onStartDial,
-          onFinish: onOpenFinishModal,
-        }}
-        customer={{
-          data: detail?.customer ?? null,
-          loading: loadingDetail,
-          purchases: recentPurchases,
-          history: recentHistory,
-          onOpen: handleOpenCustomerDetail,
-        }}
-        whatsapp={{
-          contacts: whatsappContacts,
-          loading: loadingWhatsappContacts,
-          error: whatsappContactsError,
-          startingContactId,
-          registering: registeringWhatsappContact,
-          canRegister: !!selectedPhoneNormalized && !hasMatchingWhatsappContact,
-          onOpen: (contact) => void handleStartWhatsappConversation(contact),
-          onRegister: () => void handleRegisterWhatsappContact(),
-        }}
-      />,
-      inlineHost,
+    const whatsapp = {
+      contacts: whatsappContacts,
+      loading: loadingWhatsappContacts,
+      error: whatsappContactsError,
+      startingContactId: isIntegrated
+        ? (openingContact && openingContact.scope === contactScope ? openingContact.id : null)
+        : startingContactId,
+      registering: registeringWhatsappContact,
+      canRegister: !!selectedPhoneNormalized && !hasMatchingWhatsappContact,
+      onOpen: isIntegrated ? handleOpenIntegratedConversation
+        : (contact: WppContact) => void handleStartWhatsappConversation(contact),
+      onRegister: () => void handleRegisterWhatsappContact(),
+    };
+    const centerHost = whatsappPane?.host;
+    return (
+      <>
+        {createPortal(
+          <TelephoneAttendancePanel
+            appointment={appointment}
+            onClose={onClose}
+            call={{
+              phone: dialedPhone,
+              status: callStatusLabel,
+              dialing: isDialing,
+              canStart: canStartCall,
+              canFinish,
+              unavailableReason: callUnavailableReason,
+              onSelectPhone,
+              onStart: onStartDial,
+              onFinish: onOpenFinishModal,
+            }}
+            customer={{
+              data: appointmentDetail?.customer ?? null,
+              loading: loadingDetail,
+              purchases: recentPurchases,
+              history: recentHistory,
+              onOpen: handleOpenCustomerDetail,
+            }}
+            whatsapp={centerHost ? undefined : whatsapp}
+          />,
+          inlineHost,
+        )}
+        {centerHost && createPortal(
+          <TelephoneAttendanceWhatsapp
+            key={appointment.id}
+            {...whatsapp}
+            activeContactIds={new Set(whatsappContacts.filter((contact) => activeSessionChats.has(contact.id)).map((contact) => contact.id))}
+          />,
+          centerHost,
+        )}
+      </>
     );
   }
 
