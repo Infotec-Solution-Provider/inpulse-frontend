@@ -1,13 +1,32 @@
 import { test, expect, type Page } from "@playwright/test";
-async function open(page: Page, width = 1440) {
+async function open(page: Page, width = 1440, meta = false) {
   await page.setViewportSize({ width, height: 900 });
   await page.route("**/api/whatsapp/monitor/**", (route) =>
     route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20 } } }),
   );
-  await page.goto("/tests/monitor/index.html?homolog-no-flags");
+  await page.goto(`/tests/monitor/index.html?homolog-no-flags${meta ? "&meta-navigation" : ""}`);
   if (width >= 1024)
     await expect(page.getByRole("navigation", { name: "Navegação principal" })).toBeAttached();
   else await expect(page.getByRole("button", { name: "Abrir navegação" })).toBeVisible();
+}
+for (const { layout, width } of [
+  { layout: "expanded sidebar", width: 1440 },
+  { layout: "compact sidebar", width: 1100 },
+  { layout: "mobile drawer", width: 390 },
+]) {
+  test(`Meta opens from Comunicação in the ${layout}`, async ({ page }) => {
+    await open(page, width, true);
+    if (width < 1024) await page.getByRole("button", { name: "Abrir navegação" }).click();
+    const nav = page.getByRole("navigation", { name: "Navegação principal" });
+    await expect(nav.getByRole("link", { name: "Meta", exact: true })).toHaveCount(0);
+    await nav.getByRole("button", { name: "Comunicação", exact: true }).click();
+    const meta = layout === "compact sidebar"
+      ? page.getByRole("menu").getByRole("menuitem", { name: "Meta", exact: true })
+      : page.locator("#navigation-communication").getByRole("link", { name: "Meta", exact: true });
+    await expect(meta).toHaveAttribute("href", "/tenant-a/meta");
+    await meta.click();
+    await expect(page.getByLabel("Conteúdo legado")).toHaveAttribute("data-pathname", "/tenant-a/meta");
+  });
 }
 test("expanded groups do not navigate, show Cadastro first and preserve navigation on legacy content", async ({
   page,

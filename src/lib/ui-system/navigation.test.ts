@@ -39,6 +39,16 @@ describe("shared navigation authorization", () => {
     expect(routes(UserRole.EXTERNAL)).not.toContain("/operational-log");
     expect(isModernCrmPath("/homolog/operational-log")).toBe(true);
   });
+  it("places Meta only under Comunicação for administrators when enabled", () => {
+    const parameters = { ...CRM_PARAMETERS, feature_meta_management_enabled: "true" };
+    const items = getNavigationItems(parameters, UserRole.ADMIN, "suprimaxxi");
+    expect(items.some(({ id }) => id === "meta")).toBe(false);
+    expect(navigationLeaves(items).filter(({ href }) => href === "/meta")).toHaveLength(1);
+    expect(activeNavigationPath(items, "/suprimaxxi/meta", "suprimaxxi").map(({ id }) => id))
+      .toEqual(["communication", "meta"]);
+    expect(routes(UserRole.ACTIVE, parameters, "suprimaxxi")).not.toContain("/meta");
+    expect(routes(UserRole.ADMIN, CRM_PARAMETERS, "suprimaxxi")).not.toContain("/meta");
+  });
   it("does not expose administration or internal groups to external operators", () => {
     expect(
       routes(UserRole.EXTERNAL, {

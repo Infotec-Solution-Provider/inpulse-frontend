@@ -219,6 +219,9 @@ export function getNavigationItems(
       link("ready-messages", "Mensagens prontas", "/ready-messages"),
       link("auto-response", "Resposta automática", "/auto-response"),
     );
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
+    communication.push(link("meta", "Meta", "/meta"));
+  }
   if (communication.length)
     items.push(group("communication", "Comunicação", communication, "communication"));
   if (isAdmin)
@@ -237,9 +240,6 @@ export function getNavigationItems(
     );
   if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
     items.push({ ...link("channels", "Canais WhatsApp", "/channels"), icon: "channels" });
-  }
-  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
-    items.push({ ...link("meta", "Meta", "/meta"), icon: "communication" });
   }
   if (isAdmin && !isExternalOperator(role) && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels)) {
     items.push({ ...link("pipelines", "Pipelines", "/funnel"), icon: "pipelines" });
