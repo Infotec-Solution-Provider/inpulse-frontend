@@ -12,7 +12,7 @@ const flow: Definition = {
   maxInvalid: 2,
   schedule: { timezone: "America/Sao_Paulo", days: [] },
 };
-async function fixture(page: Page, conflict = false) {
+async function fixture(page: Page, { conflict = false, empty = false, isAdmin = true } = {}) {
   const channel = {
     id: 7,
     name: "Número de testes",
@@ -22,6 +22,7 @@ async function fixture(page: Page, conflict = false) {
   };
   const sectors = [{ id: 1, name: "Vendas" }];
   const detail: Detail = {
+    botId: 71,
     channelId: 7,
     channelName: channel.name,
     name: "Triagem",
@@ -37,13 +38,44 @@ async function fixture(page: Page, conflict = false) {
     history: [],
   };
   const sent: string[] = [];
+  const bots = new Map<number, Detail>(empty ? [] : [[detail.botId, detail]]);
   await page.route("**/api/whatsapp/triage/**", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
     expect(req.headers().authorization).toBe("Bearer test-token");
     sent.push(req.method() + " " + path);
-    let data: unknown = detail;
-    if (path.endsWith("/context")) data = { isAdmin: true, channels: [channel], sectors };
+    const routeBot = /\/channels\/7\/bots\/(\d+)(?:\/|$)/.exec(path);
+    const target = routeBot ? bots.get(Number(routeBot[1])) : undefined;
+    let data: unknown = target;
+    if (path.endsWith("/context")) data = { isAdmin, channels: [channel], sectors };
+    if (path.endsWith("/bots")) {
+      if (req.method() === "GET")
+        data = {
+          defaultBotId: bots.keys().next().value ?? null,
+          bots: [...bots.values()].map((b) => ({
+            id: b.botId,
+            name: b.name,
+            paused: b.paused,
+            activeVersionId: b.activeVersionId,
+            revision: b.revision,
+          })),
+        };
+      else {
+        const next = {
+          ...structuredClone(detail),
+          botId: 72,
+          name: req.postDataJSON().name,
+          revision: 1,
+          activeVersionId: null,
+          activeDefinition: null,
+          paused: true,
+          versions: [],
+          history: [],
+        };
+        bots.set(next.botId, next);
+        data = next;
+      }
+    }
     if (path.endsWith("/draft")) {
       if (conflict) {
         await route.fulfill({
@@ -53,8 +85,8 @@ async function fixture(page: Page, conflict = false) {
         return;
       }
       const input = req.postDataJSON();
-      expect(input.revision).toBe(detail.revision);
-      Object.assign(detail, input, { revision: detail.revision + 1 });
+      expect(input.revision).toBe(target!.revision);
+      Object.assign(target!, input, { revision: target!.revision + 1 });
     }
     if (path.endsWith("/validate")) data = { issues: [] };
     if (path.endsWith("/simulate"))
@@ -71,27 +103,34 @@ async function fixture(page: Page, conflict = false) {
       };
     if (path.endsWith("/publish")) {
       const version = {
-        id: 1,
-        number: 1,
-        name: detail.name,
+        id: target!.botId * 100 + target!.versions.length + 1,
+        number: target!.versions.length + 1,
+        name: target!.name,
         createdAt: new Date().toISOString(),
         createdBy: 9,
       };
-      detail.versions = [version];
-      detail.activeVersionId = 1;
-      detail.activeName = detail.name;
-      detail.activeDefinition = detail.definition;
-      detail.paused = false;
-      detail.revision++;
+      target!.versions.unshift(version);
+      target!.activeVersionId = version.id;
+      target!.activeName = target!.name;
+      target!.activeDefinition = target!.definition;
+      target!.paused = false;
+      target!.revision++;
     }
     if (path.endsWith("/pause")) {
-      detail.paused = true;
-      detail.revision++;
+      target!.paused = true;
+      target!.revision++;
     }
+    if (path.endsWith("/rollback")) {
+      expect(target!.versions.some((v) => v.id === req.postDataJSON().versionId)).toBeTruthy();
+      target!.activeVersionId = req.postDataJSON().versionId;
+      target!.paused = false;
+      target!.revision++;
+    }
+    if (data === undefined) throw Error("Rota inesperada " + path);
     await route.fulfill({ json: { data } });
   });
   await page.goto("/tests/triage/index.html");
-  return { detail, sent };
+  return { detail, sent, bots };
 }
 test("supervisor edita, simula, publica e pausa pelo mesmo editor", async ({ page }) => {
   const { detail } = await fixture(page);
@@ -107,12 +146,66 @@ test("supervisor edita, simula, publica e pausa pelo mesmo editor", async ({ pag
   await expect(page.getByText("Destino · Vendas")).toBeVisible();
   await page.getByRole("button", { name: "Revisar publicação" }).click();
   await expect(
-    page.getByRole("heading", { name: "Publicar bot · Número de testes" }),
+    page.getByRole("heading", { name: "Publicar bot · Recepção · Número de testes" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Confirmar publicação" }).click();
   await page.getByRole("button", { name: "Pausar bot" }).click();
   await page.getByRole("button", { name: "Confirmar pausa" }).click();
   await expect(page.getByText(/Versão 1 · pausada/)).toBeVisible();
+});
+test("cria dois bots no mesmo número, salva o rascunho ao trocar e publica, pausa e reverte independentemente", async ({
+  page,
+}) => {
+  const { bots, detail, sent } = await fixture(page);
+  const choose = page.getByRole("combobox", { name: "Bot do canal", exact: true });
+  const nome = page.getByLabel("Nome do bot", { exact: true });
+  async function publish() {
+    await page.getByRole("button", { name: "Revisar publicação" }).click();
+    await page.getByRole("button", { name: "Confirmar publicação" }).click();
+    await expect(page.getByRole("button", { name: "Pausar bot" })).toBeVisible();
+  }
+  await expect(choose).toHaveValue("71");
+  await publish();
+  const firstVersion = detail.activeVersionId;
+  await page.getByRole("button", { name: "Criar bot", exact: true }).click();
+  await page.getByLabel("Nome do novo bot").fill("Pós-venda");
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(choose).toHaveValue("72");
+  await expect(nome).toHaveValue("Pós-venda");
+  await publish();
+  await expect(choose.locator("option").filter({ hasText: "Publicado" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Fluxo", exact: true }).click();
+  await nome.fill("Pesquisa após entrega");
+  await choose.selectOption("71");
+  await expect(nome).toHaveValue("Triagem");
+  expect(bots.get(72)?.name).toBe("Pesquisa após entrega");
+  await choose.selectOption("72");
+  await expect(nome).toHaveValue("Pesquisa após entrega");
+  await publish();
+  await page.getByRole("button", { name: "Pausar bot" }).click();
+  await page.getByRole("button", { name: "Confirmar pausa" }).click();
+  await expect(choose.locator("option").filter({ hasText: "Pausado" })).toHaveCount(1);
+  expect(detail.paused).toBe(false);
+  await page.getByRole("button", { name: "Ativar versão 1", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar reversão" }).click();
+  await expect(page.getByText("Versão 1 · em atendimento", { exact: false })).toBeVisible();
+  expect(detail.activeVersionId).toBe(firstVersion);
+  expect(bots.get(72)?.activeVersionId).toBe(7201);
+  expect(sent).toContain("POST /api/whatsapp/triage/channels/7/bots/72/rollback");
+});
+test("supervisor delegado cria o primeiro bot do canal vazio e não gerencia delegações", async ({
+  page,
+}) => {
+  const { sent } = await fixture(page, { empty: true, isAdmin: false });
+  await expect(page.getByText("Crie o primeiro bot deste canal.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Acessos do canal" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Criar bot" }).click();
+  await page.getByLabel("Nome do novo bot").fill("Recepção");
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByRole("textbox", { name: "Nome do bot", exact: true })).toHaveValue(
+    "Recepção",
+  );
+  expect(sent.filter((s) => s.endsWith("/publish"))).toHaveLength(0);
 });
 test("insere pergunta pelo teclado e preserva a saída existente", async ({ page }) => {
   const { detail } = await fixture(page);
@@ -130,7 +223,7 @@ test("insere pergunta pelo teclado e preserva a saída existente", async ({ page
   expect(detail.definition.nodes[0].next).toBe(question?.id);
 });
 test("mantém edição local diante de revisão conflitante", async ({ page }) => {
-  const { sent } = await fixture(page, true);
+  const { sent } = await fixture(page, { conflict: true });
   await page.getByLabel("Nome do bot", { exact: true }).fill("Alteração local");
   await expect(page.getByRole("alert")).toContainText("Revisão alterada");
   await expect(page.getByLabel("Nome do bot", { exact: true })).toHaveValue("Alteração local");
