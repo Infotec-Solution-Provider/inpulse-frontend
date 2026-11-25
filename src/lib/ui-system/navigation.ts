@@ -103,7 +103,9 @@ export function getNavigationItems(
   instance: string,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
-  const ai = aiRoutes(parameters).filter((route) => route.href !== "/ai-settings");
+  const ai = aiRoutes(parameters);
+  const aiSettings = ai.find((route) => route.href === "/ai-settings");
+  const aiMenu = ai.filter((route) => route !== aiSettings);
   const link = (id: string, title: string, href: string, aliases?: string[]): NavigationItem => ({
     id,
     title,
@@ -212,9 +214,11 @@ export function getNavigationItems(
   if (isAdmin) internalGroups.push(link("senders", "Identificar Remetentes", "/whatsapp-senders"));
   if (internalGroups.length)
     communication.push(group("communication-internal-groups", "Grupos Internos", internalGroups));
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
+    communication.push(link("channels", "Canais", "/channels"));
+  }
   if (isAdmin)
     communication.push(
-      link("channels", "Canais", "/channels"),
       link("ready-messages", "Mensagens prontas", "/ready-messages"),
       link("auto-response", "Resposta automática", "/auto-response"),
     );
@@ -230,7 +234,7 @@ export function getNavigationItems(
         "Configurações",
         [
           link("parameters", "Parâmetros", "/parameters"),
-          link("ai-settings", "Configurações IA", "/ai-settings"),
+          ...(aiSettings ? [link("ai-settings", aiSettings.title, aiSettings.href)] : []),
           ...(isFeatureEnabled(parameters, FEATURE_FLAGS.sipConfig)
             ? [link("sip-config", "Configuração SIP", "/sip-config")]
             : []),
@@ -241,12 +245,12 @@ export function getNavigationItems(
   if (isAdmin && !isExternalOperator(role) && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels)) {
     items.push({ ...link("pipelines", "Pipelines", "/funnel"), icon: "pipelines" });
   }
-  if (isAdmin && ai.length)
+  if (isAdmin && aiMenu.length)
     items.push(
       group(
         "ai",
         "IA",
-        ai.map((route) => link(route.href.slice(1), route.title, route.href)),
+        aiMenu.map((route) => link(route.href.slice(1), route.title, route.href)),
         "ai",
       ),
     );
@@ -257,7 +261,9 @@ export function getNavigationItems(
         "Ferramentas",
         [
           group("imports", "Importar", [link("crm-imports", "Mail List", "/crm-imports")]),
-          link("mass-messages", "Disparos", "/tools/mass-messages"),
+          ...(isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)
+            ? [link("mass-messages", "Disparos", "/tools/mass-messages")]
+            : []),
         ],
         "tools",
       ),
