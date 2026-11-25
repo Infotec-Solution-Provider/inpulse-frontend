@@ -80,6 +80,13 @@ const fields: CrmUserRegistrationField[] = [
   },
   { name: "SETOR", label: "Código do setor", type: "number", group: "Organização", nullable: true },
   {
+    name: "DESATIVAR_EXIBICAO_WHATS",
+    label: "Ocultar nas listas de WhatsApp (0 ou 1)",
+    type: "number",
+    group: "Organização",
+    nullable: true,
+  },
+  {
     name: "EMAIL",
     label: "E-mail",
     type: "text",
@@ -156,6 +163,7 @@ window.userTest = {
       NIVEL: "ADMIN",
       ATIVO: "SIM",
       SETOR: 0,
+      DESATIVAR_EXIBICAO_WHATS: 0,
       EMAIL: null,
       AVATAR_ID: null,
     },

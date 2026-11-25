@@ -128,6 +128,30 @@ test("registration edits with an opaque version and never refills or resends a p
   });
   await expect(dialog.getByLabel("Senha", { exact: true })).toHaveValue("");
 });
+test("edits WhatsApp list visibility as Sim or Não and keeps the numeric API values", async ({
+  page,
+}) => {
+  await page.goto(`${url}?registration`);
+  const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
+  const visibility = dialog.getByRole("combobox", {
+    name: /^Ocultar nas listas de WhatsApp/,
+  });
+  const save = dialog.getByRole("button", { name: "Salvar usuário", exact: true });
+
+  await expect(visibility).toHaveText("Não");
+  await expect(save).toBeDisabled();
+
+  for (const [option, value] of [["Sim", 1], ["Não", 0], ["Sem valor", null]] as const) {
+    await visibility.click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(visibility).toHaveText(option);
+    expect(await page.evaluate(() => window.userTest.writes.at(-1)?.data)).toMatchObject({
+      changes: { DESATIVAR_EXIBICAO_WHATS: value },
+    });
+  }
+});
 test("new registration keeps avatar selection separate from submit and then allows a shift", async ({
   page,
 }) => {
@@ -138,6 +162,8 @@ test("new registration keeps avatar selection separate from submit and then allo
   await dialog.getByLabel("Senha", { exact: false }).fill("senha-de-teste");
   await dialog.getByRole("combobox", { name: /^Perfil de acesso/ }).click();
   await page.getByRole("option", { name: "Administrador", exact: true }).click();
+  await dialog.getByRole("combobox", { name: /^Ocultar nas listas de WhatsApp/ }).click();
+  await page.getByRole("option", { name: "Sim", exact: true }).click();
   const chooserPromise = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Selecionar imagem", exact: true }).click();
   await (
@@ -162,6 +188,7 @@ test("new registration keeps avatar selection separate from submit and then allo
     SENHA: "senha-de-teste",
     NIVEL: "ADMIN",
     AVATAR_ID: 77,
+    DESATIVAR_EXIBICAO_WHATS: 1,
   });
   await dialog.getByRole("combobox", { name: /^Expediente/ }).click();
   await page.getByRole("option", { name: "Diurno (2)", exact: true }).click();

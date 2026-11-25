@@ -321,6 +321,36 @@ export default function CrmUserRegistrationDialog({
                     .filter((field) => field.group === group && field.name !== "AVATAR_ID")
                     .map((field) => {
                       const value = draft[field.name] ?? "";
+                      if (field.name === "DESATIVAR_EXIBICAO_WHATS") {
+                        const canClear = field.nullable || !managedUserId;
+                        return (
+                          <TextField
+                            key={field.name}
+                            label="Ocultar nas listas de WhatsApp"
+                            value={value}
+                            select
+                            disabled={busy || loading}
+                            onChange={(event) => change(field.name, event.target.value)}
+                            slotProps={{
+                              inputLabel: { shrink: true },
+                              select: { displayEmpty: true },
+                            }}
+                          >
+                            {(canClear || value === "") && (
+                              <MenuItem value="" disabled={!canClear}>
+                                {field.nullable || managedUserId ? "Sem valor" : "Padrão do CRM"}
+                              </MenuItem>
+                            )}
+                            <MenuItem value="0">Não</MenuItem>
+                            <MenuItem value="1">Sim</MenuItem>
+                            {value !== "" && value !== "0" && value !== "1" && (
+                              <MenuItem value={value} disabled>
+                                Valor histórico
+                              </MenuItem>
+                            )}
+                          </TextField>
+                        );
+                      }
                       const sector = field.name === "SETOR";
                       const select = field.type === "select" || sector;
                       const historic =
