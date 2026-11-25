@@ -7,10 +7,8 @@ import {
   Button,
   Chip,
   LinearProgress,
-  MenuItem,
   Paper,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import { useCallback, useState } from "react";
@@ -23,14 +21,13 @@ import { numberStatus, profileVertical, qualityRating } from "./meta-display";
 import { useMetaQuery } from "./meta-query";
 import { PhotoForm, ProfileForm } from "./meta-profile-forms";
 
-export function MetaNumbers({ accountId, token }: { accountId: string; token: string }) {
-  const [selected, setSelected] = useState<number | null>(null);
+export function MetaNumberPanel({ clientId, token }: { clientId: number; token: string }) {
   const load = useCallback(
-    (signal: AbortSignal) => metaManagementService.listNumbers(accountId, signal),
-    [accountId],
+    (signal: AbortSignal) => metaManagementService.getNumber(clientId, signal),
+    [clientId],
   );
   const { state, reload } = useMetaQuery(load);
-  if (state.phase === "loading") return <LinearProgress aria-label="Carregando números" />;
+  if (state.phase === "loading") return <LinearProgress aria-label="Carregando número" />;
   if (state.phase === "failed") {
     return (
       <Alert severity="error" action={<Button color="inherit" onClick={reload}>Tentar novamente</Button>}>
@@ -38,26 +35,10 @@ export function MetaNumbers({ accountId, token }: { accountId: string; token: st
       </Alert>
     );
   }
-  if (!state.data.length) return <Alert severity="info">Nenhum número vinculado a esta conta.</Alert>;
-
-  const number = state.data.find((item) => item.clientId === selected) ?? state.data[0];
+  const number = state.data;
   return (
     <Stack spacing={2}>
-      <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
-        <TextField
-          select
-          label="Número"
-          size="small"
-          value={number.clientId}
-          onChange={(event) => setSelected(Number(event.target.value))}
-          sx={{ width: { xs: "100%", sm: "min(100%, 360px)" } }}
-        >
-          {state.data.map((item) => (
-            <MenuItem key={item.clientId} value={item.clientId}>
-              {item.phone ? `${item.name} · ${item.phone}` : item.name}
-            </MenuItem>
-          ))}
-        </TextField>
+      <Stack direction="row" justifyContent="flex-end">
         <Button onClick={reload} variant="outlined">Atualizar</Button>
       </Stack>
       <Paper variant="outlined" sx={{ p: 2 }}>
@@ -79,15 +60,15 @@ export function MetaNumbers({ accountId, token }: { accountId: string; token: st
           </Stack>
         </Stack>
       </Paper>
-      <NumberProfile key={number.clientId} number={number} token={token} />
+      <NumberProfile clientId={clientId} number={number} token={token} />
     </Stack>
   );
 }
 
-function NumberProfile({ number, token }: { number: MetaNumber; token: string }) {
+function NumberProfile({ clientId, number, token }: { clientId: number; number: MetaNumber; token: string }) {
   const load = useCallback(
-    (signal: AbortSignal) => metaManagementService.getProfile(number.clientId, signal),
-    [number.clientId],
+    (signal: AbortSignal) => metaManagementService.getProfile(clientId, signal),
+    [clientId],
   );
   const { state, reload } = useMetaQuery(load);
   if (state.phase === "loading") return <LinearProgress aria-label="Carregando perfil comercial" />;
@@ -98,10 +79,11 @@ function NumberProfile({ number, token }: { number: MetaNumber; token: string })
       </Alert>
     );
   }
-  return <ProfileDetail initialProfile={state.data} number={number} token={token} />;
+  return <ProfileDetail clientId={clientId} initialProfile={state.data} number={number} token={token} />;
 }
 
-function ProfileDetail({ initialProfile, number, token }: {
+function ProfileDetail({ clientId, initialProfile, number, token }: {
+  clientId: number;
   initialProfile: MetaProfile;
   number: MetaNumber;
   token: string;
@@ -145,7 +127,7 @@ function ProfileDetail({ initialProfile, number, token }: {
       {editor === "profile" && (
         <ProfileForm
           initialProfile={profile}
-          clientId={number.clientId}
+          clientId={clientId}
           target={target}
           token={token}
           onClose={() => setEditor(null)}
@@ -154,7 +136,7 @@ function ProfileDetail({ initialProfile, number, token }: {
       )}
       {editor === "photo" && (
         <PhotoForm
-          clientId={number.clientId}
+          clientId={clientId}
           target={target}
           token={token}
           onClose={() => setEditor(null)}

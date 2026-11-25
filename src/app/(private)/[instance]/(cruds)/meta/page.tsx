@@ -1,15 +1,16 @@
 "use client";
 
-import { Alert, Button, LinearProgress, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, LinearProgress, MenuItem, Stack, TextField } from "@mui/material";
 import { useState } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { UserRole } from "@/lib/sdk-local";
-import { metaManagementService, type MetaAccount } from "@/lib/services/meta-management.service";
+import { metaManagementService, type MetaChannel } from "@/lib/services/meta-management.service";
 import { CrmPage } from "@/lib/ui-system";
 import { SettingsSections } from "@/lib/ui-system/settings-sections";
-import { MetaNumbers } from "./meta-numbers";
+import { formatMetaChannel } from "./meta-display";
+import { MetaNumberPanel } from "./meta-numbers";
 import { useMetaQuery } from "./meta-query";
 import { MetaTemplates } from "./meta-templates";
 
@@ -33,9 +34,10 @@ export default function MetaPage() {
 }
 
 function MetaManagement({ token }: { token: string }) {
-  const [accountId, setAccountId] = useState("");
-  const { state, reload } = useMetaQuery(metaManagementService.listAccounts);
-  if (state.phase === "loading") return <LinearProgress aria-label="Carregando contas da Meta" />;
+  const [selected, setSelected] = useState<number | null>(null);
+  const [activeSection, setActiveSection] = useState("templates");
+  const { state, reload } = useMetaQuery(metaManagementService.listChannels);
+  if (state.phase === "loading") return <LinearProgress aria-label="Carregando canais oficiais" />;
   if (state.phase === "failed") {
     return (
       <Alert severity="error" action={<Button color="inherit" onClick={reload}>Tentar novamente</Button>}>
@@ -44,39 +46,63 @@ function MetaManagement({ token }: { token: string }) {
     );
   }
   if (!state.data.length) {
-    return <Alert severity="info">Nenhuma conta oficial do WhatsApp Business está habilitada para gerenciamento nesta instância.</Alert>;
+    return <Alert severity="info">Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância.</Alert>;
   }
 
-  const account = state.data.find(({ id }) => accountId === id) ?? state.data[0];
+  const channels = state.data;
+  const channel = channels.length === 1 ? channels[0] : channels.find(({ clientId }) => selected === clientId);
+  const labelCounts = new Map<string, number>();
+  for (const item of channels) {
+    const label = formatMetaChannel(item);
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1);
+  }
+  const channelLabel = (item: MetaChannel) => {
+    const label = formatMetaChannel(item);
+    return (labelCounts.get(label) ?? 0) > 1 ? `${label} · Canal #${item.clientId}` : label;
+  };
   return (
     <Stack spacing={2}>
-      {state.data.length === 1 ? (
-        <Typography variant="subtitle1">Conta WhatsApp Business: {account.name}</Typography>
+      <TextField
+        select
+        label="Canal oficial"
+        size="small"
+        value={channel?.clientId ?? ""}
+        onChange={(event) => setSelected(Number(event.target.value))}
+        sx={{ width: { xs: "100%", sm: "min(100%, 408px)" } }}
+      >
+        {channels.map((item) => (
+          <MenuItem key={item.clientId} value={item.clientId}>
+            {channelLabel(item)}
+          </MenuItem>
+        ))}
+      </TextField>
+      {channel ? (
+        <MetaChannelSections
+          key={channel.clientId}
+          clientId={channel.clientId}
+          channelLabel={channelLabel(channel)}
+          token={token}
+          active={activeSection}
+          onChange={setActiveSection}
+        />
       ) : (
-        <TextField
-          select
-          label="Conta WhatsApp Business"
-          size="small"
-          value={account.id}
-          onChange={(event) => setAccountId(event.target.value)}
-          sx={{ width: { xs: "100%", sm: "min(100%, 408px)" } }}
-        >
-          {state.data.map((item) => (
-            <MenuItem key={item.id} value={item.id}>{item.name} · {item.id}</MenuItem>
-          ))}
-        </TextField>
+        <Alert severity="info">Selecione um canal oficial para gerenciar seus templates, número e perfil comercial.</Alert>
       )}
-      <MetaAccountSections key={account.id} account={account} token={token} />
     </Stack>
   );
 }
 
-function MetaAccountSections({ account, token }: { account: MetaAccount; token: string }) {
-  const [active, setActive] = useState("templates");
-  const [openedNumbers, setOpenedNumbers] = useState(false);
+function MetaChannelSections({ clientId, channelLabel, token, active, onChange }: {
+  clientId: number;
+  channelLabel: string;
+  token: string;
+  active: string;
+  onChange: (section: string) => void;
+}) {
+  const [opened, setOpened] = useState(() => new Set([active]));
   function changeSection(next: string) {
-    setActive(next);
-    if (next === "numbers") setOpenedNumbers(true);
+    if (!opened.has(next)) setOpened(new Set([...opened, next]));
+    onChange(next);
   }
   return (
     <SettingsSections
@@ -87,12 +113,14 @@ function MetaAccountSections({ account, token }: { account: MetaAccount; token: 
         {
           id: "templates",
           label: "Templates",
-          content: <MetaTemplates accountId={account.id} accountName={account.name} token={token} />,
+          content: opened.has("templates") && (
+            <MetaTemplates clientId={clientId} channelLabel={channelLabel} token={token} />
+          ),
         },
         {
-          id: "numbers",
-          label: "Números e perfil",
-          content: openedNumbers && <MetaNumbers accountId={account.id} token={token} />,
+          id: "number",
+          label: "Número e perfil",
+          content: opened.has("number") && <MetaNumberPanel clientId={clientId} token={token} />,
         },
       ]}
     />

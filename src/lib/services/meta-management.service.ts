@@ -1,19 +1,13 @@
 import type { AxiosRequestConfig } from "axios";
 import ApiClient from "@/lib/sdk-local/api-client";
 
-export interface MetaAccountNumber {
+export interface MetaChannel {
   clientId: number;
   name: string;
   phone: string | null;
 }
 
-export interface MetaAccount {
-  id: string;
-  name: string;
-  numbers: MetaAccountNumber[];
-}
-
-export interface MetaNumber extends MetaAccountNumber {
+export interface MetaNumber extends MetaChannel {
   verifiedName: string | null;
   status: string | null;
   qualityRating: string | null;
@@ -52,8 +46,8 @@ export type MetaProfilePatch = Partial<Omit<MetaProfile, "photoUrl">>;
 const client = new ApiClient(process.env.NEXT_PUBLIC_WHATSAPP_URL || "http://localhost:8005");
 const base = "/api/whatsapp/meta";
 
-function accountPath(accountId: string) {
-  return `${base}/accounts/${encodeURIComponent(accountId)}`;
+function channelPath(clientId: number) {
+  return `${base}/channels/${clientId}`;
 }
 
 function mutationConfig(token: string, signal: AbortSignal) {
@@ -67,35 +61,35 @@ function mutationConfig(token: string, signal: AbortSignal) {
 }
 
 export const metaManagementService = {
-  async listAccounts(signal: AbortSignal) {
-    const { data } = await client.ax.get<{ accounts: MetaAccount[] }>(`${base}/accounts`, { signal });
-    return data.accounts;
+  async listChannels(signal: AbortSignal) {
+    const { data } = await client.ax.get<{ channels: MetaChannel[] }>(`${base}/channels`, { signal });
+    return data.channels;
   },
   async listTemplates(
-    accountId: string,
+    clientId: number,
     params: { after?: string; status?: string; language?: string },
     signal: AbortSignal,
   ) {
     const { data } = await client.ax.get<{ templates: MetaTemplate[]; nextCursor: string | null }>(
-      `${accountPath(accountId)}/templates`,
+      `${channelPath(clientId)}/templates`,
       { params, signal },
     );
     return data;
   },
-  async createTemplate(accountId: string, input: CreateMetaTemplate, token: string, signal: AbortSignal) {
+  async createTemplate(clientId: number, input: CreateMetaTemplate, token: string, signal: AbortSignal) {
     const { data } = await client.ax.post<{ template: MetaTemplate }>(
-      `${accountPath(accountId)}/templates`,
+      `${channelPath(clientId)}/templates`,
       input,
       mutationConfig(token, signal),
     );
     return data.template;
   },
-  async listNumbers(accountId: string, signal: AbortSignal) {
-    const { data } = await client.ax.get<{ numbers: MetaNumber[] }>(
-      `${accountPath(accountId)}/numbers`,
+  async getNumber(clientId: number, signal: AbortSignal) {
+    const { data } = await client.ax.get<{ number: MetaNumber }>(
+      `${channelPath(clientId)}/number`,
       { signal },
     );
-    return data.numbers;
+    return data.number;
   },
   async getProfile(clientId: number, signal: AbortSignal) {
     const { data } = await client.ax.get<{ profile: MetaProfile }>(

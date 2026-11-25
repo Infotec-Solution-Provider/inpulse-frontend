@@ -38,9 +38,9 @@ import {
 const noFilters = { status: "", language: "" };
 const firstPage = [undefined];
 
-export function MetaTemplates({ accountId, accountName, token }: {
-  accountId: string;
-  accountName: string;
+export function MetaTemplates({ clientId, channelLabel, token }: {
+  clientId: number;
+  channelLabel: string;
   token: string;
 }) {
   const [filterInputs, setFilterInputs] = useState(noFilters);
@@ -51,12 +51,12 @@ export function MetaTemplates({ accountId, accountName, token }: {
   const [created, setCreated] = useState<MetaTemplate | null>(null);
   const after = pages.at(-1);
   const load = useCallback(
-    (signal: AbortSignal) => metaManagementService.listTemplates(accountId, {
+    (signal: AbortSignal) => metaManagementService.listTemplates(clientId, {
       after,
       status: filters.status || undefined,
       language: filters.language || undefined,
     }, signal),
-    [accountId, after, filters],
+    [clientId, after, filters],
   );
   const { state, reload } = useMetaQuery(load);
 
@@ -79,6 +79,9 @@ export function MetaTemplates({ accountId, accountName, token }: {
 
   return (
     <Stack spacing={2}>
+      <Typography variant="body2" color="text.secondary">
+        Os templates pertencem à conta WhatsApp Business vinculada ao canal selecionado.
+      </Typography>
       {created && (
         <Alert severity="success" onClose={() => setCreated(null)} role="status">
           Template {created.name} enviado à Meta. Status atual: {templateStatus(created.status)}.
@@ -199,8 +202,8 @@ export function MetaTemplates({ accountId, accountName, token }: {
 
       {creating && (
         <TemplateDialog
-          accountId={accountId}
-          accountName={accountName}
+          clientId={clientId}
+          channelLabel={channelLabel}
           token={token}
           onClose={() => setCreating(false)}
           onCreated={(template) => {
@@ -214,9 +217,9 @@ export function MetaTemplates({ accountId, accountName, token }: {
   );
 }
 
-function TemplateDialog({ accountId, accountName, token, onClose, onCreated }: {
-  accountId: string;
-  accountName: string;
+function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
+  clientId: number;
+  channelLabel: string;
   token: string;
   onClose: () => void;
   onCreated: (template: MetaTemplate) => void;
@@ -233,7 +236,7 @@ function TemplateDialog({ accountId, accountName, token, onClose, onCreated }: {
       setError(payload);
       return;
     }
-    void run((signal) => metaManagementService.createTemplate(accountId, payload, token, signal), onCreated);
+    void run((signal) => metaManagementService.createTemplate(clientId, payload, token, signal), onCreated);
   }
 
   return (
@@ -243,7 +246,7 @@ function TemplateDialog({ accountId, accountName, token, onClose, onCreated }: {
         <DialogContent dividers>
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary">
-              O template será enviado para revisão na conta {accountName}.
+              O template será enviado para análise na conta WhatsApp Business do canal {channelLabel}.
             </Typography>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField

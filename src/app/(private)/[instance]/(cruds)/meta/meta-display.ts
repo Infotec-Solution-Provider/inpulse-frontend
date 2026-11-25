@@ -1,3 +1,9 @@
+import type { MetaChannel } from "@/lib/services/meta-management.service";
+
+export function formatMetaChannel({ name, phone }: MetaChannel) {
+  return phone ? `${name} · ${phone}` : name;
+}
+
 const templateStatuses: Record<string, string> = {
   APPROVED: "Aprovado",
   PENDING: "Em análise",
