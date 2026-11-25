@@ -116,12 +116,12 @@ export function Preview({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (reply.trim()) void play([...events, { type: "reply", text: reply }]);
+                if (!busy && reply.trim()) void play([...events, { type: "reply", text: reply }]);
               }}
             >
               <label>
                 Responder como cliente
-                <input value={reply} onChange={(e) => setReply(e.target.value)} />
+                <input disabled={busy} value={reply} onChange={(e) => setReply(e.target.value)} />
               </label>
               <div className={s.actions}>
                 <button disabled={busy || !reply.trim()}>Enviar resposta</button>
