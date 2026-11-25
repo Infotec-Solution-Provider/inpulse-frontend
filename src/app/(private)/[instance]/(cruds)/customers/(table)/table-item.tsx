@@ -3,6 +3,7 @@ import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { Customer } from "@/lib/sdk-local";
 import { TableCell, TableRow } from "@mui/material";
+import { ClipboardList, ContactRound } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { CUSTOMER_COLUMNS, formatRegistrationDate, type CustomerColumn } from "../_views/model";
 interface Props {
@@ -68,15 +69,21 @@ export default function CustomersTableItem({
             disabled={system}
             onClick={() => openEditModalHandler(customer)}
           >
-            <UiIcon name="edit" scale="row" />
+            <UiIcon name="edit" scale="row" style={{ color: "var(--ip-warning)" }} />
           </OperationalIconButton>
-          <OperationalIconButton label={`Ver ficha de ${name}`} tooltip="Ver ficha e agenda" onClick={() => openDetailsHandler(customer)}><UiIcon name="view" scale="row" /></OperationalIconButton>
+          <OperationalIconButton
+            label={`Ver ficha de ${name}`}
+            tooltip="Ver ficha e agenda"
+            onClick={() => openDetailsHandler(customer)}
+          >
+            <UiIcon icon={ClipboardList} scale="row" style={{ color: "var(--ip-accent)" }} />
+          </OperationalIconButton>
           <OperationalIconButton
             label={`Ver contatos de ${name}`}
             tooltip="Ver contatos"
             onClick={() => openContactModalHandler(customer)}
           >
-            <UiIcon name="view" scale="row" />
+            <UiIcon icon={ContactRound} scale="row" style={{ color: "var(--ip-success)" }} />
           </OperationalIconButton>
         </div>
       </TableCell>
