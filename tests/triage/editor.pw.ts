@@ -222,6 +222,88 @@ test("insere pergunta pelo teclado e preserva a saída existente", async ({ page
   expect(question?.next).toBe("sales");
   expect(detail.definition.nodes[0].next).toBe(question?.id);
 });
+test("explica as seis etapas no seletor e só insere a opção escolhida", async ({ page }) => {
+  const { detail, sent } = await fixture(page);
+  const map = page.getByRole("navigation", { name: "Mapa da conversa" });
+  await page.getByRole("button", { name: "Adicionar etapa", exact: true }).click();
+  const picker = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Adicionar etapa", exact: true }),
+  });
+  const names = [
+    "Enviar mensagem",
+    "Oferecer opções",
+    "Fazer pergunta",
+    "Verificar resposta",
+    "Verificar horário",
+    "Encaminhar para equipe",
+  ];
+  const descriptions = new Set<string>();
+  for (const name of names) {
+    const help = picker.getByRole("button", { name: "Sobre a etapa: " + name, exact: true });
+    const choice = picker.getByRole("button", { name, exact: true });
+    await expect(choice).toBeVisible();
+    await help.hover();
+    const tip = page.getByRole("tooltip");
+    await expect(tip).toBeVisible();
+    const description = (await tip.innerText()).trim();
+    expect(description).not.toBe("");
+    expect(description).not.toBe(name);
+    descriptions.add(description);
+    await expect(help).toHaveAccessibleDescription(description);
+    await help.click();
+    await expect(choice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+  }
+  expect(descriptions.size).toBe(names.length);
+  await expect(map.getByRole("button", { name: /^Sobre a etapa:/ })).toHaveCount(2);
+  expect(sent.some((call) => call.endsWith("/draft"))).toBe(false);
+
+  await picker.getByRole("button", { name: "Oferecer opções", exact: true }).press("Enter");
+  await expect(page.getByRole("textbox", { name: "Título no resumo do atendente" })).toHaveValue(
+    "Oferecer opções",
+  );
+  await expect(page.getByRole("status").first()).toHaveText("Rascunho salvo");
+  expect(detail.definition.nodes.map((node) => node.type)).toEqual(["message", "handoff", "menu"]);
+});
+
+test("a ajuda no mapa e no formulário funciona por teclado sem trocar a seleção", async ({
+  page,
+}) => {
+  const { sent } = await fixture(page);
+  const map = page.getByRole("navigation", { name: "Mapa da conversa" });
+  const name = page.getByRole("textbox", { name: "Nome da etapa", exact: true });
+  const form = page.locator("section").filter({ has: name });
+  const label = "Sobre a etapa: Encaminhar para equipe";
+  const handoff = map.getByRole("button", {
+    name: "Encaminhar para equipe Equipe de Vendas",
+    exact: true,
+  });
+  const mapHelp = map.getByRole("button", { name: label, exact: true });
+  const tip = page.getByRole("tooltip");
+
+  await expect(name).toHaveValue("Boas-vindas");
+  await handoff.press("Tab");
+  await expect(mapHelp).toBeFocused();
+  await expect(tip).toBeVisible();
+  const description = (await tip.innerText()).trim();
+  await expect(mapHelp).toHaveAccessibleDescription(description);
+  await mapHelp.press("Enter");
+  await expect(name).toHaveValue("Boas-vindas");
+  await mapHelp.press("Escape");
+  await expect(tip).toBeHidden();
+
+  await handoff.press("Enter");
+  await expect(name).toHaveValue("Equipe de Vendas");
+  const formHelp = form.getByRole("button", { name: label, exact: true });
+  await formHelp.focus();
+  await expect(tip).toHaveText(description);
+  await expect(formHelp).toHaveAccessibleDescription(description);
+  await formHelp.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(name).toHaveValue("Equipe de Vendas");
+  expect(sent.some((call) => call.endsWith("/draft"))).toBe(false);
+});
 test("mantém edição local diante de revisão conflitante", async ({ page }) => {
   const { sent } = await fixture(page, { conflict: true });
   await page.getByLabel("Nome do bot", { exact: true }).fill("Alteração local");

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Block, BlockType, Definition } from "@/lib/services/triage.service";
 import { blockNames, exits } from "./graph";
+import { BlockHelp } from "./block-help";
 import s from "./triage.module.css";
 
 export const blockIcons = {
@@ -39,31 +40,35 @@ export function FlowMap({
   function branch(node: Block) {
     if (drawn.has(node.id))
       return (
-        <button type="button" className={s.jump} onClick={() => onSelect(node.id)}>
-          <CornerDownRight size={14} />
-          {node.title || blockNames[node.type]}
-        </button>
+        <span className={s.stepTitle}>
+          <button type="button" className={s.jump} onClick={() => onSelect(node.id)}>
+            <CornerDownRight size={14} />
+            {node.title || blockNames[node.type]}
+          </button>
+          <BlockHelp type={node.type} />
+        </span>
       );
     drawn.add(node.id);
     const Icon = blockIcons[node.type];
     return (
       <div>
-        <button
-          type="button"
+        <div
           className={s.node}
           data-active={selected === node.id}
           data-issue={issues.has(node.id)}
-          onClick={() => onSelect(node.id)}
         >
-          <span className={s.nodeIcon} data-kind={node.type}>
-            <Icon size={16} />
-          </span>
-          <span>
-            <small>{blockNames[node.type]}</small>
-            <strong>{node.title || "Etapa sem título"}</strong>
-          </span>
-          <ChevronRight size={15} />
-        </button>
+          <button type="button" className={s.stepAction} onClick={() => onSelect(node.id)}>
+            <span className={s.nodeIcon} data-kind={node.type}>
+              <Icon size={16} aria-hidden="true" />
+            </span>
+            <span className={s.nodeText}>
+              <small>{blockNames[node.type]}</small>
+              <strong>{node.title || "Etapa sem título"}</strong>
+            </span>
+          </button>
+          <BlockHelp type={node.type} />
+          <ChevronRight size={15} aria-hidden="true" />
+        </div>
         {exits(node).map((edge) => {
           const target = byId.get(edge.target);
           return (
@@ -116,10 +121,13 @@ export function BlockPicker({ choose }: { choose: (t: BlockType) => void }) {
       {(Object.keys(blockNames) as BlockType[]).map((type) => {
         const Icon = blockIcons[type];
         return (
-          <button key={type} onClick={() => choose(type)}>
-            <Icon size={19} />
-            {blockNames[type]}
-          </button>
+          <div key={type} className={s.pickerItem}>
+            <button type="button" className={s.stepAction} onClick={() => choose(type)}>
+              <Icon size={19} aria-hidden="true" />
+              {blockNames[type]}
+            </button>
+            <BlockHelp type={type} />
+          </div>
         );
       })}
     </div>

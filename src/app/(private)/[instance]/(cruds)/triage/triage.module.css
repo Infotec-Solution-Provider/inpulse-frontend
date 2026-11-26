@@ -241,18 +241,67 @@
   display: block;
   margin-bottom: 0.6rem;
 }
-.workspace .node {
+.node,
+.pickerItem {
+  position: relative;
   display: flex;
-  text-align: left;
-  justify-content: flex-start;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--line);
+  background: var(--ip-surface, Canvas);
+  border-radius: 8px;
+}
+.node:hover,
+.pickerItem:hover {
+  border-color: var(--accent);
+}
+.node {
   min-width: 11rem;
   width: max-content;
   max-width: 100%;
   padding: 0.45rem 0.65rem;
+}
+.workspace .stepAction {
+  text-align: left;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 0.55rem;
+}
+/* Keep the entire card selectable, with a separate keyboard target for help. */
+.stepAction::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: 8px;
 }
-.node span:nth-child(2) {
+.stepTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.workspace .blockHelp {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: help;
+}
+.node > .blockHelp {
+  align-self: flex-end;
+}
+.workspace .blockHelp:hover,
+.workspace .blockHelp:focus-visible {
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.nodeText {
   display: grid;
   gap: 0.1rem;
 }
@@ -265,6 +314,7 @@
 }
 .node > svg {
   margin-left: auto;
+  flex-shrink: 0;
 }
 .nodeIcon {
   display: inline-flex;
@@ -310,9 +360,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
-.workspace .picker button {
-  justify-content: flex-start;
-  padding: 0.7rem;
+.pickerItem {
+  padding: 0.5rem;
+}
+.pickerItem .stepAction > svg {
+  flex-shrink: 0;
 }
 .transcript {
   padding: 0.7rem;

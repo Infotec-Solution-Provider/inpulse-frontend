@@ -1,5 +1,6 @@
 import type { Block, Definition, Named } from "@/lib/services/triage.service";
 import { blockNames, connect, exits } from "./graph";
+import { BlockHelp } from "./block-help";
 import s from "./triage.module.css";
 
 export function SectorSelect({
@@ -46,7 +47,10 @@ export function BlockForm({
   return (
     <div className={s.fields}>
       <div className={s.sectionTitle}>
-        <span>{blockNames[node.type]}</span>
+        <span className={s.stepTitle}>
+          {blockNames[node.type]}
+          <BlockHelp type={node.type} />
+        </span>
         {flow.entry === node.id && <small>Etapa inicial</small>}
       </div>
       <label>
