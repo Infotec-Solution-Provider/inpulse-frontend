@@ -169,6 +169,56 @@ test("no celular usa tema escuro, compara em tela cheia e não estoura a largura
   expect(sizing.bodyScrollWidth).toBeLessThanOrEqual(sizing.bodyWidth + 1);
 });
 
+test("busca em um campo e aplica tanto cadastros encontrados quanto códigos históricos", async ({ page }) => {
+  const searches: URLSearchParams[] = [];
+  const timeline: URLSearchParams[] = [];
+  await page.setViewportSize({ width: 390, height: 780 });
+
+  await page.route((url) => url.pathname === "/api/customers", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    searches.push(query);
+    const match = query.get("FANTASIA") === "Azul"
+      || query.get("CPF_CNPJ") === "12345678901";
+    return route.fulfill({ json: { data: match
+      ? [{ CODIGO: 88, RAZAO: "Oficina Azul", FANTASIA: "Azul", COD_ERP: "OF88" }]
+      : [] } });
+  });
+
+  await page.route("**/api/operational-log**", (route) => {
+    timeline.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { data: [event], next: null } });
+  });
+
+  await page.goto(harness);
+  const search = page.getByRole("combobox", { name: "Buscar cliente", exact: true });
+  await expect(search).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveCount(1);
+  expect(searches).toHaveLength(0);
+
+  await search.fill("Azul");
+  await expect(page.getByRole("option", { name: /Oficina Azul.*Código 88/ })).toBeVisible();
+  expect(searches.map((query) => Object.fromEntries(query))).toEqual(expect.arrayContaining([
+    expect.objectContaining({ RAZAO: "Azul" }),
+    expect.objectContaining({ FANTASIA: "Azul" }),
+    expect.objectContaining({ COD_ERP: "Azul" }),
+  ]));
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(search).toHaveValue("Oficina Azul");
+  await expect.poll(() => timeline.at(-1)?.get("customerId")).toBe("88");
+
+  await page.getByRole("button", { name: "Limpar cliente" }).click();
+  await expect.poll(() => timeline.at(-1)?.has("customerId")).toBe(false);
+  await search.fill("123.456.789-01");
+  await expect(page.getByRole("option", { name: /Oficina Azul/ })).toBeVisible();
+  expect(searches.at(-1)?.get("CPF_CNPJ")).toBe("12345678901");
+
+  await search.fill("#35");
+  await page.getByRole("option", { name: /cliente #35.*consultar histórico/i }).click();
+  await expect(search).toHaveValue("Cliente #35");
+  await expect.poll(() => timeline.at(-1)?.get("customerId")).toBe("35");
+});
+
 test("perfil sem acesso não carrega o histórico", async ({ page }) => {
   let reads = 0;
   await page.route("**/api/operational-log**", (route) => {

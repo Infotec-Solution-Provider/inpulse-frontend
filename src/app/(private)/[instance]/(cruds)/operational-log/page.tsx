@@ -4,11 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { Alert, Button, Tab, Tabs } from "@mui/material";
 import { Megaphone, UsersRound } from "lucide-react";
 import { useAuthContext } from "@/app/auth-context";
-import SelectCustomerInput from "@/lib/components/select-customer-input";
 import {
   CrmPage, CrmToolbar, FilterChipBar, OperationalIconButton, UiIcon, type AppliedFilterChip,
 } from "@/lib/ui-system";
 import { LogDetailsPanel } from "./log-details";
+import { LogCustomerSearch } from "./log-customer-search";
 import { LogFiltersPanel } from "./log-filters";
 import { LogLoadError, LogLoadingState, LogTimeline } from "./log-timeline";
 import {
@@ -103,25 +103,11 @@ function LogView({ instance, token }: { instance: string; token: string }) {
           <CrmToolbar>
             {mode === "customer" && (
               <div className="ip-log-customer-search">
-                <SelectCustomerInput
+                <LogCustomerSearch
                   key={customerPickerKey}
-                  label="Buscar cliente"
-                  showDetails
-                  defaultValue={filters.customer?.record}
-                  onChange={(customer) => {
-                    if (customer) {
-                      applyFilters({
-                        ...filters,
-                        customer: {
-                          id: customer.CODIGO,
-                          label: customer.RAZAO || customer.FANTASIA || "Cliente #" + customer.CODIGO,
-                          record: customer,
-                        },
-                      });
-                    } else if (filters.customer) {
-                      applyFilters({ ...filters, customer: null });
-                    }
-                  }}
+                  context={context}
+                  value={filters.customer}
+                  onChange={(customer) => applyFilters({ ...filters, customer })}
                 />
               </div>
             )}

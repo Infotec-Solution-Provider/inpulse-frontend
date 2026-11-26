@@ -20,7 +20,7 @@ export type LogOperation = keyof typeof logOperations;
 export type LogMode = "customer" | "campaign";
 export type LogPeriod = "last-7-days" | "last-30-days" | "custom";
 export type DateRange = { from: string; to: string };
-export type CustomerSelection = { id: number; label: string; record?: Customer };
+export type CustomerSelection = { id: number; label: string; description?: string };
 export type OperatorOption = { CODIGO: number; NOME: string };
 
 export type LogFilters = DateRange & {
@@ -154,6 +154,62 @@ export function eventSubject(event: LogEvent, mode: LogMode) {
       (event.CLIENTE_CODIGO ? "Cliente #" + event.CLIENTE_CODIGO : "Cliente não identificado");
   }
   return event.CODIGO_PK ? sourceLabel(event.TABELA) + " #" + event.CODIGO_PK : sourceLabel(event.TABELA);
+}
+
+type CustomerLookup = Partial<Record<"CODIGO" | "COD_ERP" | "RAZAO" | "FANTASIA" | "CPF_CNPJ", string>>;
+
+export function historicCustomer(term: string): CustomerSelection | null {
+  if (!/^#?\d{1,10}$/.test(term)) return null;
+  const id = Number(term.replace(/^#/, ""));
+  return id > 0 && id <= 2_147_483_647
+    ? { id, label: "Cliente #" + id, description: "Consultar histórico pelo código" }
+    : null;
+}
+
+export function customerLookup(term: string): CustomerLookup[] {
+  const historic = historicCustomer(term);
+  const digits = term.replace(/\D/g, "");
+  if (/^#/.test(term)) return historic ? [{ CODIGO: String(historic.id) }] : [];
+  if (/^[\d./\s-]+$/.test(term) && (digits.length === 11 || digits.length === 14)) {
+    return /^[0-9]+$/.test(term) ? [{ CPF_CNPJ: digits }, { COD_ERP: term }] : [{ CPF_CNPJ: digits }];
+  }
+  if (/^\d+$/.test(term)) {
+    const matchers: CustomerLookup[] = historic ? [{ CODIGO: String(historic.id) }] : [];
+    if (term.length >= 3) matchers.push({ COD_ERP: term });
+    return matchers;
+  }
+  if (term.length < 2) return [];
+  const matchers: CustomerLookup[] = [{ RAZAO: term }, { FANTASIA: term }];
+  if (!/\s/.test(term)) matchers.push({ COD_ERP: term });
+  return matchers;
+}
+
+export async function searchLogCustomers(context: CrmRequestContext, term: string, signal: AbortSignal) {
+  const results = await Promise.all(customerLookup(term).map(async (match) => {
+    const { data } = await axios.get<{ data: Customer[] }>(baseUrl + "/api/customers", {
+      ...crmMutationConfig(context),
+      signal,
+      params: { ...match, page: "1", perPage: "8" },
+    });
+    return data.data;
+  }));
+  const exactId = historicCustomer(term)?.id;
+  const options = new Map<number, CustomerSelection>();
+  for (const customer of results.flat()) {
+    if (!Number.isSafeInteger(customer.CODIGO) || customer.CODIGO <= 0 || options.has(customer.CODIGO)) continue;
+    const legal = customer.RAZAO?.trim();
+    const trade = customer.FANTASIA?.trim();
+    const label = legal || trade || "Cliente #" + customer.CODIGO;
+    const description = [
+      trade && trade !== label ? trade : null,
+      "Código " + customer.CODIGO,
+      customer.COD_ERP ? "ERP " + customer.COD_ERP : null,
+    ].filter(Boolean).join(" · ");
+    options.set(customer.CODIGO, { id: customer.CODIGO, label, description });
+  }
+  const exact = exactId === undefined ? undefined : options.get(exactId);
+  if (exact) options.delete(exact.id);
+  return (exact ? [exact, ...options.values()] : [...options.values()]).slice(0, 12);
 }
 
 export async function fetchLogTimeline(
