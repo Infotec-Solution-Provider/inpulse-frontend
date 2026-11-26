@@ -1,70 +1,59 @@
 "use client";
-import HorizontalLogo from "@/assets/img/hlogodark.png";
-import Image from "next/image";
-import { FormEventHandler, useContext, useRef } from "react";
+
 import { AuthContext } from "@/app/auth-context";
-import { Button, TextField, ThemeProvider } from "@mui/material";
-import darkTheme from "@/lib/themes/dark";
+import { ArrowRight, Building2, Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { type FormEvent, use, useContext, useRef, useState } from "react";
+import styles from "../../access.module.css";
 
-interface LoginProps {
-  params: Promise<{
-    instance: string;
-  }>;
-}
-
-export default function Login({ params }: LoginProps) {
+export default function Login({ params }: { params: Promise<{ instance: string }> }) {
+  const { instance } = use(params);
   const { signIn } = useContext(AuthContext);
+  const [showPassword, setShowPassword] = useState(false);
+  const [pending, setPending] = useState(false);
+  const submitting = useRef(false);
 
-  const formRef = useRef<HTMLFormElement>(null);
-
-  const handleSubmit: FormEventHandler<HTMLFormElement> = async (e) => {
-    e.preventDefault();
-
-    const { instance } = await params;
-
-    const formData = new FormData(formRef.current!);
-    const data = Object.fromEntries(formData.entries());
-
-    await signIn(instance, {
-      login: data.login as string,
-      password: data.password as string,
-    });
-  };
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    const data = new FormData(event.currentTarget);
+    submitting.current = true;
+    setPending(true);
+    try {
+      await signIn(instance, { login: String(data.get("login")), password: String(data.get("password")) });
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
+  }
 
   return (
-    <div className="flex h-screen w-screen items-center">
-      <ThemeProvider theme={darkTheme}>
-        <form
-          className="mx-auto box-border flex w-80 flex-col gap-4 rounded-md bg-indigo-500/5 px-8 py-8 pt-14"
-          onSubmit={handleSubmit}
-          ref={formRef}
-        >
-          <Image src={HorizontalLogo} alt={"Logo"} height={64} className="mb-12" />
-          <TextField
-            title="Login"
-            name="login"
-            placeholder="Digite seu login"
-            required
-            autoComplete="username"
-          />
-          <TextField
-            title="Senha"
-            name="password"
-            placeholder="Digite sua senha"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
-          <Button
-            fullWidth
-            sx={{ paddingTop: 1.5, paddingBottom: 1.5, marginTop: 0.5 }}
-            variant="contained"
-            type="submit"
-          >
-            Entrar
-          </Button>
-        </form>
-      </ThemeProvider>
-    </div>
+    <>
+      <h1>Entrar no CRM</h1>
+      <p className={styles.company}>
+        <Building2 size={16} aria-hidden="true" />
+        <span>Empresa <strong>{instance}</strong></span>
+        <Link href="/?trocar=1" aria-label="Trocar empresa">Trocar</Link>
+      </p>
+      <form className={styles.form} onSubmit={handleSubmit}>
+        <div className={styles.field}>
+          <label htmlFor="login">Login</label>
+          <input id="login" name="login" placeholder="Digite seu login" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor="password">Senha</label>
+          <div className={styles.password}>
+            <input id="password" name="password" type={showPassword ? "text" : "password"} placeholder="Digite sua senha" autoComplete="current-password" required />
+            <button type="button" className={styles.toggle} aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+        <button type="submit" className={styles.submit} disabled={pending}>
+          <span aria-live="polite">{pending ? "Entrando…" : "Entrar"}</span>
+          {!pending && <ArrowRight size={18} aria-hidden="true" />}
+        </button>
+      </form>
+    </>
   );
 }

@@ -40,7 +40,6 @@ export default function StartChatModalItem({
   const {
     startChatByContactId,
     parameters,
-    tenantPolicy,
     chats,
     monitorChats,
     openChat,
@@ -319,7 +318,7 @@ export default function StartChatModalItem({
               </IconButton>
             </Tooltip>
           )}
-          {transferChatId && tenantPolicy?.canTransferAttendance !== false && (
+          {transferChatId && (
             <IconButton
               aria-label={`Transferir atendimento de ${contact.name}`}
               title="Transferir atendimento"
