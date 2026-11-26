@@ -137,7 +137,7 @@ test("contact dialog keeps actions within the mobile viewport and protects a dra
   const name = dialog.getByRole("textbox", { name: "Nome *", exact: true });
   const save = dialog.getByRole("button", { name: "Salvar contato" });
   await expect(save).toBeInViewport();
-  expect((await dialog.boundingBox())?.width).toBeLessThanOrEqual(360);
+  expect((await dialog.boundingBox())?.width).toBe(336);
   await name.fill("Rascunho do contato");
   await dialog.getByRole("textbox", { name: "Telefone residencial" }).scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport();

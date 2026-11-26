@@ -469,7 +469,11 @@ function CrmFields({
               <Box
                 sx={{
                   display: "grid",
-                  gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2,minmax(0,1fr))", md: "repeat(3,minmax(0,1fr))" },
+                  gridTemplateColumns: {
+                    xs: "minmax(0, 1fr)",
+                    sm: "repeat(2, minmax(0, 1fr))",
+                    md: group.id === "identification" ? "repeat(4, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))",
+                  },
                   alignItems: "start",
                   gap: 1.5,
                 }}
@@ -1064,6 +1068,7 @@ export function CustomerCrmEditor({
           paper: {
             sx: {
               width: "min(860px, calc(100% - 24px))",
+              maxWidth: "none",
               maxHeight: "calc(100dvh - 24px)",
               m: 1.5,
               borderRadius: 3,
