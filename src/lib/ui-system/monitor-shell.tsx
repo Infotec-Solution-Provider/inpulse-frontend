@@ -1,6 +1,7 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import filesService from "@/lib/services/files.service";
 import { FEATURE_FLAGS } from "@/lib/feature-flags";
 import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
@@ -541,6 +542,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
                 }}
               >
                 <Avatar
+                  src={user?.AVATAR_ID ? filesService.getFileDownloadUrl(user.AVATAR_ID) : undefined}
                   sx={{
                     width: 28,
                     height: 28,

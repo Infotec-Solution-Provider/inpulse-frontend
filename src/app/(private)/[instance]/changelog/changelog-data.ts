@@ -16,6 +16,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-26",
     homologOnly: true,
+    category: "correcao",
+    title: "Foto de perfil no cabeçalho",
+    description:
+      "A foto cadastrada para o usuário aparece no menu do cabeçalho. Quando não há foto disponível, as iniciais continuam visíveis.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
     category: "novidade",
     title: "Relatório de usuários ativos",
     description:
