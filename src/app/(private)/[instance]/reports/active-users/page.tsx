@@ -6,7 +6,14 @@ import { authenticatedFetch } from "@/lib/auth-session";
 import { MetricCard } from "../_components/report-ui";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 
-type User = { userId: number; name: string | null; messageCount: number; lastSentAt: string };
+type User = {
+  userId: number;
+  name: string | null;
+  messageCount: number;
+  whatsappCount: number;
+  internalCount: number;
+  lastSentAt: string;
+};
 type Report = { from: string; to: string; users: User[] };
 const base = process.env.NEXT_PUBLIC_WHATSAPP_URL || "http://localhost:8005";
 const dateTime = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
@@ -36,20 +43,54 @@ export default function ActiveUsersReportPage() {
   useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
   const download = () => {
     if (!report) return;
-    const lines = [["Código", "Operador", "Mensagens enviadas", "Último envio (Brasília)"], ...report.users.map(user => [user.userId, user.name ?? "Cadastro não encontrado", user.messageCount, dateTime(user.lastSentAt)])];
+    const lines = [
+      ["Código", "Operador", "WhatsApp", "Chat Interno", "Total de envios", "Último envio (Brasília)"],
+      ...report.users.map(user => [
+        user.userId, user.name ?? "Cadastro não encontrado", user.whatsappCount,
+        user.internalCount, user.messageCount, dateTime(user.lastSentAt),
+      ]),
+    ];
     const csv = "\ufeff" + lines.map(line => line.map(csvCell).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = "usuarios-ativos.csv"; link.click(); URL.revokeObjectURL(url);
   };
-  return <ReportPageShell instance={instance} category="Atendimento e WhatsApp" title="Usuários ativos" description="Operadores que enviaram pelo menos uma mensagem nos últimos três meses.">
+  return <ReportPageShell instance={instance} category="Atendimento e WhatsApp" title="Usuários ativos" description="Operadores que enviaram mensagens no WhatsApp ou no Chat Interno nos últimos três meses.">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-slate-600 dark:text-slate-300">{report ? `De ${dateTime(report.from)} até ${dateTime(report.to)} (horário de Brasília).` : "Período calculado no momento da consulta."}</p>
       <div className="flex gap-2"><button className="rounded border px-3 py-2 text-sm" disabled={loading} onClick={() => void load()}>Atualizar</button><button className="rounded bg-blue-700 px-3 py-2 text-sm text-white disabled:opacity-50" disabled={!report || loading || report.users.length === 0} onClick={download}>Exportar CSV</button></div>
     </div>
-    <p className="text-sm text-slate-600 dark:text-slate-300">Conta envios confirmados com autoria identificada; mensagens automáticas e tentativas sem confirmação não entram. Usuários sem envio nesse período não aparecem.</p>
+    <p className="text-sm text-slate-600 dark:text-slate-300">Conta envios confirmados com autoria identificada. Mensagens recebidas, automáticas ou sem confirmação ficam fora.</p>
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {loading && <p role="status">Carregando relatório...</p>}
     {!loading && report && <><MetricCard label="Usuários ativos" value={report.users.length.toLocaleString("pt-BR")} detail="Com ao menos um envio no período" />
-      {report.users.length === 0 ? <p>Nenhum usuário ativo no período.</p> : <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700"><table className="w-full text-left text-sm"><thead><tr className="bg-slate-100 dark:bg-slate-800"><th className="p-3">Código</th><th className="p-3">Operador</th><th className="p-3">Mensagens enviadas</th><th className="p-3">Último envio</th></tr></thead><tbody>{report.users.map(user => <tr key={user.userId} className="border-t border-slate-200 dark:border-slate-700"><td className="p-3">{user.userId}</td><td className="p-3">{user.name ?? "Cadastro não encontrado"}</td><td className="p-3">{user.messageCount.toLocaleString("pt-BR")}</td><td className="p-3">{dateTime(user.lastSentAt)}</td></tr>)}</tbody></table></div>}</>}
+      {report.users.length === 0 ? <p>Nenhum usuário ativo no período.</p> : (
+        <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="bg-slate-100 dark:bg-slate-800">
+                <th scope="col" className="p-3">Código</th>
+                <th scope="col" className="p-3">Operador</th>
+                <th scope="col" className="p-3">WhatsApp</th>
+                <th scope="col" className="p-3">Chat Interno</th>
+                <th scope="col" className="p-3">Total de envios</th>
+                <th scope="col" className="p-3">Último envio</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.users.map(user => (
+                <tr key={user.userId} className="border-t border-slate-200 dark:border-slate-700">
+                  <td className="p-3">{user.userId}</td>
+                  <td className="p-3">{user.name ?? "Cadastro não encontrado"}</td>
+                  <td className="p-3">{user.whatsappCount.toLocaleString("pt-BR")}</td>
+                  <td className="p-3">{user.internalCount.toLocaleString("pt-BR")}</td>
+                  <td className="p-3">{user.messageCount.toLocaleString("pt-BR")}</td>
+                  <td className="p-3">{dateTime(user.lastSentAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>}
   </ReportPageShell>;
 }

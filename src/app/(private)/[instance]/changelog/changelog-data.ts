@@ -16,6 +16,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-26",
     homologOnly: true,
+    category: "melhoria",
+    title: "Chat Interno no relatório de usuários ativos",
+    description:
+      "Em Relatórios → Usuários ativos, administradores veem também quem enviou mensagens no Chat Interno. A tabela e o CSV mostram os envios separados por canal.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
     category: "correcao",
     title: "Foto de perfil no cabeçalho",
     description:
