@@ -17,6 +17,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-11-26",
     homologOnly: true,
     category: "melhoria",
+    title: "Recebimento de WhatsApp durante indisponibilidade do CRM",
+    description:
+      "Na homologação, as mensagens recebidas pelos canais configurados aguardam quando o banco da empresa está indisponível. Quando a conexão volta, o atendimento recebe as mensagens automaticamente.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    category: "melhoria",
     title: "Acesso ao CRM por empresa",
     description:
       "Na tela de login da versão nova, todos os usuários podem conferir ou trocar a empresa antes de entrar e usar o botão Mostrar senha para revisar o que digitaram. O formulário se adapta ao celular.",
