@@ -14,11 +14,13 @@ const server = await createServer({
     resolveId(source) {
       if (source.endsWith("/app-context")) return "\0contact:app";
       if (source.endsWith("/whatsapp-context")) return "\0contact:whatsapp";
+      if (source.endsWith("/contacts-context")) return "\0contact:contacts";
       if (source.endsWith("/customers-context")) return "\0contact:customers";
     },
     load(id) {
       if (id === "\0contact:app") return `export { useAppContext } from '${doubles}'`;
-      if (id === "\0contact:whatsapp") return `export { useWhatsappContext } from '${doubles}'`;
+      if (id === "\0contact:whatsapp") return `export { useWhatsappContext, WhatsappContext } from '${doubles}'`;
+      if (id === "\0contact:contacts") return `export { useContactsContext } from '${doubles}'`;
       if (id === "\0contact:customers") return `export { useCustomersContext } from '${doubles}'`;
     }
   }],

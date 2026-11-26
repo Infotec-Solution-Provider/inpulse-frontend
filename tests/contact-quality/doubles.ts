@@ -1,3 +1,5 @@
+import { createContext } from "react";
+
 const scenario = new URLSearchParams(location.search).get("scenario");
 export const state = { posts: [] as unknown[], searches: [] as unknown[], closed: 0, refreshed: 0 };
 Object.assign(window, { contactFixture: state });
@@ -22,3 +24,15 @@ const searchCustomers = async (text: string, field: string) => {
 export const useAppContext = () => ({ closeModal: () => { state.closed++; } });
 export const useWhatsappContext = () => ({ wppApi: api });
 export const useCustomersContext = () => ({ searchCustomers });
+
+const registrations: unknown[][] = [];
+const customerObjectMap = new Map();
+Object.assign(window, { contactRegistrations: registrations });
+export const WhatsappContext = createContext({ sectors: [] });
+export const useContactsContext = () => ({
+  customerObjectMap,
+  createContact: async (...args: unknown[]) => {
+    registrations.push(args);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  },
+});
