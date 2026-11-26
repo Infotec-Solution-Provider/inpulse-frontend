@@ -5,6 +5,9 @@ import FrontendVersionSwitch from "../../src/lib/components/frontend-version-swi
 import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history-modal";
 import ModuleRouteGate from "../../src/lib/components/module-route-gate";
 import MetaPage from "../../src/app/(private)/[instance]/(cruds)/meta/page";
+import WalletsPage from "../../src/app/(private)/[instance]/(cruds)/wallets/page";
+import WalletsProvider from "../../src/app/(private)/[instance]/(cruds)/wallets/context";
+import { authSession } from "../../src/lib/auth-session";
 import MessageFlowsPage from "../../src/app/(private)/[instance]/(cruds)/message-flows/page";
 import { useManualBot } from "../../src/app/(private)/[instance]/(main)/(chat)/(actions)/manual-bot";
 import SendTemplateModal, { type SendTemplateData } from "../../src/lib/components/send-template-modal";
@@ -41,7 +44,9 @@ function SendTemplate() {
   );
 }
 const mode = new URLSearchParams(location.search).get("mode");
+if (mode === "wallets") authSession.setAccessToken("fixture-token");
 createRoot(document.getElementById("root")!).render(
+  mode === "wallets" ? <WalletsProvider><WalletsPage /></WalletsProvider> :
   mode === "message-flows" ? <ModuleRouteGate><MessageFlowsPage /></ModuleRouteGate> :
   mode === "manual-bot" ? <ManualAction /> :
   mode === "meta" ? <MetaPage /> :

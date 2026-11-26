@@ -318,10 +318,13 @@ export function PreviewProviders({ children }) {
     handleSort() {},
     selectedWallet,
     setSelectedWallet,
-    walletUsers: [],
-    async loadWalletUsers() {},
-    async createWallet(name) {
-      record("create-wallet", name);
+    walletsApi: { current: {
+      choices: async () => ({ users: [{ id: 1, name: "Ana" }], sectors: [{ id: 7, name: "Vendas" }], roles: ["ADMIN"] }),
+      preview: async ({ userIds, rules }) => userIds.length || rules.length ? [{ id: 1, name: "Ana", manual: userIds.length > 0, matchedRules: rules.map((_, i) => i + 1) }] : [],
+      getWalletById: async id => wallets.find(wallet => wallet.id === id)
+    } },
+    async saveWallet(definition) {
+      record("create-wallet", definition);
       return true;
     },
     async deleteWallet() {},

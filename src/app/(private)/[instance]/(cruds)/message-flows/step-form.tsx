@@ -348,7 +348,15 @@ export function StepForm({
     onChange({ ...step, connections: { ...conn, routes: values } });
   const [routeName, setRouteName] = useState(""),
     [routeTarget, setRouteTarget] = useState<number | null>(null);
-  const assignUsers = [{ id: -1, name: "Supervisores" }, ...users];
+  const assignment = cfg.walletId != null ? (cfg.userId != null ? "legacy" : "wallet")
+    : cfg.userId != null && cfg.userId !== -1 ? "user" : "admin";
+  function changeAssignment(mode: string) {
+    const config = { ...cfg };
+    for (const key of ["userId", "walletId", "validateUser", "fallbackUserId", "fallbackRequireAdmin"]) delete config[key];
+    if (mode === "wallet") config.walletId = 0;
+    else config.userId = mode === "admin" ? -1 : 0;
+    onChange({ ...step, config });
+  }
   return (
     <div className="fs-step-form">
       <div className="fs-section-title">
@@ -412,21 +420,30 @@ export function StepForm({
       )}
       {step.type === "ASSIGN" && (
         <>
-          <Destination
+          <Field label="Destino do atendimento">
+            <select value={assignment} onChange={e => changeAssignment(e.target.value)}>
+              <option value="admin">Supervisão do setor</option>
+              <option value="user">Operador</option>
+              <option value="wallet">Carteira</option>
+              {assignment === "legacy" && <option value="legacy">Operador e carteira (fluxo existente)</option>}
+            </select>
+          </Field>
+          {(assignment === "user" || assignment === "legacy") && <Destination
             label="Operador de destino"
-            value={cfg.userId}
-            items={assignUsers}
+            value={cfg.userId === 0 ? undefined : cfg.userId}
+            items={assignment === "legacy" ? [{ id: -1, name: "Supervisão do setor" }, ...users] : users}
             variables
-            onChange={(v) => set("userId", v)}
-          />
-          <Destination
+            onChange={(v) => set("userId", v ?? (assignment === "legacy" ? undefined : 0))}
+          />}
+          {(assignment === "wallet" || assignment === "legacy") && <Destination
             label="Carteira de destino"
-            value={cfg.walletId}
+            value={cfg.walletId === 0 ? undefined : cfg.walletId}
             items={wallets}
             variables
-            onChange={(v) => set("walletId", v)}
-          />
-          {bool("validateUser", "Validar operador na atribuição")}
+            onChange={(v) => set("walletId", v ?? (assignment === "legacy" ? undefined : 0))}
+          />}
+          {wallets.some(row => row.id === cfg.walletId && row.memberCount === 0) && <p role="status">Carteira sem participantes ativos. As conversas aguardam até alguém entrar.</p>}
+          {assignment !== "wallet" && bool("validateUser", "Validar operador na atribuição")}
           {(cfg.validateUser === true || cfg.fallbackUserId != null) && (
             <>
               <Destination

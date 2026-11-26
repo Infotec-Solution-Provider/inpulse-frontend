@@ -32,6 +32,7 @@ export interface FlowLibrary {
   stepTypes: string[];
 }
 export interface NamedItem {
+  memberCount?: number;
   id: number;
   name: string;
 }

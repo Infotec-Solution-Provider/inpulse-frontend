@@ -16,6 +16,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-26",
     homologOnly: true,
+    category: "novidade",
+    title: "Carteiras compartilhadas nos fluxos de mensagens",
+    description:
+      "Em Usuários → Carteiras, administradores podem combinar pessoas, setores e perfis. Em Comunicação → Fluxos de mensagens, a etapa Atribuir atendimento encaminha a conversa para a carteira. Os participantes podem acompanhar e responder em conjunto.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
     category: "melhoria",
     title: "Transferência em Iniciar Conversa",
     description:

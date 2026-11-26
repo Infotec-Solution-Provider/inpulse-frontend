@@ -56,6 +56,7 @@ export const crudsRoutes = (
     arr.push({ title: "Clientes · Administração", href: "/crm-administration" });
     arr.push({ title: "Parâmetros", href: "/parameters" });
     arr.push({ title: "Usuários", href: "/users" });
+    arr.push({ title: "Carteiras", href: "/wallets" });
     arr.push({ title: "Usuários · Cadastros auxiliares", href: "/user-catalogs" });
     arr.push({ title: "Usuários · Lançamentos de vendas", href: "/crm-purchases" });
     if (isFeatureEnabled(params, FEATURE_FLAGS.sipConfig)) {
@@ -158,6 +159,7 @@ export function getNavigationItems(
         "Usuários",
         [
           link("users-register", "Cadastro", "/users"),
+          link("wallets", "Carteiras", "/wallets"),
           link("user-groups", "Grupos", "/user-catalogs/user-groups"),
           link("shifts", "Expedientes", "/user-catalogs/shifts"),
           link("pauses", "Motivos de pausa", "/user-catalogs/pause-reasons"),

@@ -2,13 +2,24 @@ import type { AxiosRequestConfig } from "axios";
 import { authSession } from "../auth-session";
 import { DataResponse } from "./types/response.types";
 import ApiClient from "./api-client";
-import { Wallet } from "./types/wallet.types";
+import type { Wallet, WalletChoices, WalletDefinition, WalletMember } from "./types/wallet.types";
 
 export default class WalletsClient extends ApiClient {
     private async config(): Promise<AxiosRequestConfig & { skipAuthInjection: true; skipAuthRefresh: true }> {
         const token = await authSession.tokenForRequest();
         if (!token) throw new Error("Sua sessão expirou. Entre novamente.");
         return { headers: { Authorization: `Bearer ${token}` }, skipAuthInjection: true, skipAuthRefresh: true };
+    }
+    async choices(signal?: AbortSignal) {
+        return (await this.ax.get<DataResponse<WalletChoices>>("/api/wallets/choices", { ...await this.config(), signal })).data.data;
+    }
+    async preview(definition: Omit<WalletDefinition, "name">, signal?: AbortSignal) {
+        return (await this.ax.post<DataResponse<WalletMember[]>>("/api/wallets/preview", definition, { ...await this.config(), signal })).data.data;
+    }
+    async save(definition: WalletDefinition, current?: Wallet) {
+        const config = await this.config();
+        if (current) return (await this.ax.put<DataResponse<Wallet>>(`/api/wallets/${current.id}`, { ...definition, version: current.version }, config)).data.data;
+        return (await this.ax.post<DataResponse<Wallet>>("/api/wallets", definition, config)).data.data;
     }
     async createWallet(name: string) {
         return (await this.ax.post<DataResponse<Wallet>>("/api/wallets", { name }, await this.config())).data.data;

@@ -295,13 +295,7 @@ export interface WppSector {
   receiveChats: boolean;
 }
 
-export interface WppWallet {
-  instance: string;
-  id: number;
-  name: string;
-  userIds: number[];
-  version?: string;
-}
+export type WppWallet = import("./wallet.types").Wallet;
 
 // Enums
 export type WppMessageStatus =
