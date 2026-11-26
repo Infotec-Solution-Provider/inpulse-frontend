@@ -63,22 +63,33 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   expect(writes).toBe(2);
 });
 
-test("telefonia oferece escuta somente na linha com gravação", async ({ page }) => {
+test("telefonia oferece escuta na linha com gravação e mantém o player durante atualizações", async ({ page }) => {
   const id = "127967ec-126c-88d7-8731-65abd6337390";
+  let empty = false;
   await page.route("**/api/telephony/recordings/status", route => route.fulfill({ json: { enabled: true } }));
   await page.route("**/api/telephony/recordings/history?*", route => {
     expect(new URL(route.request().url()).searchParams.get("historyIds")?.split(",")).toContain("1");
     return route.fulfill({ json: [{ id, historyId: 1, direction: "outgoing", answeredAt: "2026-09-25T09:01:00Z" }] });
   });
-  await setupTelephony(page);
+  await setupTelephony(page, { search: async (route, query) => {
+    if (!empty || query.filters.mode !== "calls") return false;
+    await route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: query.pageSize,
+      summary: { customerCount: 0, overdueCount: null } } } });
+    return true;
+  } });
   await page.getByRole("button", { name: "Ligações", exact: true }).click();
   const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 1", exact: true }) });
   const other = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 2", exact: true }) });
+  await expect(other.getByRole("button", { name: "Escutar ligação" })).toHaveCount(0);
   await row.getByRole("button", { name: "Escutar ligação", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Gravação da ligação" });
   await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+  empty = true;
+  await page.locator('button[aria-label="Atualizar"]').evaluate(button => (button as HTMLButtonElement).click());
+  await expect(page.getByText("Nenhum resultado em ligações")).toBeAttached();
+  await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
   await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
-  await expect(other.getByRole("button", { name: "Escutar ligação" })).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 });
 
 test("telefonia aplica seleções múltiplas paginadas apenas após confirmar e aplicar", async ({

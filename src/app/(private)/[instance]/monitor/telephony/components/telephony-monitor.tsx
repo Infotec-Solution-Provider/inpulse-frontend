@@ -3,6 +3,7 @@
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
 import { useAuthContext } from "@/app/auth-context";
 import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
+import type { CallRecording } from "@/lib/telephony/call-recording-api";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
@@ -35,11 +36,11 @@ import { MonitorEmptyState, OperationalPanel } from "@/lib/ui-system";
 import "./customer-detail-panel.css";
 
 function ScopedTelephonyMonitor() {
-  const { instance, user } = useAuthContext();
+  const { instance, user, token } = useAuthContext();
   const recordingSession = useRecordingAdminSession();
   const viewKey = instance && user ? telephonyViewStorageKey(instance, user.CODIGO) : null;
   const [mode, setMode] = useState<TelephonyMonitorMode>("schedules");
-  const [listeningHistoryId, setListeningHistoryId] = useState<number | null>(null);
+  const [listeningTracks, setListeningTracks] = useState<CallRecording[] | null>(null);
   // The table stays the default; storage is optional (private mode, quota).
   const [view, setView] = useState<TelephonyMonitorView>(() => {
     try {
@@ -70,14 +71,17 @@ function ScopedTelephonyMonitor() {
   const state = useTelephonyMonitor(mode, {
     modalOpen:
       filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null ||
-      scheduleCustomer !== null || correctResultId !== null || listeningHistoryId !== null,
+      scheduleCustomer !== null || correctResultId !== null || listeningTracks !== null,
   });
   const historyRecordings = useHistoryRecordings(mode === "calls" ? recordingSession : null,
     state.items.flatMap(item => {
       const id = monitorCallHistoryId(item);
       return id === null ? [] : [id];
     }));
-  const selectedTracks = listeningHistoryId ? historyRecordings?.byHistoryId.get(listeningHistoryId) : undefined;
+  function openRecording(historyId: number) {
+    const tracks = historyRecordings?.byHistoryId.get(historyId);
+    if (tracks?.length) setListeningTracks(tracks);
+  }
   const statesKey = JSON.stringify(state.filters.states);
   const citiesKey = JSON.stringify(state.filters.cities);
   useEffect(() => {
@@ -146,7 +150,7 @@ function ScopedTelephonyMonitor() {
         mode={mode}
         onModeChange={(next) => {
           setEditScheduleId(null);
-          setListeningHistoryId(null);
+          setListeningTracks(null);
           setScheduleCustomer(null);
           setSavedNotice(null);
           setMode(next);
@@ -241,7 +245,7 @@ function ScopedTelephonyMonitor() {
             onPreview={setPreviewCustomerId}
             onCorrectResult={setCorrectResultId}
             recordingHistoryIds={historyRecordings?.byHistoryId}
-            onListen={setListeningHistoryId}
+            onListen={openRecording}
             onEditSchedule={(id) => {
               setSavedNotice(null);
               setEditScheduleId(id);
@@ -261,13 +265,13 @@ function ScopedTelephonyMonitor() {
         ) : null}
       </div>
       <TelephonyPagination state={state} />
-      {selectedTracks?.length && historyRecordings && (
-        <Dialog open fullWidth maxWidth="xs" onClose={() => setListeningHistoryId(null)} aria-labelledby="monitor-recording-title">
+      {listeningTracks && user?.NIVEL === "ADMIN" && instance && token && (
+        <Dialog open fullWidth maxWidth="xs" onClose={() => setListeningTracks(null)} aria-labelledby="monitor-recording-title">
           <DialogTitle id="monitor-recording-title">Gravação da ligação</DialogTitle>
           <DialogContent dividers>
-            <HistoryRecordingPlayer session={historyRecordings.session} recordings={selectedTracks} />
+            <HistoryRecordingPlayer session={{ instance, token }} recordings={listeningTracks} />
           </DialogContent>
-          <DialogActions><Button onClick={() => setListeningHistoryId(null)}>Fechar</Button></DialogActions>
+          <DialogActions><Button onClick={() => setListeningTracks(null)}>Fechar</Button></DialogActions>
         </Dialog>
       )}
       {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); state.refetch(); }} />}
