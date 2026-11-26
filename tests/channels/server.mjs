@@ -36,7 +36,7 @@ const server = await createServer({
         if (id === "\0fixture:next-link")
           return "export {TestLink as default} from '/tests/monitor/navigation-doubles.tsx'";
         if (id === "\0channels:sdk")
-          return "export const SocketEventType = { WwebjsSessionStatus: 'session-status' }";
+          return "export const SocketEventType = { WwebjsSessionStatus: 'session-status' }; export const UserRole = { ADMIN: 'ADMIN' }";
         if (id.startsWith("\0channels:"))
           return `export { ${names[id.slice("\0channels:".length)]} } from '${doubles}'`;
       },
