@@ -29,11 +29,9 @@ export function newStep(type: string, steps: StudioStep[]): StudioStep {
         ? { field: "contact.isOnlyAdmin", operator: "equals", value: true }
         : type === "ROUTER"
           ? { field: "contact.customerId" }
-          : type === "CHECK_USER_ONLINE"
-            ? { userIdField: "" }
-            : type === "ASSIGN"
-              ? { userId: -1 }
-              : {};
+          : type === "ASSIGN"
+            ? { userId: -1 }
+            : {};
   return {
     type,
     stepNumber: steps.some((s) => s.stepNumber === 1)
@@ -50,8 +48,9 @@ export function edgesOf(step: StudioStep) {
   }
   const c = step.connections || {};
   if (step.type === "CONDITION" || step.type === "CHECK_USER_ONLINE") {
-    edge("Sim", c.onTrue ?? step.nextStepId);
-    edge("Não", c.onFalse ?? step.nextStepId);
+    const online = step.type === "CHECK_USER_ONLINE";
+    edge(online ? "Disponível" : "Sim", c.onTrue ?? step.nextStepId);
+    edge(online ? "Indisponível" : "Não", c.onFalse ?? step.nextStepId);
   } else if (step.type === "ROUTER") {
     if (c.routes && typeof c.routes === "object" && !Array.isArray(c.routes)) {
       for (const [name, target] of Object.entries(c.routes)) edge(name, target);

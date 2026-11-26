@@ -88,6 +88,12 @@
 .fs-field textarea {
   resize: vertical;
 }
+.fs-step-form .fs-field-hint {
+  margin: -4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .fs-studio :is(input, button, select, textarea, summary):focus-visible,
 .fs-field :focus-visible {
   outline: 2px solid var(--fs-accent, #155a8a);

@@ -77,6 +77,78 @@ function Destination({
     </>
   );
 }
+function OnlineOperator({
+  config,
+  users,
+  onChange,
+}: {
+  config: NonNullable<StudioStep["config"]>;
+  users: Operator[];
+  onChange: (config: NonNullable<StudioStep["config"]>) => void;
+}) {
+  const helpId = useId();
+  const fieldHelpId = useId();
+  const [editingField, setEditingField] = useState(false);
+  const fromField =
+    typeof config.userIdField === "string" && (config.userIdField.length > 0 || editingField);
+  function choose(value: string) {
+    setEditingField(value === "field");
+    const next = { ...config };
+    delete next.userId;
+    delete next.userIdField;
+    if (value === "field") next.userIdField = "";
+    else if (value) next.userId = Number(value);
+    onChange(next);
+  }
+  return (
+    <>
+      <Field label="Operador a verificar">
+        <select
+          aria-describedby={helpId}
+          value={fromField ? "field" : typeof config.userId === "number" ? config.userId : ""}
+          onChange={(event) => choose(event.target.value)}
+        >
+          <option value="">
+            {users.length ? "Selecione um operador" : "Nenhum operador ativo neste setor"}
+          </option>
+          {(users.length > 0 || typeof config.userId === "number") && (
+            <optgroup label="Operadores do setor">
+              <OptionList items={users} value={config.userId} />
+            </optgroup>
+          )}
+          <optgroup label="Avançado">
+            <option value="field">Usar o operador de uma etapa anterior</option>
+          </optgroup>
+        </select>
+      </Field>
+      <p className="fs-field-hint" id={helpId}>
+        O caminho “Disponível” exige que o operador esteja online e possa receber atendimentos. Se
+        estiver offline ou em pausa, o fluxo segue por “Indisponível”.
+      </p>
+      {fromField && (
+        <>
+          <Field label="Campo que contém o código do operador">
+            <input
+              aria-describedby={fieldHelpId}
+              placeholder="customerData.OPERADOR"
+              spellCheck={false}
+              value={String(config.userIdField)}
+              onFocus={() => setEditingField(true)}
+              onChange={(event) => onChange({ ...config, userIdField: event.target.value })}
+            />
+          </Field>
+          <p className="fs-field-hint" id={fieldHelpId}>
+            Use o campo em que a etapa anterior guardou o código numérico do operador. Por exemplo,
+            se uma consulta salva a coluna <code>OPERADOR</code> em <code>customerData</code>, use{" "}
+            <code>customerData.OPERADOR</code> para uma única linha ou{" "}
+            <code>customerData.0.OPERADOR</code> para a primeira linha de uma lista. Se a etapa
+            anterior não encontrar um operador, o fluxo segue por “Indisponível”.
+          </p>
+        </>
+      )}
+    </>
+  );
+}
 function ConditionValue({
   value,
   onChange,
@@ -392,7 +464,13 @@ export function StepForm({
           {text("decisionReason", "Motivo da atribuição")}
         </>
       )}
-      {step.type === "CHECK_USER_ONLINE" && text("userIdField", "Campo com o operador")}
+      {step.type === "CHECK_USER_ONLINE" && (
+        <OnlineOperator
+          config={cfg}
+          users={users}
+          onChange={(config) => onChange({ ...step, config })}
+        />
+      )}
       {step.type === "START_BOT" && (
         <>
           <Field label="Bot publicado">
@@ -438,8 +516,18 @@ export function StepForm({
         )}
         {["CONDITION", "CHECK_USER_ONLINE"].includes(step.type) && (
           <>
-            {branch("onTrue", "Caminho se sim")}
-            {branch("onFalse", "Caminho se não")}
+            {branch(
+              "onTrue",
+              step.type === "CHECK_USER_ONLINE"
+                ? "Se o operador estiver disponível"
+                : "Caminho se sim",
+            )}
+            {branch(
+              "onFalse",
+              step.type === "CHECK_USER_ONLINE"
+                ? "Se o operador estiver indisponível"
+                : "Caminho se não",
+            )}
           </>
         )}
         {step.type === "ROUTER" && (
