@@ -7,7 +7,7 @@ import { UiIcon } from "@/lib/ui-system/icons";
 import { normalizeSearchText } from "@/lib/utils/normalize-search-text";
 import { Alert, Button, Chip, InputAdornment, TextField } from "@mui/material";
 import { Bug, Sparkles, TrendingUp } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { CHANGELOG_ENTRIES, type ChangelogCategory, type ChangelogEntry } from "./changelog-data";
 import "./changelog.css";
 
@@ -39,7 +39,11 @@ export default function ChangelogPage() {
   const { user } = useContext(AuthContext);
   const [category, setCategory] = useState<ChangelogCategory | "todos">("todos");
   const [query, setQuery] = useState("");
+  const [isHomolog, setIsHomolog] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setIsHomolog(window.location.hostname === "homolog.infotecrs.inf.br");
+  }, []);
 
   if (!user) {
     return (
@@ -61,6 +65,7 @@ export default function ChangelogPage() {
 
   const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
   const visibleEntries = CHANGELOG_ENTRIES.filter((entry) => {
+    if (entry.homologOnly && !isHomolog) return false;
     if (category !== "todos" && entry.category !== category) return false;
     const text = normalizeSearchText(`${entry.title} ${entry.description}`);
     return terms.every((term) => text.includes(term));
@@ -161,6 +166,7 @@ export default function ChangelogPage() {
                           {entry.dateKind === "implementation" && "Implementação em "}
                           {dateFormat.format(new Date(entry.date))}
                         </time>
+                        {entry.homologOnly && <span>Em homologação</span>}
                       </div>
                       <h3>{entry.title}</h3>
                       <p className="ip-muted">{entry.description}</p>

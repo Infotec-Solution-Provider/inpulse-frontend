@@ -1,6 +1,48 @@
 import { expect, test } from "@playwright/test";
 import { hexToRgb } from "@mui/material/styles";
 import { uiPalette } from "../../src/lib/ui-system/tokens";
+import { CHANGELOG_ENTRIES } from "../../src/app/(private)/[instance]/changelog/changelog-data";
+
+for (const homolog of [true, false]) {
+  test(`as notas de homologação respeitam o ambiente na lista e na busca (homolog=${homolog})`, async ({
+    page,
+    baseURL,
+  }) => {
+    const hostname = homolog
+      ? "homolog.infotecrs.inf.br"
+      : "homolog.infotecrs.inf.br.example.invalid";
+    const origin = `https://${hostname}`;
+    // Keep real browser hostname detection while serving only the local test application.
+    await page.route(`${origin}/**`, async (route) => {
+      const { pathname, search } = new URL(route.request().url());
+      const response = await route.fetch({ url: `${baseURL}${pathname}${search}` });
+      await route.fulfill({ response });
+    });
+    await page.goto(`${origin}/tests/crm-ui/index.html?changelog-preview`);
+    await page.getByRole("link", { name: "Novidades", exact: true }).click();
+    const main = page.getByRole("main");
+    const count = homolog
+      ? CHANGELOG_ENTRIES.length + 1
+      : CHANGELOG_ENTRIES.filter((entry) => !entry.homologOnly).length;
+    await expect(main.getByRole("article")).toHaveCount(count);
+    await expect(main.getByRole("status")).toHaveText(`${count} atualizações encontradas`);
+    await main.getByRole("button", { name: "Melhorias", exact: true }).click();
+    await main
+      .getByRole("searchbox", { name: "Buscar nas novidades" })
+      .fill("Entrega demonstrativa de homologação");
+    const article = main.getByRole("article");
+    await expect(article).toHaveCount(homolog ? 1 : 0);
+    await expect(main.getByRole("status")).toHaveText(
+      homolog ? "1 atualização encontrada" : "Nenhuma atualização encontrada.",
+    );
+    if (homolog) {
+      await expect(article.getByText("Em homologação", { exact: true })).toBeVisible();
+      await expect(
+        article.getByText("Se ainda não estiver habilitado, solicite a ativação."),
+      ).toBeVisible();
+    }
+  });
+}
 
 test("administrators can browse recent and historical updates and filter by keyboard", async ({
   page,

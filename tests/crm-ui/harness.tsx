@@ -10,6 +10,7 @@ import SegmentPage from "../../src/app/(private)/[instance]/(cruds)/customer-seg
 import UserCatalog from "../../src/lib/components/crm-user-catalog-management";
 import UsersProvider from "../../src/app/(private)/[instance]/(cruds)/users/users-context";
 import ChangelogPage from "../../src/app/(private)/[instance]/changelog/page";
+import { CHANGELOG_ENTRIES } from "../../src/app/(private)/[instance]/changelog/changelog-data";
 import UsersPage from "../../src/app/(private)/[instance]/(cruds)/users/page";
 import CustomerManagement from "../../src/lib/components/crm-customer-management";
 import { CrmLeaveGuardProvider } from "../../src/lib/ui-system/leave-guard";
@@ -22,6 +23,16 @@ import Catalog from "../../src/lib/components/crm-catalog-management";
 import { isCrmCatalog } from "../../src/lib/crm-catalogs-form";
 import { navigate, usePathname } from "../monitor/navigation-doubles";
 import { AuthContext, AppContext } from "./doubles";
+if (new URLSearchParams(location.search).has("changelog-preview")) {
+  CHANGELOG_ENTRIES.push({
+    date: "2026-07-24",
+    category: "melhoria",
+    title: "Entrega demonstrativa de homologação",
+    description: "Exemplo de um recurso em validação.",
+    homologOnly: true,
+    requiresActivation: true,
+  });
+}
 navigate("/tenant-a/customers");
 function Harness() {
   const [actor, setActor] = useState(1),

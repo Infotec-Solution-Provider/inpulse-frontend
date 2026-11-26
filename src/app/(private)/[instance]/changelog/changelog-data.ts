@@ -3,6 +3,7 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 export interface ChangelogEntry {
   date: string;
   dateKind?: "implementation";
+  homologOnly?: boolean;
   requiresActivation?: boolean;
   category: ChangelogCategory;
   title: string;
@@ -12,6 +13,80 @@ export interface ChangelogEntry {
 // Registre entregas do produto sem nomes de empresas ou ocorrências específicas.
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "2026-11-26",
+    category: "melhoria",
+    title: "Colar imagens na conversa",
+    description:
+      "Com uma conversa aberta para envio, você pode colar uma imagem mesmo quando o cursor está fora do campo Mensagem. Confira a prévia do anexo antes de enviar.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    category: "novidade",
+    title: "Estilos e densidade no painel Aparência",
+    description:
+      "Combine uma das 12 paletas com o estilo Atual, Suave, Clássico ou Minimalista. A prévia mostra como a navegação, a fila e as mensagens ficam com a densidade escolhida antes de clicar em Aplicar.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Agendar pela Monitoria de Telefonia",
+    description:
+      "Na aba Sem agendamento, administradores podem escolher um cliente e agendar o próximo contato. O formulário reúne campanha, operador, data e horário.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Ouvir a gravação de uma ligação",
+    description:
+      "No atendimento integrado, quem tem permissão pode ouvir a gravação diretamente no registro da ligação. Quando há áudio disponível, administradores também podem reproduzi-lo na Monitoria de Telefonia e no histórico do cliente.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Consulta ao histórico de alterações de clientes",
+    description:
+      "Administradores podem localizar um cliente por nome, código ou documento, filtrar as alterações por período, operador, operação e origem e comparar os valores anteriores com os gravados.",
+  },
+  {
+    date: "2026-11-26",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Telefones na ficha de contato do cliente",
+    description:
+      "Na aba Contatos do cadastro do cliente, você pode digitar ou colar o telefone com DDD em um único campo. No celular, as ações de salvar e cancelar continuam visíveis enquanto você percorre a ficha.",
+  },
+  {
+    date: "2026-11-25",
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Parâmetros de discagem na Telefonia web",
+    description:
+      "Em Configuração SIP, administradores podem ajustar o DDD local, o código da operadora e o intervalo entre chamadas automáticas.",
+  },
+  {
+    date: "2026-11-25",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Bots de atendimento por canal de WhatsApp",
+    description:
+      "Quem tem permissão no canal pode criar, simular e publicar mais de um bot para o mesmo número. No gestor de fluxos, administradores escolhem qual bot iniciar na entrada da conversa ou a partir de uma regra.",
+  },
+  {
+    date: "2026-11-25",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Largura dos painéis na Área de Atendimento",
+    description:
+      "Quando a fila, a conversa e os dados do cliente aparecem lado a lado, você pode arrastar os divisores ou usar o teclado para ajustar as larguras. O navegador lembra a sua escolha.",
+  },
   {
     date: "2026-11-24",
     category: "correcao",
