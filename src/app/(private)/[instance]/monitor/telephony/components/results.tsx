@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Tooltip } from "@mui/material";
+import { Tooltip } from "@mui/material";
 import { Headphones } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
@@ -172,13 +172,14 @@ export default function TelephonyResults({
         <UiIcon name="view" scale="row" />
       </OperationalIconButton>
       {mode === "unscheduled" && (
-        <Button
+        <OperationalIconButton
           size="small"
-          aria-label={`Agendar ligação para ${item.customer.name || `cliente ${item.customer.id}`}`}
+          label={`Agendar ligação para ${item.customer.name || `cliente ${item.customer.id}`}`}
+          tooltip="Agendar"
           onClick={() => onCreateSchedule(item.customer)}
         >
-          Agendar
-        </Button>
+          <UiIcon name="calendar" scale="row" />
+        </OperationalIconButton>
       )}
       {historyId && recordingHistoryIds?.has(historyId) && (
         <OperationalIconButton size="small" label="Escutar ligação" tooltip="Escutar ligação" onClick={() => onListen(historyId)}>

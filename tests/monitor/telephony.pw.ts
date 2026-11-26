@@ -43,7 +43,12 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   });
   await expect(page.getByRole("button", { name: /^Agendar ligação para/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
-  await page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" }).click();
+  const scheduleAction = page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" });
+  await expect(scheduleAction).toHaveText("");
+  await expect(scheduleAction.locator("svg")).toBeVisible();
+  await scheduleAction.hover();
+  await expect(page.getByRole("tooltip", { name: "Agendar", exact: true })).toBeVisible();
+  await scheduleAction.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Cliente telefonia 25", { exact: true })).toBeVisible();
   await dialog.getByLabel("Data e hora").fill("2026-12-02T09:30");
