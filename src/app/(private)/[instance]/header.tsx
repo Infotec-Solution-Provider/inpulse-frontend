@@ -94,6 +94,7 @@ const reportsRoutes = (params: Record<string, string>, instance: string) => {
   const routes = [
     { title: "Relatórios", href: "/reports/dashboard" },
     { title: "Conversas", href: "/reports/chats" },
+    { title: "Usuários ativos", href: "/reports/active-users" },
   ];
 
   if (isFeatureEnabled(params, FEATURE_FLAGS.reportsAdvanced)) {
