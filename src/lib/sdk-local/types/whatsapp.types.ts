@@ -38,11 +38,13 @@ export interface WppContactWithCustomer {
   conversationExpiration: string | null;
   customer: Customer | null;
   chatingWith: string | null;
+  activeChatId?: number | null;
   lastOutOfHoursReplySentAt: Date | null;
   sectorIds: number[];
 }
 
 export interface PaginatedContactsResponse {
+  canTransfer?: boolean;
   data: WppContactWithCustomer[];
   pagination: {
     page: number;

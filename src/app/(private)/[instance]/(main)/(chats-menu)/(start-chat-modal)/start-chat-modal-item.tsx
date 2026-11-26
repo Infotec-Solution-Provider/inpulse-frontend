@@ -12,16 +12,21 @@ import BusinessIcon from "@mui/icons-material/Business";
 import PhoneIcon from "@mui/icons-material/Phone";
 import BadgeIcon from "@mui/icons-material/Badge";
 import VisibilityIcon from "@mui/icons-material/Visibility";
+import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
+import dynamic from "next/dynamic";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { toast } from "react-toastify";
 import { useAuthContext } from "../../../../../auth-context";
 import { getShortenedName } from "../../../../../../lib/utils/shorten-name";
 import CustomerCrmDetailModal from "./customer-crm-detail-modal";
 
+const TransferChatModal = dynamic(() => import("../../(chat)/(actions)/transfer-chat-modal"));
+
 interface StartChatModalItemProps {
   contact: WppContact;
   customer?: Customer | null;
   chatingWith?: string | null;
+  transferChatId?: number | null;
   onSelect: () => void;
 }
 
@@ -29,11 +34,13 @@ export default function StartChatModalItem({
   contact,
   customer = null,
   chatingWith = null,
+  transferChatId = null,
   onSelect,
 }: StartChatModalItemProps) {
   const {
     startChatByContactId,
     parameters,
+    tenantPolicy,
     chats,
     monitorChats,
     openChat,
@@ -312,10 +319,20 @@ export default function StartChatModalItem({
               </IconButton>
             </Tooltip>
           )}
-          {chatingWith ? (
-            <Tooltip title={`Em conversa com ${chatingWith}`} arrow>
+          {transferChatId && tenantPolicy?.canTransferAttendance !== false && (
+            <IconButton
+              aria-label={`Transferir atendimento de ${contact.name}`}
+              title="Transferir atendimento"
+              color="primary"
+              onClick={() => openModal(<TransferChatModal chatId={transferChatId} />)}
+            >
+              <SwapHorizIcon />
+            </IconButton>
+          )}
+          {chatingWith || transferChatId ? (
+            <Tooltip title={chatingWith ? `Em conversa com ${chatingWith}` : "Atendimento em andamento"} arrow>
               <Chip
-                label={getShortenedName(chatingWith)}
+                label={chatingWith ? getShortenedName(chatingWith) : "Em andamento"}
                 color="error"
                 size="small"
                 sx={{

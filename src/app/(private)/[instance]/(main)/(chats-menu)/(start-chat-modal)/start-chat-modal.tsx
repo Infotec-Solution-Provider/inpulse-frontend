@@ -71,6 +71,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
   const { wppApi } = useContext(WhatsappContext);
   const { options: businessFilterOptions, loading: loadingBusinessFilterOptions } =
     useCustomerBusinessFilterOptions();
+  const [canTransfer, setCanTransfer] = useState(false);
   const [contacts, setContacts] = useState<WppContactWithCustomer[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [appliedSearchTerm, setAppliedSearchTerm] = useState("");
@@ -116,6 +117,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
       .getContactsWithCustomer(params)
       .then((response) => {
         if (!active) return;
+        setCanTransfer(response.canTransfer === true);
         setContacts(Array.isArray(response.data) ? response.data : []);
         setTotalPages(Math.max(1, Number(response.pagination?.totalPages) || 1));
         setTotalResults(Number(response.pagination?.total) || 0);
@@ -320,6 +322,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
                         }
                         customer={contact.customer}
                         chatingWith={contact.chatingWith}
+                        transferChatId={canTransfer ? contact.activeChatId : null}
                         onSelect={onClose}
                       />
                     </div>
