@@ -29,6 +29,15 @@ export interface ReportDefinition {
 
 export const REPORT_CATALOG: readonly ReportDefinition[] = [
   {
+    id: "active-users",
+    title: "Usuários ativos",
+    description: "Operadores com mensagens enviadas nos últimos três meses.",
+    category: "attendance",
+    href: "/reports/active-users",
+    keywords: ["whatsapp", "operador", "usuário", "atividade"],
+    output: "Painel",
+  },
+  {
     id: "messages-per-user",
     title: "Mensagens por Operador",
     description: "Volume de mensagens enviadas e recebidas por operador no período.",
