@@ -1,6 +1,6 @@
 import { Customer, WppChatPriority, WppChatType, WppContact, WppMessage } from "@/lib/sdk-local";
 import { Formatter } from "@in.pulse-crm/utils";
-import { IconButton, Avatar, Tooltip, Chip } from "@mui/material";
+import { IconButton, Avatar, Tooltip, Chip, CircularProgress } from "@mui/material";
 import { useCallback, useContext, useMemo } from "react";
 import { DetailedChat, WhatsappContext } from "../../../whatsapp-context";
 import { useAppContext } from "../../../app-context";
@@ -13,20 +13,19 @@ import PhoneIcon from "@mui/icons-material/Phone";
 import BadgeIcon from "@mui/icons-material/Badge";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
-import dynamic from "next/dynamic";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { toast } from "react-toastify";
 import { useAuthContext } from "../../../../../auth-context";
 import { getShortenedName } from "../../../../../../lib/utils/shorten-name";
 import CustomerCrmDetailModal from "./customer-crm-detail-modal";
 
-const TransferChatModal = dynamic(() => import("../../(chat)/(actions)/transfer-chat-modal"));
-
 interface StartChatModalItemProps {
   contact: WppContact;
   customer?: Customer | null;
   chatingWith?: string | null;
   transferChatId?: number | null;
+  transferringChatId: number | null;
+  onTransfer: (chatId: number) => void;
   onSelect: () => void;
 }
 
@@ -35,6 +34,8 @@ export default function StartChatModalItem({
   customer = null,
   chatingWith = null,
   transferChatId = null,
+  transferringChatId,
+  onTransfer,
   onSelect,
 }: StartChatModalItemProps) {
   const {
@@ -320,12 +321,14 @@ export default function StartChatModalItem({
           )}
           {transferChatId && (
             <IconButton
-              aria-label={`Transferir atendimento de ${contact.name}`}
-              title="Transferir atendimento"
+              aria-label={`Transferir para mim o atendimento de ${contact.name}`}
+              title="Transferir para mim"
               color="primary"
-              onClick={() => openModal(<TransferChatModal chatId={transferChatId} />)}
+              disabled={transferringChatId !== null}
+              aria-busy={transferringChatId === transferChatId}
+              onClick={() => onTransfer(transferChatId)}
             >
-              <SwapHorizIcon />
+              {transferringChatId === transferChatId ? <CircularProgress size={24} /> : <SwapHorizIcon />}
             </IconButton>
           )}
           {chatingWith || transferChatId ? (

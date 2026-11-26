@@ -27,8 +27,11 @@ import {
   Skeleton,
   TextField,
 } from "@mui/material";
-import { ChangeEventHandler, useContext, useEffect, useState } from "react";
+import { ChangeEventHandler, useContext, useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
+import { useAuthContext } from "@/app/auth-context";
 import { WhatsappContext } from "../../../whatsapp-context";
+import useChatActionScope from "../../(chat)/(actions)/use-chat-action-scope";
 import StartChatModalItem from "./start-chat-modal-item";
 
 function getSearchValue(value: string, key: string) {
@@ -68,7 +71,11 @@ function toContactFilters(filters: CustomerBusinessFilters) {
 }
 
 export default function StartChatModal({ onClose }: { onClose: () => void }) {
-  const { wppApi } = useContext(WhatsappContext);
+  const { wppApi, transferAttendance } = useContext(WhatsappContext);
+  const { user } = useAuthContext();
+  const scope = useChatActionScope();
+  const transferInProgress = useRef(false);
+  const [transferringChatId, setTransferringChatId] = useState<number | null>(null);
   const { options: businessFilterOptions, loading: loadingBusinessFilterOptions } =
     useCustomerBusinessFilterOptions();
   const [canTransfer, setCanTransfer] = useState(false);
@@ -162,6 +169,27 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
     setBusinessFilters(empty);
     setAppliedBusinessFilters(createEmptyCustomerBusinessFilters());
     setPage(1);
+  };
+
+  const handleTransfer = async (chatId: number) => {
+    const userId = user?.CODIGO;
+    if (!canTransfer || !userId || userId <= 0 || !scope.isActive() || transferInProgress.current) return;
+
+    transferInProgress.current = true;
+    setTransferringChatId(chatId);
+    try {
+      await transferAttendance(chatId, userId);
+      if (!scope.isActive()) return;
+      toast.success("Atendimento transferido para você.");
+      onClose();
+    } catch {
+      if (scope.isActive()) {
+        toast.error("Não foi possível confirmar a transferência. Confira sua fila antes de tentar novamente.");
+      }
+    } finally {
+      transferInProgress.current = false;
+      if (scope.isActive()) setTransferringChatId(null);
+    }
   };
 
   const activeBusinessFiltersCount = countCustomerBusinessFilters(businessFilters);
@@ -323,6 +351,8 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
                         customer={contact.customer}
                         chatingWith={contact.chatingWith}
                         transferChatId={canTransfer ? contact.activeChatId : null}
+                        transferringChatId={transferringChatId}
+                        onTransfer={handleTransfer}
                         onSelect={onClose}
                       />
                     </div>

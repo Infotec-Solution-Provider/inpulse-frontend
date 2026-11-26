@@ -602,7 +602,11 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
       api.current.setAuth(token || "");
       await api.current.transferAttendance(chatId, selectedUser).then(() => {
         if (scope !== liveAuth.current.scope) return;
-        setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+        if (selectedUser === liveAuth.current.user?.CODIGO) {
+          refreshSyncRef.current();
+        } else {
+          setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+        }
         setMonitorChats((previous) => previous.map((chat) =>
           chat.id === chatId ? { ...chat, userId: selectedUser } : chat,
         ));

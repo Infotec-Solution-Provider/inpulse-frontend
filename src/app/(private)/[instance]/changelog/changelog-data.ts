@@ -43,7 +43,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Transferência em Iniciar Conversa",
     description:
-      "No modal Iniciar Conversa, administradores e usuários com permissão podem usar o ícone de transferência ao lado de um atendimento em andamento. Administradores podem conceder a permissão por usuário em Parâmetros.",
+      "No modal Iniciar Conversa, administradores e usuários com permissão podem clicar no ícone para trazer um atendimento em andamento direto para a própria fila. Administradores podem conceder a permissão por usuário em Parâmetros.",
   },
   {
     date: "2026-11-26",
