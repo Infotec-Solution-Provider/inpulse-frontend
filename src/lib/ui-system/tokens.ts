@@ -435,15 +435,72 @@ export const uiMetrics = {
   motionMs: 160,
 } as const;
 
-export function uiCssVariables(mode: UiMode, profile?: UiThemeProfile): Record<string, string> {
+export type UiVisualStyle = "current" | "soft" | "classic" | "minimal";
+export type UiDensity = "comfortable" | "compact";
+
+const styleMetrics = {
+  current: {
+    controlRadius: uiMetrics.controlRadius,
+    panelRadius: uiMetrics.panelRadius,
+    bubbleRadius: 12,
+    bubbleTailRadius: 4,
+  },
+  soft: { controlRadius: 12, panelRadius: 18, bubbleRadius: 18, bubbleTailRadius: 6 },
+  classic: { controlRadius: 3, panelRadius: 4, bubbleRadius: 5, bubbleTailRadius: 1 },
+  minimal: { controlRadius: 6, panelRadius: 8, bubbleRadius: 9, bubbleTailRadius: 2 },
+} as const;
+
+const densityMetrics = {
+  comfortable: {
+    navRowHeight: 36,
+    navPaddingY: 6,
+    queuePaddingY: 16,
+    messageGap: 12,
+    bubblePaddingY: 10,
+    mobileBubblePaddingY: 8,
+  },
+  compact: {
+    navRowHeight: 32,
+    navPaddingY: 3,
+    queuePaddingY: 8,
+    messageGap: 6,
+    bubblePaddingY: 6,
+    mobileBubblePaddingY: 5,
+  },
+} as const;
+
+export function getUiAppearance(mode: UiMode, style: UiVisualStyle, density: UiDensity) {
+  const classic = style === "classic";
+  const minimal = style === "minimal";
+  const soft = style === "soft";
+  const panelShadow =
+    mode === "light" ? "0 3px 12px rgb(30 25 40 / 7%)" : "0 3px 12px rgb(0 0 0 / 18%)";
+  return {
+    ...styleMetrics[style],
+    ...densityMetrics[density],
+    rowDivider: minimal ? "transparent" : classic ? "var(--ip-border)" : "var(--ip-border-subtle)",
+    headerDivider: classic ? "var(--ip-border)" : "var(--ip-border-subtle)",
+    headerBg: classic ? "var(--ip-surface-muted)" : "var(--ip-surface)",
+    panelBorder: minimal ? "transparent" : soft ? "var(--ip-border-subtle)" : "var(--ip-border)",
+    panelShadow: soft ? panelShadow : "none",
+    shadowMenu: minimal ? "none" : soft ? panelShadow : uiShadows[mode].menu,
+    shadowOverlay: minimal ? "none" : soft ? panelShadow : uiShadows[mode].overlay,
+  };
+}
+
+export function uiCssVariables(
+  mode: UiMode,
+  profile?: UiThemeProfile,
+  style: UiVisualStyle = "current",
+  density: UiDensity = "comfortable",
+): Record<string, string> {
   return Object.fromEntries(
     Object.entries({
       ...getUiPalette(mode, profile),
-      shadowMenu: uiShadows[mode].menu,
-      shadowOverlay: uiShadows[mode].overlay,
+      ...getUiAppearance(mode, style, density),
     }).map(([key, value]) => [
       `--ip-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
-      value,
+      typeof value === "number" ? `${value}px` : value,
     ]),
   );
 }

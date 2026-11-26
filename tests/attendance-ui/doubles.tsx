@@ -13,6 +13,7 @@ const integratedFixture = fixtureOptions.has("integrated-fixture");
 const appointmentOverflowFixture = fixtureOptions.has("appointment-overflow");
 const exclusiveAttendanceFixture = fixtureOptions.has("exclusive-attendance");
 const recordingRole = fixtureOptions.get("recording-role");
+const longAppearanceFixture = fixtureOptions.has("long-appearance");
 export const user = {
   CODIGO: 1,
   NOME: "Operadora demonstrativa",
@@ -90,6 +91,9 @@ const initialChats = [
   makeChat(2, "Bruno Lima"),
   makeChat(3, "Carla Santos"),
   makeChat(4, "Diego Alves"),
+  ...(longAppearanceFixture
+    ? Array.from({ length: 80 }, (_, index) => makeChat(10 + index, `Contato ${10 + index}`))
+    : []),
 ];
 type Chat = (typeof initialChats)[number];
 const phoneContactChat = { ...makeChat(5, "Paula Ferreira"), userId: user.CODIGO };
@@ -134,6 +138,14 @@ let snapshot = {
     initialChats.map((chat) => [
       chat.contactId,
       [
+        ...(longAppearanceFixture && chat.id === 1
+          ? Array.from({ length: 27 }, (_, index) => ({
+              ...initialMessage,
+              id: 1000 + index,
+              body: `Mensagem de demonstração ${index + 1}.`,
+              timestamp: String(date.getTime() - (27 - index) * 60_000),
+            }))
+          : []),
         { ...initialMessage, contactId: chat.contactId, chatId: chat.id, from: chat.contact.phone },
         {
           ...initialMessage,

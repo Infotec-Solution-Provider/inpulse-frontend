@@ -252,7 +252,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const { instance, user, signOut, impersonating, token } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
   const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
-  const { theme, profile } = useThemeContext();
+  const { theme, profile, style, density } = useThemeContext();
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
   const desktop = useMediaQuery("(min-width:1024px)");
@@ -365,7 +365,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
 
   return (
     <Box
-      style={uiCssVariables(theme, profile)}
+      style={uiCssVariables(theme, profile, style, density)}
       sx={{
         display: "flex",
         width: "100%",

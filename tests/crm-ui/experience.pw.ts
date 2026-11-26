@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { hexToRgb } from "@mui/material/styles";
+import { uiPalette } from "../../src/lib/ui-system/tokens";
 import { resolve } from "node:path";
 declare global {
   interface Window {
@@ -107,13 +109,14 @@ test("real customer rows reflow in six dimensions with no page overflow", async 
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
+  await page.getByRole("radio", { name: "Escuro", exact: true }).check();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
   await expect(page.locator('[data-ui-theme="dark"]')).not.toHaveCount(0);
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Aparência" })).toHaveCount(0);
   const selected = page
     .getByRole("navigation", { name: "Navegação principal" })
     .locator('[aria-current="page"]');
-  await expect(selected).toHaveCSS("background-color", "rgb(48, 32, 68)");
+  await expect(selected).toHaveCSS("background-color", hexToRgb(uiPalette.dark.accentSoft));
   await page.screenshot({ path: `${folder}/customers-dark-1440x900.png` });
 });
 
@@ -232,7 +235,8 @@ test("campaigns, results, exceptions, ordering and purchases fit six sizes and b
   for (const dark of [false, true]) {
     if (dark) {
       await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-      await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
+      await page.getByRole("radio", { name: "Escuro", exact: true }).check();
+      await page.getByRole("button", { name: "Aplicar", exact: true }).click();
     }
     for (const width of [1440, 1280, 1024, 390, 320, 844]) {
       await page.setViewportSize({ width, height: width === 844 ? 390 : 900 });

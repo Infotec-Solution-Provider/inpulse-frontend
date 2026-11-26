@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogTitle, useMediaQuery } from "@mui/material
 import { WhatsappContext, type DetailedChat } from "../whatsapp-context";
 import type { WppMessage } from "@/lib/sdk-local";
 import { AuthContext } from "@/app/auth-context";
+import { useThemeContext } from "@/app/theme-context";
+import { AttendanceReadingPosition } from "./attendance-reading-position";
 import filesService from "@/lib/services/files.service";
 import { TelephonyPanel, TelephonyPanelSlot } from "@/lib/telephony/telephony-panel";
 import { AttendanceCallBar } from "@/lib/telephony/attendance-call-bar";
@@ -51,6 +53,7 @@ export default function Home() {
     chats, currentChat, currentChatRef, isReadOnlyMode, openChat, prepareReadOnlyOpen, setCurrentChat,
   } = useContext(WhatsappContext);
   const { user, instance, impersonating, token } = useContext(AuthContext);
+  const { density } = useThemeContext();
   const phone = useTelephony();
   const [view, selectView] = useAttendanceView(instance, user?.CODIGO);
   const integrated = phone.enabled && view === "integrated";
@@ -185,6 +188,7 @@ export default function Home() {
         "--attendance-details-width": details && `${details.width}px`,
       } as React.CSSProperties}
     >
+      <AttendanceReadingPosition areaRef={areaRef} density={density} />
       <div id="attendance-navigation" className={`chats-menu min-h-0 min-w-0 ${showWorkspace ? "hidden" : "block"} md:block`}>
         <div className="attendance-queue-stack">
           {dockInQueue && callBar}

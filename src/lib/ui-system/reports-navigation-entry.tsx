@@ -78,10 +78,10 @@ export function ReportsNavigationEntry({
             }}
             sx={{
               width: expanded ? { xs: 44, lg: 36 } : 24,
-              height: { xs: 44, lg: 36 },
+              height: { xs: 44, lg: "var(--ip-nav-row-height)" },
               p: 0,
               flexShrink: 0,
-              borderRadius: "8px",
+              borderRadius: "var(--ip-control-radius)",
               color: open ? "var(--ip-accent)" : "var(--ip-muted)",
             }}
           >
@@ -174,7 +174,13 @@ export function ReportsNavigationEntry({
                       setAnchor(null);
                       onNavigate();
                     }}
-                    sx={{ borderRadius: "8px", px: 1, minHeight: { xs: 44, lg: 36 }, fontSize: 13 }}
+                    sx={{
+                      borderRadius: "var(--ip-control-radius)",
+                      px: 1,
+                      minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
+                      "@media (pointer: coarse)": { minHeight: 44 },
+                      fontSize: 13,
+                    }}
                   >
                     {report.title}
                   </ListItemButton>

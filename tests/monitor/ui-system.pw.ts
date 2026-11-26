@@ -31,7 +31,8 @@ async function expectTheme(page: Page, mode: "light" | "dark") {
 
 async function chooseTheme(page: Page, name: "Claro" | "Escuro" | "Sistema") {
   await themeButton(page).click();
-  await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await page.getByRole("radio", { name, exact: true }).check();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
 }
 
 async function expectPalette(page: Page, profile: UiThemeProfile, mode: "light" | "dark") {
@@ -71,6 +72,87 @@ test("novo usuário segue o tema do sistema e acompanha mudanças do SO", async 
   expect(errors).toEqual([]);
 });
 
+for (const width of [1440, 320]) {
+  test(`a prévia de Aparência isola o rascunho e aplica a combinação em ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    const { errors } = await setupTelephony(page);
+    const scope = page.locator("main [data-ui-palette]").first();
+    const dialog = page.getByRole("dialog", { name: "Aparência" });
+    const preview = dialog.getByRole("img", { name: /Prévia do atendimento/ });
+    const opener = themeButton(page);
+    const select = (name: string) => dialog.getByRole("radio", { name, exact: true }).check();
+    await expect(scope).toHaveAttribute("data-ui-style", "current");
+    await expect(scope).toHaveAttribute("data-ui-density", "comfortable");
+    await opener.click();
+    await select("Escuro");
+    await select("Clássico");
+    await expect(preview).toHaveAttribute("data-ui-theme", "dark");
+    await expect(preview).toHaveAttribute("data-ui-style", "classic");
+    await expect(scope).toHaveAttribute("data-ui-theme", "light");
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await expect(dialog.getByRole("radio", { name: "Atual" })).toBeChecked();
+    await select("Minimalista");
+    await dialog.getByRole("button", { name: "Fechar" }).click();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await expect(dialog.getByRole("radio", { name: "Sistema" })).toBeChecked();
+    await select("Azul Bebê");
+    await select("Suave");
+    await select("Compacta");
+    await expect(scope).toHaveAttribute("data-ui-palette", "current");
+    await expect(preview).toHaveAttribute("data-ui-palette", "babyBlue");
+    await expect(preview).toHaveAttribute("data-ui-density", "compact");
+    await expect(preview).toHaveAttribute("data-ui-style", "soft");
+    const metrics = (el: Element) => {
+      const css = getComputedStyle(el);
+      return ["--ip-bg", "--ip-bubble-radius", "--ip-queue-padding-y"].map(key => css.getPropertyValue(key).trim());
+    };
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(preview).toHaveAttribute("data-ui-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(preview).toHaveAttribute("data-ui-theme", "light");
+    const sample = await preview.evaluate(metrics);
+    await preview.scrollIntoViewIfNeeded();
+    await expect(dialog.getByRole("button", { name: "Aplicar" })).toBeInViewport();
+    await page.screenshot({ path: `test-results/aparencia/painel-${width}.png` });
+    await dialog.getByRole("button", { name: "Aplicar" }).click();
+    await expect(opener).toBeFocused();
+    await expect(scope).toHaveAttribute("data-ui-palette", "babyBlue");
+    await expect(scope).toHaveAttribute("data-ui-style", "soft");
+    await expect(scope).toHaveAttribute("data-ui-density", "compact");
+    expect(await scope.evaluate(metrics)).toEqual(sample);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("as escolhas ainda funcionam na aba quando o navegador bloqueia o armazenamento", async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    const set = Storage.prototype.setItem;
+    const themeKeys = ["themePreference", "themeMode", "inpulse.ui-theme-profile", "inpulse.ui-visual-style", "inpulse.ui-density"];
+    Storage.prototype.getItem = function (key) {
+      if (themeKeys.includes(key)) throw new DOMException("Storage blocked", "SecurityError");
+      return get.call(this, key);
+    };
+    Storage.prototype.setItem = function (key, value) {
+      if (themeKeys.includes(key)) throw new DOMException("Storage blocked", "SecurityError");
+      return set.call(this, key, value);
+    };
+  });
+  const { errors } = await setupTelephony(page);
+  await themeButton(page).click();
+  await page.getByRole("radio", { name: "Clássico", exact: true }).check();
+  await page.getByRole("radio", { name: "Compacta", exact: true }).check();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const scope = page.locator("main [data-ui-palette]").first();
+  await expect(scope).toHaveAttribute("data-ui-style", "classic");
+  await expect(scope).toHaveAttribute("data-ui-density", "compact");
+  expect(errors).toEqual([]);
+});
+
 test("tema legado é preservado, escolha explícita persiste e Sistema pode ser restaurado", async ({
   page,
 }) => {
@@ -106,14 +188,17 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await expectPalette(page, "current", "light");
 
   await themeButton(page).click();
-  const menu = page.getByRole("menu", { name: "Aparência" });
-  await expect(menu.getByRole("menuitemradio")).toHaveText([
-    "Claro", "Escuro", "Sistema", "New", "Classic", "Legacy", "Atlantic", "Pinky", "Graphite", "Forest", "Amber",
+  const menu = page.getByRole("dialog", { name: "Aparência" });
+  const palettes = menu.getByRole("radiogroup", { name: "Paleta", exact: true });
+  const labels = [
+    "New", "Classic", "Legacy", "Atlantic", "Pinky", "Graphite", "Forest", "Amber",
     "Azul Bebê", "Lavanda", "Pêssego", "Menta",
-  ]);
-  const legacy = menu.getByRole("menuitemradio", { name: "Legacy", exact: true });
-  await expect(legacy).toBeInViewport();
-  await legacy.click();
+  ];
+  await expect(palettes.getByRole("radio")).toHaveCount(labels.length);
+  for (const name of labels) await expect(palettes.getByRole("radio", { name, exact: true })).toHaveCount(1);
+  const legacy = palettes.getByRole("radio", { name: "Legacy", exact: true });
+  await legacy.check();
+  await menu.getByRole("button", { name: "Aplicar" }).click();
   await expectPalette(page, "old", "light");
   await chooseTheme(page, "Escuro");
   await expectPalette(page, "old", "dark");
@@ -124,11 +209,8 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await page.reload();
   await expectPalette(page, "old", "dark");
   await themeButton(page).click();
-  await expect(legacy).toHaveAttribute("aria-checked", "true");
-  await expect(menu.getByRole("menuitemradio", { name: "Escuro", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(legacy).toBeChecked();
+  await expect(menu.getByRole("radio", { name: "Escuro", exact: true })).toBeChecked();
   await page.keyboard.press("Escape");
   await chooseTheme(page, "Sistema");
   await expectPalette(page, "old", "light");
@@ -140,9 +222,15 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await setupTelephony(otherTab);
   await expectPalette(otherTab, "old", "dark");
   await themeButton(otherTab).click();
-  await otherTab.getByRole("menuitemradio", { name: "Classic", exact: true }).click();
+  await otherTab.getByRole("radio", { name: "Classic", exact: true }).check();
+  await otherTab.getByRole("radio", { name: "Minimalista", exact: true }).check();
+  await otherTab.getByRole("radio", { name: "Compacta", exact: true }).check();
+  await otherTab.getByRole("button", { name: "Aplicar" }).click();
   await expectPalette(otherTab, "classic", "dark");
   await expectPalette(page, "classic", "dark");
+  const scope = page.getByRole("main").locator("[data-ui-palette]").first();
+  await expect(scope).toHaveAttribute("data-ui-style", "minimal");
+  await expect(scope).toHaveAttribute("data-ui-density", "compact");
   await otherTab.close();
 
   for (const [name, profile] of [
@@ -151,13 +239,16 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   ] as const) {
     await page.emulateMedia({ colorScheme: "dark" });
     await themeButton(page).click();
-    await menu.getByRole("menuitemradio", { name, exact: true }).click();
+    await menu.getByRole("radio", { name, exact: true }).check();
+    await menu.getByRole("button", { name: "Aplicar" }).click();
     await expectPalette(page, profile, "dark");
     await page.emulateMedia({ colorScheme: "light" });
     await expectPalette(page, profile, "light");
   }
   await page.reload();
   await expectPalette(page, "mint", "light");
+  await expect(scope).toHaveAttribute("data-ui-style", "minimal");
+  await expect(scope).toHaveAttribute("data-ui-density", "compact");
 });
 
 test("lateral preserva 240 ou 64px e isola a preferência por usuário e tenant", async ({
@@ -235,8 +326,8 @@ test("menus de tema, notificações e usuário funcionam por teclado e restauram
   const theme = themeButton(page);
   await theme.focus();
   await page.keyboard.press("Enter");
-  const appearance = page.getByRole("menu");
-  await expect(appearance.getByRole("menuitemradio", { name: "Sistema", exact: true })).toBeVisible();
+  const appearance = page.getByRole("dialog", { name: "Aparência" });
+  await expect(appearance.getByRole("radio", { name: "Sistema", exact: true })).toBeVisible();
   await expect
     .poll(() => appearance.evaluate((element) => element.contains(document.activeElement)))
     .toBe(true);

@@ -126,13 +126,14 @@ function Entry({
   const Icon = item.icon ? icons[item.icon] : Blocks;
   const groupId = `navigation-${item.id}`;
   const sx = {
-    minHeight: { xs: 44, lg: 36 },
+    minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
+    "@media (pointer: coarse)": { minHeight: 44 },
     mx: 1,
     mb: 0.25,
-    py: 0.75,
+    py: "var(--ip-nav-padding-y)",
     px: expanded ? 1.5 : 1.25,
     ml: expanded ? 1 + depth * 1.5 : 1,
-    borderRadius: "8px",
+    borderRadius: "var(--ip-control-radius)",
     minWidth: 0,
     color: active ? "var(--ip-text)" : "var(--ip-muted)",
     "&.Mui-selected, &.Mui-selected:hover": {

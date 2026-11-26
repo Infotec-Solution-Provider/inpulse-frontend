@@ -1,19 +1,23 @@
 import { createTheme } from "@mui/material/styles";
 import {
   getUiPalette,
+  getUiAppearance,
   uiFontFamily,
-  uiMetrics,
-  uiShadows,
   type UiMode,
   type UiThemeProfile,
+  type UiDensity,
+  type UiVisualStyle,
 } from "./tokens";
 
 export function createPilotTheme(
   mode: UiMode,
   container?: () => HTMLElement | null,
   profile?: UiThemeProfile,
+  style: UiVisualStyle = "current",
+  density: UiDensity = "comfortable",
 ) {
   const colors = getUiPalette(mode, profile);
+  const appearance = getUiAppearance(mode, style, density);
   return createTheme({
     palette: {
       mode,
@@ -34,7 +38,7 @@ export function createPilotTheme(
       h6: { fontSize: "1rem", fontWeight: 600 },
       button: { textTransform: "none", fontWeight: 600, letterSpacing: 0 },
     },
-    shape: { borderRadius: uiMetrics.controlRadius },
+    shape: { borderRadius: appearance.controlRadius },
     transitions: {
       duration: {
         shortest: 100,
@@ -51,7 +55,7 @@ export function createPilotTheme(
         styleOverrides: {
           root: {
             minHeight: 36,
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             paddingInline: 12,
             fontSize: 13,
             transition: "background-color 120ms ease, color 120ms ease, border-color 120ms ease",
@@ -77,7 +81,7 @@ export function createPilotTheme(
       MuiIconButton: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             padding: 8,
             transition: "background-color 120ms ease, color 120ms ease",
             "&:active": { backgroundColor: colors.pressed },
@@ -90,11 +94,11 @@ export function createPilotTheme(
         defaultProps: { container },
         styleOverrides: {
           paper: {
-            borderRadius: 12,
+            borderRadius: appearance.panelRadius,
             backgroundColor: colors.surfaceRaised,
             backgroundImage: "none",
             border: `1px solid ${colors.border}`,
-            boxShadow: uiShadows[mode].overlay,
+            boxShadow: appearance.shadowOverlay,
             "@media (max-width: 599px)": {
               margin: 12,
               width: "calc(100% - 24px)",
@@ -124,9 +128,9 @@ export function createPilotTheme(
           root: { zIndex: 1400 },
           paper: {
             border: "1px solid " + colors.border,
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             backgroundColor: colors.surfaceRaised,
-            boxShadow: uiShadows[mode].menu,
+            boxShadow: appearance.shadowMenu,
           },
         },
       },
@@ -134,7 +138,7 @@ export function createPilotTheme(
       MuiMenuItem: {
         styleOverrides: {
           root: {
-            minHeight: 36,
+            minHeight: appearance.navRowHeight,
             fontSize: 14,
             gap: 8,
             "&:active": { backgroundColor: colors.pressed },
@@ -148,7 +152,7 @@ export function createPilotTheme(
       },
       MuiOutlinedInput: {
         styleOverrides: {
-          root: { borderRadius: 8, fontSize: 14, backgroundColor: colors.surface },
+          root: { borderRadius: appearance.controlRadius, fontSize: 14, backgroundColor: colors.surface },
           input: { "@media (max-width: 767px)": { fontSize: 16 } },
         },
       },
@@ -160,7 +164,7 @@ export function createPilotTheme(
         },
       },
       MuiAlert: {
-        styleOverrides: { root: { borderRadius: 8, fontSize: 13 }, message: { minWidth: 0 } },
+        styleOverrides: { root: { borderRadius: appearance.controlRadius, fontSize: 13 }, message: { minWidth: 0 } },
       },
       MuiTabs: {
         styleOverrides: { root: { minHeight: 40 }, indicator: { height: 2, borderRadius: 2 } },

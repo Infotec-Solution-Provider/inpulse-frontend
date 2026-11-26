@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { readThemePreference, readThemeProfile, resolveTheme } from "./theme-preference";
+import {
+  readDensity,
+  readThemePreference,
+  readThemeProfile,
+  readVisualStyle,
+  resolveTheme,
+} from "./theme-preference";
+
+it("defaults old or invalid style and density independently", () => {
+  for (const value of [null, "unknown", "constructor"]) {
+    expect(readVisualStyle(value)).toBe("current");
+    expect(readDensity(value)).toBe("comfortable");
+  }
+  for (const value of ["current", "soft", "classic", "minimal"])
+    expect(readVisualStyle(value)).toBe(value);
+  expect(readDensity("compact")).toBe("compact");
+});
 
 describe("theme preference compatibility", () => {
   it("migrates an existing explicit light or dark choice", () => {

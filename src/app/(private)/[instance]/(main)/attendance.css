@@ -21,8 +21,9 @@
   justify-content: center;
   padding: 32px;
   text-align: center;
-  border: 1px solid var(--ip-border-subtle);
-  border-radius: 12px;
+  border: 1px solid var(--ip-row-divider);
+  border-radius: var(--ip-panel-radius);
+  box-shadow: var(--ip-panel-shadow);
   background: var(--ip-surface);
 }
 .ip-attendance-welcome-icon {
@@ -60,7 +61,7 @@
   color: var(--ip-text);
   background: var(--ip-surface);
   border: 1px solid var(--ip-border-subtle);
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -102,7 +103,7 @@
   overscroll-behavior: contain;
 }
 .ip-attendance .ip-message-history > ul {
-  gap: 12px;
+  gap: var(--ip-message-gap);
 }
 .ip-attendance .ip-message-row {
   gap: 4px;
@@ -110,16 +111,16 @@
 }
 .ip-attendance .ip-message-row.is-selected {
   background: var(--ip-accent-soft);
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
 }
 .ip-attendance .ip-message-bubble {
   min-width: 0;
   max-width: min(76%, 640px);
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: var(--ip-bubble-padding-y) 12px;
+  border-radius: var(--ip-bubble-radius);
   color: var(--ip-text);
   background: var(--ip-surface);
-  border: 1px solid var(--ip-border-subtle);
+  border: 1px solid var(--ip-row-divider);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -127,10 +128,10 @@
 .ip-attendance .ip-message-bubble--agent {
   background: var(--ip-accent-soft);
   border-color: transparent;
-  border-bottom-right-radius: 4px;
+  border-bottom-right-radius: var(--ip-bubble-tail-radius);
 }
 .ip-attendance .ip-message-bubble--received {
-  border-bottom-left-radius: 4px;
+  border-bottom-left-radius: var(--ip-bubble-tail-radius);
 }
 .ip-attendance .ip-message-bubble--system {
   background: var(--ip-surface-muted);
@@ -211,7 +212,7 @@
 .ip-attendance .ip-send-status-action {
   min-width: 36px;
   min-height: 36px;
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
 }
 .ip-attendance .ip-send-status-action:hover {
   background: var(--ip-pressed);
@@ -224,8 +225,9 @@
     padding: 12px;
   }
   .ip-attendance-chat {
-    border: 1px solid var(--ip-border-subtle);
-    border-radius: 12px;
+    border: 1px solid var(--ip-row-divider);
+    border-radius: var(--ip-panel-radius);
+    box-shadow: var(--ip-panel-shadow);
   }
 }
 @media (min-width: 1440px) {
@@ -241,7 +243,7 @@
   }
   .ip-attendance .ip-message-bubble {
     max-width: 80%;
-    padding: 8px 10px;
+    padding: var(--ip-mobile-bubble-padding-y) 10px;
   }
   .ip-attendance .ip-message-bubble--system {
     max-width: 100%;

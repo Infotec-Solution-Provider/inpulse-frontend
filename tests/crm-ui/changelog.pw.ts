@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { hexToRgb } from "@mui/material/styles";
+import { uiPalette } from "../../src/lib/ui-system/tokens";
 
 test("administrators can browse recent and historical updates and filter by keyboard", async ({
   page,
@@ -107,12 +109,13 @@ test("the feed fits a narrow viewport and uses the CRM dark theme", async ({ pag
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Preferência de tema", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Escuro", exact: true }).click();
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(firstEntry).toHaveCSS("background-color", "rgb(25, 26, 31)");
+  await page.getByRole("radio", { name: "Escuro", exact: true }).check();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Aparência" })).toHaveCount(0);
+  await expect(firstEntry).toHaveCSS("background-color", hexToRgb(uiPalette.dark.surface));
   const currentFilter = main.getByRole("button", { name: "Todas", exact: true });
-  await expect(currentFilter).toHaveCSS("background-color", "rgb(196, 181, 253)");
-  await expect(currentFilter).toHaveCSS("color", "rgb(36, 16, 61)");
+  await expect(currentFilter).toHaveCSS("background-color", hexToRgb(uiPalette.dark.accent));
+  await expect(currentFilter).toHaveCSS("color", hexToRgb(uiPalette.dark.onAccent));
   await page.screenshot({ path: testInfo.outputPath("novidades-desktop-escuro.png") });
 });
 

@@ -29,10 +29,13 @@ export function PilotDesignProvider({
 }) {
   const outerTheme = useTheme();
   const mode = outerTheme.palette.mode;
-  const { profile } = useThemeContext();
+  const { profile, style: visualStyle, density } = useThemeContext();
   const root = useRef<HTMLDivElement>(null);
   const container = useMemo(() => () => root.current, []);
-  const theme = useMemo(() => createPilotTheme(mode, container, profile), [mode, container, profile]);
+  const theme = useMemo(
+    () => createPilotTheme(mode, container, profile, visualStyle, density),
+    [mode, container, profile, visualStyle, density],
+  );
   return (
     <ThemeProvider theme={theme}>
       <PilotPortalContext.Provider value={container}>
@@ -41,7 +44,9 @@ export function PilotDesignProvider({
           className={`ip-ui ${className}`}
           data-ui-theme={mode}
           data-ui-palette={profile}
-          style={{ ...uiCssVariables(mode, profile), ...style } as CSSProperties}
+          data-ui-style={visualStyle}
+          data-ui-density={density}
+          style={{ ...uiCssVariables(mode, profile, visualStyle, density), ...style } as CSSProperties}
         >
           {children}
         </div>

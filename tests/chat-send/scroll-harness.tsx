@@ -70,7 +70,7 @@ function Application() {
   };
   const wpp = {
     ...whatsapp, ...environment, currentChatMessages: messages,
-    messages: { 101: messages }, channels: [], reactToMessage: () => {},
+    messages: { 101: messages }, channels: [], parameters: {}, reactToMessage: () => {},
   };
   const chat = {
     ...internal, currentInternalChatMessages: messages, messages: { 1: messages },

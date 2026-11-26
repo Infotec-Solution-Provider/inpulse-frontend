@@ -2,8 +2,8 @@
   container-type: inline-size;
   flex-shrink: 0;
   color: var(--ip-text);
-  background: var(--ip-surface);
-  border-bottom: 1px solid var(--ip-border-subtle);
+  background: var(--ip-header-bg);
+  border-bottom: 1px solid var(--ip-header-divider);
 }
 .ip-ui .ip-attendance-header-row {
   display: flex;
