@@ -3,6 +3,24 @@ import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 
 const openFilters = (page: Page) => page.getByRole("button", { name: /^Filtros/ }).click();
 
+test("telefonia oferece escuta somente na linha com gravação", async ({ page }) => {
+  const id = "127967ec-126c-88d7-8731-65abd6337390";
+  await page.route("**/api/telephony/recordings/status", route => route.fulfill({ json: { enabled: true } }));
+  await page.route("**/api/telephony/recordings/history?*", route => {
+    expect(new URL(route.request().url()).searchParams.get("historyIds")?.split(",")).toContain("1");
+    return route.fulfill({ json: [{ id, historyId: 1, direction: "outgoing", answeredAt: "2026-09-25T09:01:00Z" }] });
+  });
+  await setupTelephony(page);
+  await page.getByRole("button", { name: "Ligações", exact: true }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 1", exact: true }) });
+  const other = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 2", exact: true }) });
+  await row.getByRole("button", { name: "Escutar ligação", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Gravação da ligação" });
+  await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(other.getByRole("button", { name: "Escutar ligação" })).toHaveCount(0);
+});
+
 test("telefonia aplica seleções múltiplas paginadas apenas após confirmar e aplicar", async ({
   page,
 }) => {
