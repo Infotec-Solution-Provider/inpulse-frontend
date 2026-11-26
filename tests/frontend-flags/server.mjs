@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url), vr = createRequire(require.resol
 const { createServer } = await import(pathToFileURL(vr.resolve("vite")).href);
 const doubles = "/tests/frontend-flags/doubles.ts";
 const stubs = {
-  "@/app/(private)/[instance]/internal-context": "export default function useInternalChatContext() { return { users: [] }; }",
+  "@/app/(private)/[instance]/internal-context": "export default function useInternalChatContext() { return { users: JSON.parse(sessionStorage.getItem('@test/operators') || '[]') }; }",
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/app/(private)/[instance]/whatsapp-context": `export { useWhatsappContext } from '${doubles}'`,
   "next/navigation": `export const useRouter = () => ({push: url => location.assign(url), replace: url => location.replace(url)}); export const useSearchParams = () => new URLSearchParams(location.search); export { usePathname } from '${doubles}'`,
