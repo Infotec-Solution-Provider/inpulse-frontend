@@ -13,7 +13,7 @@ import ChatPendingSends from "./chat-pending-sends";
 import PendingSendStatus from "./pending-send-status";
 import { canReactToWhatsappMessage } from "@/lib/utils/message-reactions";
 import { Phone } from "lucide-react";
-import { CallRecordingAction, useConversationRecordings } from "@/lib/telephony/call-recordings";
+import { ConversationRecordingPlayer, useConversationRecordings } from "@/lib/telephony/call-recordings";
 import type { AttendanceHistory } from "../integrated-call-history";
 import "./attendance-history.css";
 
@@ -195,18 +195,19 @@ export default function RenderWhatsappChatMessages({
             const { call } = entry;
             const seconds = call.end == null ? null : Math.floor((call.end - call.time) / 1000);
             const tracks = recordings?.byHistoryId.get(call.id);
+            const hasAudio = Boolean(tracks?.length);
             return (
-              <li className="attendance-history-call" key={`call-${currentChat?.id ?? ""}-${call.id}`}>
+              <li className={`attendance-history-call${hasAudio ? " attendance-history-call-with-audio" : ""}`} key={`call-${currentChat?.id ?? ""}-${call.id}`}>
                 <span className="attendance-history-icon"><Phone size={14} aria-hidden /></span>
                 <div>
                   <strong>{call.title}</strong>
                   <p>{[call.result, seconds == null ? null : `${Math.floor(seconds / 60)}min ${seconds % 60}s`].filter(Boolean).join(" · ") || "Registro do CRM"}</p>
-                  {recordingChatId && recordings && tracks?.length ? (
-                    <CallRecordingAction kind="conversation" session={recordings.session}
-                      conversation={{ chatId: recordingChatId, historyId: call.id }} recordings={tracks} />
-                  ) : null}
                 </div>
                 <time dateTime={new Date(call.time).toISOString()}>{callDateTime.format(call.time)}</time>
+                {recordingChatId && recordings && tracks?.length ? (
+                  <ConversationRecordingPlayer session={recordings.session}
+                    conversation={{ chatId: recordingChatId, historyId: call.id }} recordings={tracks} />
+                ) : null}
               </li>
             );
           }

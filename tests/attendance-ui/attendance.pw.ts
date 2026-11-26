@@ -49,7 +49,7 @@ for (const role of ["admin", "enabled", "disabled"] as const) {
     const recording = "1d6fb52c-2853-8490-8d8b-c1f47a97743c";
     const requests: string[] = [];
     const fixture = role === "admin" ? "?integrated-fixture" : `?integrated-fixture&recording-role=${role}`;
-    await open(page, 1440, 900, fixture);
+    await open(page, role === "enabled" ? 390 : 1440, 900, fixture);
     await page.route("**/api/telephony/recordings/conversation/**", async route => {
       const url = new URL(route.request().url());
       const headers = { "access-control-allow-origin": "http://127.0.0.1:4210", "access-control-allow-headers": "authorization, x-crm-instance" };
@@ -57,7 +57,7 @@ for (const role of ["admin", "enabled", "disabled"] as const) {
       requests.push(url.pathname);
       expect(route.request().headers()["x-crm-instance"]).toBe("tenant-a");
       if (url.pathname.endsWith(`/420/${recording}`)) {
-        const wav = Buffer.alloc(1644);
+        const wav = Buffer.alloc(128044);
         wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4);
         wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
         wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
@@ -83,14 +83,27 @@ for (const role of ["admin", "enabled", "disabled"] as const) {
       return;
     }
     await expect(label.getByRole("button", { name: "Escutar ligação" })).toBeVisible();
-    await expect(page.locator("audio[aria-label='Gravação da chamada']")).toHaveCount(0);
+    const audio = label.locator("audio");
+    const seek = label.getByRole("slider", { name: "Progresso da ligação" });
+    await expect(seek).toBeVisible();
+    await expect(seek).toBeDisabled();
+    await expect(audio).not.toHaveAttribute("src", /.+/);
+    expect(requests.filter(path => path.endsWith(recording))).toHaveLength(0);
     await action.click();
-    const dialog = page.getByRole("dialog", { name: "Gravações da ligação" });
-    const audio = dialog.locator("audio");
     await expect(audio).toHaveAttribute("src", /^blob:/);
-    await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
-    await dialog.getByRole("button", { name: "Fechar" }).click();
-    await expect(audio).toHaveCount(0);
+    await expect(seek).toBeEnabled();
+    await expect(label.getByText(/\/ 0:08$/)).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Gravações da ligação" })).toHaveCount(0);
+    await label.getByRole("button", { name: "Pausar ligação" }).click();
+    await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).paused)).toBe(true);
+    await seek.press("End");
+    await expect(seek).toHaveAttribute("aria-valuetext", "0:08");
+    await seek.press("Home");
+    await expect(seek).toHaveAttribute("aria-valuetext", "0:00");
+    await action.click();
+    await expect(label.getByRole("button", { name: "Pausar ligação" })).toBeVisible();
+    expect(requests.filter(path => path.endsWith(recording))).toHaveLength(1);
+    await noOverflow(page);
   });
 }
 
