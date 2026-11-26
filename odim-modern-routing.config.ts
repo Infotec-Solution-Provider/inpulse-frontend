@@ -1,5 +1,6 @@
 /** Odim-only application route; existing tenants continue using the current UI. */
 export const odimModernRewrites = [
+  { source: "/nova/api/crm/active-users", destination: "http://127.0.0.1:3031/nova/api/crm/active-users" },
   { source: "/nova/odim/:path*", destination: "http://127.0.0.1:3031/nova/odim/:path*" },
   { source: "/nova/_next/:path*", destination: "http://127.0.0.1:3031/nova/_next/:path*" },
   { source: "/nova/fonts/:path*", destination: "http://127.0.0.1:3031/nova/fonts/:path*" },
