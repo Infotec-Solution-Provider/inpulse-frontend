@@ -35,7 +35,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Acesso ao CRM por empresa",
     description:
-      "Na tela de login da versão nova, todos os usuários podem conferir ou trocar a empresa antes de entrar e usar o botão Mostrar senha para revisar o que digitaram. O formulário se adapta ao celular.",
+      "Na tela de login da versão nova, todos os usuários podem conferir ou trocar a empresa antes de entrar e usar o botão Mostrar senha para revisar o que digitaram. No computador e no celular, o formulário aparece sobre um fundo com faixas de luz roxa.",
   },
   {
     date: "2026-11-26",
