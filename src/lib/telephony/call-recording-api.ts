@@ -11,6 +11,8 @@ export interface CallRecording {
   number?: string;
   extension?: string;
 }
+export interface ConversationRecording extends CallRecording { historyId: number }
+export interface ConversationRecordingScope { chatId: number; historyId: number }
 export type RecordingFilter = { historyId: number } | { scheduleId: number } | { unlinked: true };
 
 function headers({ instance, token }: RecordingSession) {
@@ -30,8 +32,21 @@ export async function listRecordings(session: RecordingSession, filter: Recordin
   return response.json();
 }
 
-export async function fetchRecording(session: RecordingSession, id: string, signal: AbortSignal) {
-  const response = await fetch(`${route}/${encodeURIComponent(id)}`, { headers: headers(session), cache: "no-store", signal });
+export async function listConversationRecordings(session: RecordingSession, chatId: number, historyIds: number[], signal: AbortSignal): Promise<ConversationRecording[]> {
+  const records: ConversationRecording[] = [];
+  for (let index = 0; index < historyIds.length; index += 50) {
+    const params = new URLSearchParams({ historyIds: historyIds.slice(index, index + 50).join(",") });
+    const response = await fetch(`${route}/conversation/${chatId}?${params}`, { headers: headers(session), cache: "no-store", signal });
+    if (!response.ok) throw new Error("Não foi possível consultar as gravações da conversa.");
+    const page = await response.json() as ConversationRecording[];
+    records.push(...page);
+  }
+  return records;
+}
+
+export async function fetchRecording(session: RecordingSession, id: string, signal: AbortSignal, conversation?: ConversationRecordingScope) {
+  const base = conversation ? `${route}/conversation/${conversation.chatId}/${conversation.historyId}` : route;
+  const response = await fetch(`${base}/${encodeURIComponent(id)}`, { headers: headers(session), cache: "no-store", signal });
   if (!response.ok) throw new Error("A gravação está indisponível.");
   return response.blob();
 }

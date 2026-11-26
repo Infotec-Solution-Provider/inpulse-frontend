@@ -13,6 +13,7 @@ import ChatPendingSends from "./chat-pending-sends";
 import PendingSendStatus from "./pending-send-status";
 import { canReactToWhatsappMessage } from "@/lib/utils/message-reactions";
 import { Phone } from "lucide-react";
+import { CallRecordingAction, useConversationRecordings } from "@/lib/telephony/call-recordings";
 import type { AttendanceHistory } from "../integrated-call-history";
 import "./attendance-history.css";
 
@@ -52,7 +53,7 @@ export default function RenderWhatsappChatMessages({
   isReadOnlyMode,
   attendanceHistory,
 }: RenderWhatsappChatMessagesProps) {
-  const { currentChatMessages, reactToMessage, channels, currentChat } = useWhatsappContext();
+  const { currentChatMessages, reactToMessage, channels, currentChat, parameters } = useWhatsappContext();
   // Homologação também executa versões do helper que recebem somente mensagem e provedor.
   const canReactInChat: (
     message: WppMessage,
@@ -61,7 +62,7 @@ export default function RenderWhatsappChatMessages({
   ) => boolean = canReactToWhatsappMessage;
   const { getMessageById, handleQuoteMessage, handleEditMessage, pendingSends } =
     useContext(ChatContext);
-  const { instance } = useContext(AuthContext);
+  const { instance, user } = useContext(AuthContext);
 
   const [visibleCount, setVisibleCount] = useState(30);
   const [visibleFileCount, setVisibleFileCount] = useState(10);
@@ -136,6 +137,11 @@ export default function RenderWhatsappChatMessages({
       moreCalls: callEntries.length > visibleCallCount,
     };
   }, [activeFilter, attendanceHistory, messagesToRender.length, visibleCallCount, visibleCount, visibleMessages]);
+  const canListen = user?.NIVEL === "ADMIN" || parameters["feature_conversation_recording_playback_enabled"] === "true";
+  const recordingChatId = canListen && attendanceHistory?.status === "ready" && currentChat?.chatType === "wpp"
+    ? currentChat.id : null;
+  const recordings = useConversationRecordings(recordingChatId,
+    timeline.entries.flatMap(entry => entry.type === "call" ? [entry.call.id] : []));
 
   const history = (
     <div
@@ -188,12 +194,17 @@ export default function RenderWhatsappChatMessages({
           if (entry.type === "call") {
             const { call } = entry;
             const seconds = call.end == null ? null : Math.floor((call.end - call.time) / 1000);
+            const tracks = recordings?.byHistoryId.get(call.id);
             return (
-              <li className="attendance-history-call" key={`call-${call.id}`}>
+              <li className="attendance-history-call" key={`call-${currentChat?.id ?? ""}-${call.id}`}>
                 <span className="attendance-history-icon"><Phone size={14} aria-hidden /></span>
                 <div>
                   <strong>{call.title}</strong>
                   <p>{[call.result, seconds == null ? null : `${Math.floor(seconds / 60)}min ${seconds % 60}s`].filter(Boolean).join(" · ") || "Registro do CRM"}</p>
+                  {recordingChatId && recordings && tracks?.length ? (
+                    <CallRecordingAction kind="conversation" session={recordings.session}
+                      conversation={{ chatId: recordingChatId, historyId: call.id }} recordings={tracks} />
+                  ) : null}
                 </div>
                 <time dateTime={new Date(call.time).toISOString()}>{callDateTime.format(call.time)}</time>
               </li>

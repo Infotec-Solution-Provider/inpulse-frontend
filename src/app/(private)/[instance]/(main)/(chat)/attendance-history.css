@@ -106,8 +106,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.attendance-history-call .attendance-history-listen {
+  padding-inline: 4px;
+  margin-inline-start: -4px;
+  font-size: 12px;
+  text-transform: none;
+}
+
 @media (pointer: coarse) {
-  .attendance-history-tabs button {
+  .attendance-history-tabs button,
+  .attendance-history-call .attendance-history-listen {
     min-height: 44px;
   }
 }

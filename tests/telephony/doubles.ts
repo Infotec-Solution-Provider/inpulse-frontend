@@ -98,7 +98,7 @@ window.phoneHarness = harness;
 const originalFetch=window.fetch.bind(window);
 window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
  const target=typeof input==="string"?input:input instanceof URL?input.href:input.url;
- if(!target.startsWith("http://runtime.fixture"))return originalFetch(input,init);
+ if(!target.startsWith("http://runtime.fixture") || target.startsWith("http://runtime.fixture/api/telephony/recordings/conversation/"))return originalFetch(input,init);
  const path=new URL(target).pathname.replace(/^\/api/,""),method=init?.method||"GET",body=init?.body?JSON.parse(String(init.body)):{};
  const reply=(data:unknown)=>new Response(JSON.stringify({data}),{status:200,headers:{"Content-Type":"application/json"}});
  const status=()=>({enabled:harness.runtimeEnabled,...harness.runtimeState,...harness.runtimeCapabilities,reason:harness.runtimeState.reasonId===1?"Café":harness.runtimeState.reasonId===2?"Reunião":null,allowChangeReason:true,reasons:[{id:1,name:"Café",maxSeconds:60,productive:"NAO"},{id:2,name:"Reunião",maxSeconds:0,productive:"SIM"}],serverNow:new Date().toISOString(),pbx:{status:"unknown"}});

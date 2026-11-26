@@ -44,6 +44,56 @@ async function noOverflow(page: Page) {
     .toBe(true);
 }
 
+for (const role of ["admin", "enabled", "disabled"] as const) {
+  test(`conversation recording stays on the linked call in integrated view (${role})`, async ({ page }) => {
+    const recording = "1d6fb52c-2853-8490-8d8b-c1f47a97743c";
+    const requests: string[] = [];
+    const fixture = role === "admin" ? "?integrated-fixture" : `?integrated-fixture&recording-role=${role}`;
+    await open(page, 1440, 900, fixture);
+    await page.route("**/api/telephony/recordings/conversation/**", async route => {
+      const url = new URL(route.request().url());
+      const headers = { "access-control-allow-origin": "http://127.0.0.1:4210", "access-control-allow-headers": "authorization, x-crm-instance" };
+      if (route.request().method() === "OPTIONS") { await route.fulfill({ status: 204, headers }); return; }
+      requests.push(url.pathname);
+      expect(route.request().headers()["x-crm-instance"]).toBe("tenant-a");
+      if (url.pathname.endsWith(`/420/${recording}`)) {
+        const wav = Buffer.alloc(1644);
+        wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4);
+        wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+        wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
+        wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+        wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+        await route.fulfill({ body: wav, contentType: "audio/wav", headers });
+      } else {
+        expect(url.pathname).toMatch(/\/conversation\/1$/);
+        expect(url.searchParams.get("historyIds")).toBe("420");
+        await route.fulfill({ json: [{ id: recording, historyId: 420, direction: "incoming", answeredAt: "2026-10-19T12:00:01Z" }], headers });
+      }
+    });
+    await selectAna(page);
+    const action = page.getByRole("button", { name: "Escutar ligação", exact: true });
+    await expect(action).toHaveCount(0);
+    expect(requests).toEqual([]);
+    await selectIntegratedAttendance(page);
+    const label = page.locator(".attendance-history-call").filter({ hasText: "Contato realizado" });
+    await expect(label).toBeVisible();
+    if (role === "disabled") {
+      await expect(action).toHaveCount(0);
+      expect(requests).toEqual([]);
+      return;
+    }
+    await expect(label.getByRole("button", { name: "Escutar ligação" })).toBeVisible();
+    await expect(page.locator("audio[aria-label='Gravação da chamada']")).toHaveCount(0);
+    await action.click();
+    const dialog = page.getByRole("dialog", { name: "Gravações da ligação" });
+    const audio = dialog.locator("audio");
+    await expect(audio).toHaveAttribute("src", /^blob:/);
+    await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).readyState)).toBeGreaterThan(0);
+    await dialog.getByRole("button", { name: "Fechar" }).click();
+    await expect(audio).toHaveCount(0);
+  });
+}
+
 test("attendance columns redistribute space and remember pointer and keyboard adjustments", async ({ page }) => {
   const errors = await open(page, 1440, 900, "?integrated-fixture");
   const area = page.getByRole("region", { name: "Área de atendimento", exact: true });

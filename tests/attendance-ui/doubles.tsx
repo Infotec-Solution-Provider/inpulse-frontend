@@ -12,10 +12,11 @@ const fixtureOptions = new URLSearchParams(location.search);
 const integratedFixture = fixtureOptions.has("integrated-fixture");
 const appointmentOverflowFixture = fixtureOptions.has("appointment-overflow");
 const exclusiveAttendanceFixture = fixtureOptions.has("exclusive-attendance");
+const recordingRole = fixtureOptions.get("recording-role");
 export const user = {
   CODIGO: 1,
   NOME: "Operadora demonstrativa",
-  NIVEL: "ADMIN",
+  NIVEL: recordingRole ? "ATIVO" : "ADMIN",
   SETOR: 1,
   ATIVO: "SIM",
 };
@@ -23,6 +24,7 @@ export const auth = { instance: "tenant-a", token: "fixture-only", user, status:
 export const channels = [{ id: 23, name: "Canal de demonstração", type: "REMOTE" }];
 export const parameters = {
   feature_telephony_dialer_enabled: "true",
+  feature_conversation_recording_playback_enabled: recordingRole === "enabled" ? "true" : "false",
   enable_internal_chats: "true",
 };
 export const initialMessage = {
