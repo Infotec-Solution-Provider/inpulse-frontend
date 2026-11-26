@@ -7,7 +7,7 @@ import { MetricCard, ReportShell } from "../_components/report-ui";
 
 type User = { userId: number; name: string | null; messageCount: number; lastSentAt: string };
 type Report = { from: string; to: string; users: User[] };
-const base = process.env.NEXT_PUBLIC_WHATSAPP_URL || "http://localhost:8005";
+const base = process.env.NEXT_PUBLIC_ACTIVE_USERS_BASE_PATH ?? "";
 const dateTime = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 function csvCell(value: string | number) {
   const text = String(value);
@@ -22,7 +22,7 @@ export default function ActiveUsersReportPage() {
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError("");
     try {
-      const response = await authenticatedFetch(`${base}/api/whatsapp/reports/active-users`, {
+      const response = await authenticatedFetch(`${base}/api/crm/active-users`, {
         headers: { "X-CRM-Instance": instance }, cache: "no-store", signal,
       });
       if (!response.ok) throw new Error(response.status === 403 ? "Sua conta não tem acesso a este relatório." : response.status === 409 ? "A empresa mudou. Reabra o relatório." : "Não foi possível carregar o relatório.");
