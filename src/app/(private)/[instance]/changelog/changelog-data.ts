@@ -15,7 +15,6 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-26",
-    homologOnly: true,
     category: "melhoria",
     title: "Chat Interno no relatório de usuários ativos",
     description:
