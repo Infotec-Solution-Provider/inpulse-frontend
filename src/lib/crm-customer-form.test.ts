@@ -39,18 +39,10 @@ describe("CRM registration form snapshots", () => {
     });
     expect(crmFormPayload(fields, { ...original, RAZAO: null }, original).valid).toBe(false);
   });
-  it.each([0, -1, 1.5, 2147483648, undefined])(
-    "requires valid manual contact identity %s",
-    (code) => {
-      expect(crmFormPayload(fields, { RAZAO: "A", CODIGO: code }, undefined, true).valid).toBe(
-        false,
-      );
-    },
-  );
-  it("accepts explicit manual code and never copies arbitrary row fields into mutations", () => {
-    expect(
-      crmFormPayload(fields, { RAZAO: "A", CODIGO: 25, SALDO: 5 }, undefined, true).values,
-    ).toEqual({ CODIGO: 25, RAZAO: "A" });
+  it("omits the server-assigned code and arbitrary row fields from mutations", () => {
+    expect(crmFormPayload(fields, { RAZAO: "A", CODIGO: 25, SALDO: 5 }).values).toEqual({
+      RAZAO: "A",
+    });
   });
   it.each(["€", "X".repeat(101), ""])("rejects invalid new name %s", (name) => {
     expect(crmFormPayload(fields, { RAZAO: name }).valid).toBe(false);

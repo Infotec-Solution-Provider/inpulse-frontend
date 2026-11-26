@@ -268,7 +268,8 @@ export class FakeCrmClient {
   }
   async createRegistrationContact(id: number, data: CustomerCrmRecord) {
     await this.write("contact.create", data);
-    const next = snapshot({ ...data, CLIENTE: id }, true);
+    const code = Math.max(0, ...window.registrationTest.contacts.map((row) => Number(row.record.CODIGO))) + 1;
+    const next = snapshot({ ...data, CODIGO: code, CLIENTE: id }, true);
     window.registrationTest.contacts.push(next);
     return copy(next);
   }

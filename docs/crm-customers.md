@@ -12,7 +12,7 @@ O cliente HTTP fixa token e tenant por chamada antes dos hooks assíncronos glob
 
 Resultado incerto ao criar não oferece repetição automática: o usuário deve conferir a lista de clientes e confirmar que pode iniciar outro cadastro. O bloqueio é guardado na sessionStorage por tenant/usuário/contexto, somente estado e horário, sem dados do cliente nem credenciais.
 
-Contatos possuem criar/editar/excluir por cliente, cargo real e versão original. Quando a identidade física é manual, o formulário exige código positivo explícito. Marcas mostram cada vínculo separadamente, nome da marca e data de compra. Um vínculo com compra não pode ser removido; não se substituem arrays nem se deduplica histórico.
+Contatos possuem criar/editar/excluir por cliente, cargo real e versão original. Ao criar um contato, o servidor atribui o código. Marcas mostram cada vínculo separadamente, nome da marca e data de compra. Um vínculo com compra não pode ser removido; não se substituem arrays nem se deduplica histórico.
 
 Os testes de navegador usam a implementação real dos componentes com serviços sintéticos isolados em `tests/crm-registration`. Foram verificados15 cenários distintos: cadastro, edição parcial/NULL, lookup e valor histórico, CRUD de contato, marca/histórico, conflito, UNKNOWN, rede, resposta tardia de tenant, troca de sessão durante escrita, renovação sem escrita, persistência de bloqueio de criação após reload, perfil não ADMIN, mobile e tema escuro. Suites focadas repetiram os fluxos de sessão/bloqueio após a correção da preservação do rascunho.
 

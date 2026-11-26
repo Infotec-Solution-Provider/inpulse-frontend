@@ -40,19 +40,23 @@ test("uses real lookup options while preserving a historical zero until explicit
     changes: { GRUPO: 1 },
   });
 });
-test("contact create/update/delete stays scoped with manual identity and versions", async ({
+test("contact create omits the code and uses the assigned identity when editing and deleting", async ({
   page,
 }) => {
   await page.goto(path);
   await page.getByRole("tab", { name: /Contatos/ }).click();
   await page.getByRole("button", { name: "Adicionar contato", exact: true }).click();
   let dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Código do contato *", { exact: true }).fill("25");
+  await expect(dialog.getByLabel(/Código do contato/)).toHaveCount(0);
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa nova");
   await dialog.getByRole("combobox", { name: "Cargo" }).click();
   await page.getByRole("option", { name: "Cargo real" }).click();
   await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Pessoa nova", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.registrationTest.writes[0]?.data)).toEqual({
+    NOME: "Pessoa nova",
+    CARGO: 1,
+  });
   await page.getByRole("button", { name: "Editar contato Pessoa nova", exact: true }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa editada");

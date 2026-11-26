@@ -203,7 +203,6 @@ function CrmFields({
   setDraft,
   errors,
   disabled,
-  manualCode,
   original,
   groupTabs = false,
   groupExtra,
@@ -214,7 +213,6 @@ function CrmFields({
   setDraft: (draft: CustomerCrmDraft) => void;
   errors: Record<string, string>;
   disabled: boolean;
-  manualCode?: boolean;
   original?: CustomerCrmRecord;
   groupTabs?: boolean;
   groupExtra?: { group: string; content: ReactNode };
@@ -324,17 +322,6 @@ function CrmFields({
   };
   return (
     <Stack spacing={1}>
-      {manualCode && !original && (
-        <TextField
-          label="Código do contato *"
-          type="number"
-          value={draft.CODIGO ?? ""}
-          onChange={(event) => setDraft({ ...draft, CODIGO: Number(event.target.value) })}
-          disabled={disabled}
-          error={Boolean(errors.CODIGO)}
-          helperText={errors.CODIGO || "Use um código positivo ainda não utilizado."}
-        />
-      )}
       {(() => {
         const groups = CRM_FIELD_GROUPS.filter((group) => fields.some((field) => field.group === group.id));
         const selected = groups.some((group) => group.id === activeGroup) ? activeGroup : groups[0]?.id;
@@ -601,7 +588,6 @@ export function CustomerCrmEditor({
       contact.original?.fields ?? options.contact.fields,
       contact.draft,
       contact.original?.record,
-      options.contact.manualCode,
     );
     setContactErrors(result.errors);
     if (!result.valid || !result.hasChanges) return;
@@ -960,7 +946,6 @@ export function CustomerCrmEditor({
               setDraft={(next) => setContact({ ...contact, draft: next })}
               errors={contactErrors}
               disabled={saving}
-              manualCode={options.contact.manualCode}
               original={contact.original?.record}
             />
           )}
