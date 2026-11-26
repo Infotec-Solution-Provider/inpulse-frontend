@@ -30,6 +30,10 @@ describe("theme palette preference", () => {
     expect(readThemeProfile("graphite")).toBe("graphite");
     expect(readThemeProfile("forest")).toBe("forest");
     expect(readThemeProfile("amber")).toBe("amber");
+    expect(readThemeProfile("babyBlue")).toBe("babyBlue");
+    expect(readThemeProfile("lavender")).toBe("lavender");
+    expect(readThemeProfile("peach")).toBe("peach");
+    expect(readThemeProfile("mint")).toBe("mint");
     expect(readThemeProfile(null)).toBe("current");
     expect(readThemeProfile("unknown")).toBe("current");
     expect(readThemeProfile("constructor")).toBe("current");
