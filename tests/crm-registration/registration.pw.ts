@@ -46,12 +46,15 @@ test("contact create omits the code and uses the assigned identity when editing 
   await page.goto(path);
   await page.getByRole("tab", { name: /Contatos/ }).click();
   await page.getByRole("button", { name: "Adicionar contato", exact: true }).click();
-  let dialog = page.getByRole("dialog");
+  let dialog = page.getByRole("dialog", { name: "Adicionar contato" });
+  await expect(dialog.getByText("Cliente A", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Nome *", { exact: true })).toBeFocused();
+  expect((await dialog.boundingBox())?.width).toBe(860);
   await expect(dialog.getByLabel(/Código do contato/)).toHaveCount(0);
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa nova");
   await dialog.getByRole("combobox", { name: "Cargo" }).click();
   await page.getByRole("option", { name: "Cargo real" }).click();
-  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
+  await expect(dialog.getByRole("heading", { name: "Telefones e e-mails" })).toBeVisible();
   await expect(dialog.getByLabel(/DDD (celular|direto|residencial)/)).toHaveCount(0);
   const mobile = dialog.getByRole("textbox", { name: "Celular", exact: true });
   await expect(mobile).toHaveAttribute("inputmode", "tel");
@@ -81,12 +84,12 @@ test("contact create omits the code and uses the assigned identity when editing 
     AREA_RESI: "51", FONE_RESIDENCIAL: "33332345",
   });
   await page.getByRole("button", { name: "Editar contato Pessoa nova", exact: true }).click();
-  dialog = page.getByRole("dialog");
+  dialog = page.getByRole("dialog", { name: "Editar contato" });
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa editada");
-  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
-  await expect(mobile).toHaveValue("(51) 99999-1234");
-  await direct.clear();
-  await residential.clear();
+  await expect(dialog.getByRole("heading", { name: "Telefones e e-mails" })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Celular", exact: true })).toHaveValue("(51) 99999-1234");
+  await dialog.getByRole("textbox", { name: "Telefone direto", exact: true }).clear();
+  await dialog.getByRole("textbox", { name: "Telefone residencial", exact: true }).clear();
   await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Pessoa editada", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.registrationTest.writes[1]?.data)).toMatchObject({
@@ -109,7 +112,7 @@ test("changing a contact name preserves legacy phone values that were not edited
   await page.getByRole("tab", { name: /Contatos/ }).click();
   await page.getByRole("button", { name: "Editar contato Contato legado" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
+  await expect(dialog.getByRole("heading", { name: "Telefones e e-mails" })).toBeVisible();
   const mobile = dialog.getByRole("textbox", { name: "Celular", exact: true });
   await expect(mobile).toHaveValue("99999-1234");
   await mobile.focus();
@@ -124,6 +127,25 @@ test("changing a contact name preserves legacy phone values that were not edited
   expect(await page.evaluate(() => window.registrationTest.contacts[0].record)).toMatchObject({
     AREA_CEL: null, CELULAR: "99999-1234", AREA_RESI: null, FONE_RESIDENCIAL: "0000-0000",
   });
+});
+test("contact dialog keeps actions within the mobile viewport and protects a draft on close", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 });
+  await page.goto(path);
+  await page.getByRole("tab", { name: /Contatos/ }).click();
+  await page.getByRole("button", { name: "Adicionar contato", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Adicionar contato" });
+  const name = dialog.getByRole("textbox", { name: "Nome *", exact: true });
+  const save = dialog.getByRole("button", { name: "Salvar contato" });
+  await expect(save).toBeInViewport();
+  expect((await dialog.boundingBox())?.width).toBeLessThanOrEqual(360);
+  await name.fill("Rascunho do contato");
+  await dialog.getByRole("textbox", { name: "Telefone residencial" }).scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.getByRole("dialog", { name: "Descartar o rascunho?" }).getByRole("button", { name: "Voltar" }).click();
+  await expect(name).toHaveValue("Rascunho do contato");
+  await name.press("Enter");
+  await expect(page.getByRole("cell", { name: "Rascunho do contato" })).toBeVisible();
 });
 test("brand associations preserve purchase history and delete only the selected manual link", async ({
   page,

@@ -34,6 +34,7 @@ import { createCacheScope } from "@/lib/cache/cache-scope";
 import {
   Add,
   ArrowBack,
+  Close,
   DeleteOutline,
   EditOutlined,
   ExpandMore,
@@ -69,6 +70,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { UserRound, UserRoundPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -92,6 +94,7 @@ function CrmLookup({
   onChange,
   disabled,
   error,
+  size = "medium",
 }: {
   api: CustomerCrmClient;
   kind: string;
@@ -100,6 +103,7 @@ function CrmLookup({
   onChange: (value: CustomerCrmValue) => void;
   disabled: boolean;
   error?: string;
+  size?: "small" | "medium";
 }) {
   const [open, setOpen] = useState(false),
     [search, setSearch] = useState(""),
@@ -169,6 +173,7 @@ function CrmLookup({
   return (
     <Autocomplete<LookupOption>
       fullWidth
+      size={size}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -223,6 +228,7 @@ function ContactPhoneInput({ field, input, original, disabled, error, onChange }
       label={field.number.label}
       placeholder={field.number.name === "CELULAR" ? "(51) 99999-9999" : "(51) 3333-3333"}
       type="tel"
+      size="small"
       fullWidth
       required={field.number.required || field.area.required}
       disabled={disabled}
@@ -246,6 +252,12 @@ function ContactPhoneInput({ field, input, original, disabled, error, onChange }
     />
   );
 }
+
+const contactFieldOrder = new Map(
+  ["NOME", "CARGO", "ANIVERSARIO", "EMAIL", "CELULAR", "FONE_DIRETO", "FONE_RESIDENCIAL"]
+    .map((name, index) => [name, index]),
+);
+const contactFieldRank = (name: string) => contactFieldOrder.get(name) ?? contactFieldOrder.size;
 
 function CrmFields({
   api,
@@ -288,6 +300,7 @@ function CrmFields({
   }, [errors, fields, groupTabs]);
   const change = (name: string, value: CustomerCrmValue) => setDraft({ ...draft, [name]: value });
   const combinedPhones = contactPhones ? contactPhoneFields(fields) : [];
+  const fieldSize = contactPhones ? "small" : "medium";
   const render = (field: CustomerCrmField) => {
     if (combinedPhones.some((slot) => slot.area.name === field.name)) return null;
     const phone = combinedPhones.find((slot) => slot.number.name === field.name);
@@ -315,6 +328,7 @@ function CrmFields({
           onChange={(next) => change(field.name, next)}
           disabled={disabled}
           error={errors[field.name]}
+          size={fieldSize}
         />
       );
     if (field.type === "enum")
@@ -323,6 +337,7 @@ function CrmFields({
           key={field.name}
           select
           label={label}
+          size={fieldSize}
           fullWidth
           value={value === undefined ? "__DEFAULT__" : value === null ? "__EMPTY__" : value}
           disabled={disabled}
@@ -353,14 +368,23 @@ function CrmFields({
         </TextField>
       );
     const multiline = field.name.startsWith("OBS_");
+    const contactName = Boolean(contactPhones) && field.name === "NOME";
+    const contactEmail = Boolean(contactPhones) && field.name === "EMAIL";
+    let inputType = "text";
+    if (contactEmail) inputType = "email";
+    if (field.type === "integer") inputType = "number";
+    if (field.type === "date") inputType = "date";
     return (
       <TextField
         key={field.name}
         label={label}
+        size={fieldSize}
         fullWidth
         disabled={disabled}
         value={value ?? ""}
-        type={field.type === "integer" ? "number" : field.type === "date" ? "date" : "text"}
+        type={inputType}
+        autoFocus={contactName}
+        autoComplete={contactName ? "name" : contactEmail ? "email" : undefined}
         multiline={multiline}
         minRows={multiline ? 3 : undefined}
         onChange={(event) => {
@@ -388,7 +412,7 @@ function CrmFields({
     );
   };
   return (
-    <Stack spacing={1}>
+    <Stack spacing={contactPhones ? 0 : 1}>
       {(() => {
         const groups = CRM_FIELD_GROUPS.filter((group) => fields.some((field) => field.group === group.id));
         const selected = groups.some((group) => group.id === activeGroup) ? activeGroup : groups[0]?.id;
@@ -425,6 +449,46 @@ function CrmFields({
             </Stack>
           );
         };
+        if (contactPhones) return groups.map((group) => {
+          const groupFields = fields.filter((field) => group.id === field.group);
+          groupFields.sort((left, right) => contactFieldRank(left.name) - contactFieldRank(right.name));
+
+          return (
+            <Box
+              key={group.id}
+              component="section"
+              aria-label={group.label}
+              sx={{
+                py: { xs: 2, sm: 2.5 },
+                "& + &": { borderTop: "1px solid var(--ip-border)" },
+              }}
+            >
+              <Typography component="h3" variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+                {group.label}
+              </Typography>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "minmax(0,1fr)", sm: "repeat(2,minmax(0,1fr))", md: "repeat(3,minmax(0,1fr))" },
+                  alignItems: "start",
+                  gap: 1.5,
+                }}
+              >
+                {groupFields.map((field) => {
+                  const input = render(field);
+                  if (!input) return null;
+                  const wide = field.name === "NOME";
+                  const full = field.name === "EMAIL" || field.name.startsWith("OBS_");
+                  return (
+                    <Box key={field.name} sx={{ minWidth: 0, gridColumn: full ? "1 / -1" : { sm: wide ? "span 2" : "auto" } }}>
+                      {input}
+                    </Box>
+                  );
+                })}
+              </Box>
+            </Box>
+          );
+        });
         if (groupTabs) return (
           <Box>
             <Tabs value={selected ?? false} onChange={(_, value: string) => setActiveGroup(value)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Seções do cadastro" sx={{ mb: 2 }}>
@@ -991,60 +1055,136 @@ export function CustomerCrmEditor({
       <Dialog
         open={Boolean(contact)}
         fullWidth
-        maxWidth="md"
+        maxWidth={false}
+        aria-labelledby="customer-contact-dialog-title"
         onClose={() => {
           if (!saving) setDiscardAction("contact");
         }}
+        slotProps={{
+          paper: {
+            sx: {
+              width: "min(860px, calc(100% - 24px))",
+              maxHeight: "calc(100dvh - 24px)",
+              m: 1.5,
+              borderRadius: 3,
+            },
+          },
+        }}
       >
-        <DialogTitle>{contact?.original ? "Editar contato" : "Adicionar contato"}</DialogTitle>
-        <DialogContent>
-          {message && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {message}
-            </Alert>
-          )}
-          {(gate || reconcile) && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              Confira os dados atuais antes de salvar novamente. O rascunho foi preservado.
-            </Alert>
-          )}
-          {contact && options && (
-            <CrmFields
-              api={api}
-              fields={contact.original?.fields ?? options.contact.fields}
-              draft={contact.draft}
-              setDraft={(next) => setContact({ ...contact, draft: next })}
-              errors={contactErrors}
-              disabled={saving}
-              original={contact.original?.record}
-              contactPhones={{
-                draft: contact.phones,
-                setValue: (name, value) => {
-                  setContact((current) => current && { ...current, phones: { ...current.phones, [name]: value } });
-                  setContactErrors((current) => {
-                    if (!current[name]) return current;
-                    const next = { ...current };
-                    delete next[name];
-                    return next;
-                  });
-                },
+        <Box
+          component="form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!blocked) void saveContact();
+          }}
+          sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
+        >
+          <Box
+            component="header"
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: { xs: 1.5, sm: 2 },
+              display: "flex",
+              alignItems: "center",
+              gap: 1.5,
+              borderBottom: "1px solid var(--ip-border)",
+              flexShrink: 0,
+            }}
+          >
+            <Box
+              aria-hidden="true"
+              sx={{
+                display: "grid",
+                placeItems: "center",
+                width: 44,
+                height: 44,
+                flexShrink: 0,
+                bgcolor: "var(--ip-accent-soft)",
+                color: "var(--ip-accent)",
+                borderRadius: 2,
               }}
-            />
-          )}
-        </DialogContent>
-        <DialogActions>
-          {(gate || reconcile) && (
-            <Button onClick={confer} disabled={saving || gate?.state === "pending"}>
-              Conferir dados
+            >
+              {contact?.original ? <UserRound size={22} /> : <UserRoundPlus size={22} />}
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <DialogTitle id="customer-contact-dialog-title" sx={{ p: 0, fontSize: 20, fontWeight: 700 }}>
+                {contact?.original ? "Editar contato" : "Adicionar contato"}
+              </DialogTitle>
+              {snapshot?.record.RAZAO && (
+                <Typography variant="body2" color="text.secondary" noWrap title={String(snapshot.record.RAZAO)}>
+                  {snapshot.record.RAZAO}
+                </Typography>
+              )}
+            </Box>
+            <IconButton aria-label="Fechar" disabled={saving} onClick={() => setDiscardAction("contact")}>
+              <Close fontSize="small" />
+            </IconButton>
+          </Box>
+          <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: 0 }}>
+            {message && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {message}
+              </Alert>
+            )}
+            {(gate || reconcile) && (
+              <Alert severity="warning" sx={{ mt: 2 }}>
+                Confira os dados atuais antes de salvar novamente. O rascunho foi preservado.
+              </Alert>
+            )}
+            {contact && options && (
+              <CrmFields
+                api={api}
+                fields={contact.original?.fields ?? options.contact.fields}
+                draft={contact.draft}
+                setDraft={(next) => setContact({ ...contact, draft: next })}
+                errors={contactErrors}
+                disabled={saving}
+                original={contact.original?.record}
+                contactPhones={{
+                  draft: contact.phones,
+                  setValue: (name, value) => {
+                    setContact((current) => current && { ...current, phones: { ...current.phones, [name]: value } });
+                    setContactErrors((current) => {
+                      if (!current[name]) return current;
+                      const next = { ...current };
+                      delete next[name];
+                      return next;
+                    });
+                  },
+                }}
+              />
+            )}
+          </DialogContent>
+          <DialogActions
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: 1.5,
+              flexShrink: 0,
+              flexWrap: "wrap",
+              gap: 1,
+              "& > :not(style) ~ :not(style)": { ml: 0 },
+            }}
+          >
+            {(gate || reconcile) && (
+              <Button onClick={confer} disabled={saving || gate?.state === "pending"}>
+                Conferir dados
+              </Button>
+            )}
+            <Button variant="outlined" disabled={saving} onClick={() => setDiscardAction("contact")}>
+              Cancelar
             </Button>
-          )}
-          <Button disabled={saving} onClick={() => setDiscardAction("contact")}>
-            Cancelar
-          </Button>
-          <Button variant="contained" disabled={blocked} onClick={() => void saveContact()}>
-            Salvar contato
-          </Button>
-        </DialogActions>
+            <Button
+              type="submit"
+              variant="contained"
+              startIcon={<SaveOutlined />}
+              loading={saving}
+              disabled={blocked}
+            >
+              Salvar contato
+            </Button>
+          </DialogActions>
+        </Box>
       </Dialog>
       <Dialog
         open={Boolean(deleteTarget)}
