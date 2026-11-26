@@ -100,7 +100,7 @@ test("tema legado é preservado, escolha explícita persiste e Sistema pode ser 
 });
 
 test("paleta e modo são independentes e a paleta sincroniza entre abas", async ({ page, context }) => {
-  await page.setViewportSize({ width: 320, height: 740 });
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: "light" });
   await setupTelephony(page);
   await expectPalette(page, "current", "light");
@@ -109,6 +109,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   const menu = page.getByRole("menu", { name: "Aparência" });
   await expect(menu.getByRole("menuitemradio")).toHaveText([
     "Claro", "Escuro", "Sistema", "New", "Classic", "Legacy", "Atlantic", "Pinky", "Graphite", "Forest", "Amber",
+    "Azul Bebê", "Lavanda", "Pêssego", "Menta",
   ]);
   const legacy = menu.getByRole("menuitemradio", { name: "Legacy", exact: true });
   await expect(legacy).toBeInViewport();
@@ -146,6 +147,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
 
   for (const [name, profile] of [
     ["Pinky", "pinky"], ["Graphite", "graphite"], ["Forest", "forest"], ["Amber", "amber"],
+    ["Azul Bebê", "babyBlue"], ["Lavanda", "lavender"], ["Pêssego", "peach"], ["Menta", "mint"],
   ] as const) {
     await page.emulateMedia({ colorScheme: "dark" });
     await themeButton(page).click();
@@ -155,7 +157,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
     await expectPalette(page, profile, "light");
   }
   await page.reload();
-  await expectPalette(page, "amber", "light");
+  await expectPalette(page, "mint", "light");
 });
 
 test("lateral preserva 240 ou 64px e isola a preferência por usuário e tenant", async ({
