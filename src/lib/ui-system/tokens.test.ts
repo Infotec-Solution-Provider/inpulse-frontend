@@ -22,23 +22,32 @@ const variants = profiles.flatMap((profile) =>
 
 describe.each(variants)("$profile $mode operational palette", ({ profile, mode }) => {
   const colors = getUiPalette(mode, profile);
+  const surfaces = [
+    colors.bg,
+    colors.surface,
+    colors.surfaceMuted,
+    colors.surfaceRaised,
+    colors.pressed,
+    colors.accentSoft,
+  ];
+
   it("keeps primary and secondary text readable on all operational surfaces", () => {
     for (const foreground of [colors.text, colors.muted]) {
-      for (const background of [
-        colors.bg,
-        colors.surface,
-        colors.surfaceMuted,
-        colors.surfaceRaised,
-        colors.pressed,
-      ]) {
+      for (const background of surfaces) {
         expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
   it("keeps action labels and semantic state labels at AA contrast", () => {
     expect(contrast(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(colors.accent, colors.surface)).toBeGreaterThanOrEqual(4.5);
     for (const role of ["accent", "danger", "warning", "success"] as const) {
       expect(contrast(colors[role], colors[`${role}Soft`])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it("keeps keyboard focus visible across operational surfaces", () => {
+    for (const background of surfaces) {
+      expect(contrast(colors.focus, background)).toBeGreaterThanOrEqual(3);
     }
   });
   it("uses the same palette in CSS and Material UI", () => {
@@ -48,6 +57,5 @@ describe.each(variants)("$profile $mode operational palette", ({ profile, mode }
     expect(variables["--ip-on-accent"]).toBe(colors.onAccent);
     expect(variables["--ip-accent"]).toBe(theme.palette.primary.main);
     expect(variables["--ip-surface"]).toBe(theme.palette.background.paper);
-    expect(contrast(variables["--ip-focus"], colors.bg)).toBeGreaterThanOrEqual(3);
   });
 });
