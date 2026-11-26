@@ -9,9 +9,10 @@ interface Props {
   initialFilterBy?: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ";
   showDetails?: boolean;
   disabled?: boolean;
+  label?: string;
 }
 
-export default function SelectCustomerInput({ defaultValue, onChange, initialFilterBy = "RAZAO", showDetails = false, disabled = false }: Props) {
+export default function SelectCustomerInput({ defaultValue, onChange, initialFilterBy = "RAZAO", showDetails = false, disabled = false, label = "Cliente" }: Props) {
   const { searchCustomers } = useCustomersContext();
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(defaultValue || null);
   const [inputValue, setInputValue] = useState(
@@ -113,7 +114,7 @@ export default function SelectCustomerInput({ defaultValue, onChange, initialFil
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Cliente"
+                label={label}
                 variant="outlined"
                 InputProps={{
                   ...params.InputProps,
