@@ -4,7 +4,8 @@ import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogCont
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { useAuthContext } from "@/app/auth-context";
-import { fetchRecording, getRecordingPolicy, listConversationRecordings, listRecordings, type CallRecording, type ConversationRecordingScope, type RecordingFilter, type RecordingSession } from "./call-recording-api";
+import { fetchRecording, getRecordingPolicy, listHistoryRecordings, listRecordings, type CallRecording, type ConversationRecordingScope, type RecordingFilter, type RecordingSession } from "./call-recording-api";
+import "./telephony-panel.css";
 
 export function useRecordingAdminSession(): RecordingSession | null {
   const { token, instance, user } = useAuthContext();
@@ -26,15 +27,21 @@ export function useRecordingAdminSession(): RecordingSession | null {
 }
 
 export function useConversationRecordings(chatId: number | null, historyIds: number[]) {
-  const { instance, token, user } = useAuthContext();
-  const ids = historyIds.join(",");
-  const scope = chatId && ids && instance && token ? JSON.stringify([instance, user?.CODIGO, chatId, ids]) : null;
+  const { instance, token } = useAuthContext();
+  return useHistoryRecordings(chatId && instance && token ? { instance, token } : null, historyIds, chatId ?? undefined);
+}
+
+export function useHistoryRecordings(session: RecordingSession | null, historyIds: number[], chatId?: number) {
+  const instance = session?.instance;
+  const token = session?.token;
+  const ids = [...new Set(historyIds.filter(id => Number.isSafeInteger(id) && id > 0 && id <= 2147483647))].join(",");
+  const scope = ids && instance && token ? JSON.stringify([instance, chatId, ids]) : null;
   const [result, setResult] = useState<{ scope: string; token: string; byHistoryId: Map<number, CallRecording[]> } | null>(null);
 
   useEffect(() => {
-    if (!scope || !chatId || !instance || !token) return;
+    if (!scope || !instance || !token) return;
     const controller = new AbortController();
-    listConversationRecordings({ instance, token }, chatId, ids.split(",").map(Number), controller.signal).then(rows => {
+    listHistoryRecordings({ instance, token }, ids.split(",").map(Number), controller.signal, chatId).then(rows => {
       if (controller.signal.aborted) return;
       const byHistoryId = new Map<number, CallRecording[]>();
       for (const row of rows) {
@@ -57,14 +64,14 @@ export function useConversationRecordings(chatId: number | null, historyIds: num
 type MonitorActionProps = { session: RecordingSession } & (
   { kind: "history" | "schedule"; reference: number } | { kind: "unlinked"; reference?: never }
 );
-export function ConversationRecordingPlayer({ session, conversation, recordings }: {
+export function HistoryRecordingPlayer({ session, conversation, recordings }: {
   session: RecordingSession;
-  conversation: ConversationRecordingScope;
+  conversation?: ConversationRecordingScope;
   recordings: CallRecording[];
 }) {
-  return <div className="attendance-history-recordings">
+  return <div className="call-recordings">
     {recordings.map((recording, index) => (
-      <ConversationRecordingTrack key={recording.id} session={session} conversation={conversation}
+      <HistoryRecordingTrack key={recording.id} session={session} conversation={conversation}
         id={recording.id} label={recordings.length === 1 ? "ligação" : `gravação ${index + 1}`} />
     ))}
   </div>;
@@ -75,9 +82,9 @@ function audioTime(seconds: number) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-function ConversationRecordingTrack({ session, conversation, id, label }: {
+function HistoryRecordingTrack({ session, conversation, id, label }: {
   session: RecordingSession;
-  conversation: ConversationRecordingScope;
+  conversation?: ConversationRecordingScope;
   id: string;
   label: string;
 }) {
@@ -125,24 +132,24 @@ function ConversationRecordingTrack({ session, conversation, id, label }: {
     }
   }
 
-  return <div className="attendance-history-recording">
-    <button type="button" className="attendance-history-recording-toggle"
+  return <div className="call-recording">
+    <button type="button" className="call-recording-toggle"
       aria-label={loading ? `Carregando ${label}` : playing ? `Pausar ${label}` : `Escutar ${label}`}
       disabled={loading} onClick={togglePlayback}>
       {loading ? <CircularProgress size={15} color="inherit" aria-hidden /> : playing
         ? <Pause size={15} fill="currentColor" aria-hidden /> : <Play size={15} fill="currentColor" aria-hidden />}
     </button>
-    <div className="attendance-history-recording-progress">
-      <Slider className="attendance-history-recording-seek" size="small" aria-label={`Progresso da ${label}`}
+    <div className="call-recording-progress">
+      <Slider className="call-recording-seek" size="small" aria-label={`Progresso da ${label}`}
         getAriaValueText={audioTime} max={duration || 1} value={Math.min(elapsed, duration)} step={0.1}
         disabled={duration === 0 || error} onChange={(_, value) => {
           if (typeof value !== "number" || !audioRef.current) return;
           audioRef.current.currentTime = value;
           setElapsed(value);
         }} />
-      <span className="attendance-history-recording-time">{audioTime(elapsed)}{duration > 0 ? ` / ${audioTime(duration)}` : ""}</span>
+      <span className="call-recording-time">{audioTime(elapsed)}{duration > 0 ? ` / ${audioTime(duration)}` : ""}</span>
     </div>
-    {error && <p role="status" className="attendance-history-recording-error">Áudio indisponível. Tente novamente.</p>}
+    {error && <p role="status" className="call-recording-error">Áudio indisponível. Tente novamente.</p>}
     <audio hidden ref={audioRef} aria-label="Gravação da chamada" preload="none"
       onDurationChange={event => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
       onTimeUpdate={event => setElapsed(event.currentTarget.currentTime)}

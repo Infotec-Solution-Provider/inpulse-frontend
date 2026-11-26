@@ -80,3 +80,85 @@
 .ip-phone-dialpad > .MuiButton-root {
   min-height: 44px;
 }
+
+
+.call-recordings {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.call-recording {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 9px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  background: var(--ip-surface);
+}
+
+.call-recording-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ip-accent) 14%, var(--ip-surface));
+  color: var(--ip-accent);
+}
+
+.call-recording-toggle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ip-accent) 22%, var(--ip-surface));
+}
+
+.call-recording-toggle:focus-visible {
+  outline: 2px solid var(--ip-accent);
+  outline-offset: 2px;
+}
+
+.call-recording-progress {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-inline: 3px;
+}
+
+.call-recording-progress .call-recording-seek {
+  align-self: stretch;
+  width: auto;
+  padding: 8px 0;
+  color: var(--ip-accent);
+}
+
+.call-recording-seek .MuiSlider-rail {
+  background: var(--ip-muted);
+  opacity: 0.3;
+}
+
+.call-recording-seek .MuiSlider-thumb {
+  width: 9px;
+  height: 9px;
+}
+
+.call-recording-time {
+  color: var(--ip-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.call-recording .call-recording-error {
+  grid-column: 2;
+  margin-block: 2px 4px;
+}
+
+@media (pointer: coarse) {
+  .call-recording-toggle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .call-recording-progress .call-recording-seek {
+    padding-block: 12px;
+  }
+}

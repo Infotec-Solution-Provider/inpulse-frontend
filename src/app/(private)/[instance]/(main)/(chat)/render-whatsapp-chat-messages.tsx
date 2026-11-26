@@ -13,7 +13,7 @@ import ChatPendingSends from "./chat-pending-sends";
 import PendingSendStatus from "./pending-send-status";
 import { canReactToWhatsappMessage } from "@/lib/utils/message-reactions";
 import { Phone } from "lucide-react";
-import { ConversationRecordingPlayer, useConversationRecordings } from "@/lib/telephony/call-recordings";
+import { HistoryRecordingPlayer, useConversationRecordings } from "@/lib/telephony/call-recordings";
 import type { AttendanceHistory } from "../integrated-call-history";
 import "./attendance-history.css";
 
@@ -205,7 +205,7 @@ export default function RenderWhatsappChatMessages({
                 </div>
                 <time dateTime={new Date(call.time).toISOString()}>{callDateTime.format(call.time)}</time>
                 {recordingChatId && recordings && tracks?.length ? (
-                  <ConversationRecordingPlayer session={recordings.session}
+                  <HistoryRecordingPlayer session={recordings.session}
                     conversation={{ chatId: recordingChatId, historyId: call.id }} recordings={tracks} />
                 ) : null}
               </li>

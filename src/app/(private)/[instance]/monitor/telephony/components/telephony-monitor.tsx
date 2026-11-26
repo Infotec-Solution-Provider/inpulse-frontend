@@ -2,9 +2,9 @@
 
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
 import { useAuthContext } from "@/app/auth-context";
-import { CallRecordingAction, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
+import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
-import { Alert, Button, Skeleton } from "@mui/material";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
 import useTelephonyMonitor from "../use-telephony-monitor";
@@ -24,7 +24,7 @@ import {
   selectedLookupIds,
 } from "./lookup-fields";
 import TelephonyPagination from "./pagination";
-import TelephonyResults from "./results";
+import TelephonyResults, { monitorCallHistoryId } from "./results";
 import TelephonyToolbar from "./toolbar";
 import { telephonyModes } from "./presentation";
 import TelephonyAppliedFilters from "./applied-filters";
@@ -37,6 +37,7 @@ function ScopedTelephonyMonitor() {
   const recordingSession = useRecordingAdminSession();
   const viewKey = instance && user ? telephonyViewStorageKey(instance, user.CODIGO) : null;
   const [mode, setMode] = useState<TelephonyMonitorMode>("schedules");
+  const [listeningHistoryId, setListeningHistoryId] = useState<number | null>(null);
   // The table stays the default; storage is optional (private mode, quota).
   const [view, setView] = useState<TelephonyMonitorView>(() => {
     try {
@@ -65,8 +66,14 @@ function ScopedTelephonyMonitor() {
   const [now, setNow] = useState(Date.now);
   const state = useTelephonyMonitor(mode, {
     modalOpen:
-      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null || correctResultId !== null,
+      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null || correctResultId !== null || listeningHistoryId !== null,
   });
+  const historyRecordings = useHistoryRecordings(mode === "calls" ? recordingSession : null,
+    state.items.flatMap(item => {
+      const id = monitorCallHistoryId(item);
+      return id === null ? [] : [id];
+    }));
+  const selectedTracks = listeningHistoryId ? historyRecordings?.byHistoryId.get(listeningHistoryId) : undefined;
   const statesKey = JSON.stringify(state.filters.states);
   const citiesKey = JSON.stringify(state.filters.cities);
   useEffect(() => {
@@ -135,6 +142,7 @@ function ScopedTelephonyMonitor() {
         mode={mode}
         onModeChange={(next) => {
           setEditScheduleId(null);
+          setListeningHistoryId(null);
           setSavedNotice(false);
           setMode(next);
         }}
@@ -227,6 +235,8 @@ function ScopedTelephonyMonitor() {
             referenceMonth={state.appliedFilters.referenceMonth}
             onPreview={setPreviewCustomerId}
             onCorrectResult={setCorrectResultId}
+            recordingHistoryIds={historyRecordings?.byHistoryId}
+            onListen={setListeningHistoryId}
             onEditSchedule={(id) => {
               setSavedNotice(false);
               setEditScheduleId(id);
@@ -242,6 +252,15 @@ function ScopedTelephonyMonitor() {
         ) : null}
       </div>
       <TelephonyPagination state={state} />
+      {selectedTracks?.length && historyRecordings && (
+        <Dialog open fullWidth maxWidth="xs" onClose={() => setListeningHistoryId(null)} aria-labelledby="monitor-recording-title">
+          <DialogTitle id="monitor-recording-title">Gravação da ligação</DialogTitle>
+          <DialogContent dividers>
+            <HistoryRecordingPlayer session={historyRecordings.session} recordings={selectedTracks} />
+          </DialogContent>
+          <DialogActions><Button onClick={() => setListeningHistoryId(null)}>Fechar</Button></DialogActions>
+        </Dialog>
+      )}
       {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); state.refetch(); }} />}
       {mode === "schedules" && editScheduleId !== null && (
         <ScheduleEditDialog

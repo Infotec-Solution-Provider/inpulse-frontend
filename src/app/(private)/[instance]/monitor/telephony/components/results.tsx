@@ -1,6 +1,7 @@
 "use client";
 
 import { Tooltip } from "@mui/material";
+import { Headphones } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import type { TelephonyMonitorItem, TelephonyMonitorMode, TelephonyMonitorView } from "../types";
@@ -15,6 +16,14 @@ interface TelephonyResultsProps {
   onPreview: (customerId: number) => void;
   onEditSchedule: (scheduleId: number) => void;
   onCorrectResult: (scheduleId: number) => void;
+  recordingHistoryIds?: ReadonlyMap<number, unknown>;
+  onListen: (historyId: number) => void;
+}
+
+export function monitorCallHistoryId(item: TelephonyMonitorItem) {
+  if (item.call?.source !== "historico_cli") return null;
+  const match = /^history:([1-9]\d{0,9})$/.exec(item.call.id);
+  return match ? Number(match[1]) : null;
 }
 
 function Activity({ item }: { item: TelephonyMonitorItem }) {
@@ -139,10 +148,14 @@ export default function TelephonyResults({
   onPreview,
   onEditSchedule,
   onCorrectResult,
+  recordingHistoryIds,
+  onListen,
 }: TelephonyResultsProps) {
   const eventLabel =
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
-  const actions = (item: TelephonyMonitorItem) => (
+  const actions = (item: TelephonyMonitorItem) => {
+    const historyId = mode === "calls" ? monitorCallHistoryId(item) : null;
+    return (
     <div
       className="ip-telephony-actions flex shrink-0 items-center gap-0.5"
       role="group"
@@ -156,6 +169,11 @@ export default function TelephonyResults({
       >
         <UiIcon name="view" scale="row" />
       </OperationalIconButton>
+      {historyId && recordingHistoryIds?.has(historyId) && (
+        <OperationalIconButton size="small" label="Escutar ligação" tooltip="Escutar ligação" onClick={() => onListen(historyId)}>
+          <Headphones size={16} aria-hidden />
+        </OperationalIconButton>
+      )}
       {mode === "calls" && item.schedule?.concluded && item.call?.finishedAt && <OperationalIconButton label="Alterar resultado da ficha" tooltip="Alterar resultado da ficha" onClick={() => onCorrectResult(item.schedule!.id)}><UiIcon name="edit" scale="row" /></OperationalIconButton>}
       {mode === "schedules" && item.schedule && (
         <OperationalIconButton
@@ -168,7 +186,8 @@ export default function TelephonyResults({
         </OperationalIconButton>
       )}
     </div>
-  );
+    );
+  };
   return (
     <>
       {view === "compact" && (

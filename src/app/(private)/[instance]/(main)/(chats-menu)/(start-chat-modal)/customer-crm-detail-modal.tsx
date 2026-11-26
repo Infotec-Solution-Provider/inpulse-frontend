@@ -50,7 +50,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuthContext } from "../../../../../auth-context";
-import { CallRecordingAction, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
+import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import {
   CustomerCallHistoryDetail,
   CustomerContactDetail,
@@ -859,6 +859,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     const startIndex = (callsPage - 1) * callsPerPage;
     return filteredCallHistory.slice(startIndex, startIndex + callsPerPage);
   }, [callsPage, callsPerPage, filteredCallHistory]);
+  const historyRecordings = useHistoryRecordings(tab === "calls" ? recordingSession : null,
+    paginatedCallHistory.flatMap(call => call.CANAL_ATENDIMENTO === "WhatsApp" ? [] : [call.CODIGO]));
 
   const callPageCount = useMemo(() => {
     return Math.max(1, Math.ceil(filteredCallHistory.length / callsPerPage));
@@ -1627,6 +1629,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
         {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(); }} />}
         {paginatedCallHistory.map((call: CustomerCallHistoryDetail) => {
           const isWhatsapp = call.CANAL_ATENDIMENTO === "WhatsApp";
+          const tracks = !isWhatsapp ? historyRecordings?.byHistoryId.get(call.CODIGO) : undefined;
           const startedAt = call.WHATSAPP_CHAT_INICIADO_EM ?? call.LIGACAO_RECEBIDA;
           const finishedAt = call.WHATSAPP_CHAT_FINALIZADO_EM ?? call.LIGACAO_FINALIZADA;
           const phone = call.WHATSAPP_CONTATO_FONE ?? call.FONE_RECEPTIVO;
@@ -1663,7 +1666,6 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Telefone:</span> {phone || "-"}</Typography>
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Início:</span> {formatDate(startedAt)}</Typography>
                 <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Fim:</span> {formatDate(finishedAt)}</Typography>
-                {!isWhatsapp && recordingSession && <CallRecordingAction kind="history" reference={call.CODIGO} session={recordingSession} />}
                 {isWhatsapp ? (
                   <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Contato WhatsApp:</span> {call.WHATSAPP_CONTATO_NOME ?? "-"}</Typography>
                 ) : null}
@@ -1673,6 +1675,13 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                 <Typography variant="body2" className="md:col-span-2 dark:!text-slate-200" sx={{ color: "rgb(30 41 59)" }}><span className="font-medium text-slate-700 dark:text-slate-400">Observação:</span> {call.OBS ?? "-"}</Typography>
                 {call.MANUAL_AVULSO && <Typography variant="body2">Campanha: {call.CAMPANHA || "-"}</Typography>}
               </div>
+              {tracks?.length && historyRecordings && (
+                <div className="border-t border-[var(--ip-border-subtle)] bg-[var(--ip-surface-muted)] px-3 py-2">
+                  <div className="max-w-sm">
+                    <HistoryRecordingPlayer session={historyRecordings.session} recordings={tracks} />
+                  </div>
+                </div>
+              )}
             </Box>
           );
         })}

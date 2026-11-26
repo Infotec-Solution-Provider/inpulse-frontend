@@ -11,7 +11,7 @@ export interface CallRecording {
   number?: string;
   extension?: string;
 }
-export interface ConversationRecording extends CallRecording { historyId: number }
+export interface HistoryRecording extends CallRecording { historyId: number }
 export interface ConversationRecordingScope { chatId: number; historyId: number }
 export type RecordingFilter = { historyId: number } | { scheduleId: number } | { unlinked: true };
 
@@ -32,13 +32,14 @@ export async function listRecordings(session: RecordingSession, filter: Recordin
   return response.json();
 }
 
-export async function listConversationRecordings(session: RecordingSession, chatId: number, historyIds: number[], signal: AbortSignal): Promise<ConversationRecording[]> {
-  const records: ConversationRecording[] = [];
+export async function listHistoryRecordings(session: RecordingSession, historyIds: number[], signal: AbortSignal, chatId?: number): Promise<HistoryRecording[]> {
+  const records: HistoryRecording[] = [];
+  const endpoint = chatId ? `${route}/conversation/${chatId}` : `${route}/history`;
   for (let index = 0; index < historyIds.length; index += 50) {
     const params = new URLSearchParams({ historyIds: historyIds.slice(index, index + 50).join(",") });
-    const response = await fetch(`${route}/conversation/${chatId}?${params}`, { headers: headers(session), cache: "no-store", signal });
-    if (!response.ok) throw new Error("Não foi possível consultar as gravações da conversa.");
-    const page = await response.json() as ConversationRecording[];
+    const response = await fetch(`${endpoint}?${params}`, { headers: headers(session), cache: "no-store", signal });
+    if (!response.ok) throw new Error("Não foi possível consultar as gravações do histórico.");
+    const page = await response.json() as HistoryRecording[];
     records.push(...page);
   }
   return records;
