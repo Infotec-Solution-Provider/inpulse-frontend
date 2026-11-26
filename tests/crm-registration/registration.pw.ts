@@ -51,17 +51,47 @@ test("contact create omits the code and uses the assigned identity when editing 
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa nova");
   await dialog.getByRole("combobox", { name: "Cargo" }).click();
   await page.getByRole("option", { name: "Cargo real" }).click();
+  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
+  await expect(dialog.getByLabel(/DDD (celular|direto|residencial)/)).toHaveCount(0);
+  const mobile = dialog.getByRole("textbox", { name: "Celular", exact: true });
+  await expect(mobile).toHaveAttribute("inputmode", "tel");
+  await mobile.fill("99999-1234");
+  await mobile.press("Tab");
+  await expect(dialog.getByText("Informe o DDD junto com o número completo.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
+  expect(await page.evaluate(() => window.registrationTest.writes)).toEqual([]);
+  await mobile.fill("+55 (51) 99999-1234");
+  await expect(mobile).toHaveValue("(51) 99999-1234");
+  const direct = dialog.getByRole("textbox", { name: "Telefone direto", exact: true });
+  await direct.pressSequentially("5533331234");
+  await expect(direct).toHaveValue("(55) 3333-1234");
+  const residential = dialog.getByRole("textbox", { name: "Telefone residencial", exact: true });
+  await residential.fill("23999991234");
+  await expect(residential).toHaveValue("(23) 99999-1234");
+  await residential.press("Tab");
+  await expect(dialog.getByText("Confira o DDD informado.")).toBeVisible();
+  await residential.fill("5133332345");
   await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Pessoa nova", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.registrationTest.writes[0]?.data)).toEqual({
     NOME: "Pessoa nova",
     CARGO: 1,
+    AREA_CEL: "51", CELULAR: "999991234",
+    AREA_DIRETO: "55", FONE_DIRETO: "33331234",
+    AREA_RESI: "51", FONE_RESIDENCIAL: "33332345",
   });
   await page.getByRole("button", { name: "Editar contato Pessoa nova", exact: true }).click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Nome *", { exact: true }).fill("Pessoa editada");
+  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
+  await expect(mobile).toHaveValue("(51) 99999-1234");
+  await direct.clear();
+  await residential.clear();
   await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Pessoa editada", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.registrationTest.writes[1]?.data)).toMatchObject({
+    changes: { NOME: "Pessoa editada", AREA_DIRETO: "", FONE_DIRETO: "", AREA_RESI: null, FONE_RESIDENCIAL: null },
+  });
   await page.getByRole("button", { name: "Excluir contato Pessoa editada", exact: true }).click();
   await page
     .getByRole("dialog")
@@ -73,6 +103,27 @@ test("contact create omits the code and uses the assigned identity when editing 
     "contact.update",
     "contact.delete",
   ]);
+});
+test("changing a contact name preserves legacy phone values that were not edited", async ({ page }) => {
+  await page.goto(`${path}?legacy-contact`);
+  await page.getByRole("tab", { name: /Contatos/ }).click();
+  await page.getByRole("button", { name: "Editar contato Contato legado" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Telefones e e-mails" }).click();
+  const mobile = dialog.getByRole("textbox", { name: "Celular", exact: true });
+  await expect(mobile).toHaveValue("99999-1234");
+  await mobile.focus();
+  await mobile.press("Tab");
+  await expect(dialog.getByText(/Informe o DDD/)).toHaveCount(0);
+  await dialog.getByLabel("Nome *", { exact: true }).fill("Contato atualizado");
+  await dialog.getByRole("button", { name: "Salvar contato", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Contato atualizado", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.registrationTest.writes[0]?.data)).toMatchObject({
+    changes: { NOME: "Contato atualizado" },
+  });
+  expect(await page.evaluate(() => window.registrationTest.contacts[0].record)).toMatchObject({
+    AREA_CEL: null, CELULAR: "99999-1234", AREA_RESI: null, FONE_RESIDENCIAL: "0000-0000",
+  });
 });
 test("brand associations preserve purchase history and delete only the selected manual link", async ({
   page,

@@ -14,6 +14,8 @@ Resultado incerto ao criar não oferece repetição automática: o usuário deve
 
 Contatos possuem criar/editar/excluir por cliente, cargo real e versão original. Ao criar um contato, o servidor atribui o código. Marcas mostram cada vínculo separadamente, nome da marca e data de compra. Um vínculo com compra não pode ser removido; não se substituem arrays nem se deduplica histórico.
 
+Celular, telefone direto e telefone residencial exibem DDD e número em um único campo quando o banco oferece os dois componentes. O formulário aceita números brasileiros com ou sem `+55`, valida o DDD e separa os dígitos ao gravar. Alterar outros dados do contato preserva os telefones existentes, inclusive registros antigos com DDD ausente.
+
 Os testes de navegador usam a implementação real dos componentes com serviços sintéticos isolados em `tests/crm-registration`. Foram verificados15 cenários distintos: cadastro, edição parcial/NULL, lookup e valor histórico, CRUD de contato, marca/histórico, conflito, UNKNOWN, rede, resposta tardia de tenant, troca de sessão durante escrita, renovação sem escrita, persistência de bloqueio de criação após reload, perfil não ADMIN, mobile e tema escuro. Suites focadas repetiram os fluxos de sessão/bloqueio após a correção da preservação do rascunho.
 
 `npm run test:crm-registration:e2e` usa porta4194 e saída isolada `test-results-crm-registration`. `vitest run src/lib/crm-customer-form.test.ts src/lib/sdk-local/customer-crm-api.test.ts` cobre24 casos de contrato/transporte. Screenshots são evidência local de componentes com dados sintéticos; a validação autenticada em homologação é registrada separadamente no plano central.

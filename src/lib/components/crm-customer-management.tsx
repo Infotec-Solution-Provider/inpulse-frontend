@@ -20,6 +20,15 @@ import {
   type CustomerCrmDraft,
 } from "@/lib/crm-customer-form";
 import { hybridCache } from "@/lib/cache/hybrid-cache";
+import {
+  contactPhoneFields,
+  contactPhonePayload,
+  formatContactPhoneInput,
+  parseContactPhone,
+  storedContactPhone,
+  type ContactPhoneDraft,
+  type ContactPhoneField,
+} from "@/lib/crm-contact-phone";
 import { crmPhoneSlots } from "@/lib/crm-phone-form";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import {
@@ -196,6 +205,48 @@ function CrmLookup({
     />
   );
 }
+function ContactPhoneInput({ field, input, original, disabled, error, onChange }: {
+  field: ContactPhoneField;
+  input?: string;
+  original?: CustomerCrmRecord;
+  disabled: boolean;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const [blurred, setBlurred] = useState(false);
+  const saved = storedContactPhone(original, field);
+  const message = error || (blurred && input !== undefined && input !== saved
+    ? parseContactPhone(input, field).error
+    : undefined);
+  return (
+    <TextField
+      label={field.number.label}
+      placeholder={field.number.name === "CELULAR" ? "(51) 99999-9999" : "(51) 3333-3333"}
+      type="tel"
+      fullWidth
+      required={field.number.required || field.area.required}
+      disabled={disabled}
+      value={input ?? saved}
+      error={Boolean(message)}
+      helperText={message}
+      slotProps={{ htmlInput: { inputMode: "tel" } }}
+      onChange={(event) => {
+        const target = event.target as HTMLInputElement;
+        // Keep the caret in place while the user edits in the middle of the number.
+        onChange(target.selectionStart === target.value.length
+          ? formatContactPhoneInput(target.value)
+          : target.value);
+      }}
+      onBlur={() => {
+        setBlurred(true);
+        if (input === undefined || input === saved) return;
+        const formatted = formatContactPhoneInput(input);
+        if (formatted !== input) onChange(formatted);
+      }}
+    />
+  );
+}
+
 function CrmFields({
   api,
   fields,
@@ -204,6 +255,7 @@ function CrmFields({
   errors,
   disabled,
   original,
+  contactPhones,
   groupTabs = false,
   groupExtra,
 }: {
@@ -214,6 +266,7 @@ function CrmFields({
   errors: Record<string, string>;
   disabled: boolean;
   original?: CustomerCrmRecord;
+  contactPhones?: { draft: ContactPhoneDraft; setValue: (name: string, value: string) => void };
   groupTabs?: boolean;
   groupExtra?: { group: string; content: ReactNode };
 }) {
@@ -234,7 +287,21 @@ function CrmFields({
     }
   }, [errors, fields, groupTabs]);
   const change = (name: string, value: CustomerCrmValue) => setDraft({ ...draft, [name]: value });
+  const combinedPhones = contactPhones ? contactPhoneFields(fields) : [];
   const render = (field: CustomerCrmField) => {
+    if (combinedPhones.some((slot) => slot.area.name === field.name)) return null;
+    const phone = combinedPhones.find((slot) => slot.number.name === field.name);
+    if (phone && contactPhones) return (
+      <ContactPhoneInput
+        key={field.name}
+        field={phone}
+        input={contactPhones.draft[field.name]}
+        original={original}
+        disabled={disabled}
+        error={errors[field.name] || errors[phone.area.name]}
+        onChange={(value) => contactPhones.setValue(field.name, value)}
+      />
+    );
     const value = draft[field.name],
       label = `${field.label}${field.required ? " *" : ""}`;
     if (field.lookup || field.name === "ESTADO")
@@ -432,6 +499,7 @@ export function CustomerCrmEditor({
   const [contact, setContact] = useState<{
       original?: CustomerCrmSnapshot;
       draft: CustomerCrmDraft;
+      phones: ContactPhoneDraft;
     } | null>(null),
     [contactErrors, setContactErrors] = useState<Record<string, string>>({}),
     [brand, setBrand] = useState<CustomerCrmValue | undefined>(null),
@@ -584,13 +652,15 @@ export function CustomerCrmEditor({
   };
   const saveContact = async () => {
     if (!contact || !customerId || !options) return;
+    const fields = contact.original?.fields ?? options.contact.fields;
+    const phones = contactPhonePayload(fields, contact.phones, contact.original?.record);
     const result = crmFormPayload(
-      contact.original?.fields ?? options.contact.fields,
-      contact.draft,
+      fields,
+      { ...contact.draft, ...phones.values },
       contact.original?.record,
     );
-    setContactErrors(result.errors);
-    if (!result.valid || !result.hasChanges) return;
+    setContactErrors({ ...result.errors, ...phones.errors });
+    if (!result.valid || Object.keys(phones.errors).length || !result.hasChanges) return;
     const context = contextKey;
     await mutate(async () => {
       if (contact.original)
@@ -767,7 +837,7 @@ export function CustomerCrmEditor({
                     startIcon={<Add />}
                     disabled={blocked}
                     onClick={() => {
-                      setContact({ draft: {} });
+                      setContact({ draft: {}, phones: {} });
                       setContactErrors({});
                       setMessage("");
                     }}
@@ -802,7 +872,7 @@ export function CustomerCrmEditor({
                                   aria-label={`Editar contato ${item.record.NOME}`}
                                   disabled={blocked || !item.writable}
                                   onClick={() => {
-                                    setContact({ original: item, draft: { ...item.record } });
+                                    setContact({ original: item, draft: { ...item.record }, phones: {} });
                                     setContactErrors({});
                                     setMessage("");
                                   }}
@@ -947,6 +1017,18 @@ export function CustomerCrmEditor({
               errors={contactErrors}
               disabled={saving}
               original={contact.original?.record}
+              contactPhones={{
+                draft: contact.phones,
+                setValue: (name, value) => {
+                  setContact((current) => current && { ...current, phones: { ...current.phones, [name]: value } });
+                  setContactErrors((current) => {
+                    if (!current[name]) return current;
+                    const next = { ...current };
+                    delete next[name];
+                    return next;
+                  });
+                },
+              }}
             />
           )}
         </DialogContent>

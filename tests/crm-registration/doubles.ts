@@ -117,6 +117,11 @@ const contactFields: CustomerCrmField[] = [
     nullable: true,
   },
   { name: "EMAIL", label: "E-mail", group: "phones", type: "text", nullable: true, maxLength: 150 },
+  { name: "AREA_CEL", label: "DDD celular", group: "phones", type: "text", nullable: true, maxLength: 5 },
+  { name: "AREA_DIRETO", label: "DDD direto", group: "phones", type: "text", nullable: false, maxLength: 5 },
+  { name: "FONE_DIRETO", label: "Telefone direto", group: "phones", type: "text", nullable: false, maxLength: 10 },
+  { name: "AREA_RESI", label: "DDD residencial", group: "phones", type: "text", nullable: true, maxLength: 5 },
+  { name: "FONE_RESIDENCIAL", label: "Telefone residencial", group: "phones", type: "text", nullable: true, maxLength: 10 },
   {
     name: "CELULAR",
     label: "Celular",
@@ -181,7 +186,10 @@ window.registrationTest = {
       OBS_ADMIN: null,
     }),
   },
-  contacts: [],
+  contacts: query.has("legacy-contact") ? [snapshot({
+    CODIGO: 12, CLIENTE: 41, NOME: "Contato legado", AREA_CEL: null, CELULAR: "99999-1234",
+    AREA_RESI: null, FONE_RESIDENCIAL: "0000-0000",
+  }, true)] : [],
   brands: [
     {
       record: { CODIGO: 1, CLIENTE: 41, MARCA: 1, DATA_ULTIMA_COMPRA: "2026-10-01", OPERADOR: 1 },
