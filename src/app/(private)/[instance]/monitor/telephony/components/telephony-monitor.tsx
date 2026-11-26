@@ -12,6 +12,7 @@ import { telephonyViewStorageKey } from "../filter-state";
 import type {
   TelephonyLookupKind,
   TelephonyLookupOption,
+  TelephonyMonitorItem,
   TelephonyMonitorMode,
   TelephonyMonitorView,
 } from "../types";
@@ -29,6 +30,7 @@ import TelephonyToolbar from "./toolbar";
 import { telephonyModes } from "./presentation";
 import TelephonyAppliedFilters from "./applied-filters";
 import ScheduleEditDialog from "./schedule-edit-dialog";
+import ScheduleCreateDialog from "./schedule-create-dialog";
 import { MonitorEmptyState, OperationalPanel } from "@/lib/ui-system";
 import "./customer-detail-panel.css";
 
@@ -58,7 +60,8 @@ function ScopedTelephonyMonitor() {
   const [previewCustomerId, setPreviewCustomerId] = useState<number | null>(null);
   const [correctResultId, setCorrectResultId] = useState<number | null>(null);
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [scheduleCustomer, setScheduleCustomer] = useState<TelephonyMonitorItem["customer"] | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [knownOptions, setKnownOptions] = useState<
     Partial<Record<TelephonyLookupKind, TelephonyLookupOption[]>>
@@ -66,7 +69,8 @@ function ScopedTelephonyMonitor() {
   const [now, setNow] = useState(Date.now);
   const state = useTelephonyMonitor(mode, {
     modalOpen:
-      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null || correctResultId !== null || listeningHistoryId !== null,
+      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null ||
+      scheduleCustomer !== null || correctResultId !== null || listeningHistoryId !== null,
   });
   const historyRecordings = useHistoryRecordings(mode === "calls" ? recordingSession : null,
     state.items.flatMap(item => {
@@ -143,7 +147,8 @@ function ScopedTelephonyMonitor() {
         onModeChange={(next) => {
           setEditScheduleId(null);
           setListeningHistoryId(null);
-          setSavedNotice(false);
+          setScheduleCustomer(null);
+          setSavedNotice(null);
           setMode(next);
         }}
         view={view}
@@ -153,8 +158,8 @@ function ScopedTelephonyMonitor() {
       />
       {recordingSession && <div><CallRecordingAction kind="unlinked" session={recordingSession} /></div>}
       {savedNotice && (
-        <Alert severity="success" onClose={() => setSavedNotice(false)}>
-          Agendamento atualizado.
+        <Alert severity="success" onClose={() => setSavedNotice(null)}>
+          {savedNotice}
         </Alert>
       )}
       <TelephonyFilters
@@ -238,8 +243,12 @@ function ScopedTelephonyMonitor() {
             recordingHistoryIds={historyRecordings?.byHistoryId}
             onListen={setListeningHistoryId}
             onEditSchedule={(id) => {
-              setSavedNotice(false);
+              setSavedNotice(null);
               setEditScheduleId(id);
+            }}
+            onCreateSchedule={(customer) => {
+              setSavedNotice(null);
+              setScheduleCustomer(customer);
             }}
           />
         ) : !state.error ? (
@@ -269,7 +278,23 @@ function ScopedTelephonyMonitor() {
           onClose={() => setEditScheduleId(null)}
           onSaved={() => {
             setEditScheduleId(null);
-            setSavedNotice(true);
+            setSavedNotice("Agendamento atualizado.");
+            state.refetch();
+          }}
+        />
+      )}
+      {mode === "unscheduled" && instance && scheduleCustomer && (
+        <ScheduleCreateDialog
+          key={scheduleCustomer.id}
+          instance={instance}
+          customer={scheduleCustomer}
+          onClose={(refresh) => {
+            setScheduleCustomer(null);
+            if (refresh) state.refetch();
+          }}
+          onSaved={() => {
+            setScheduleCustomer(null);
+            setSavedNotice("Agendamento criado.");
             state.refetch();
           }}
         />

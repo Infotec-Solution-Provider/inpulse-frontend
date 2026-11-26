@@ -3,6 +3,66 @@ import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 
 const openFilters = (page: Page) => page.getByRole("button", { name: /^Filtros/ }).click();
 
+test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação", async ({ page }) => {
+  let saved = false;
+  let writes = 0;
+  await setupTelephony(page, {
+    search: async (route, query) => {
+      if (query.filters.mode !== "unscheduled") return false;
+      const items = saved ? [] : [telephonyItem(25, "unscheduled")];
+      await route.fulfill({ json: { data: {
+        items, totalCount: items.length, page: 1, pageSize: 20,
+        summary: { customerCount: items.length, overdueCount: null },
+      } } });
+      return true;
+    },
+    schedules: async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/create-options")) {
+        const campaign = route.request().postDataJSON().kind === "campaigns";
+        await route.fulfill({ json: { data: {
+          items: [campaign ? { id: "4", label: "Retenção" } : { id: "8", label: "Operadora Ana" }],
+          totalCount: 1, page: 1, pageSize: 20,
+        } } });
+        return true;
+      }
+      expect(url).toMatch(/\/schedules\/customers\/25$/);
+      expect(route.request().headers()["x-crm-instance"]).toBeTruthy();
+      expect(route.request().postDataJSON()).toEqual({
+        scheduledAt: "2026-12-02T09:30:00", campaignId: 4, operatorId: 8,
+      });
+      writes++;
+      if (writes === 1) {
+        await route.fulfill({ status: 409, json: { message: "O operador selecionado está indisponível." } });
+      } else {
+        saved = true;
+        await route.fulfill({ status: 201, json: { data: { scheduleId: 100 } } });
+      }
+      return true;
+    },
+  });
+  await expect(page.getByRole("button", { name: /^Agendar ligação para/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
+  await page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Cliente telefonia 25", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Data e hora").fill("2026-12-02T09:30");
+  await dialog.getByRole("button", { name: "Selecionar campanha" }).click();
+  await dialog.getByRole("radio", { name: "Retenção" }).check();
+  await dialog.getByRole("button", { name: "Confirmar seleção" }).click();
+  await dialog.getByRole("button", { name: "Selecionar operador" }).click();
+  await dialog.getByRole("radio", { name: "Operadora Ana" }).check();
+  await dialog.getByRole("button", { name: "Confirmar seleção" }).click();
+  const submit = dialog.getByRole("button", { name: "Agendar", exact: true });
+  await submit.click();
+  await expect(dialog.getByText("O operador selecionado está indisponível.")).toBeVisible();
+  await expect(dialog.getByLabel("Data e hora")).toHaveValue("2026-12-02T09:30");
+  await submit.click();
+  await expect(page.getByText("Agendamento criado.")).toBeVisible();
+  await expect(page.getByText("Nenhum resultado em sem agendamento")).toBeVisible();
+  expect(writes).toBe(2);
+});
+
 test("telefonia oferece escuta somente na linha com gravação", async ({ page }) => {
   const id = "127967ec-126c-88d7-8731-65abd6337390";
   await page.route("**/api/telephony/recordings/status", route => route.fulfill({ json: { enabled: true } }));

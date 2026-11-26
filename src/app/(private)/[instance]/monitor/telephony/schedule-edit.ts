@@ -58,7 +58,7 @@ export function scheduleFailureStatus(failure: unknown): number | undefined {
   return undefined;
 }
 
-function scheduleFailureCode(failure: unknown): string | undefined {
+export function scheduleFailureCode(failure: unknown): string | undefined {
   if (axios.isAxiosError(failure)) {
     const code = failure.response?.data?.code;
     return typeof code === "string" ? code : undefined;
@@ -73,7 +73,7 @@ export function scheduleOutcomeUnknown(failure: unknown): boolean {
   const status = scheduleFailureStatus(failure);
   if (
     status === 503 &&
-    ["SCHEDULE_EDIT_UNAVAILABLE", "SCHEDULE_EDIT_NOT_COMMITTED"].includes(
+    ["SCHEDULE_EDIT_UNAVAILABLE", "SCHEDULE_EDIT_NOT_COMMITTED", "SCHEDULE_CREATE_NOT_COMMITTED"].includes(
       scheduleFailureCode(failure) ?? "",
     )
   )

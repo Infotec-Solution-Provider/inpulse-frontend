@@ -44,6 +44,23 @@ function scheduleDetail(value: TelephonyScheduleDetail): TelephonyScheduleDetail
 }
 
 export class TelephonyMonitorService extends ApiClient {
+  public async createSchedule(
+    instance: string,
+    customerId: number,
+    schedule: { campaignId: number; operatorId: number; scheduledAt: string },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const config: Partial<AuthRequestConfig> = { signal, skipAuthRefresh: true };
+    const response = await this.ax.post<{ data: { scheduleId: number } }>(
+      `/api/customers/monitor/telephony/schedules/customers/${customerId}`,
+      schedule,
+      { ...config, headers: { "x-crm-instance": instance } },
+    );
+    const id = response.data?.data?.scheduleId;
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new Error("Não foi possível confirmar o agendamento.");
+  }
+
   public async schedule(id: number, signal: AbortSignal): Promise<TelephonyScheduleDetail> {
     const response = await this.ax.get<{ data: TelephonyScheduleDetail }>(
       `/api/customers/monitor/telephony/schedules/${id}`,
@@ -149,12 +166,25 @@ export class TelephonyMonitorService extends ApiClient {
     return result;
   }
 
-  public async options(
+  public options(params: TelephonyLookupParams, signal: AbortSignal): Promise<TelephonyLookupResult> {
+    return this.loadOptions("/api/customers/monitor/telephony/options", params, signal);
+  }
+
+  public scheduleCreationOptions(
+    kind: "campaigns" | "operators",
+    params: { search: string; page: number; pageSize: number },
+    signal: AbortSignal,
+  ): Promise<TelephonyLookupResult> {
+    return this.loadOptions("/api/customers/monitor/telephony/schedules/create-options", { ...params, kind }, signal);
+  }
+
+  private async loadOptions(
+    path: string,
     params: TelephonyLookupParams,
     signal: AbortSignal,
   ): Promise<TelephonyLookupResult> {
     const response = await this.ax.post<{ data: TelephonyLookupResult }>(
-      "/api/customers/monitor/telephony/options",
+      path,
       params,
       { signal },
     );
