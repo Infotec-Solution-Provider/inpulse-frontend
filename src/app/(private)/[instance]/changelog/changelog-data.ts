@@ -15,6 +15,14 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-26",
+    homologOnly: true,
+    category: "novidade",
+    title: "Relatório de usuários ativos",
+    description:
+      "Em Relatórios, administradores podem consultar quem enviou mensagens de WhatsApp nos últimos três meses, ver o volume e a data do último envio e exportar a lista em CSV.",
+  },
+  {
+    date: "2026-11-26",
     category: "melhoria",
     title: "Colar imagens na conversa",
     description:
