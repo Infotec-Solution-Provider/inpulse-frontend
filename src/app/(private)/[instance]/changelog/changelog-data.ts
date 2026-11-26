@@ -23,7 +23,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-26",
-    homologOnly: true,
     category: "novidade",
     title: "Relatório de usuários ativos",
     description:
