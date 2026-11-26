@@ -868,29 +868,24 @@ export function GenericCatalogManagement({
                   {unitsError || statesError}
                 </Alert>
               )}
-              <TextField
-                label={definition.identity === "UF" ? "Sigla do estado" : "Código"}
-                value={editor?.draft[definition.identity] ?? ""}
-                disabled={Boolean(editor?.original) || definition.autoId || saving}
-                helperText={
-                  validation?.errors[definition.identity] ??
-                  (definition.autoId
-                    ? "Gerado automaticamente ao cadastrar."
-                    : editor?.original
-                      ? "A identificação do registro é permanente."
-                      : "Use um código disponível no CRM.")
-                }
-                error={Boolean(validation?.errors[definition.identity])}
-                onChange={(event) =>
-                  setEditor(
-                    (current) =>
-                      current && {
-                        ...current,
-                        draft: { ...current.draft, [definition.identity]: event.target.value },
-                      },
-                  )
-                }
-              />
+              {definition.identityInput && (
+                <TextField
+                  label={definition.identityInput === "state" ? "Sigla do estado" : "DDD"}
+                  value={editor?.draft[definition.identity] ?? ""}
+                  disabled={Boolean(editor?.original) || saving}
+                  helperText={validation?.errors[definition.identity]}
+                  error={Boolean(validation?.errors[definition.identity])}
+                  onChange={(event) =>
+                    setEditor(
+                      (current) =>
+                        current && {
+                          ...current,
+                          draft: { ...current.draft, [definition.identity]: event.target.value },
+                        },
+                    )
+                  }
+                />
+              )}
               {[
                 ...new Set(
                   definition.fields

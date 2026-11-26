@@ -25,12 +25,11 @@ describe("CRM marketing forms", () => {
   it("normalizes proposal cancellation in the actual payload while preserving independent classifications after disabling it", () => {
     const flags: CrmMarketingField[] = ["CANCELAPROPOSTA", "EVENDA", "EPEDIDO", "PROPOSTA", "ESUCESSO"].map(key => ({ key, type: "enum", nullable: false, defaultValue: "NAO", values: ["SIM", "NAO"], readOnly: false }));
     const draft = { CODIGO: "4", CANCELAPROPOSTA: "SIM", EVENDA: "SIM", EPEDIDO: "SIM", PROPOSTA: "SIM", ESUCESSO: "SIM" };
-    expect(crmPayload(flags, draft)).toEqual({ CODIGO: 4, CANCELAPROPOSTA: "SIM", EVENDA: "NAO", EPEDIDO: "NAO", PROPOSTA: "NAO", ESUCESSO: "NAO" });
+    expect(crmPayload(flags, draft)).toEqual({ CANCELAPROPOSTA: "SIM", EVENDA: "NAO", EPEDIDO: "NAO", PROPOSTA: "NAO", ESUCESSO: "NAO" });
     expect(crmPayload(flags, { ...draft, CANCELAPROPOSTA: "NAO" }).EVENDA).toBe("SIM");
   });
   it("starts a usable new name and nullable date without turning the legacy zero date into a new date", () =>
     expect(crmDraft(fields)).toEqual({
-      CODIGO: "",
       NOME: "",
       PRIORIDADE: "0",
       DATA_INI: null,
@@ -64,9 +63,10 @@ describe("CRM marketing forms", () => {
   it.each(["€", "😀", "\u0080"])("rejects unrepresentable new name %s", (NOME) =>
     expect(() => crmPayload(fields, { ...crmDraft(fields), CODIGO: "1", NOME })).toThrow(),
   );
-  it.each(["0", "-1", "01", "1.5", "2147483648"])("rejects invalid new identity %s", (CODIGO) =>
-    expect(() => crmPayload(fields, { ...crmDraft(fields), CODIGO, NOME: "A" })).toThrow(),
-  );
+  it("omits the internal code when creating a catalog entry", () => {
+    expect(crmPayload(fields, { ...crmDraft(fields), CODIGO: "4", NOME: "A" }))
+      .toEqual({ NOME: "A", PRIORIDADE: 0, DATA_INI: null });
+  });
   it.each(["2026-02-30 10:00:00", "0000-00-00 00:00:00", "2026-10-19 24:00:00"])(
     "rejects invalid new civil date %s",
     (DATA_INI) =>

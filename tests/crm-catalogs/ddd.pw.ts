@@ -55,7 +55,7 @@ test("DDD description editor preserves textual key and disables deletion", async
   await expect(page.getByRole("button", { name: "Excluir 11", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Editar 11", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Código", { exact: true })).toBeDisabled();
+  await expect(dialog.getByLabel("DDD", { exact: true })).toBeDisabled();
   await dialog.getByLabel("Descrição", { exact: false }).fill("Grande São Paulo");
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByRole("cell", { name: "Grande São Paulo", exact: true })).toBeVisible();
@@ -63,10 +63,10 @@ test("DDD description editor preserves textual key and disables deletion", async
     { changes: { DESCRICAO: "Grande São Paulo" }, expected: { DESCRICAO: "São Paulo" } },
   ]);
   await page.getByRole("button", { name: "Novo DDD", exact: true }).click();
-  await dialog.getByLabel("Código", { exact: true }).fill("01");
+  await dialog.getByLabel("DDD", { exact: true }).fill("01");
   await dialog.getByLabel("Descrição", { exact: false }).fill("Outro");
   await expect(dialog.getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
-  await dialog.getByLabel("Código", { exact: true }).fill("12");
+  await dialog.getByLabel("DDD", { exact: true }).fill("12");
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
   expect(await page.evaluate(() => window.catalogTest.creates)).toEqual([
     { CODIGO: "12", DESCRICAO: "Outro" },

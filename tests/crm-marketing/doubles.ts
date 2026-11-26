@@ -464,6 +464,8 @@ export class MarketingClient {
     return mutate("addCampaignMember", this.instance, this.token, { id, ...payload }, () => {
       const row = {
         ...payload,
+        CODIGO: payload.CODIGO ??
+          Math.max(0, ...data[this.instance].campaignMembers.map((member: any) => member.CODIGO)) + 1,
         CAMPANHA: id,
         OPERADOR_NOME: `Usuário ${payload.OPERADOR}`,
         OPERADOR_ATIVO: "SIM",

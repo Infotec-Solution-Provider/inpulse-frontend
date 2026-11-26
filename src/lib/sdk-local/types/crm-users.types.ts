@@ -8,7 +8,7 @@ export interface CrmSalesType { ID: string; NOME: string; PAGAMENTO: string; ID_
 export interface CrmUserCatalogRecords { "user-groups": CrmUserGroup; shifts: CrmShift; "pause-reasons": CrmPauseReason; "sales-types": CrmSalesType }
 export type CrmUserCatalogName = keyof CrmUserCatalogRecords;
 export type CrmUserCatalogExpected<K extends CrmUserCatalogName> = K extends "sales-types" ? Omit<CrmSalesType, "ID_COUNT"> : Omit<CrmUserCatalogRecords[K], "CODIGO">;
-export type CreateCrmUserCatalogRequest<K extends CrmUserCatalogName> = K extends "sales-types" ? Omit<CrmSalesType, "ID_COUNT"> : { CODIGO: number; DESCRICAO: string } & Partial<CrmUserCatalogExpected<K>>;
+export type CreateCrmUserCatalogRequest<K extends CrmUserCatalogName> = K extends "sales-types" ? Omit<CrmSalesType, "ID_COUNT" | "ID"> & { ID?: string } : { CODIGO?: number; DESCRICAO: string } & Partial<CrmUserCatalogExpected<K>>;
 export interface CrmUserCatalogListParams { page?: number; perPage?: number; CODIGO?: number; DESCRICAO?: string; ID?: string; NOME?: string; sortBy?: string; sortDirection?: "asc" | "desc" }
 export interface CrmUserGroupMember { CODIGO: number; GRUPO: number; OPERADOR: number | null; OPERADOR_NOME: string | null; OPERADOR_ATIVO: string | null }
 export interface CrmUserShiftAssignment { CODIGO: number; HORARIO: number | null }

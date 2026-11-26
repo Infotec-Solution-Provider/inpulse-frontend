@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 const base = "/tests/crm-marketing/index.html";
-test("creates a campaign with explicit identity, preserved nullable defaults and no writable SQL", async ({
+test("creates a campaign with an automatic code, preserved nullable defaults and no writable SQL", async ({
   page,
 }) => {
   await page.goto(base);
   await expect(page.getByText("Campanha A", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Nova campanha", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Código", { exact: false }).fill("12");
+  await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
   await dialog.getByLabel("Nome", { exact: false }).first().fill("Campanha nova");
   await expect(dialog.getByLabel("Seleção da campanha")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
@@ -17,8 +17,9 @@ test("creates a campaign with explicit identity, preserved nullable defaults and
     name: "create",
     instance: "tenant-a",
     token: "token-a",
-    payload: { CODIGO: 12, NOME: "Campanha nova", DATA_INI: null },
+    payload: { NOME: "Campanha nova", DATA_INI: null },
   });
+  expect(calls.at(-1).payload).not.toHaveProperty("CODIGO");
   expect(calls.at(-1).payload.SQL_CAMPANHA).toBeUndefined();
   await page.screenshot({
     path: "test-results-crm-marketing/crm-marketing-desktop.png",
@@ -88,6 +89,18 @@ test("changing tenant discards the old editor and cannot apply a late old write"
   await expect(page.getByText("Campanha B", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Antiga", { exact: true })).toHaveCount(0);
+});
+test("creates a result and displays its generated code without requesting input", async ({ page }) => {
+  await page.goto(`${base}?panel=results`);
+  await page.getByRole("button", { name: "Novo resultado", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
+  await dialog.getByLabel("Nome", { exact: false }).first().fill("Resultado novo");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  const row = page.getByRole("row").filter({ hasText: "Resultado novo" });
+  await expect(row.getByRole("cell", { name: /^\d+$/ })).toBeVisible();
+  const calls = await page.evaluate(() => (window as any).crmHarness.calls());
+  expect(calls.at(-1).payload).not.toHaveProperty("CODIGO");
 });
 test("result editor uses tenant actions and keeps explicit outcome flags", async ({ page }) => {
   await page.goto(`${base}?panel=results`);

@@ -20,13 +20,10 @@ export interface CatalogDefinition {
   singular: string;
   description: string;
   identity: string;
-  identityKind?: "text";
-  identityMaxLength?: number;
-  identityPattern?: string;
+  identityInput?: "ddd" | "state";
   deleteUnavailable?: string;
   expectedIncludesIdentity?: boolean;
   sortable?: boolean;
-  autoId?: boolean;
   fields: CatalogField[];
 }
 const description = (maxLength: number): CatalogField => ({
@@ -55,7 +52,8 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
     title: "Áreas telefônicas e DDD",
     singular: "DDD",
     description: "Mantenha a descrição dos DDDs e consulte as cidades na BrasilAPI. O código preserva a identidade e os vínculos existentes.",
-    identity: "CODIGO", identityKind: "text", identityMaxLength: 2, identityPattern: "^[1-9]\\d$",
+    identity: "CODIGO",
+    identityInput: "ddd",
     deleteUnavailable: "Exclusão indisponível até validar os vínculos telefônicos do tenant.",
     fields: [description(20)],
   },
@@ -85,7 +83,6 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
     singular: "marca",
     description: "Cadastre as marcas e sua unidade de atendimento.",
     identity: "CODIGO",
-    autoId: true,
     fields: [
       description(60),
       { key: "COD_ERPMARCA", label: "Código da marca no ERP", maxLength: 20 },
@@ -126,6 +123,7 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
     singular: "estado",
     description: "Mantenha os estados e os valores de ordenação e fuso do CRM.",
     identity: "UF",
+    identityInput: "state",
     fields: [
       name(35),
       { ...order("ORDEM", "Posição"), readOnly: true },
@@ -199,22 +197,13 @@ export function validateCatalogDefinition(
     Number.isSafeInteger(Number(value)) &&
     Number(value) >= -2147483648 &&
     Number(value) <= 2147483647;
-  if (!original && !definition.autoId) {
+  if (!original && definition.identityInput) {
     const value = (draft[definition.identity] ?? "").trim();
-    if (definition.identityKind === "text") {
-      if (!value || value.length > (definition.identityMaxLength ?? 50) || !compatible(value))
-        errors[definition.identity] =
-          `Informe um código com até ${definition.identityMaxLength ?? 50} caracteres compatíveis com o CRM.`;
-      changes[definition.identity] = value;
-      if (definition.identityPattern && !new RegExp(definition.identityPattern).test(value)) errors[definition.identity] = "Informe um DDD de dois dígitos, sem zero ou prefixo.";
-    } else if (definition.identity === "UF") {
-      if (!/^[A-Z]{2}$/.test(value)) errors.UF = "Informe uma sigla com duas letras maiúsculas.";
-      changes.UF = value;
-    } else {
-      if (!integer(value) || Number(value) <= 0)
-        errors.CODIGO = "Informe um código inteiro positivo até 2147483647.";
-      changes.CODIGO = Number(value);
-    }
+    if (definition.identityInput === "ddd" && !/^[1-9]\d$/.test(value))
+      errors[definition.identity] = "Informe um DDD de dois dígitos, sem zero ou prefixo.";
+    if (definition.identityInput === "state" && !/^[A-Z]{2}$/.test(value))
+      errors[definition.identity] = "Informe uma sigla com duas letras maiúsculas.";
+    changes[definition.identity] = value;
   }
   for (const field of definition.fields) {
     if (field.readOnly) continue;

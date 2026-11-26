@@ -41,9 +41,7 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
     await expect(page.getByRole("button", { name: "Atualizar lista", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: /^(Novo|Nova) / }).click();
     let dialog = page.getByRole("dialog");
-    await dialog
-      .getByLabel("Código", { exact: true })
-      .fill(catalog === "sales-types" ? "0022" : "22");
+    await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
     await dialog
       .getByLabel(catalog === "sales-types" ? "Nome" : "Descrição", { exact: false })
       .first()
@@ -52,7 +50,7 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
       await dialog.getByLabel("Pagamento", { exact: false }).fill("1,25");
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Registro salvo com sucesso.")).toBeVisible();
-    const id = catalog === "sales-types" ? "0022" : "22";
+    const id = "22";
     await page.getByRole("button", { name: `Editar ${id}`, exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog
@@ -62,10 +60,11 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Cadastro alterado", exact: true })).toBeVisible();
     const writes = await page.evaluate(() => window.userTest.writes);
+    expect(writes[0]?.data).not.toHaveProperty(catalog === "sales-types" ? "ID" : "CODIGO");
     expect(writes.at(-1)?.context).toEqual({ token: "token-a", instance: "tenant-a" });
     expect((writes.at(-1)?.data as { expected: Record<string, unknown> }).expected).toMatchObject(
       catalog === "sales-types"
-        ? { ID: "0022", NOME: "Cadastro novo", PAGAMENTO: "1.25" }
+        ? { ID: "22", NOME: "Cadastro novo", PAGAMENTO: "1.25" }
         : { DESCRICAO: "Cadastro novo" },
     );
     await page.getByRole("button", { name: `Excluir ${id}`, exact: true }).click();
@@ -96,7 +95,7 @@ test("group membership adds a real user and removes only its association", async
   await page.goto(url);
   await page.getByRole("button", { name: "Membros", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Membros · Equipe inicial" });
-  await dialog.getByLabel("Código do vínculo", { exact: true }).fill("55");
+  await expect(dialog.getByLabel("Código do vínculo", { exact: true })).toHaveCount(0);
   await dialog.getByRole("combobox", { name: "Usuário" }).click();
   await page.getByRole("option", { name: "João (#43)", exact: true }).click();
   await dialog.getByRole("button", { name: "Adicionar", exact: true }).click();
@@ -108,7 +107,7 @@ test("group membership adds a real user and removes only its association", async
     .click();
   await expect(dialog.getByText("Nenhum membro neste grupo.")).toBeVisible();
   expect(await page.evaluate(() => window.userTest.writes.map((write) => write.data))).toEqual([
-    { CODIGO: 55, OPERADOR: 43 },
+    { OPERADOR: 43 },
     { expected: { OPERADOR: 43 } },
   ]);
 });

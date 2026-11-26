@@ -161,7 +161,7 @@ export const customersService = {
     window.catalogTest.creates.push(data);
     await wait(window.catalogTest.delay);
     fail();
-    const row = { ...rows[catalog][0], ...data, ...(catalog === "brands" ? { CODIGO: 22 } : {}) };
+    const row = { ...rows[catalog][0], ...data, ...(catalog !== "states" && !Object.hasOwn(data, "CODIGO") ? { CODIGO: 22 } : {}) };
     rows[catalog].push(row);
     return { data: row };
   },

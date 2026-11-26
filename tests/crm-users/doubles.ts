@@ -295,7 +295,7 @@ export const crmUsersService = {
   },
   async create(catalog: CrmUserCatalogName, data: CatalogRecord, context: CrmRequestContext) {
     await write("create", data, context, catalog);
-    const record = { ...rows[catalog][0], ...data };
+    const record = { ...rows[catalog][0], ...(catalog === "sales-types" ? { ID: "22" } : { CODIGO: 22 }), ...data };
     rows[catalog].push(record);
     return { data: record };
   },
@@ -338,11 +338,11 @@ export const crmUsersService = {
   },
   async addMember(
     groupId: number,
-    data: { CODIGO: number; OPERADOR: number },
+    data: { CODIGO?: number; OPERADOR: number },
     context: CrmRequestContext,
   ) {
     await write("add-member", data, context, "user-groups", groupId);
-    const row = { ...data, GRUPO: groupId, OPERADOR_NOME: "João", OPERADOR_ATIVO: "SIM" };
+    const row = { ...data, CODIGO: data.CODIGO ?? 55, GRUPO: groupId, OPERADOR_NOME: "João", OPERADOR_ATIVO: "SIM" };
     state.members.push(row);
     return { data: row };
   },

@@ -122,8 +122,8 @@ for (const fixture of catalogCases)
     let dialog = page.getByRole("dialog");
     if (fixture.catalog === "states")
       await dialog.getByLabel("Sigla do estado", { exact: true }).fill("RS");
-    else if (fixture.catalog !== "brands")
-      await dialog.getByLabel("Código", { exact: true }).fill("22");
+    else
+      await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
     await dialog.getByLabel(fixture.field, { exact: false }).first().fill("Cadastro de teste");
     if (fixture.catalog === "brands") {
       await dialog.getByRole("combobox", { name: "Unidade" }).click();
@@ -137,6 +137,8 @@ for (const fixture of catalogCases)
     await expect(page.getByText("Registro salvo com sucesso.")).toBeVisible();
     await expect(page.getByRole("cell", { name: "Cadastro de teste", exact: true })).toBeVisible();
     const id = fixture.catalog === "states" ? "RS" : "22";
+    if (fixture.catalog !== "states")
+      expect((await page.evaluate(() => window.catalogTest.creates[0])).CODIGO).toBeUndefined();
     await page.getByRole("button", { name: `Editar ${id}`, exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.getByLabel(fixture.field, { exact: false }).first().fill("Cadastro alterado");
@@ -175,7 +177,6 @@ for (const failure of ["unknown", "network", "duplicate-unknown"])
     await initial(page);
     await page.getByRole("button", { name: "Novo grupo", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Código", { exact: true }).fill("22");
     await dialog.getByLabel("Descrição", { exact: false }).fill("Nova tentativa");
     await page.evaluate((failure) => {
       window.catalogTest.failure = failure;
