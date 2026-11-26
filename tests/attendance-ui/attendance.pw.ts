@@ -74,7 +74,9 @@ for (const role of ["admin", "enabled", "disabled"] as const) {
     const action = page.getByRole("button", { name: "Escutar ligação", exact: true });
     await expect(action).toHaveCount(0);
     expect(requests).toEqual([]);
+    if (role === "enabled") await page.getByRole("button", { name: "Voltar para conversas" }).click();
     await selectIntegratedAttendance(page);
+    if (role === "enabled") await selectAna(page);
     const label = page.locator(".attendance-history-call").filter({ hasText: "Contato realizado" });
     await expect(label).toBeVisible();
     if (role === "disabled") {
