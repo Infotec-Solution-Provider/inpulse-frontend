@@ -1,9 +1,11 @@
 "use client";
 
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import type { usePairingNotifications } from "@/lib/hooks/use-pairing-notifications";
 import { AppNotification, WppChatWithDetailsAndMessages, WppContact } from "@/lib/sdk-local";
 import ChatIcon from "@mui/icons-material/Chat";
 import NotificationsIcon from "@mui/icons-material/Notifications";
+import QrCode2Icon from "@mui/icons-material/QrCode2";
 import {
   Avatar,
   Badge,
@@ -44,6 +46,11 @@ type GetNotificationsResult = {
   notifications: AppNotification[];
 };
 
+type PairingNotifications = Pick<ReturnType<typeof usePairingNotifications>, "items" | "open" | "markAllRead">;
+type NotificationItem =
+  | { kind: "persisted"; notification: AppNotification }
+  | { kind: "pairing"; notification: PairingNotifications["items"][number] };
+
 const useNotificationHandler = () => {
   const {
     notifications: contextNotifications = [],
@@ -52,10 +59,10 @@ const useNotificationHandler = () => {
     markAsReadNotificationById,
   } = useContext(WhatsappContext);
 
-  const [localNotifications, setLocalNotifications] = useState<AppNotification[]>([]);
+  const [localNotifications, setLocalNotifications] = useState<AppNotification[]>(contextNotifications);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchNotifications = useCallback(
@@ -123,20 +130,6 @@ const useNotificationHandler = () => {
     }
   }, [markAllAsReadNotification]);
 
-  const unreadCount = useMemo(
-    () => localNotifications.filter((notif) => !notif.read).length,
-    [localNotifications],
-  );
-
-  const sortedNotifications = useMemo(() => {
-    return [...localNotifications].sort((a, b) => {
-      if (a.read === b.read) {
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      }
-      return a.read ? 1 : -1;
-    });
-  }, [localNotifications]);
-
   useEffect(() => {
     if (contextNotifications.length > 0 && localNotifications.length === 0) {
       setLocalNotifications(contextNotifications);
@@ -146,8 +139,7 @@ const useNotificationHandler = () => {
   return {
     isLoading,
     hasMore,
-    unreadCount,
-    sortedNotifications,
+    localNotifications,
     error,
     fetchNotifications,
     handleLoadMore,
@@ -156,15 +148,20 @@ const useNotificationHandler = () => {
   };
 };
 
-export default function NotificationsDropdown({ openOnMount = false }: { openOnMount?: boolean }) {
+export default function NotificationsDropdown({
+  openOnMount = false,
+  pairingNotifications,
+}: {
+  openOnMount?: boolean;
+  pairingNotifications: PairingNotifications;
+}) {
   const theme = useTheme();
   const router = useRouter();
   const params = useParams<{ instance: string }>();
   const {
     isLoading,
     hasMore,
-    unreadCount,
-    sortedNotifications,
+    localNotifications,
     error,
     fetchNotifications,
     handleLoadMore,
@@ -180,13 +177,15 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
   const [selectedChat, setSelectedChat] = useState<WppChatWithDetailsAndMessages | null>(null);
   const [isContactLoading, setIsContactLoading] = useState(false);
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const bell = useRef<HTMLButtonElement>(null);
   const didOpenOnMount = useRef(false);
 
   useEffect(() => {
     if (!openOnMount || didOpenOnMount.current) return;
     didOpenOnMount.current = true;
-    const button = document.querySelector<HTMLElement>("[aria-label='notificações']");
+    const button = bell.current;
     if (button) {
+      button.focus({ preventScroll: true });
       setAnchorEl(button);
       void fetchNotifications(1, false);
     }
@@ -202,6 +201,11 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
 
   const handleClose = useCallback(() => setAnchorEl(null), []);
   const handleModalClose = useCallback(() => setIsModalOpen(false), []);
+
+  const handleMarkAllRead = () => {
+    pairingNotifications.markAllRead();
+    void handleClear();
+  };
 
   const handleNotificationClick = useCallback(
     async (notif: AppNotification) => {
@@ -245,16 +249,25 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
     [getChatById, handleClose, markSingleAsReadNotification, params.instance, router],
   );
 
-  const filteredNotifications = useMemo(() => {
-    if (filter === "unread") {
-      return sortedNotifications.filter((n) => !n.read);
-    }
-    return sortedNotifications;
-  }, [sortedNotifications, filter]);
+  const sortedNotifications = useMemo(() => {
+    const items: NotificationItem[] = [
+      ...localNotifications.map((notification) => ({ kind: "persisted" as const, notification })),
+      ...pairingNotifications.items.map((notification) => ({ kind: "pairing" as const, notification })),
+    ];
+    return items.sort(({ notification: a }, { notification: b }) => {
+      if (a.read === b.read) {
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+      return a.read ? 1 : -1;
+    });
+  }, [localNotifications, pairingNotifications.items]);
+  const unreadNotifications = sortedNotifications.filter(({ notification }) => !notification.read);
+  const unreadCount = unreadNotifications.length;
+  const filteredNotifications = filter === "unread" ? unreadNotifications : sortedNotifications;
 
   return (
     <>
-      <IconButton color="inherit" onClick={handleOpen} aria-label="notificações">
+      <IconButton ref={bell} color="inherit" onClick={handleOpen} aria-label="notificações">
         <Badge badgeContent={unreadCount} color="error" max={99}>
           <NotificationsIcon sx={{ color: theme.palette.text.primary }} />
         </Badge>
@@ -282,7 +295,7 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
           </Typography>
           <Button
             size="small"
-            onClick={handleClear}
+            onClick={handleMarkAllRead}
             disabled={unreadCount === 0 || isLoading}
             sx={{ textTransform: "none", fontSize: "0.8rem" }}
           >
@@ -307,114 +320,135 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
           </ButtonGroup>
         </Box>
 
+        {error && (
+          <MenuItem disabled sx={{ justifyContent: "center", color: "error.main", p: 2 }}>
+            {error}
+          </MenuItem>
+        )}
         {isLoading && filteredNotifications.length === 0 ? (
           <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
             <CircularProgress size={32} />
           </Box>
-        ) : error ? (
-          <MenuItem disabled sx={{ justifyContent: "center", color: "error.main", p: 2 }}>
-            {error}
-          </MenuItem>
         ) : filteredNotifications.length === 0 ? (
-          <MenuItem disabled sx={{ justifyContent: "center", fontStyle: "italic", p: 4 }}>
-            {filter === "unread" ? "Nenhuma notificação não lida" : "Sem notificações"}
-          </MenuItem>
+          !error && (
+            <MenuItem disabled sx={{ justifyContent: "center", fontStyle: "italic", p: 4 }}>
+              {filter === "unread" ? "Nenhuma notificação não lida" : "Sem notificações"}
+            </MenuItem>
+          )
         ) : (
           <Box>
-            {filteredNotifications.map((notif) => (
-              <MenuItem
-                key={notif.id}
-                onClick={() => handleNotificationClick(notif)}
-                sx={{
-                  py: 1.5,
-                  px: 2,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 1.5,
-                  backgroundColor: !notif.read ? theme.palette.action.hover : "transparent",
-                  "&:hover": {
-                    backgroundColor: theme.palette.action.selected,
-                  },
-                }}
-              >
-                <ListItemAvatar sx={{ minWidth: "auto" }}>
-                  <Badge
-                    overlap="circular"
-                    anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                    badgeContent={
-                      <ChatIcon
-                        sx={{
-                          fontSize: 18,
-                          p: "2px",
-                          color: "white",
-                          backgroundColor: "primary.main",
-                          borderRadius: "50%",
-                          border: `2px solid ${theme.palette.background.paper}`,
-                        }}
-                      />
+            {filteredNotifications.map((item) => {
+              const notif = item.notification;
+              const title = item.kind === "pairing" ? "Canal precisa de pareamento" : item.notification.title;
+              const description = item.kind === "pairing" ? item.notification.channel : item.notification.description;
+              const key = item.kind === "pairing" ? `pairing:${item.notification.channel}` : `persisted:${item.notification.id}`;
+              return (
+                <MenuItem
+                  key={key}
+                  onClick={() => {
+                    if (item.kind === "pairing") {
+                      handleClose();
+                      pairingNotifications.open(item.notification.channel);
+                      return;
                     }
-                  >
-                    <Avatar alt={notif.title} sx={{ width: 56, height: 56 }} />
-                  </Badge>
-                </ListItemAvatar>
-
-                <ListItemText
-                  primary={
-                    <Typography variant="body2" sx={{ fontWeight: "500", color: "text.primary" }}>
-                      {notif.title}
-                    </Typography>
-                  }
-                  secondary={
-                    <>
-                      <Typography
-                        component="span"
-                        variant="body2"
-                        sx={{ whiteSpace: "normal", wordBreak: "break-word", display: "block" }}
-                      >
-                        {notif.description}
-                      </Typography>
-                      <Typography
-                        component="span"
-                        variant="caption"
-                        sx={{
-                          fontWeight: !notif.read ? "bold" : "normal",
-                          color: !notif.read ? "primary.main" : "text.secondary",
-                        }}
-                      >
-                        {formatTimeAgo(notif.createdAt)}
-                      </Typography>
-                    </>
-                  }
-                  sx={{ my: 0 }}
-                />
-
-                {!notif.read && (
-                  <Box
-                    sx={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: "50%",
-                      bgcolor: "primary.main",
-                      flexShrink: 0,
-                      ml: 1,
-                    }}
-                  />
-                )}
-              </MenuItem>
-            ))}
-
-            {hasMore && (
-              <Box px={2} py={1} sx={{ textAlign: "center" }}>
-                <Button
-                  fullWidth
-                  onClick={handleLoadMore}
-                  disabled={isLoading}
-                  startIcon={isLoading ? <CircularProgress size={16} /> : undefined}
+                    void handleNotificationClick(item.notification);
+                  }}
+                  sx={{
+                    py: 1.5,
+                    px: 2,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1.5,
+                    backgroundColor: !notif.read ? theme.palette.action.hover : "transparent",
+                    "&:hover": {
+                      backgroundColor: theme.palette.action.selected,
+                    },
+                  }}
                 >
-                  {isLoading ? "Carregando..." : "Ver notificações anteriores"}
-                </Button>
-              </Box>
-            )}
+                  <ListItemAvatar sx={{ minWidth: "auto" }}>
+                    {item.kind === "pairing" ? (
+                      <Avatar sx={{ width: 56, height: 56, bgcolor: "primary.main" }}>
+                        <QrCode2Icon />
+                      </Avatar>
+                    ) : (
+                      <Badge
+                        overlap="circular"
+                        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                        badgeContent={
+                          <ChatIcon
+                            sx={{
+                              fontSize: 18,
+                              p: "2px",
+                              color: "white",
+                              backgroundColor: "primary.main",
+                              borderRadius: "50%",
+                              border: `2px solid ${theme.palette.background.paper}`,
+                            }}
+                          />
+                        }
+                      >
+                        <Avatar alt={title} sx={{ width: 56, height: 56 }} />
+                      </Badge>
+                    )}
+                  </ListItemAvatar>
+
+                  <ListItemText
+                    primary={
+                      <Typography variant="body2" sx={{ fontWeight: "500", color: "text.primary" }}>
+                        {title}
+                      </Typography>
+                    }
+                    secondary={
+                      <>
+                        <Typography
+                          component="span"
+                          variant="body2"
+                          sx={{ whiteSpace: "normal", wordBreak: "break-word", display: "block" }}
+                        >
+                          {description}
+                        </Typography>
+                        <Typography
+                          component="span"
+                          variant="caption"
+                          sx={{
+                            fontWeight: !notif.read ? "bold" : "normal",
+                            color: !notif.read ? "primary.main" : "text.secondary",
+                          }}
+                        >
+                          {formatTimeAgo(notif.createdAt)}
+                        </Typography>
+                      </>
+                    }
+                    sx={{ my: 0 }}
+                  />
+
+                  {!notif.read && (
+                    <Box
+                      sx={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: "50%",
+                        bgcolor: "primary.main",
+                        flexShrink: 0,
+                        ml: 1,
+                      }}
+                    />
+                  )}
+                </MenuItem>
+              );
+            })}
+          </Box>
+        )}
+        {hasMore && !error && (
+          <Box px={2} py={1} sx={{ textAlign: "center" }}>
+            <Button
+              fullWidth
+              onClick={handleLoadMore}
+              disabled={isLoading}
+              startIcon={isLoading ? <CircularProgress size={16} /> : undefined}
+            >
+              {isLoading ? "Carregando..." : "Ver notificações anteriores"}
+            </Button>
           </Box>
         )}
       </Menu>

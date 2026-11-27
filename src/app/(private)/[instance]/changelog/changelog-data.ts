@@ -15,6 +15,14 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Pareamento do WhatsApp pelo sino de notificações",
+    description:
+      "Quando um canal precisa de pareamento, os administradores do setor recebem um aviso no sino. Clique no aviso para abrir o QR quando quiser. Se o WhatsApp renovar o código, o mesmo aviso passa a mostrar a versão atual.",
+  },
+  {
+    date: "2026-11-27",
     dateKind: "implementation",
     homologOnly: true,
     category: "melhoria",
