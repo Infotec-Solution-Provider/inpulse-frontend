@@ -52,6 +52,7 @@ export interface Customer {
 	OBS_FONE1: string | null;
 	OBS_FONE2: string | null;
 	OBS_FONE3: string | null;
+	OBS_FAX?: string | null;
 	NR_FUNCIONARIOS: number | null;
 	EMAIL2: string | null;
 	OBS_CLIENTES: string | null;
@@ -64,9 +65,16 @@ export interface Customer {
 	SETOR: number | null;
 }
 
-export interface CreateCustomerDTO {
+type AdditionalCustomerPhone = "AREA2" | "AREA3" | "AREAFAX" | "FONE2" | "FONE3" | "FAX"
+  | "DESC_FONE1" | "DESC_FONE2" | "DESC_FONE3" | "DESCFAX";
+
+export interface CreateCustomerDTO extends Partial<Pick<Customer, AdditionalCustomerPhone>> {
+  AREA1?: number | null;
+  FONE1?: string | null;
+  deactivationReason?: string;
 	RAZAO: string;
 	CPF_CNPJ?: string | null;
+	IE_RG?: string | null;
 	FANTASIA?: string | null;
 	PESSOA?: "FIS" | "JUR" | null;
 	ATIVO?: "SIM" | "NAO" | null;
@@ -75,7 +83,7 @@ export interface CreateCustomerDTO {
 	COD_ERP?: string | null;
 	SETOR?: number | null;
 }
-export type UpdateCustomerDTO = Partial<CreateCustomerDTO>;
+export type UpdateCustomerDTO = Partial<Omit<CreateCustomerDTO, AdditionalCustomerPhone>>;
 
 export interface CustomerLookupOption {
 	CODIGO: number;

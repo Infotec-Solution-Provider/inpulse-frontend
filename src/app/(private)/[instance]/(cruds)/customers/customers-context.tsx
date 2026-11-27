@@ -35,8 +35,8 @@ interface ICustomersProviderProps {
 interface ICustomersContext {
   state: CustomersContextState;
   dispatch: ActionDispatch<[action: ChangeCustomersStateAction | MultipleActions]>;
-  updateCustomer: (id: number, data: UpdateCustomerDTO) => void;
-  createCustomer: (data: CreateCustomerDTO) => void;
+  updateCustomer: (id: number, data: UpdateCustomerDTO) => Promise<boolean>;
+  createCustomer: (data: CreateCustomerDTO) => Promise<boolean>;
   loadCustomers: () => void;
   searchCustomers: (
     term: string,
@@ -77,11 +77,13 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
         if (token) {
           await api.current.createCustomer(data);
           toast.success("Cliente cadastrado com sucesso!");
+          return true;
         }
       } catch (err) {
         Logger.error("Error creating customer", err as Error);
         toast.error("Falha ao cadastrar cliente!");
       }
+      return false;
     },
     [token],
   );
@@ -91,7 +93,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       if (!canWrite.current) return false;
       if (isSystemDefaultCustomer(id)) {
         toast.info("O cliente padrão do sistema não pode ser editado.");
-        return;
+        return false;
       }
 
       try {
@@ -99,11 +101,13 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
           await api.current.updateCustomer(id, data);
           dispatch({ type: "update-customer", id, data });
           toast.success("Cliente atualizado com sucesso!");
+          return true;
         }
       } catch (err) {
         Logger.error("Error updating customer", err as Error);
         toast.error("Falha ao atualizar cliente!");
       }
+      return false;
     },
     [token],
   );
