@@ -8,6 +8,8 @@ export interface CropArea extends Point {
   height: number;
 }
 
+export type QuarterTurns = 0 | 1 | 2 | 3;
+
 export interface Stroke {
   kind: "stroke";
   points: Point[];
@@ -20,9 +22,26 @@ export interface EmojiMark {
   position: Point;
   emoji: string;
   size: number;
+  quarterTurns: QuarterTurns;
 }
 
-export type ImageEdit = Stroke | EmojiMark | { kind: "crop"; area: CropArea };
+export interface TextMark {
+  kind: "text";
+  position: Point;
+  text: string;
+  color: string;
+  size: number;
+  maxWidth: number;
+  maxHeight: number;
+  quarterTurns: QuarterTurns;
+}
+
+export type ImageEdit =
+  | Stroke
+  | EmojiMark
+  | TextMark
+  | { kind: "crop"; area: CropArea }
+  | { kind: "rotate"; quarterTurns: QuarterTurns };
 
 const extensions: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -36,6 +55,31 @@ export function getCropArea(start: Point, end: Point): CropArea | null {
   const width = Math.round(Math.max(start.x, end.x)) - x;
   const height = Math.round(Math.max(start.y, end.y)) - y;
   return width && height ? { x, y, width, height } : null;
+}
+
+export function getOrientedSize(area: CropArea, quarterTurns: QuarterTurns) {
+  return quarterTurns % 2 === 0
+    ? { width: area.width, height: area.height }
+    : { width: area.height, height: area.width };
+}
+
+export function getSourcePoint(
+  area: CropArea,
+  quarterTurns: QuarterTurns,
+  xRatio: number,
+  yRatio: number,
+): Point {
+  const { x, y, width, height } = area;
+  switch (quarterTurns) {
+    case 0:
+      return { x: x + xRatio * width, y: y + yRatio * height };
+    case 1:
+      return { x: x + yRatio * width, y: y + (1 - xRatio) * height };
+    case 2:
+      return { x: x + (1 - xRatio) * width, y: y + (1 - yRatio) * height };
+    case 3:
+      return { x: x + (1 - yRatio) * width, y: y + xRatio * height };
+  }
 }
 
 function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke) {
@@ -57,11 +101,86 @@ function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke) {
   context.stroke();
 }
 
+function wrapParagraph(context: CanvasRenderingContext2D, paragraph: string, maxWidth: number) {
+  const fits = (text: string) => context.measureText(text).width <= maxWidth;
+  if (fits(paragraph)) return [paragraph];
+
+  const lines: string[] = [];
+  let line = "";
+  for (const word of paragraph.match(/\S+/g) ?? []) {
+    const joined = line ? `${line} ${word}` : word;
+    if (fits(joined)) {
+      line = joined;
+      continue;
+    }
+
+    if (line) lines.push(line);
+    if (fits(word)) {
+      line = word;
+      continue;
+    }
+
+    line = "";
+    for (const character of word) {
+      if (line && !fits(line + character)) {
+        lines.push(line);
+        line = "";
+      }
+      line += character;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
+function drawMark(context: CanvasRenderingContext2D, mark: EmojiMark | TextMark) {
+  context.save();
+  context.translate(mark.position.x, mark.position.y);
+  context.rotate((-mark.quarterTurns * Math.PI) / 2);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  if (mark.kind === "emoji") {
+    context.font = `${mark.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    context.fillStyle = "#111827";
+    context.fillText(mark.emoji, 0, 0);
+  } else {
+    const paragraphs = mark.text.split(/\r\n?|\n/);
+    const wrap = (size: number) => {
+      context.font = `600 ${size}px system-ui, sans-serif`;
+      return paragraphs.flatMap((paragraph) => wrapParagraph(context, paragraph, mark.maxWidth));
+    };
+    let size = mark.size;
+    let lines = wrap(size);
+    const height = lines.length * size * 1.2;
+    if (height > mark.maxHeight) {
+      size *= mark.maxHeight / height;
+      lines = wrap(size);
+    }
+
+    context.fillStyle = mark.color;
+    const rgb = Number.parseInt(mark.color.slice(1), 16);
+    const brightness = 0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255);
+    context.strokeStyle = brightness < 112 ? "rgba(255, 255, 255, 0.55)" : "rgba(0, 0, 0, 0.65)";
+    context.lineWidth = Math.max(0.8, size * 0.08);
+    context.lineJoin = "round";
+    const lineHeight = size * 1.2;
+    lines.forEach((line, index) => {
+      const baseline = (index - (lines.length - 1) / 2) * lineHeight;
+      context.strokeText(line, 0, baseline, mark.maxWidth);
+      context.fillText(line, 0, baseline, mark.maxWidth);
+    });
+  }
+
+  context.restore();
+}
+
 export function renderImage(
   canvas: HTMLCanvasElement,
   image: HTMLImageElement,
   crop: CropArea,
   edits: ImageEdit[],
+  quarterTurns: QuarterTurns,
   selection?: CropArea | null,
 ) {
   const context = canvas.getContext("2d");
@@ -69,7 +188,19 @@ export function renderImage(
 
   context.resetTransform();
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.scale(canvas.width / crop.width, canvas.height / crop.height);
+  const orientedSize = getOrientedSize(crop, quarterTurns);
+  context.scale(canvas.width / orientedSize.width, canvas.height / orientedSize.height);
+  switch (quarterTurns) {
+    case 1:
+      context.transform(0, 1, -1, 0, crop.height, 0);
+      break;
+    case 2:
+      context.transform(-1, 0, 0, -1, crop.width, crop.height);
+      break;
+    case 3:
+      context.transform(0, -1, 1, 0, 0, crop.width);
+      break;
+  }
   context.translate(-crop.x, -crop.y);
   context.drawImage(
     image,
@@ -85,13 +216,7 @@ export function renderImage(
 
   for (const edit of edits) {
     if (edit.kind === "stroke") drawStroke(context, edit);
-    if (edit.kind === "emoji") {
-      context.font = `${edit.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillStyle = "#111827";
-      context.fillText(edit.emoji, edit.position.x, edit.position.y);
-    }
+    if (edit.kind === "emoji" || edit.kind === "text") drawMark(context, edit);
   }
 
   if (selection) {
@@ -104,7 +229,7 @@ export function renderImage(
     context.fillRect(crop.x, selectionBottom, crop.width, bottom - selectionBottom);
     context.fillRect(crop.x, selection.y, selection.x - crop.x, selection.height);
     context.fillRect(selectionRight, selection.y, right - selectionRight, selection.height);
-    const pixel = crop.width / canvas.getBoundingClientRect().width;
+    const pixel = orientedSize.width / canvas.getBoundingClientRect().width;
     context.beginPath();
     for (const fraction of [1 / 3, 2 / 3]) {
       const x = selection.x + selection.width * fraction;
@@ -128,12 +253,14 @@ export async function exportEditedImage(
   image: HTMLImageElement,
   crop: CropArea,
   edits: ImageEdit[],
+  quarterTurns: QuarterTurns,
 ): Promise<File> {
   const canvas = document.createElement("canvas");
-  canvas.width = crop.width;
-  canvas.height = crop.height;
+  const orientedSize = getOrientedSize(crop, quarterTurns);
+  canvas.width = orientedSize.width;
+  canvas.height = orientedSize.height;
   try {
-    renderImage(canvas, image, crop, edits);
+    renderImage(canvas, image, crop, edits, quarterTurns);
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (result) => (result?.size ? resolve(result) : reject(new Error("Imagem vazia"))),

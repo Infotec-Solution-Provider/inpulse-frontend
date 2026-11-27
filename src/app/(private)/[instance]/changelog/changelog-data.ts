@@ -19,7 +19,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "novidade",
     title: "Edite imagens antes de enviar",
     description:
-      "Ao anexar uma imagem no chat, clique em Editar imagem na prévia. A imagem ganha destaque, com as ferramentas de desenho, emoji e recorte no topo e os ajustes logo abaixo. Imagens de alta resolução aparecem com mais nitidez na prévia. O recurso está disponível para quem pode enviar mensagens na conversa.",
+      "Ao anexar uma imagem no chat, clique em Editar imagem na prévia. Use os ícones para desenhar, adicionar emojis, escrever ou recortar. Na ferramenta Recortar, gire a imagem 90 graus para a esquerda ou para a direita. A prévia dá mais espaço à imagem e mostra fotos de alta resolução com nitidez. O recurso está disponível para quem pode enviar mensagens na conversa.",
   },
   {
     date: "2026-11-27",

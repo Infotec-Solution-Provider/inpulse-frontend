@@ -10,7 +10,7 @@ import {
   useTheme,
 } from "@mui/material";
 import EmojiPicker, { EmojiStyle, Theme } from "emoji-picker-react";
-import { Check, Crop, Pencil, Smile, Undo2, X } from "lucide-react";
+import { Check, Crop, Pencil, RotateCcw, RotateCw, Smile, Undo2, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -24,10 +24,13 @@ import {
 import {
   exportEditedImage,
   getCropArea,
+  getOrientedSize,
+  getSourcePoint,
   renderImage,
   type CropArea,
   type ImageEdit,
   type Point,
+  type QuarterTurns,
   type Stroke,
 } from "./image-editor-canvas";
 import styles from "./chat-image-editor.module.css";
@@ -41,6 +44,7 @@ interface ChatImageEditorProps {
 const tools = [
   { id: "draw", label: "Desenhar", icon: Pencil },
   { id: "emoji", label: "Emoji", icon: Smile },
+  { id: "text", label: "Adicionar texto", icon: null },
   { id: "crop", label: "Recortar", icon: Crop },
 ] as const;
 
@@ -83,14 +87,19 @@ type Gesture = { pointerId: number } & (
 const instructions = {
   draw: "Arraste para desenhar na imagem.",
   emoji: "Clique ou toque na imagem para posicionar o emoji.",
+  text: "Digite o texto e clique ou toque na imagem para posicioná-lo.",
   crop: "Arraste para selecionar a área que deseja manter.",
 };
 
-function getPointerPoint(event: PointerEvent<HTMLCanvasElement>, area: CropArea) {
+function getPointerPoint(
+  event: PointerEvent<HTMLCanvasElement>,
+  area: CropArea,
+  quarterTurns: QuarterTurns,
+) {
   const bounds = event.currentTarget.getBoundingClientRect();
   const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
   const y = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
-  return { x: area.x + x * area.width, y: area.y + y * area.height };
+  return getSourcePoint(area, quarterTurns, x, y);
 }
 
 export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEditorProps) {
@@ -98,6 +107,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   const instructionsId = useId();
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
   const emojiTrigger = useRef<HTMLButtonElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const sessionRef = useRef<HTMLImageElement | null>(null);
@@ -109,6 +119,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   const [color, setColor] = useState("#e03131");
   const [brushSize, setBrushSize] = useState(5);
   const [emoji, setEmoji] = useState<string | null>(null);
+  const [textDraft, setTextDraft] = useState("");
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLButtonElement | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -130,7 +141,11 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
     area && selection && (selection.width < area.width || selection.height < area.height)
       ? selection
       : null;
-  const previewScale = area ? Math.min(1, 1200 / Math.max(area.width, area.height)) : 1;
+  const quarterTurns = edits.findLast((edit) => edit.kind === "rotate")?.quarterTurns ?? 0;
+  const orientedSize = area && getOrientedSize(area, quarterTurns);
+  const previewScale = orientedSize
+    ? Math.min(1, 1200 / Math.max(orientedSize.width, orientedSize.height))
+    : 1;
   const hasImage = Boolean(area) && !loadError;
   const canEdit = hasImage && !saving;
 
@@ -153,15 +168,26 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
     };
   }, [file]);
 
+  useEffect(() => {
+    if (tool === "text") textInputRef.current?.focus({ preventScroll: true });
+  }, [tool]);
+
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !image || !area) return;
     try {
-      renderImage(canvas, image, area, stroke ? [...edits, stroke] : edits, pendingCrop);
+      renderImage(
+        canvas,
+        image,
+        area,
+        stroke ? [...edits, stroke] : edits,
+        quarterTurns,
+        pendingCrop,
+      );
     } catch {
       setLoadError(true);
     }
-  }, [image, area, edits, stroke, pendingCrop]);
+  }, [image, area, edits, stroke, quarterTurns, pendingCrop]);
 
   const close = () => {
     sessionRef.current = null;
@@ -181,18 +207,43 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
       setTool(nextTool);
     }
     if (nextTool === "emoji") openEmojiPicker(button);
+    if (nextTool === "text" && tool === "text")
+      textInputRef.current?.focus({ preventScroll: true });
+  };
+
+  const placeText = (position: Point, scale: number) => {
+    const value = textDraft.trim();
+    if (!value || !orientedSize) return;
+    setEdits((current) => [
+      ...current,
+      {
+        kind: "text",
+        position,
+        text: value,
+        size: 34 * scale,
+        maxWidth: orientedSize.width * 0.82,
+        maxHeight: orientedSize.height * 0.8,
+        color: "#ffffff",
+        quarterTurns,
+      },
+    ]);
+    setTextDraft("");
   };
 
   const startGesture = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!area || !canEdit || event.button !== 0 || gestureRef.current) return;
-    const point = getPointerPoint(event, area);
-    const scale = area.width / event.currentTarget.getBoundingClientRect().width;
+    if (!area || !orientedSize || !canEdit || event.button !== 0 || gestureRef.current) return;
+    const point = getPointerPoint(event, area, quarterTurns);
+    const scale = orientedSize.width / event.currentTarget.getBoundingClientRect().width;
     if (tool === "emoji") {
       if (emoji)
         setEdits((current) => [
           ...current,
-          { kind: "emoji", position: point, emoji, size: 44 * scale },
+          { kind: "emoji", position: point, emoji, size: 44 * scale, quarterTurns },
         ]);
+      return;
+    }
+    if (tool === "text") {
+      placeText(point, scale);
       return;
     }
 
@@ -215,7 +266,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   const moveGesture = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId || !area) return;
-    const point = getPointerPoint(event, area);
+    const point = getPointerPoint(event, area, quarterTurns);
     if (gesture.tool === "draw") {
       gesture.stroke = { ...gesture.stroke, points: [...gesture.stroke.points, point] };
       setStroke(gesture.stroke);
@@ -227,7 +278,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   const finishGesture = (event: PointerEvent<HTMLCanvasElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId || !area) return;
-    const point = getPointerPoint(event, area);
+    const point = getPointerPoint(event, area, quarterTurns);
     if (gesture.tool === "draw") {
       const last = gesture.stroke.points.at(-1);
       const finished =
@@ -261,13 +312,25 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
     setSelection(null);
   };
 
+  const rotate = (direction: -1 | 1) => {
+    if (!canEdit || gestureRef.current) return;
+    const rotation = ((quarterTurns + direction + 4) % 4) as QuarterTurns;
+    setEdits((current) => [...current, { kind: "rotate", quarterTurns: rotation }]);
+  };
+
   const save = async () => {
     if (!image || !area || !canEdit || gestureRef.current) return;
     setSaving(true);
     setSaveError(false);
 
     try {
-      const editedFile = await exportEditedImage(file, image, pendingCrop ?? area, edits);
+      const editedFile = await exportEditedImage(
+        file,
+        image,
+        pendingCrop ?? area,
+        edits,
+        quarterTurns,
+      );
       if (sessionRef.current === image) onApply(editedFile);
     } catch {
       if (sessionRef.current === image) setSaveError(true);
@@ -326,9 +389,9 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
             {file.name}
           </div>
         </div>
-        {area && (
+        {orientedSize && (
           <span className={styles.dimensions}>
-            {area.width} × {area.height} px
+            {orientedSize.width} × {orientedSize.height} px
           </span>
         )}
         <Tooltip title="Cancelar">
@@ -342,19 +405,30 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
         <div className={styles.rail}>
           <div className={styles.tools} role="group" aria-label="Ferramentas de edição">
             {tools.map(({ id, label, icon: Icon }) => (
-              <Button
-                key={id}
-                aria-label={label}
-                aria-pressed={tool === id}
-                aria-haspopup={id === "emoji" ? "dialog" : undefined}
-                aria-expanded={id === "emoji" ? Boolean(emojiAnchor) : undefined}
-                disabled={!canEdit}
-                sx={toolButtonStyle}
-                onClick={(event) => changeTool(id, event.currentTarget)}
-              >
-                <Icon size={18} aria-hidden="true" />
-                <span className={styles.toolLabel}>{label}</span>
-              </Button>
+              <Tooltip key={id} title={label}>
+                <span>
+                  <IconButton
+                    aria-label={label}
+                    aria-pressed={tool === id}
+                    aria-haspopup={id === "emoji" ? "dialog" : undefined}
+                    aria-expanded={id === "emoji" ? Boolean(emojiAnchor) : undefined}
+                    disabled={!canEdit}
+                    sx={toolButtonStyle}
+                    onClick={(event) => changeTool(id, event.currentTarget)}
+                  >
+                    {Icon ? (
+                      <Icon size={19} aria-hidden="true" />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        style={{ fontSize: 16, fontWeight: 700, lineHeight: 1 }}
+                      >
+                        Aa
+                      </span>
+                    )}
+                  </IconButton>
+                </span>
+              </Tooltip>
             ))}
             <div className={styles.undo}>
               <Tooltip title="Desfazer">
@@ -379,21 +453,26 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
               <Alert severity="error">
                 O navegador não conseguiu abrir esta imagem para edição.
               </Alert>
-            ) : area ? (
+            ) : orientedSize ? (
               <canvas
                 className={styles.image}
                 aria-label="Imagem em edição"
                 aria-describedby={instructionsId}
                 aria-busy={saving}
+                data-tool={tool}
                 ref={canvasRef}
-                width={Math.max(1, Math.round(area.width * previewScale))}
-                height={Math.max(1, Math.round(area.height * previewScale))}
+                width={Math.max(1, Math.round(orientedSize.width * previewScale))}
+                height={Math.max(1, Math.round(orientedSize.height * previewScale))}
                 onPointerDown={startGesture}
                 onPointerMove={moveGesture}
                 onPointerUp={finishGesture}
                 onPointerCancel={cancelGesture}
                 onLostPointerCapture={cancelGesture}
-                style={{ "--editor-image-ratio": area.width / area.height } as CSSProperties}
+                style={
+                  {
+                    "--editor-image-ratio": orientedSize.width / orientedSize.height,
+                  } as CSSProperties
+                }
               />
             ) : (
               <div className={styles.status} role="status">
@@ -474,15 +553,70 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
               {emoji ? "Trocar emoji" : "Escolher emoji"}
             </Button>
           )}
+          {tool === "text" && (
+            <div className={styles.textControl}>
+              <input
+                ref={textInputRef}
+                type="text"
+                className={styles.textInput}
+                aria-label="Texto na imagem"
+                placeholder="Digite o texto"
+                maxLength={160}
+                value={textDraft}
+                disabled={!canEdit}
+                onChange={(event) => setTextDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" ||
+                    event.nativeEvent.isComposing ||
+                    !area ||
+                    !orientedSize
+                  )
+                    return;
+                  const width = canvasRef.current?.getBoundingClientRect().width;
+                  if (!width) return;
+                  event.preventDefault();
+                  placeText(
+                    getSourcePoint(area, quarterTurns, 0.5, 0.5),
+                    orientedSize.width / width,
+                  );
+                }}
+              />
+            </div>
+          )}
           {tool === "crop" && (
-            <Button
-              variant="outlined"
-              size="small"
-              onClick={applyCrop}
-              disabled={!canEdit || !pendingCrop}
-            >
-              Aplicar recorte
-            </Button>
+            <div className={styles.rotationTools} role="group" aria-label="Recorte e rotação">
+              <Tooltip title="Girar 90° à esquerda">
+                <span>
+                  <IconButton
+                    aria-label="Girar à esquerda"
+                    disabled={!canEdit}
+                    onClick={() => rotate(-1)}
+                  >
+                    <RotateCcw size={19} aria-hidden="true" />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Tooltip title="Girar 90° à direita">
+                <span>
+                  <IconButton
+                    aria-label="Girar à direita"
+                    disabled={!canEdit}
+                    onClick={() => rotate(1)}
+                  >
+                    <RotateCw size={19} aria-hidden="true" />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={applyCrop}
+                disabled={!canEdit || !pendingCrop}
+              >
+                Aplicar recorte
+              </Button>
+            </div>
           )}
         </div>
       )}
