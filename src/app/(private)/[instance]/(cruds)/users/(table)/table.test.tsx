@@ -12,6 +12,7 @@ vi.mock("@/lib/sdk-local", async () => ({
 vi.mock("@/app/auth-context", () => ({
   useAuthContext: () => ({ token: "test-token", user: { CODIGO: 1, NIVEL: session.role }, instance: "homolog", impersonating: false }),
 }));
+vi.mock("@/lib/services/files.service", () => ({ default: { getFileDownloadUrl: vi.fn() } }));
 vi.mock("@/lib/services/auth.service", () => ({ default: { startImpersonation: vi.fn() } }));
 vi.mock("../../../whatsapp-context", () => ({
   useWhatsappContext: () => ({
