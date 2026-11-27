@@ -15,6 +15,13 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    category: "melhoria",
+    title: "Encerramento automático de chats em dias úteis",
+    description:
+      "Quando o encerramento por inatividade está ativo, a contagem pausa aos sábados, domingos e nas datas de fechamento da empresa. Administradores podem cadastrar feriados e recessos em Parâmetros → WhatsApp → Dias de fechamento, no escopo Instância.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     category: "novidade",
     title: "Edite imagens antes de enviar",
