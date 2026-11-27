@@ -48,7 +48,7 @@ test("an administrator submits a template, edits profile fields and uploads a ph
       expect(route.request().headers().authorization).toBe("Bearer fixture-token");
       expect(route.request().postDataJSON()).toEqual({
         name: template.name, body: template.body, language: template.language,
-        category: template.category, examples: ["Ana"],
+        category: template.category, examples: ["Ana"], variableSources: ["manual"],
       });
       created = true;
       await route.fulfill({ status: 201, json: { template } });
@@ -413,8 +413,9 @@ test("an isolated channel with template creation permission sends a new model to
     },
   }));
   const template = {
-    id: "61", name: "lembrete_teste", body: "Confira o horário combinado.",
+    id: "61", name: "lembrete_teste", body: "Olá {{1}}, seu horário é {{2}}. Confira a agenda.",
     status: "PENDING", category: "UTILITY", language: "pt_BR", rejectionReason: null,
+    variableSources: ["contato_primeiro_nome", "manual"],
   };
   let posts = 0;
   await page.route(path + "/channels/8/templates", (route) => {
@@ -422,7 +423,8 @@ test("an isolated channel with template creation permission sends a new model to
       posts += 1;
       expect(route.request().headers().authorization).toBe("Bearer fixture-token");
       expect(route.request().postDataJSON()).toEqual({
-        name: template.name, body: template.body, language: template.language, category: template.category, examples: [],
+        name: template.name, body: template.body, language: template.language, category: template.category,
+        examples: ["Maria", "15h"], variableSources: template.variableSources,
       });
       return route.fulfill({ status: 201, json: { template } });
     }
@@ -440,8 +442,33 @@ test("an isolated channel with template creation permission sends a new model to
   const dialog = page.getByRole("dialog", { name: "Novo template" });
   await expect(dialog.getByText(/conta WhatsApp Business do canal Teste.*9434/)).toContainText("disponível aos números vinculados à conta");
   await dialog.getByRole("textbox", { name: "Nome do template" }).fill(template.name);
-  await dialog.getByRole("textbox", { name: "Texto da mensagem" }).fill(template.body);
+  const body = dialog.getByRole("textbox", { name: "Texto da mensagem" });
+  const addVariable = dialog.getByRole("button", { name: "Adicionar variável" });
+  await body.fill("Olá , seu horário é . Confira a agenda.");
+  await body.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(4, 4));
+  await addVariable.click();
+  await page.getByRole("menuitem", { name: "Primeiro nome do contato", exact: true }).click();
+  await expect(body).toHaveValue("Olá {{1}}, seu horário é . Confira a agenda.");
+  await expect(body).toBeFocused();
+  await expect(body).toHaveJSProperty("selectionStart", 9);
+  const firstExample = dialog.getByRole("textbox", { name: "Exemplo para {{1}}" });
+  await expect(firstExample).toHaveValue("Mariana");
+  await firstExample.fill("Maria");
+
+  await body.evaluate((input: HTMLTextAreaElement) => {
+    const cursor = input.value.indexOf(". Confira");
+    input.setSelectionRange(cursor, cursor);
+  });
+  await addVariable.click();
+  await page.getByRole("menuitem", { name: "Digitar na hora", exact: true }).click();
+  await expect(body).toHaveValue(template.body);
+  await dialog.getByRole("textbox", { name: "Exemplo para {{2}}" }).fill("15h");
+  await expect(dialog.getByText("Olá Maria, seu horário é 15h. Confira a agenda.")).toBeVisible();
   await dialog.getByRole("button", { name: "Enviar para análise" }).click();
-  await expect(page.getByRole("table", { name: "Templates da Meta" }).getByRole("row", { name: /lembrete_teste/ })).toContainText("Em análise");
+  const row = page.getByRole("table", { name: "Templates da Meta" }).getByRole("row", { name: /lembrete_teste/ });
+  await expect(row).toContainText("Em análise");
+  await row.getByText("Ver detalhes").click();
+  await expect(row.getByText("{{1}} · Primeiro nome do contato")).toBeVisible();
+  await expect(row.getByText("{{2}} · Digitar na hora")).toBeVisible();
   expect(posts).toBe(1);
 });

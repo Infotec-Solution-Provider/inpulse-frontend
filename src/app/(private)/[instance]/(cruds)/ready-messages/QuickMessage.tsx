@@ -1,3 +1,4 @@
+import { messageGreeting } from "@/lib/utils/message-variables";
 import { AuthContext } from "@/app/auth-context";
 import { ReadyMessage } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
@@ -41,15 +42,8 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
   const [selectedMessage, setSelectedMessage] = useState<ReadyMessage | null>(null);
   const [previewMessage, setPreviewMessage] = useState<ReadyMessage | null>(null);
 
-  const currentSaudation = () => {
-    const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return "Bom dia";
-    if (hour >= 12 && hour < 18) return "Boa tarde";
-    return "Boa noite";
-  };
-
   const baseValues = {
-    currentSaudation: currentSaudation(),
+    currentSaudation: messageGreeting(),
     operatorName: user?.NOME || "",
     operatorNameExibition: user?.NOME_EXIBICAO || user?.NOME || "",
   };

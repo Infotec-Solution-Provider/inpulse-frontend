@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
+    title: "Variáveis do in.pulse nos templates do WhatsApp",
+    description:
+      "Em Comunicação → Meta → Templates, administradores podem inserir variáveis de contato, cliente e atendente ou marcar Digitar na hora. Ao enviar um template, o operador pode usar os dados do atendimento ou digitar o valor manualmente.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
     title: "Templates da conta oficial do WhatsApp",
     description:
       "Em Comunicação → Meta → Templates, administradores podem consultar os modelos cadastrados e seus status. Quando o cadastro estiver habilitado, o botão Novo template envia o modelo para aprovação na conta WhatsApp Business selecionada.",

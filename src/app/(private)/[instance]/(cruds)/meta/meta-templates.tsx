@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogTitle,
   LinearProgress,
+  Menu,
   MenuItem,
   Stack,
   Table,
@@ -20,18 +21,27 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, type MouseEvent, useCallback, useRef, useState } from "react";
 import { CrmDialog } from "@/lib/ui-system/crm-dialog";
 import { metaManagementService, type MetaTemplate } from "@/lib/services/meta-management.service";
+import {
+  templateVariableLabel,
+  templateVariableOptions,
+  type TemplateVariableSource,
+} from "@/lib/utils/message-variables";
 import { templateCategory, templateStatus, templateStatusOptions } from "./meta-display";
 import { useMetaMutation, useMetaQuery } from "./meta-query";
 import {
   getTemplateParameters,
+  insertTemplateVariable,
   metaLanguagePattern,
+  removeTemplateVariable,
   templateBodyLimit,
   templateNameLimit,
   templatePayload,
   templatePreview,
+  updateTemplateBody,
+  updateTemplateVariableSource,
   type TemplateDraft,
 } from "./template-form";
 
@@ -84,8 +94,9 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
         Os templates pertencem à conta WhatsApp Business vinculada ao canal selecionado.
       </Typography>
       {created && (
-        <Alert severity="success" onClose={() => setCreated(null)} role="status">
+        <Alert severity={created.variableSourcesSaved === false ? "warning" : "success"} onClose={() => setCreated(null)} role="status">
           Template {created.name} enviado à Meta. Status atual: {templateStatus(created.status)}.
+          {created.variableSourcesSaved === false && " As opções de preenchimento precisarão ser escolhidas no envio."}
         </Alert>
       )}
       <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2}>
@@ -160,6 +171,13 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
                                 {template.body}
                               </Typography>
                             )}
+                            {!!template.variableSources?.length && (
+                              <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2.5, color: "text.secondary", typography: "body2" }}>
+                                {template.variableSources.map((source, index) => (
+                                  <li key={index}>{`{{${index + 1}}} · ${templateVariableLabel(source)}`}</li>
+                                ))}
+                              </Box>
+                            )}
                             {template.rejectionReason && (
                               <Typography variant="body2" color="error" sx={{ mt: 1, overflowWrap: "anywhere" }}>
                                 Motivo informado pela Meta: {template.rejectionReason}
@@ -228,9 +246,36 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
   onCreated: (template: MetaTemplate) => void;
 }) {
   const [draft, setDraft] = useState<TemplateDraft>({
-    name: "", language: "pt_BR", category: "UTILITY", body: "", examples: {},
+    name: "", language: "pt_BR", category: "UTILITY", body: "", variables: {},
   });
+  const bodyInput = useRef<HTMLTextAreaElement>(null);
+  const insertionRange = useRef({ start: 0, end: 0 });
+  const caretAfterInsertion = useRef<number | null>(null);
+  const [variableMenu, setVariableMenu] = useState<HTMLButtonElement | null>(null);
   const { saving, error, setError, run } = useMetaMutation();
+
+  function openVariables(event: MouseEvent<HTMLButtonElement>) {
+    insertionRange.current = {
+      start: bodyInput.current?.selectionStart ?? draft.body.length,
+      end: bodyInput.current?.selectionEnd ?? draft.body.length,
+    };
+    setVariableMenu(event.currentTarget);
+  }
+
+  function chooseVariable(source: TemplateVariableSource) {
+    const { draft: updated, caret } = insertTemplateVariable(draft, source, insertionRange.current);
+    caretAfterInsertion.current = caret;
+    setDraft(updated);
+    setVariableMenu(null);
+  }
+
+  function restoreBodyCaret() {
+    const caret = caretAfterInsertion.current;
+    if (caret === null) return;
+    caretAfterInsertion.current = null;
+    bodyInput.current?.focus();
+    bodyInput.current?.setSelectionRange(caret, caret);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -291,23 +336,78 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
               multiline
               minRows={3}
               label="Texto da mensagem"
+              inputRef={bodyInput}
               value={draft.body}
-              helperText={`Use {{1}}, {{2}} para personalizar. ${[...draft.body].length}/${templateBodyLimit}`}
+              helperText={`Insira uma variável no cursor ou digite {{1}}, {{2}}. ${[...draft.body].length}/${templateBodyLimit}`}
               slotProps={{ htmlInput: { maxLength: templateBodyLimit * 2 } }}
               disabled={saving}
-              onChange={(event) => setDraft({ ...draft, body: event.target.value })}
+              onChange={(event) => setDraft(updateTemplateBody(draft, event.target.value))}
             />
-            {getTemplateParameters(draft.body).map((key) => (
-              <TextField
-                key={key}
-                required
-                fullWidth
-                label={`Exemplo para {{${key}}}`}
-                value={draft.examples[key] || ""}
-                slotProps={{ htmlInput: { maxLength: templateBodyLimit * 2 } }}
+            <Box>
+              <Button
+                id="meta-template-variable-button"
+                aria-haspopup="menu"
+                aria-controls={variableMenu ? "meta-template-variable-menu" : undefined}
+                aria-expanded={Boolean(variableMenu)}
+                onClick={openVariables}
                 disabled={saving}
-                onChange={(event) => setDraft({ ...draft, examples: { ...draft.examples, [key]: event.target.value } })}
-              />
+                variant="outlined"
+              >
+                Adicionar variável
+              </Button>
+              <Menu
+                id="meta-template-variable-menu"
+                anchorEl={variableMenu}
+                open={Boolean(variableMenu)}
+                onClose={() => setVariableMenu(null)}
+                slotProps={{
+                  list: { "aria-labelledby": "meta-template-variable-button" },
+                  transition: { onExited: restoreBodyCaret },
+                }}
+              >
+                {templateVariableOptions.map(({ source, label }) => (
+                  <MenuItem key={source} onClick={() => chooseVariable(source)}>{label}</MenuItem>
+                ))}
+              </Menu>
+            </Box>
+            {getTemplateParameters(draft.body).map((key) => (
+              <Stack key={key} gap={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 1 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                  <Typography variant="subtitle2">{`Variável {{${key}}}`}</Typography>
+                  <Button
+                    size="small"
+                    aria-label={`Remover variável {{${key}}}`}
+                    onClick={() => setDraft(removeTemplateVariable(draft, key))}
+                    disabled={saving}
+                  >
+                    Remover
+                  </Button>
+                </Stack>
+                <TextField
+                  select
+                  fullWidth
+                  label={`Preencher {{${key}}} com`}
+                  value={draft.variables[key]?.source ?? "manual"}
+                  disabled={saving}
+                  onChange={(event) => setDraft(updateTemplateVariableSource(draft, key, event.target.value as TemplateVariableSource))}
+                >
+                  {templateVariableOptions.map(({ source, label }) => (
+                    <MenuItem key={source} value={source}>{label}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  required
+                  fullWidth
+                  label={`Exemplo para {{${key}}}`}
+                  value={draft.variables[key]?.example ?? ""}
+                  slotProps={{ htmlInput: { maxLength: templateBodyLimit * 2 } }}
+                  disabled={saving}
+                  onChange={(event) => setDraft({
+                    ...draft,
+                    variables: { ...draft.variables, [key]: { ...draft.variables[key], example: event.target.value } },
+                  })}
+                />
+              </Stack>
             ))}
             {draft.body.trim() && (
               <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>

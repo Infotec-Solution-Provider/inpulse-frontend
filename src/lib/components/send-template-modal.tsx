@@ -2,9 +2,16 @@ import { MessageTemplate, useWhatsappContext } from "@/app/(private)/[instance]/
 import { useAuthContext } from "@/app/auth-context";
 import { Customer, WppContact } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
-import { Autocomplete, Button, IconButton, TextField } from "@mui/material";
-import { useMemo, useState } from "react";
+import { Autocomplete, Button, IconButton, MenuItem, TextField } from "@mui/material";
+import { useState } from "react";
 import { TemplateVariables } from "../types/chats.types";
+import {
+  legacyTemplateVariableSource,
+  messageGreeting,
+  templateVariableOptions,
+  type InpulseMessageVariableKey,
+  type TemplateVariableSource,
+} from "../utils/message-variables";
 import { getFirstName, getFullName } from "../utils/name";
 
 export interface SendTemplateData {
@@ -20,7 +27,12 @@ interface Props {
   customer?: Customer | null;
 }
 
-type AutomaticVariables = Omit<TemplateVariables, "bodyValues">;
+type AutomaticVariables = Record<InpulseMessageVariableKey, string>;
+
+interface VariableOverride {
+  source?: TemplateVariableSource;
+  manualValue?: string;
+}
 const wabaPlaceholder = /{{([1-9]\d*)}}/g;
 const gupshupPlaceholder = /{{(\d+)}}/g;
 
@@ -29,20 +41,21 @@ function positions(text: string, pattern: RegExp) {
   return [...new Set(keys)].sort((first, second) => first - second);
 }
 
-function wabaBodyFields(template: MessageTemplate | null, automatic: AutomaticVariables) {
+function wabaBodyFields(template: MessageTemplate | null) {
   if (template?.source !== "waba") return [];
   const components: unknown = template.raw?.components;
-  if (!Array.isArray(components)) return [];
-  const body = components.find((component) => component?.type === "BODY");
-  if (typeof body?.text !== "string") return [];
-
-  const exampleRows: unknown = body.example?.body_text;
-  const exampleRow = Array.isArray(exampleRows) && Array.isArray(exampleRows[0]) ? exampleRows[0] : [];
-  return positions(body.text, wabaPlaceholder).map((position) => {
-    const sample: unknown = exampleRow[position - 1];
+  const body = Array.isArray(components) ? components.find((component) => component?.type === "BODY") : undefined;
+  const bodyText = typeof body?.text === "string" ? body.text : template.text;
+  const exampleRows: unknown = body?.example?.body_text;
+  const examples = Array.isArray(exampleRows) && Array.isArray(exampleRows[0]) ? exampleRows[0] : [];
+  return positions(bodyText, wabaPlaceholder).map((position) => {
+    const sample: unknown = examples[position - 1];
     const example = typeof sample === "string" ? sample : "";
-    const defaultValue = Object.hasOwn(automatic, example) ? automatic[example as keyof AutomaticVariables] : "";
-    return { position, example, defaultValue };
+    const legacySource = legacyTemplateVariableSource(example);
+    const source = templateVariableOptions.find((option) =>
+      option.source === template.variableSources?.[position - 1],
+    )?.source ?? legacySource ?? "manual";
+    return { position, source, example: legacySource ? "" : example };
   });
 }
 
@@ -58,28 +71,30 @@ function templateKey(template: MessageTemplate) {
 export default function SendTemplateModal({ onClose, onSendTemplate, customer, contact }: Props) {
   const { templates } = useWhatsappContext();
   const [selectedTemplate, setSelectedTemplate] = useState<MessageTemplate | null>(null);
-  const [variables, setVariables] = useState<Record<number, string>>({});
+  const [overrides, setOverrides] = useState<Record<number, VariableOverride>>({});
   const { user } = useAuthContext();
-
-  const templateVariablesValues: AutomaticVariables = useMemo(
-    () => ({
-      atendente_nome: user?.NOME || "atendente",
-      atendente_nome_exibição: user?.NOME_EXIBICAO || "vendedor",
-      cliente_cnpj: customer?.CPF_CNPJ || "000.000.000-00",
-      cliente_razao: customer?.RAZAO || "CLIENTE NÃO CADASTRADO",
-      contato_nome_completo: getFullName(contact?.name) || "Contato Nome Completo",
-      contato_primeiro_nome: getFirstName(contact?.name) || "Contato",
-      saudação_tempo: "Saudação Tempo",
-    }),
-    [user?.NOME, user?.NOME_EXIBICAO, customer?.CPF_CNPJ, customer?.RAZAO, contact?.name],
-  );
+  const contactName = contact?.name?.trim();
+  const automaticValues: AutomaticVariables = {
+    atendente_nome: user?.NOME?.trim() || "",
+    atendente_nome_exibição: user?.NOME_EXIBICAO?.trim() || user?.NOME?.trim() || "",
+    cliente_cnpj: customer?.CPF_CNPJ?.trim() || "",
+    cliente_razao: customer?.RAZAO?.trim() || "",
+    contato_nome_completo: contactName ? getFullName(contactName) : "",
+    contato_primeiro_nome: contactName ? getFirstName(contactName) : "",
+    saudação_tempo: messageGreeting(),
+  };
 
   const isWaba = selectedTemplate?.source === "waba";
-  const wabaFields = wabaBodyFields(selectedTemplate, templateVariablesValues);
+  const wabaFields = wabaBodyFields(selectedTemplate);
   const fieldValues = isWaba
-    ? wabaFields.map((field) => ({ ...field, value: variables[field.position] ?? field.defaultValue }))
+    ? wabaFields.map((field) => {
+        const override = overrides[field.position];
+        const source = override?.source ?? field.source;
+        const value = source === "manual" ? override?.manualValue ?? "" : automaticValues[source];
+        return { ...field, source, value };
+      })
     : positions(selectedTemplate?.text ?? "", gupshupPlaceholder).map((position) => ({
-        position, example: "", value: variables[position] ?? "",
+        position, example: "", source: undefined, value: overrides[position]?.manualValue ?? "",
       }));
   const valuesByPosition = new Map(fieldValues.map(({ position, value }) => [position, value]));
   const templateText = selectedTemplate?.text.replace(isWaba ? wabaPlaceholder : gupshupPlaceholder, (match, key: string) =>
@@ -96,7 +111,13 @@ export default function SendTemplateModal({ onClose, onSendTemplate, customer, c
       template: selectedTemplate,
       components: isWaba ? [] : values,
       templateVariables: {
-        ...templateVariablesValues,
+        atendente_nome: user?.NOME || "atendente",
+        atendente_nome_exibição: user?.NOME_EXIBICAO || "vendedor",
+        cliente_cnpj: customer?.CPF_CNPJ || "000.000.000-00",
+        cliente_razao: customer?.RAZAO || "CLIENTE NÃO CADASTRADO",
+        contato_nome_completo: getFullName(contact?.name) || "Contato Nome Completo",
+        contato_primeiro_nome: getFirstName(contact?.name) || "Contato",
+        saudação_tempo: "Saudação Tempo",
         ...(isWaba && values.length ? { bodyValues: values } : {}),
       },
     });
@@ -116,7 +137,7 @@ export default function SendTemplateModal({ onClose, onSendTemplate, customer, c
           value={selectedTemplate}
           onChange={(_, value) => {
             setSelectedTemplate(value);
-            setVariables({});
+            setOverrides({});
           }}
           renderInput={(p) => <TextField label="Template" {...p} />}
           getOptionLabel={templateLabel}
@@ -133,16 +154,42 @@ export default function SendTemplateModal({ onClose, onSendTemplate, customer, c
             {invalidPositions && <p role="alert">As variáveis do template precisam estar numeradas em sequência.</p>}
             {fieldValues.length > 0 && (
               <div className="flex flex-col gap-2">
-                {fieldValues.map(({ position, value, example }) => (
-                  <TextField
-                    size="small"
-                    key={position}
-                    value={value}
-                    placeholder={example || undefined}
-                    onChange={(event) => setVariables((current) => ({ ...current, [position]: event.target.value }))}
-                    label={`Variável ${position}`}
-                    required={isWaba}
-                  />
+                {fieldValues.map(({ position, value, example, source }) => (
+                  <div key={position} className={source ? "grid gap-2 sm:grid-cols-2" : undefined}>
+                    {source && (
+                      <TextField
+                        size="small"
+                        select
+                        label={`Origem da variável ${position}`}
+                        value={source}
+                        onChange={(event) => {
+                          const selected = templateVariableOptions.find((option) => option.source === event.target.value);
+                          if (!selected) return;
+                          setOverrides((current) => ({
+                            ...current,
+                            [position]: { ...current[position], source: selected.source },
+                          }));
+                        }}
+                      >
+                        {templateVariableOptions.map((option) => (
+                          <MenuItem value={option.source} key={option.source}>{option.label}</MenuItem>
+                        ))}
+                      </TextField>
+                    )}
+                    <TextField
+                      size="small"
+                      value={value}
+                      placeholder={source === "manual" ? example || undefined : undefined}
+                      helperText={source && source !== "manual" && !value ? "Sem valor no cadastro. Você pode digitar na hora." : undefined}
+                      onChange={(event) => {
+                        const manualValue = event.target.value;
+                        setOverrides((current) => ({ ...current, [position]: { source: "manual", manualValue } }));
+                      }}
+                      label={`Variável ${position}`}
+                      required={isWaba}
+                      fullWidth
+                    />
+                  </div>
                 ))}
               </div>
             )}

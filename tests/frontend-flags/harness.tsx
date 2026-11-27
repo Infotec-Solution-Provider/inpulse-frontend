@@ -36,9 +36,13 @@ function History() {
 }
 function SendTemplate() {
   const [sent, setSent] = useState<SendTemplateData>();
+  const contactName = new URLSearchParams(location.search).get("contact");
+  const contact = contactName ? {
+    id: 1, name: contactName, instance: "odim", phone: "5500000000000", isBlocked: false, isOnlyAdmin: false,
+  } : undefined;
   return (
     <>
-      <SendTemplateModal onSendTemplate={setSent} />
+      <SendTemplateModal contact={contact} onSendTemplate={setSent} />
       {sent && <pre data-testid="sent-template">{JSON.stringify(sent)}</pre>}
     </>
   );

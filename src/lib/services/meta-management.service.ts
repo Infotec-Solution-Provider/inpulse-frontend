@@ -1,5 +1,6 @@
 import type { AxiosRequestConfig } from "axios";
 import ApiClient from "@/lib/sdk-local/api-client";
+import type { TemplateVariableSource } from "@/lib/utils/message-variables";
 
 export interface MetaChannel {
   clientId: number;
@@ -71,6 +72,8 @@ export interface MetaTemplate {
   status: string;
   body: string | null;
   rejectionReason: string | null;
+  variableSources?: TemplateVariableSource[];
+  variableSourcesSaved?: boolean;
 }
 
 export interface CreateMetaTemplate {
@@ -79,6 +82,7 @@ export interface CreateMetaTemplate {
   category: "UTILITY" | "MARKETING";
   body: string;
   examples: string[];
+  variableSources?: TemplateVariableSource[];
 }
 
 export interface MetaProfile {

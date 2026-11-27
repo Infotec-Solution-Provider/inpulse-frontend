@@ -4,6 +4,7 @@ import { loadWhatsappSectorSession, readWhatsappSessionMetadata } from "@/lib/wh
 import { approvedWhatsappSectors, resolveSectorNamespace, sectorNamespaceKey } from "@/lib/sector-namespace";
 import { MessageSendStageError, type SendStage } from "@/lib/utils/message-send-diagnostics";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
+import type { TemplateVariableSource } from "@/lib/utils/message-variables";
 import { SendTemplateData } from "@/lib/components/send-template-modal";
 import ChatFinishedHandler from "@/lib/event-handlers/chat-finished";
 import ChatStartedHandler from "@/lib/event-handlers/chat-started";
@@ -215,6 +216,7 @@ export interface MessageTemplate {
   text: string;
   source: string;
   raw: any;
+  variableSources?: TemplateVariableSource[];
 }
 
 export interface WppClient {
