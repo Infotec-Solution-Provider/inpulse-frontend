@@ -731,7 +731,13 @@ test("filter drafts apply explicitly, cancellation discards them, and sort affec
   const errors = await open(page);
   await selectAna(page);
   await draft(page).fill("Rascunho enquanto ajusto os filtros");
-  await page.getByRole("button", { name: "Filtrar e ordenar conversas", exact: true }).click();
+  const trigger = page.getByRole("button", { name: "Filtrar e ordenar conversas", exact: true });
+  const filters = page.getByRole("dialog", { name: "Filtros de conversas" });
+  await trigger.click();
+  await expect.poll(async () => {
+    const box = await filters.boundingBox();
+    return box && box.width <= 360 && box.height < 400 && Math.abs(box.x + box.width - 1440) <= 1;
+  }).toBe(true);
   await choose(page, "Tipo de conversa", "Não lidas");
   await expect(rows(page)).toHaveCount(4);
   await page.getByRole("button", { name: "Cancelar", exact: true }).focus();
@@ -739,15 +745,33 @@ test("filter drafts apply explicitly, cancellation discards them, and sort affec
   await expect(rows(page)).toHaveCount(4);
   await expect(draft(page)).toHaveValue("Rascunho enquanto ajusto os filtros");
   expect(await page.evaluate(() => window.attendanceFixture.state.sends.length)).toBe(0);
-  await page.getByRole("button", { name: "Filtrar e ordenar conversas", exact: true }).click();
-  await expect(page.getByRole("dialog").getByLabel("Tipo de conversa", { exact: true })).toHaveText(
-    "Todas",
-  );
+  await trigger.click();
+  await expect(filters.getByLabel("Tipo de conversa", { exact: true })).toHaveText("Todas");
   await choose(page, "Ordenar por", "Data de início");
   await choose(page, "Ordem", "Crescente");
   await page.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
   await expect(rows(page).first()).toContainText("Diego Alves");
   await expect(rows(page).last()).toContainText("Ana Souza");
+  expect(errors).toEqual([]);
+});
+
+test("the compact filters fit a phone and dismiss without applying changes", async ({ page }) => {
+  const errors = await open(page, 390, 640);
+  const trigger = page.getByRole("button", { name: "Filtrar e ordenar conversas", exact: true });
+  const filters = page.getByRole("dialog", { name: "Filtros de conversas" });
+  await trigger.click();
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  await expect(filters.getByRole("button", { name: "Aplicar filtros" })).toBeInViewport({ ratio: 1 });
+  await choose(page, "Tipo de conversa", "Não lidas");
+  await expect(page.getByRole("listbox", { includeHidden: true })).toHaveCount(0);
+  await page.mouse.click(12, 600);
+  await expect(filters).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(filters.getByLabel("Tipo de conversa", { exact: true })).toHaveText("Todas");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(rows(page)).toHaveCount(4);
   expect(errors).toEqual([]);
 });
 

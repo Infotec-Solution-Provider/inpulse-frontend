@@ -107,6 +107,7 @@ export default function ChatsMenuFilters() {
             id="filter-chats-button"
             label="Filtrar e ordenar conversas"
             tooltip="Filtros e ordenação"
+            aria-haspopup="dialog"
             onClick={openFilters}
           >
             <UiIcon name="filter" scale="toolbar" />
@@ -230,7 +231,8 @@ export default function ChatsMenuFilters() {
       <OperationalPanel
         open={filtersOpen}
         title="Filtros de conversas"
-        description="Escolha quais conversas exibir e como ordenar a lista."
+        compact
+        width={344}
         onClose={cancelFilters}
         footer={
           <>

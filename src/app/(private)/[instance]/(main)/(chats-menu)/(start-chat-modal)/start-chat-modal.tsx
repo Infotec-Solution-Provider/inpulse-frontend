@@ -6,28 +6,24 @@ import {
   createEmptyCustomerBusinessFilters,
   type CustomerBusinessFilters,
 } from "@/lib/types/customer-business-filters";
-import BusinessIcon from "@mui/icons-material/Business";
-import BusinessCenterIcon from "@mui/icons-material/BusinessCenter";
-import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
-import CloseIcon from "@mui/icons-material/Close";
-import DescriptionIcon from "@mui/icons-material/Description";
-import FilterAltIcon from "@mui/icons-material/FilterAlt";
-import PersonIcon from "@mui/icons-material/Person";
-import PhoneIcon from "@mui/icons-material/Phone";
-import SearchIcon from "@mui/icons-material/Search";
-import TagIcon from "@mui/icons-material/Tag";
+import { OperationalIconButton } from "@/lib/ui-system/actions";
+import { UiIcon } from "@/lib/ui-system/icons";
+import { PilotDesignProvider } from "@/lib/ui-system/provider";
 import {
+  Box,
   Button,
   Chip,
-  CircularProgress,
-  Fade,
-  IconButton,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  InputAdornment,
   MenuItem,
   Popover,
   Skeleton,
   TextField,
+  Typography,
 } from "@mui/material";
-import { ChangeEventHandler, useContext, useEffect, useRef, useState } from "react";
+import { type ChangeEventHandler, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuthContext } from "@/app/auth-context";
 import { WhatsappContext } from "../../../whatsapp-context";
@@ -97,7 +93,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
   const [totalPages, setTotalPages] = useState(1);
   const [totalResults, setTotalResults] = useState(0);
   const [loading, setLoading] = useState(false);
-  const pageSize = 10;
+  const resultsArea = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!wppApi.current) return;
@@ -106,7 +102,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
     setLoading(true);
     const params: Parameters<typeof wppApi.current.getContactsWithCustomer>[0] = {
       page,
-      perPage: pageSize,
+      perPage: 10,
       ...toContactFilters(appliedBusinessFilters),
     };
     const sanitizedTerm = getSearchValue(appliedSearchTerm, searchField);
@@ -192,209 +188,240 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
     }
   };
 
+  useEffect(() => {
+    resultsArea.current?.scrollTo({ top: 0 });
+  }, [appliedBusinessFilters, appliedSearchTerm, page, searchField]);
+
   const activeBusinessFiltersCount = countCustomerBusinessFilters(businessFilters);
 
   return (
-    <div className="flex h-[100dvh] max-h-[inherit] w-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 shadow-2xl dark:from-slate-900 dark:to-slate-800 sm:mx-auto sm:h-[85dvh] sm:max-h-[90dvh] sm:min-h-[min(38rem,90dvh)] sm:w-[60rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-xl"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="start-chat-heading"
-    >
-      <header className="flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-4 text-white shadow-lg sm:px-6 sm:py-5 [@media(max-height:540px)]:py-2">
-        <div className="flex items-center gap-3">
-          <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
-            <ChatBubbleOutlineIcon className="text-2xl" />
-          </div>
-          <div>
-            <h1 id="start-chat-heading" className="text-xl font-bold">Iniciar Conversa</h1>
-            <p className="text-sm text-white/80">Busque e conecte-se com seus contatos</p>
-          </div>
-        </div>
-        <IconButton aria-label="Fechar início de conversa" onClick={onClose} sx={{ color: "white", minWidth: 44, minHeight: 44 }}>
-          <CloseIcon />
-        </IconButton>
-      </header>
+    <PilotDesignProvider className="ip-crud-dialog" style={{ display: "contents" }}>
+      <Box
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="start-chat-heading"
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          width: "min(54rem, calc(100vw - 24px))",
+          maxHeight: "min(42rem, calc(100dvh - 24px))",
+          bgcolor: "var(--ip-surface-raised)",
+          color: "text.primary",
+          border: "1px solid",
+          borderColor: "divider",
+          borderRadius: "var(--ip-panel-radius)",
+          boxShadow: "var(--ip-shadow-overlay)",
+        }}
+      >
+        <DialogTitle
+          component="header"
+          sx={{ display: "flex", alignItems: "center", gap: 1, px: { xs: 1.5, sm: 2.5 }, py: 1 }}
+        >
+          <Typography component="h1" variant="h2" id="start-chat-heading" sx={{ flex: 1 }}>
+            Iniciar Conversa
+          </Typography>
+          <OperationalIconButton label="Fechar início de conversa" onClick={onClose}>
+            <UiIcon name="close" scale="toolbar" />
+          </OperationalIconButton>
+        </DialogTitle>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-6 [@media(max-height:540px)]:overflow-y-auto">
-        <div className="mb-4 shrink-0 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <DialogContent
+          ref={resultsArea}
+          dividers
+          sx={{ minHeight: 0, px: { xs: 1.5, sm: 2.5 }, py: 1.5 }}
+        >
+          <Box
+            component="form"
+            aria-label="Busca de contatos"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleSearch();
+            }}
+            sx={{
+              display: "grid",
+              alignItems: "center",
+              gap: 1,
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              "@media (min-width: 520px)": { gridTemplateColumns: "minmax(0, 1fr) auto auto" },
+            }}
+          >
             <TextField
+              id="start-chat-search"
               size="small"
-              fullWidth
               label="Buscar contato"
-              placeholder="Digite para pesquisar..."
               value={searchTerm}
               onChange={handleChangeTerm}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  handleSearch();
-                }
+              sx={{ gridColumn: "1 / -1", "@media (min-width: 520px)": { gridColumn: "auto" } }}
+              slotProps={{
+                htmlInput: { enterKeyHint: "search" },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <UiIcon name="search" />
+                    </InputAdornment>
+                  ),
+                },
               }}
-              InputProps={{ endAdornment: loading ? <CircularProgress size={20} /> : null }}
-              inputProps={{ enterKeyHint: "search" }}
             />
             <TextField
               select
+              id="start-chat-search-field"
               size="small"
               label="Filtrar por"
               value={searchField}
               onChange={handleChangeField}
-              sx={{ minWidth: 200 }}
+              sx={{ "@media (min-width: 520px)": { minWidth: 142 } }}
             >
-              <MenuItem value="nome">
-                <PersonIcon fontSize="small" sx={{ mr: 1 }} />
-                Nome
-              </MenuItem>
-              <MenuItem value="telefone">
-                <PhoneIcon fontSize="small" sx={{ mr: 1 }} />
-                Telefone
-              </MenuItem>
-              <MenuItem value="codigo">
-                <TagIcon fontSize="small" sx={{ mr: 1 }} />
-                Código InPulse
-              </MenuItem>
-              <MenuItem value="codigo-erp">
-                <BusinessCenterIcon fontSize="small" sx={{ mr: 1 }} />
-                Código ERP
-              </MenuItem>
-              <MenuItem value="cpf-cnpj">
-                <DescriptionIcon fontSize="small" sx={{ mr: 1 }} />
-                CPF/CNPJ
-              </MenuItem>
-              <MenuItem value="razao-social">
-                <BusinessIcon fontSize="small" sx={{ mr: 1 }} />
-                Razão Social
-              </MenuItem>
+              <MenuItem value="nome">Nome</MenuItem>
+              <MenuItem value="telefone">Telefone</MenuItem>
+              <MenuItem value="codigo">Código InPulse</MenuItem>
+              <MenuItem value="codigo-erp">Código ERP</MenuItem>
+              <MenuItem value="cpf-cnpj">CPF/CNPJ</MenuItem>
+              <MenuItem value="razao-social">Razão Social</MenuItem>
             </TextField>
-            <Button
-              variant="contained"
-              onClick={handleSearch}
-              disabled={loading}
-              startIcon={<SearchIcon />}
-              sx={{ whiteSpace: "nowrap", flexShrink: 0, px: 2.5, py: 1 }}
-            >
+            <Button type="submit" variant="contained" disabled={loading}>
               Pesquisar
             </Button>
-          </div>
+          </Box>
 
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, my: 1.5 }}>
             <Button
               size="small"
-              variant={activeBusinessFiltersCount ? "contained" : "outlined"}
+              variant="outlined"
+              aria-haspopup="dialog"
+              aria-expanded={Boolean(filtersAnchor)}
+              aria-controls={filtersAnchor ? "start-chat-crm-filters" : undefined}
               onClick={(event) => setFiltersAnchor(event.currentTarget)}
-              startIcon={<FilterAltIcon />}
+              startIcon={<UiIcon name="filter" />}
             >
-              Filtros CRM {activeBusinessFiltersCount ? `(${activeBusinessFiltersCount})` : ""}
+              Filtros CRM{activeBusinessFiltersCount ? ` (${activeBusinessFiltersCount})` : ""}
             </Button>
-            {appliedSearchTerm && <Chip size="small" label={`Busca: ${appliedSearchTerm}`} sx={{ maxWidth: "100%" }} />}
-            <span className="text-xs text-slate-500">{totalResults} resultado(s)</span>
-            <Button
-              size="small"
-              onClick={handleClearBusinessFilters}
-              disabled={!activeBusinessFiltersCount}
-              sx={{ ml: "auto" }}
-            >
-              Limpar filtros
-            </Button>
-          </div>
+            {activeBusinessFiltersCount > 0 && (
+              <Button size="small" onClick={handleClearBusinessFilters}>
+                Limpar filtros
+              </Button>
+            )}
+            {appliedSearchTerm && <Chip size="small" variant="outlined" label={`Busca: ${appliedSearchTerm}`} />}
+            <Typography role="status" variant="body2" color="text.secondary" sx={{ ml: "auto" }}>
+              {loading ? "Carregando contatos…" : `${totalResults} ${totalResults === 1 ? "resultado" : "resultados"}`}
+            </Typography>
+          </Box>
 
           <Popover
             open={Boolean(filtersAnchor)}
             anchorEl={filtersAnchor}
             onClose={() => setFiltersAnchor(null)}
             anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-            transformOrigin={{ vertical: "top", horizontal: "left" }}
             slotProps={{
-              paper: { sx: { mt: 1, width: 680, maxWidth: "calc(100vw - 24px)", p: 2 } },
+              paper: {
+                id: "start-chat-crm-filters",
+                role: "dialog",
+                "aria-labelledby": "start-chat-crm-heading",
+                sx: {
+                  display: "flex",
+                  flexDirection: "column",
+                  overflow: "hidden",
+                  width: 620,
+                  maxWidth: "calc(100vw - 32px)",
+                  maxHeight: "min(32rem, calc(100dvh - 32px))",
+                },
+              },
             }}
           >
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold">Filtros de CRM</p>
-                <p className="text-xs text-slate-500">
-                  Todos os critérios são aplicados simultaneamente.
-                </p>
-              </div>
-              {loadingBusinessFilterOptions && <Chip size="small" label="Carregando opções" />}
-            </div>
-            <CustomerBusinessFiltersPanel
-              filters={businessFilters}
-              options={businessFilterOptions}
-              onChange={setBusinessFilters}
-            />
+            <DialogTitle id="start-chat-crm-heading">Filtros CRM</DialogTitle>
+            <DialogContent dividers sx={{ minHeight: 0, px: { xs: 1.5, sm: 2.5 }, py: 1.5 }}>
+              {loadingBusinessFilterOptions && (
+                <Typography role="status" variant="body2" color="text.secondary" sx={{ pb: 1 }}>
+                  Carregando opções…
+                </Typography>
+              )}
+              <CustomerBusinessFiltersPanel
+                filters={businessFilters}
+                options={businessFilterOptions}
+                onChange={setBusinessFilters}
+              />
+            </DialogContent>
+            <DialogActions>
+              <Button
+                onClick={() => {
+                  setBusinessFilters(appliedBusinessFilters);
+                  setFiltersAnchor(null);
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  handleSearch();
+                  setFiltersAnchor(null);
+                }}
+              >
+                Aplicar filtros
+              </Button>
+            </DialogActions>
           </Popover>
-        </div>
 
-        <div className="mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-white p-2 shadow-inner dark:bg-slate-800/50 [@media(max-height:540px)]:flex-none [@media(max-height:540px)]:overflow-visible">
-          <ul className="scrollbar-whatsapp flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 [@media(max-height:540px)]:overflow-visible">
+          <Box component="ul" aria-label="Contatos" aria-busy={loading} sx={{ display: "grid", gap: 1, m: 0, p: 0 }}>
             {loading ? (
-              <li className="space-y-3 px-1 py-2" aria-label="Carregando contatos">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <div key={index} className="flex items-center gap-4 rounded-xl p-4">
-                    <Skeleton variant="circular" width={56} height={56} />
-                    <div className="flex-1">
-                      <Skeleton />
-                      <Skeleton width="60%" />
-                    </div>
-                  </div>
-                ))}
-              </li>
+              Array.from({ length: 3 }, (_, index) => (
+                <Box component="li" key={index} aria-hidden="true" sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1.5 }}>
+                  <Skeleton variant="circular" width={36} height={36} />
+                  <Box sx={{ flex: 1 }}>
+                    <Skeleton width="45%" />
+                    <Skeleton width="28%" />
+                  </Box>
+                </Box>
+              ))
             ) : contacts.length ? (
-              contacts.map((contact, index) => (
-                <li key={contact.id}>
-                  <Fade in style={{ transitionDelay: `${index * 40}ms` }}>
-                    <div>
-                      <StartChatModalItem
-                        contact={
-                          {
-                            ...contact,
-                            customerId: contact.customerId ?? undefined,
-                            avatarUrl: contact.avatarUrl ?? undefined,
-                          } as any
-                        }
-                        customer={contact.customer}
-                        chatingWith={contact.chatingWith}
-                        transferChatId={canTransfer ? contact.activeChatId : null}
-                        transferringChatId={transferringChatId}
-                        onTransfer={handleTransfer}
-                        onSelect={onClose}
-                      />
-                    </div>
-                  </Fade>
-                </li>
+              contacts.map((contact) => (
+                <StartChatModalItem
+                  key={contact.id}
+                  contact={{
+                    ...contact,
+                    customerId: contact.customerId ?? undefined,
+                    avatarUrl: contact.avatarUrl ?? undefined,
+                  }}
+                  customer={contact.customer}
+                  chatingWith={contact.chatingWith}
+                  transferChatId={canTransfer ? contact.activeChatId : null}
+                  transferringChatId={transferringChatId}
+                  onTransfer={handleTransfer}
+                  onSelect={onClose}
+                />
               ))
             ) : (
-              <li className="flex min-h-[12rem] flex-col items-center justify-center gap-3 text-slate-400">
-                <SearchIcon sx={{ fontSize: 56, opacity: 0.3 }} />
-                <p>Nenhum contato encontrado</p>
+              <li className="ip-crud-state">
+                <UiIcon name="empty" scale="empty" />
+                <Typography variant="body2">Nenhum contato encontrado</Typography>
               </li>
             )}
-          </ul>
-        </div>
+          </Box>
+        </DialogContent>
 
-        <div className="flex shrink-0 items-center justify-between gap-1 rounded-xl bg-indigo-50 p-2 dark:bg-indigo-950/30 sm:gap-2 sm:p-3">
+        <DialogActions disableSpacing sx={{ justifyContent: "space-between", px: { xs: 1.5, sm: 2.5 }, py: 1 }}>
           <Button
-            variant="contained"
+            size="small"
+            variant="outlined"
             onClick={() => setPage((current) => Math.max(1, current - 1))}
             disabled={page === 1 || loading}
-            sx={{ px: { xs: 1, sm: 2 }, "@media (pointer: coarse)": { minHeight: 44 } }}
           >
             Anterior
           </Button>
-          <span className="min-w-0 text-center text-xs font-medium sm:text-sm">
+          <Typography variant="body2" color="text.secondary">
             Página {page} de {totalPages}
-          </span>
+          </Typography>
           <Button
-            variant="contained"
+            size="small"
+            variant="outlined"
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
             disabled={page >= totalPages || loading}
-            sx={{ px: { xs: 1, sm: 2 }, "@media (pointer: coarse)": { minHeight: 44 } }}
           >
             Próxima
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogActions>
+      </Box>
+    </PilotDesignProvider>
   );
 }
