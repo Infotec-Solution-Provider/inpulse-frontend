@@ -42,6 +42,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
     homologOnly: true,
+    category: "melhoria",
+    title: "Fotos na lista de usuários",
+    description:
+      "Em Usuários, a foto cadastrada aparece ao lado do nome na lista. Quando a imagem não está disponível, são exibidas as iniciais.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
     title: "Variáveis do in.pulse nos templates do WhatsApp",

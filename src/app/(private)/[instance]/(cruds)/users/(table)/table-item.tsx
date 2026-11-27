@@ -1,6 +1,7 @@
 "use client";
 import type { User } from "@/lib/sdk-local";
-import { TableRow, TableCell } from "@mui/material";
+import { Avatar, TableRow, TableCell } from "@mui/material";
+import filesService from "@/lib/services/files.service";
 import { Login } from "@mui/icons-material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useUsersContext } from "../users-context";
@@ -34,10 +35,19 @@ export default function UsersTableItem({
   return (
     <TableRow hover>
       <TableCell className="ip-crud-customer-identity" data-label="Usuário">
-        <div>
-          <strong style={{ fontWeight: 500 }}>{name}</strong>
-          <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
-            #{user.CODIGO} · {user.LOGIN || "Sem login"}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <Avatar
+            aria-hidden="true"
+            src={user.AVATAR_ID ? filesService.getFileDownloadUrl(user.AVATAR_ID) : undefined}
+            sx={{ width: 36, height: 36, fontSize: 13, flexShrink: 0, bgcolor: "var(--ip-accent-soft)", color: "var(--ip-accent)" }}
+          >
+            {name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U"}
+          </Avatar>
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ fontWeight: 500 }}>{name}</strong>
+            <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
+              #{user.CODIGO} · {user.LOGIN || "Sem login"}
+            </div>
           </div>
         </div>
       </TableCell>
