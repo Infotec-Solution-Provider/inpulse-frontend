@@ -1,4 +1,11 @@
 import { test, expect } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/customers/schedules/telephony/*/finish-options", (route) =>
+    route.fulfill({ json: { data: { enabled: false } } }),
+  );
+});
+
 for (const width of [1280, 390]) {
   test(`catalog preserves used questions and completes CRUD at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -150,18 +157,16 @@ test("unknown combined finish stays blocked with fields intact after JWT renewal
 });
 
 
-test("disabled modules retain basic finalization without loading or sending new proposal/survey data", async ({ page }) => {
+test("homolog preserves the survey flow even with rollout flags disabled", async ({ page }) => {
   await page.goto("/tests/satisfaction/index.html?mode=call&flags-off=1");
   await page.getByRole("combobox", { name: /^Resultado/ }).click();
   await page.getByRole("option", { name: "Com pesquisa", exact: true }).click();
-  await expect(page.getByRole("group", { name: "Pesquisa da ligação" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Pesquisa da ligação" })).toBeVisible();
   await expect(page.getByLabel("Valor da proposta (R$)")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Finalizar", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Finalizar", exact: true })).toBeDisabled();
   const calls = await page.evaluate(() => (window as any).fixture.calls);
-  expect(calls.filter((call: any) => call.kind === "basic-results")).toHaveLength(1);
-  expect(calls.filter((call: any) => call.kind === "proposal-results" || call.kind === "proposal-list" || call.scheduleId)).toEqual([]);
-  expect(calls.find((call: any) => call.finish).finish[4]).toEqual({});
+  expect(calls.filter((call: any) => call.kind === "proposal-results")).toHaveLength(1);
+  expect(calls.filter((call: any) => call.finish)).toHaveLength(0);
 });
 
 
