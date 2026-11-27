@@ -9,6 +9,7 @@ import { UserRole } from "@/lib/sdk-local";
 import { metaManagementService, type MetaChannel } from "@/lib/services/meta-management.service";
 import { CrmPage } from "@/lib/ui-system";
 import { SettingsSections } from "@/lib/ui-system/settings-sections";
+import { MetaCostsPanel } from "./meta-costs";
 import { formatMetaChannel } from "./meta-display";
 import { MetaNumberPanel } from "./meta-numbers";
 import { useMetaQuery } from "./meta-query";
@@ -27,7 +28,7 @@ export default function MetaPage() {
   if (!token) return null;
 
   return (
-    <CrmPage title="Meta" description="Gerencie os templates e os números do WhatsApp Business da sua empresa.">
+    <CrmPage title="Meta" description="Gerencie templates, números e custos do WhatsApp Business da sua empresa.">
       <MetaManagement key={`${instance}:${user.CODIGO}`} token={token} />
     </CrmPage>
   );
@@ -45,10 +46,6 @@ function MetaManagement({ token }: { token: string }) {
       </Alert>
     );
   }
-  if (!state.data.length) {
-    return <Alert severity="info">Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância.</Alert>;
-  }
-
   const channels = state.data;
   const channel = channels.length === 1 ? channels[0] : channels.find(({ clientId }) => selected === clientId);
   const labelCounts = new Map<string, number>();
@@ -62,39 +59,38 @@ function MetaManagement({ token }: { token: string }) {
   };
   return (
     <Stack spacing={2}>
-      <TextField
-        select
-        label="Canal oficial"
-        size="small"
-        value={channel?.clientId ?? ""}
-        onChange={(event) => setSelected(Number(event.target.value))}
-        sx={{ width: { xs: "100%", sm: "min(100%, 408px)" } }}
-      >
-        {channels.map((item) => (
-          <MenuItem key={item.clientId} value={item.clientId}>
-            {channelLabel(item)}
-          </MenuItem>
-        ))}
-      </TextField>
-      {channel ? (
-        <MetaChannelSections
-          key={channel.clientId}
-          clientId={channel.clientId}
-          channelLabel={channelLabel(channel)}
-          token={token}
-          active={activeSection}
-          onChange={setActiveSection}
-        />
-      ) : (
-        <Alert severity="info">Selecione um canal oficial para gerenciar seus templates, número e perfil comercial.</Alert>
+      {channels.length > 0 && (
+        <TextField
+          select
+          label="Canal oficial"
+          size="small"
+          value={channel?.clientId ?? ""}
+          onChange={(event) => setSelected(Number(event.target.value))}
+          sx={{ width: { xs: "100%", sm: "min(100%, 408px)" } }}
+        >
+          {channels.map((item) => (
+            <MenuItem key={item.clientId} value={item.clientId}>
+              {channelLabel(item)}
+            </MenuItem>
+          ))}
+        </TextField>
       )}
+      <MetaChannelSections
+        channel={channel ? { clientId: channel.clientId, label: channelLabel(channel) } : null}
+        missingChannelMessage={channels.length
+          ? "Selecione um canal oficial para gerenciar seus templates, número e perfil comercial."
+          : "Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância."}
+        token={token}
+        active={activeSection}
+        onChange={setActiveSection}
+      />
     </Stack>
   );
 }
 
-function MetaChannelSections({ clientId, channelLabel, token, active, onChange }: {
-  clientId: number;
-  channelLabel: string;
+function MetaChannelSections({ channel, missingChannelMessage, token, active, onChange }: {
+  channel: { clientId: number; label: string } | null;
+  missingChannelMessage: string;
   token: string;
   active: string;
   onChange: (section: string) => void;
@@ -104,6 +100,7 @@ function MetaChannelSections({ clientId, channelLabel, token, active, onChange }
     if (!opened.has(next)) setOpened(new Set([...opened, next]));
     onChange(next);
   }
+  const missingChannel = <Alert severity="info">{missingChannelMessage}</Alert>;
   return (
     <SettingsSections
       label="Gerenciamento Meta"
@@ -113,14 +110,21 @@ function MetaChannelSections({ clientId, channelLabel, token, active, onChange }
         {
           id: "templates",
           label: "Templates",
-          content: opened.has("templates") && (
-            <MetaTemplates clientId={clientId} channelLabel={channelLabel} token={token} />
-          ),
+          content: opened.has("templates") && (channel
+            ? <MetaTemplates key={channel.clientId} clientId={channel.clientId} channelLabel={channel.label} token={token} />
+            : missingChannel),
         },
         {
           id: "number",
           label: "Número e perfil",
-          content: opened.has("number") && <MetaNumberPanel clientId={clientId} token={token} />,
+          content: opened.has("number") && (channel
+            ? <MetaNumberPanel key={channel.clientId} clientId={channel.clientId} token={token} />
+            : missingChannel),
+        },
+        {
+          id: "costs",
+          label: "Custos e orçamentos",
+          content: opened.has("costs") && <MetaCostsPanel clientId={channel?.clientId} token={token} />,
         },
       ]}
     />
