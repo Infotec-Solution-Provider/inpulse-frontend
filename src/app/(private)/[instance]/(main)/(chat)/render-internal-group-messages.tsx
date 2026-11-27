@@ -198,6 +198,7 @@ export default function RenderInternalGroupMessages({
               style={getInternalMessageStyle(m, user?.CODIGO)}
               groupFirst={groupFirst}
               sentBy={senderName}
+              senderId={m.from.startsWith("user:") ? Number(m.from.slice(5)) : undefined}
               text={m.body ?? ""}
               mentionEntities={m.mentionEntities}
               type={m.type}

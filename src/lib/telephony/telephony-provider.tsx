@@ -1,5 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { recordReturnPath } from "@/lib/record-links";
+
 import {
   createContext,
   useCallback,
@@ -79,6 +82,7 @@ export function useTelephony() {
 }
 
 export function TelephonyProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const { token, instance, user, status, impersonating } = useAuthContext();
   const { parameters } = useWhatsappContext();
   const canAccessOperatorRuntime = !!token && !!instance && !!user;
@@ -91,7 +95,7 @@ export function TelephonyProvider({ children }: { children: ReactNode }) {
       token={token}
       enabled={enabled}
       canAccessOperatorRuntime={canAccessOperatorRuntime}
-      canAutoConnect={status === "authenticated" && !impersonating && canAccessOperatorRuntime}
+      canAutoConnect={status === "authenticated" && !impersonating && canAccessOperatorRuntime && !recordReturnPath(pathname, instance)}
     >
       {children}
     </PhoneSession>

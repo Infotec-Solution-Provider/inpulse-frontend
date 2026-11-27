@@ -56,6 +56,11 @@ export default function getMonitorCardProps(
   return {
     type,
     chatTitle: title,
+    contactId: external?.contact?.isDeleted || external?.contact?.whatsappId?.endsWith("@g.us") ? null : external?.contact?.id,
+    contactAdminOnly: external?.contact?.isOnlyAdmin,
+    customerId: external?.customer?.CODIGO,
+    operatorId: owner?.CODIGO,
+    participantRecords: participants.map(({ CODIGO, NOME }) => ({ id: CODIGO, name: NOME })),
     userName: owner?.NOME || "Supervisão",
     sectorName: sectors.find((sector) => sector.id === sectorId)?.name || "",
     startDate: isSchedule ? "Não iniciado" : toDateString(chat.startedAt),

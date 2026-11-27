@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
-import { frontendBasePath, frontendVersionHref } from "@/lib/frontend-versions";
+import { recordReturnPath } from "@/lib/record-links";
+import { frontendNavigationPath, frontendBasePath, frontendVersionHref } from "@/lib/frontend-versions";
 import {
   activateFrontendScope, frontendChoiceFromHash, getFrontendChoiceStorage,
   parseFrontendChoice, resolveFrontendVersion, type FrontendVersion,
@@ -45,7 +46,9 @@ export default function FrontendSessionGate({ children }: { children: ReactNode 
     setSelection({ scope, version });
     if (version !== currentVersion && (version !== "new" || newAvailable)) {
       // Full document navigation preserves registered beforeunload/call guards.
-      const href = frontendVersionHref(instance, version);
+      const tenant = "/" + encodeURIComponent(instance);
+      const record = recordReturnPath(frontendNavigationPath(window.location.pathname), instance);
+      const href = frontendVersionHref(instance, version) + (record ? record.slice(tenant.length) : "");
       if (admittedScope.current === scope) {
         // The CRM leave guard captures document links, preserving dirty/reconciling
         // forms before a live configuration change can move an admitted session.

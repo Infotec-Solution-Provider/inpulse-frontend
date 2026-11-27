@@ -1,5 +1,6 @@
 "use client";
 
+import RecordLink from "@/lib/components/record-link";
 import CustomerFinancialSummary from "@/lib/components/customer-financial-summary";
 import { crmPhonePayload, operationalCustomerPhoneFields } from "@/lib/crm-phone-form";
 import CustomerAddressLocality from "@/lib/components/customer-address-locality";
@@ -69,7 +70,8 @@ interface CustomerCrmDetailModalProps {
   onClose: () => void;
   canEdit: boolean;
   presentation?: "modal" | "panel";
-  initialTab?: "main" | "observations";
+  initialTab?: "main" | "observations" | "contacts";
+  focusedContactId?: number;
 }
 
 function getWhatsappChatTypeLabel(chatType?: string | null) {
@@ -142,7 +144,7 @@ function getUniqueOptions(values: Array<string | null | undefined>) {
   ).sort((left, right) => left.localeCompare(right, "pt-BR"));
 }
 
-export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, presentation = "modal", initialTab = "main" }: CustomerCrmDetailModalProps) {
+export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, presentation = "modal", initialTab = "main", focusedContactId }: CustomerCrmDetailModalProps) {
   const { token, user, instance } = useAuthContext();
   const tabId = useId();
   const recordingSession = useRecordingAdminSession();
@@ -1225,11 +1227,17 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const renderContacts = () => {
     if (!detail) return null;
 
+    const contacts = focusedContactId === undefined
+      ? detail.contacts
+      : detail.contacts.filter((contact) => String(contact.CODIGO) === String(focusedContactId) && Number(contact.CLIENTE) === customerId);
+    if (focusedContactId !== undefined && contacts.length === 0) {
+      return <Alert severity="info">Contato indisponível para este cliente.</Alert>;
+    }
     const canEditContacts = canEdit;
 
     return (
       <div className="space-y-3">
-        {canEditContacts && (
+        {canEditContacts && focusedContactId === undefined && (
           <Box className="flex justify-end">
             <Tooltip title="Adicionar contato">
               <span>
@@ -1271,7 +1279,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           <Alert severity="info">Nenhum contato encontrado para este cliente.</Alert>
         )}
 
-        {detail.contacts.map((contact) => {
+        {contacts.map((contact) => {
           const isEditing = editingContactId === contact.CODIGO;
 
           return (
@@ -1282,7 +1290,9 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
               <div className="flex items-center justify-between bg-slate-100 px-4 py-2 dark:bg-slate-800">
                 <div className="flex items-center gap-2">
                   <ContactsIcon fontSize="small" className="text-slate-500" />
-                  <Typography fontWeight={700} className="text-slate-900 dark:text-slate-100">{contact.NOME}</Typography>
+                  <Typography fontWeight={700} className="text-slate-900 dark:text-slate-100">{focusedContactId === undefined ? (
+                    <RecordLink reference={{ kind: "customer-contact", customerId, id: contact.CODIGO }}>{contact.NOME}</RecordLink>
+                  ) : contact.NOME}</Typography>
                   {contact.CARGO ? (
                     <Chip label={String(contact.CARGO)} size="small" variant="outlined" />
                   ) : null}
@@ -1980,6 +1990,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
             Não foi possível carregar a ficha do cliente.
           </Alert>
         </Box>
+      ) : focusedContactId !== undefined ? (
+        <div className="min-h-0 flex-1 overflow-auto">{renderContacts()}</div>
       ) : (
         <>
           {!isModal && registrationLink && <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>{registrationLink}</Box>}

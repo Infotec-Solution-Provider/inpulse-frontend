@@ -320,6 +320,7 @@ export default function TeamGoalsReport() {
             ]}
             rows={rows.map((row) => ({
               key: row.operatorId,
+              recordReferences: { 0: { kind: "user", id: row.operatorId } },
               search: `${row.operatorName} ${row.operatorId}`,
               cells: [
                 row.operatorName,

@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { Button as CrmDeleteButton } from "@mui/material";
 
 import { WppContact } from "@/lib/sdk-local";
@@ -51,7 +52,7 @@ export default function ContactsTableItem({
         {contact.id}
       </TableCell>
       <TableCell data-label="Nome" style={{ width: CONTACTS_TABLE_COLUMNS.NAME.width }}>
-        {contact.name}
+        <RecordLink reference={{ kind: "whatsapp-contact", id: contact.id }} adminOnly={contact.isOnlyAdmin} unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}>{contact.name}</RecordLink>
       </TableCell>
       <TableCell data-label="Telefone" style={{ width: CONTACTS_TABLE_COLUMNS.PHONE.width }}>
         {safeFormatPhone(contact.phone)}
@@ -59,7 +60,7 @@ export default function ContactsTableItem({
       <TableCell data-label="Cliente" style={{ width: CONTACTS_TABLE_COLUMNS.CUSTOMER.width }}>
         <div className="flex flex-col">
           <span className="text-[var(--ip-text)]">
-            {customerName ||
+            {customerName ? <RecordLink reference={{ kind: "customer", id: customerId }}>{customerName}</RecordLink> :
               (customerId
                 ? `Cliente ${customerId} · dados indisponíveis`
                 : "Sem cliente vinculado")}

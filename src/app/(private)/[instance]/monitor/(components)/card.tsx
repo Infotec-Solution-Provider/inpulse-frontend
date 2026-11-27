@@ -1,4 +1,6 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
+import { Fragment } from "react";
 
 import { Users } from "lucide-react";
 import { Avatar, ListItemIcon, Menu, MenuItem } from "@mui/material";
@@ -18,6 +20,11 @@ export interface MonitorCardProps {
   imageUrl?: string | null;
   chatTitle: string;
   customerName?: string | null;
+  contactId?: number | null;
+  contactAdminOnly?: boolean;
+  customerId?: number;
+  operatorId?: number;
+  participantRecords?: Array<{ id: number; name: string }>;
   contactNumber?: string | null;
   customerDocument?: string | null;
   scheduledAt?: string | null;
@@ -98,6 +105,11 @@ export default function MonitorCard({
   imageUrl,
   chatTitle,
   customerName,
+  contactId,
+  contactAdminOnly,
+  customerId,
+  operatorId,
+  participantRecords,
   contactNumber,
   customerDocument,
   scheduledAt,
@@ -154,7 +166,7 @@ export default function MonitorCard({
     ["PENDING", "QUEUED", "SENDING", "PROCESSING", "UNKNOWN"].includes(deliveryStatus);
   const companyName =
     customerName &&
-    customerName.trim().toLocaleLowerCase("pt-BR") !== title.trim().toLocaleLowerCase("pt-BR")
+    (customerId || customerName.trim().toLocaleLowerCase("pt-BR") !== title.trim().toLocaleLowerCase("pt-BR"))
       ? customerName
       : null;
   const documentValue =
@@ -205,7 +217,11 @@ export default function MonitorCard({
             </Avatar>
             <div className="min-w-0 flex-1">
               <div className="ip-conversation-title">
-                <h3 title={title}>{title}</h3>
+                <h3 title={title}>{type === "internal-chat" && participantRecords?.length
+                  ? participantRecords.map(({ id, name }, index) => (
+                    <Fragment key={id}>{index > 0 && " e "}<RecordLink reference={{ kind: "user", id }}>{name}</RecordLink></Fragment>
+                  ))
+                  : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{title}</RecordLink>}</h3>
                 {unread > 0 && (
                   <span className="ip-conversation-unread" title={unreadLabel}>
                     <span className="sr-only">{unreadLabel}</span>
@@ -215,7 +231,7 @@ export default function MonitorCard({
               {companyName && (
                 <p className="ip-conversation-company" title={companyName}>
                   <span className="sr-only">Cliente: </span>
-                  {companyName}
+                  <RecordLink reference={{ kind: "customer", id: customerId }}>{companyName}</RecordLink>
                 </p>
               )}
               <div className="ip-conversation-contact">
@@ -234,7 +250,7 @@ export default function MonitorCard({
           </div>
           <div className="ip-conversation-owner">
             <p className="truncate text-sm font-medium" title={userName || undefined}>
-              {userName || "Sem atendente"}
+              <RecordLink reference={{ kind: "user", id: operatorId }}>{userName || "Sem atendente"}</RecordLink>
             </p>
             <p className="ip-muted ip-conversation-sector mt-0.5 truncate">
               {sectorName || "Setor não informado"}

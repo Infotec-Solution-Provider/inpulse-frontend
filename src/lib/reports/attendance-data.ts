@@ -30,6 +30,9 @@ interface HourMessages {
 
 interface WaitingContact {
   CODIGO_ATENDIMENTO: number;
+  contactId?: number | null;
+  customerId?: number | null;
+  userId?: number | null;
   CONTATO: string;
   CLIENTE: string | null;
   SETOR: string | null;
@@ -150,8 +153,9 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
       const { messagesPerContact: source } = await fetchReport<{
         messagesPerContact: ContactMessages[];
       }>("messages-per-contact", token, signal, params);
-      const rows = source.map((row) => ({
+      const rows = source.map((row): ResultRow => ({
         key: row.contactId,
+        recordReferences: { 0: { kind: "whatsapp-contact", id: row.contactId }, 1: { kind: "customer", id: row.customerId } },
         cells: [
           row.contactName,
           row.customerName,
@@ -249,6 +253,11 @@ export const attendanceReportDefinitions: Record<AttendanceReportId, AttendanceD
         bySector.set(sector, (bySector.get(sector) ?? 0) + 1);
         return {
           key: row.CODIGO_ATENDIMENTO,
+          recordReferences: {
+            0: { kind: "whatsapp-contact" as const, id: row.contactId },
+            1: { kind: "customer" as const, id: row.customerId },
+            3: { kind: "user" as const, id: row.userId },
+          },
           cells: [row.CONTATO, row.CLIENTE, sector, row.OPERADOR, formattedWaitingSince(row.DATA_MENSAGEM_CLIENTE)],
           search: [row.CONTATO, row.CLIENTE, sector, row.OPERADOR, row.CODIGO_ATENDIMENTO].join(
             " ",

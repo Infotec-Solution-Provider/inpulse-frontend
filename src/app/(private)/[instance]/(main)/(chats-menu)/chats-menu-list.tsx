@@ -239,6 +239,7 @@ export default function ChatsMenuList() {
               isOpen={currentChat?.id === chat.id && currentChat?.chatType === "internal"}
               key={`internal-chat:${chat.id}`}
               name={names}
+              participants={chat.isGroup ? undefined : chat.users.map(({ CODIGO, NOME }) => ({ id: CODIGO, name: NOME }))}
               message={
                 chat.lastMessage ? (
                   chat.lastMessage.type !== "vcard" && chat.lastMessage.body?.trim() ? (
@@ -274,6 +275,9 @@ export default function ChatsMenuList() {
             isOpen={currentChat?.id === chat.id && currentChat?.chatType === "wpp"}
             key={`chat:${chat.id}`}
             name={chat.contact?.name || "Contato excluído"}
+            contactId={chat.contact?.isDeleted || chat.contact?.whatsappId?.endsWith("@g.us") ? undefined : chat.contact?.id}
+            contactAdminOnly={chat.contact?.isOnlyAdmin}
+            customerId={chat.customer?.CODIGO}
             customer={chat.customer?.RAZAO || chat.customer?.FANTASIA || undefined}
             avatar={chat.avatarUrl ?? undefined}
             message={

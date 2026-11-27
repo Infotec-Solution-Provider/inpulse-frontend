@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { AuthContext } from "@/app/auth-context";
 import { WPP_BASE_URL } from "@/app/(private)/[instance]/whatsapp-context";
@@ -323,7 +324,7 @@ const OPERATOR_COLUMNS: ColumnDef[] = [
     tooltip: "Nome e código do operador.",
     render: (row) => (
       <>
-        <div className="font-medium text-slate-900 dark:text-slate-100">{row.userName}</div>
+        <div className="font-medium text-slate-900 dark:text-slate-100"><RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink></div>
         <div className="text-xs text-slate-500 dark:text-slate-400">#{row.userId}</div>
       </>
     ),
@@ -643,7 +644,7 @@ export default function OperatorsDashboard() {
   );
   const filteredRows = useMemo(
     () => visibleOperatorRows.filter((row) =>
-      normalizeReportSearch(`${row.userName} ${row.userId} ${row.userSector ?? ""}`).includes(
+      normalizeReportSearch(`$<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink> ${row.userId} ${row.userSector ?? ""}`).includes(
         normalizeReportSearch(tableSearch),
       ),
     ),
@@ -1034,7 +1035,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openDetails(row)}
-                              aria-label={`Ver detalhes de ${row.userName}`}
+                              aria-label={`Ver detalhes de $<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <InfoOutlinedIcon fontSize="small" />
@@ -1044,7 +1045,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openAgenda(row)}
-                              aria-label={`Ver agenda de ${row.userName}`}
+                              aria-label={`Ver agenda de $<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <EventNoteOutlinedIcon fontSize="small" />

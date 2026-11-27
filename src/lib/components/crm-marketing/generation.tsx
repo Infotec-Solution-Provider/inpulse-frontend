@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmToolbar, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
@@ -224,7 +225,7 @@ export default function GenerationPanel({
             <Stack gap={1}>
               <Typography fontWeight={700}>Revisão do próximo lote</Typography>
               <Typography variant="body2">
-                Responsável: {operatorName ?? `Usuário ${operator}`}
+                Responsável: <RecordLink reference={{ kind: "user", id: operator }}>{operatorName ?? `Usuário ${operator}`}</RecordLink>
               </Typography>
               {preview.selectedCount !== undefined && (
                 <Typography variant="body2">

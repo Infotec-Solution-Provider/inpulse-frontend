@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { FunnelCard as IFunnelCard } from "@/lib/types/funnel.types";
 import { useDraggable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
@@ -117,7 +118,7 @@ export default function FunnelCard({ card, stageId, isDragging = false }: Props)
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold leading-snug text-slate-800 dark:text-slate-100">
-                {card.nome}
+                <RecordLink reference={{ kind: "customer", id: card.clienteId }} unavailable={isDragging}>{card.nome}</RecordLink>
               </p>
               {card.fone1 && (
                 <p className="mt-0.5 truncate text-[10px] text-slate-400 dark:text-slate-500">

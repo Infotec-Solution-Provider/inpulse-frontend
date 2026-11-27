@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmPage, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
@@ -995,7 +996,7 @@ export function CustomerCrmEditor({
                     <TableBody>
                       {contacts.map((item) => (
                         <TableRow key={String(item.record.CODIGO)}>
-                          <TableCell data-label="Nome">{item.record.NOME}</TableCell>
+                          <TableCell data-label="Nome"><RecordLink reference={{ kind: "customer-contact", id: item.record.CODIGO, customerId: customerId }}>{item.record.NOME}</RecordLink></TableCell>
                           <TableCell data-label="E-mail" sx={{ overflowWrap: "anywhere" }}>
                             {item.record.EMAIL || "—"}
                           </TableCell>

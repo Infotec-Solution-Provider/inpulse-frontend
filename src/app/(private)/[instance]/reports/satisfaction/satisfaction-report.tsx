@@ -144,6 +144,11 @@ export default function SatisfactionReport() {
               searchHint="Cliente, contato, telefone ou operador"
               rows={data.analytical.map((row) => ({
                 key: row.chatId,
+                recordReferences: {
+                  0: row.customerName ? { kind: "customer", id: row.customerId } : { kind: "whatsapp-contact", id: row.contactId },
+                  1: { kind: "user", id: row.operatorId },
+                  2: { kind: "whatsapp-contact", id: row.contactId },
+                },
                 cells: [
                   row.customerName || row.contactName,
                   row.operatorName ?? row.operatorId,

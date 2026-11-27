@@ -63,6 +63,7 @@ export interface ReguaAnalysisReport extends Omit<ReguaSyntheticReport, "modoRel
   tipos: string[];
   rows: {
     operador: string;
+    operadorId?: number | null;
     tipoMetrics: Record<string, ReguaAnalysisMetrics>;
     totais: ReguaAnalysisMetrics & { aproveitamento: number | null; conversao: number | null };
   }[];

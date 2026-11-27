@@ -70,7 +70,7 @@ function PauseResults({
       reportDuration(row.exceededSeconds),
       statusLabels[row.status],
     ];
-    return { key: row.id, cells, search: [...cells, row.reasonId].join(" ") };
+    return { key: row.id, cells, recordReferences: { 0: { kind: "user" as const, id: row.operatorId } }, search: [...cells, row.reasonId].join(" ") };
   });
   return (
     <>
@@ -88,6 +88,7 @@ function PauseResults({
           ]}
           rows={result.byOperator.map((item) => ({
             key: item.operatorId,
+            recordReferences: { 0: { kind: "user", id: item.operatorId } },
             cells: [
               `${item.operator} · #${item.operatorId}`,
               item.count,

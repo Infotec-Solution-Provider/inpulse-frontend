@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import { Alert, Autocomplete, Button, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from "@mui/material";
 import { useContext, useEffect, useState } from "react";
 import type { Wallet, WalletChoices, WalletMember, WalletRule } from "@/lib/sdk-local/types/wallet.types";
@@ -80,7 +81,7 @@ export function WalletForm({ wallet, onClose }: { wallet?: Wallet; onClose: () =
         <div aria-live="polite">
           {previewError && <Alert severity="error">Não foi possível consultar os participantes.</Alert>}
           {members?.length === 0 && <Alert severity="warning">Carteira sem participantes ativos. As conversas aguardam até alguém entrar.</Alert>}
-          {members?.map(person => <p key={person.id}>{person.name} · {[...(person.manual ? ["seleção manual"] : []), ...person.matchedRules.map(i => `regra ${i}`)].join(", ")}</p>)}
+          {members?.map(person => <p key={person.id}><RecordLink reference={{ kind: "user", id: person.id }}>{person.name}</RecordLink> · {[...(person.manual ? ["seleção manual"] : []), ...person.matchedRules.map(i => `regra ${i}`)].join(", ")}</p>)}
         </div>
       </Stack>
     </DialogContent>

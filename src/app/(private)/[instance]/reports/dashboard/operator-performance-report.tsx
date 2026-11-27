@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import { IconButton, Tooltip as MuiTooltip } from "@mui/material";
@@ -914,7 +915,7 @@ export default function OperatorPerformanceReport({
                         </span>
                       </td>
                       <td className="px-3 py-2.5 font-medium text-slate-900 dark:text-slate-100">
-                        <div>{row.userName}</div>
+                        <div><RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink></div>
                         <div className="mt-0.5 text-[11px] font-normal text-slate-500">
                           {row.userType || "Operador"}
                         </div>

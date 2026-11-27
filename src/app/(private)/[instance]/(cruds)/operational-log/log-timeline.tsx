@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import {
   Alert, Button, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
 } from "@mui/material";
@@ -61,7 +62,7 @@ function EventSubject({ event, mode }: { event: LogEvent; mode: LogMode }) {
   const hasNamedCustomer = mode === "customer" && event.CLIENTE_NOME?.trim() && event.CLIENTE_CODIGO;
   return (
     <span className="ip-log-cell-lines">
-      <strong>{eventSubject(event, mode)}</strong>
+      <strong><RecordLink reference={{ kind: "customer", id: mode === "customer" ? event.CLIENTE_CODIGO : null }}>{eventSubject(event, mode)}</RecordLink></strong>
       {hasNamedCustomer && <span>Código {event.CLIENTE_CODIGO}</span>}
     </span>
   );
@@ -72,7 +73,7 @@ function EventOperator({ event }: { event: LogEvent }) {
   const login = event.LOGIN?.trim();
   return (
     <span className="ip-log-cell-lines">
-      <strong>{name}</strong>
+      <strong><RecordLink reference={{ kind: "user", id: event.OPERADOR }}>{name}</RecordLink></strong>
       {login && login !== name && <span>{login}</span>}
     </span>
   );

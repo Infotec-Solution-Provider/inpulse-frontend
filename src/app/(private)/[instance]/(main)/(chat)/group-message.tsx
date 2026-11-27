@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import { MessageMentionEntity, MessageReaction, WppMessageStatus } from "@/lib/sdk-local";
 import MessageMentionText from "@/lib/components/message-mention-text";
 import { Checkbox, ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
@@ -15,6 +16,7 @@ interface MessageProps {
   id: number | string;
   style: "received" | "sent" | "system";
   sentBy: string;
+  senderId?: number;
   groupFirst: boolean;
   text: string;
   type: string;
@@ -62,6 +64,7 @@ export default function GroupMessage({
   fileSize,
   groupFirst,
   sentBy,
+  senderId,
   quotedMessage,
   onQuote,
   isForwarded = false,
@@ -180,7 +183,7 @@ export default function GroupMessage({
             </div>
           )}
 
-          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold">{sentBy}</h2>}
+          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold"><RecordLink reference={{ kind: "user", id: senderId }}>{sentBy}</RecordLink></h2>}
           {isForwarded && (
             <div className="flex items-center gap-1.5 opacity-75">
               <UiIcon icon={Forward} scale="metadata" />

@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import axios from "axios";
 import { useCallback, useState } from "react";
@@ -116,7 +117,7 @@ export function MessagesPerOperatorReport({
                 search: `${row.userName} ${row.userId}`,
                 cells: [
                   <>
-                    {row.userName} <span className="text-xs text-slate-500">#{row.userId}</span>
+                    <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink> <span className="text-xs text-slate-500">#{row.userId}</span>
                   </>,
                   row.messagesCount,
                   row.sentMessagesCount,

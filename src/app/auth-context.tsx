@@ -8,6 +8,7 @@ import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { AuthContextProps, AuthSignForm } from "@/lib/types/auth-context.types";
 import { ProviderProps } from "@/lib/types/generic.types";
 import { User } from "@/lib/sdk-local";
+import { recordReturnPath } from "@/lib/record-links";
 import { authSession } from "@/lib/auth-session";
 import authService from "../lib/services/auth.service";
 import usersService from "../lib/services/users.service";
@@ -18,6 +19,11 @@ import {
 } from "@/lib/utils/push-notifications";
 
 import { activateSessionFrontendScope, clearSessionFrontendChoices } from "@/lib/frontend-selection";
+
+function postLoginPath(instance: string) {
+  const target = new URLSearchParams(window.location.search).get("record");
+  return recordReturnPath(target, instance) ?? `/${instance}${pushChatSearch()}`;
+}
 
 const LAST_TENANT_STORAGE_KEY = "@inpulse/last-tenant";
 const IMPERSONATION_STORAGE_KEY = "@inpulse/impersonation";
@@ -185,7 +191,7 @@ export default function AuthProvider({ children }: ProviderProps) {
         onInvalid: () => { if (tokenRef.current) clearLocalSession(true); },
       });
       applySession(session);
-      router.replace(`/${instance}${pushChatSearch()}`);
+      router.replace(postLoginPath(instance));
     } catch (err) {
       toast.error("Falha ao logar!\n" + sanitizeErrorMessage(err));
     }
@@ -248,7 +254,7 @@ export default function AuthProvider({ children }: ProviderProps) {
     }
 
     if (instanceRef.current === instance && tokenRef.current) {
-      if (isLoginPath) router.replace(`/${instance}${pushChatSearch()}`);
+      if (isLoginPath) router.replace(postLoginPath(instance));
       return;
     }
 
@@ -313,7 +319,7 @@ export default function AuthProvider({ children }: ProviderProps) {
         }
         await authSession.forceRefresh();
         if (isStaleBootstrap()) return;
-        if (isLoginPath) router.replace(`/${instance}`);
+        if (isLoginPath) router.replace(postLoginPath(instance));
         return;
       } catch (refreshError) {
         if (isStaleBootstrap()) return;
@@ -335,7 +341,7 @@ export default function AuthProvider({ children }: ProviderProps) {
             const legacyUser = await usersService.getUserById(sessionData.userId);
             if (isStaleBootstrap()) return;
             applySession({ token: legacyToken, user: legacyUser });
-            if (isLoginPath) router.replace(`/${instance}`);
+            if (isLoginPath) router.replace(postLoginPath(instance));
             return;
           } catch {
             tokenRef.current = null;
@@ -352,7 +358,11 @@ export default function AuthProvider({ children }: ProviderProps) {
           }
         }
         setStatus("anonymous");
-        if (requiresAuth) router.replace(`/${instance}/login${pushChatSearch()}`);
+        if (requiresAuth) {
+          const destination = recordReturnPath(pathname, instance);
+          const search = destination ? "?record=" + encodeURIComponent(destination) : pushChatSearch();
+          router.replace("/" + instance + "/login" + search);
+        }
       }
     };
 

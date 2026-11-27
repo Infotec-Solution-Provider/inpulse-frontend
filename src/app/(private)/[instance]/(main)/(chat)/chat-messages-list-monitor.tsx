@@ -104,6 +104,7 @@ export default function ChatMessagesListMonitor() {
               style={getInternalMessageStyle(m, user!.CODIGO)}
               groupFirst={groupFirst}
               sentBy={findUser ? findUser.NOME : "Desconhecido"}
+              senderId={m.from.startsWith("user:") ? findUser?.CODIGO : undefined}
               text={m.body}
               mentionEntities={m.mentionEntities}
               type={m.type}

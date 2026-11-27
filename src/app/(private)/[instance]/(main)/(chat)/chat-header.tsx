@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import AIPrototypeModal, { AIPrototypeMode } from "@/lib/components/ai-prototype-modal";
 import { AI_PRESENTATION_MODE } from "@/lib/ai-prototype/config";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
@@ -317,7 +318,7 @@ export default function ChatHeader({
   const hasMobileActions = menuActions.length > 0 || Boolean(viewOptions);
   const distinctCustomerName =
     customerName?.trim() &&
-    customerName.trim().toLocaleLowerCase() !== name.trim().toLocaleLowerCase();
+    (customerId || customerName.trim().toLocaleLowerCase() !== name.trim().toLocaleLowerCase());
   const actionIcon = (action: HeaderAction) =>
     action.icon ? (
       <UiIcon icon={action.icon} scale="toolbar" />
@@ -340,10 +341,12 @@ export default function ChatHeader({
             {name.trim().charAt(0).toLocaleUpperCase()}
           </Avatar>
           <div className="ip-attendance-identity">
-            <h2 title={name}>{name}</h2>
+            <h2 title={name}>{currentChat?.chatType === "wpp" ? (
+              <RecordLink reference={{ kind: "whatsapp-contact", id: currentChat.contact?.id }} adminOnly={currentChat.contact?.isOnlyAdmin} unavailable={Boolean(currentChat.contact?.isDeleted || currentChat.contact?.whatsappId?.endsWith("@g.us"))}>{name}</RecordLink>
+            ) : name}</h2>
             {distinctCustomerName && (
               <p className="ip-attendance-customer" title={customerName || undefined}>
-                {customerName}
+                <RecordLink reference={{ kind: "customer", id: customerId }}>{customerName}</RecordLink>
               </p>
             )}
             <div className="ip-attendance-contact-meta">

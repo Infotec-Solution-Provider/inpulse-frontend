@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { Tooltip } from "@mui/material";
 import { Headphones } from "lucide-react";
@@ -119,7 +120,7 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
   return (
     <div className="ip-telephony-identity min-w-0 space-y-0.5">
       <p className="ip-telephony-customer-name font-semibold" title={name}>
-        {name}
+        <RecordLink reference={{ kind: "customer", id: customer.id }}>{name}</RecordLink>
       </p>
       {identityContext && (
         <p
@@ -235,7 +236,7 @@ export default function TelephonyResults({
                     <EventInfo item={item} mode={mode} />
                   </td>
                   <td className="ip-telephony-metadata">
-                    {item.customer.operatorName || "Sem operador"}
+                    <RecordLink reference={{ kind: "user", id: item.customer.operatorId }}>{item.customer.operatorName || "Sem operador"}</RecordLink>
                   </td>
                   <td>
                     <Activity item={item} />
@@ -274,7 +275,7 @@ export default function TelephonyResults({
             <dl className="ip-telephony-metadata grid grid-cols-2 gap-3">
               <div>
                 <dt className="ip-muted">Operador do cliente</dt>
-                <dd className="mt-1 break-words">{item.customer.operatorName || "Sem operador"}</dd>
+                <dd className="mt-1 break-words"><RecordLink reference={{ kind: "user", id: item.customer.operatorId }}>{item.customer.operatorName || "Sem operador"}</RecordLink></dd>
               </div>
               <div>
                 <dt className="ip-muted">Previsão de recompra</dt>

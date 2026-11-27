@@ -1,3 +1,5 @@
+import RecordLink from "@/lib/components/record-link";
+import { Fragment } from "react";
 import { AuthContext } from "@/app/auth-context";
 import { Avatar, ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
 import { Check, Mail, Pin } from "lucide-react";
@@ -16,6 +18,10 @@ interface Tag {
 interface ChatsMenuItemProps {
   name: string;
   customer?: string;
+  contactId?: number;
+  contactAdminOnly?: boolean;
+  customerId?: number;
+  participants?: Array<{ id: number; name: string }>;
   avatar?: string;
   message: ReactNode;
   messageDate: Date | null;
@@ -35,6 +41,10 @@ export default function ChatsMenuItem({
   messageDate,
   tags,
   customer,
+  contactId,
+  contactAdminOnly,
+  customerId,
+  participants,
   isUnread,
   isOpen,
   onClick,
@@ -77,14 +87,14 @@ export default function ChatsMenuItem({
       data-selected={Boolean(isOpen)}
       data-unread={Boolean(isUnread)}
     >
-      <button
-        type="button"
-        className="attendance-conversation-open"
-        aria-current={isOpen ? "true" : undefined}
-        onClick={onClick}
-        data-testid="chat-menu-item"
-        data-clickable="true"
-      >
+      <div className="attendance-conversation-open" data-testid="chat-menu-item" data-clickable="true">
+        <button
+          type="button"
+          aria-current={isOpen ? "true" : undefined}
+          aria-label={"Abrir conversa com " + name}
+          className="attendance-conversation-hit-area"
+          onClick={onClick}
+        />
         <span className="attendance-conversation-avatar">
           <Avatar component="span" alt="" src={avatar || ""} sx={{ width: 40, height: 40 }}>
             {name.trim().charAt(0).toUpperCase()}
@@ -94,7 +104,9 @@ export default function ChatsMenuItem({
         <span className="attendance-conversation-copy">
           <span className="attendance-conversation-identity">
             <span className="attendance-conversation-name" title={name}>
-              {name}
+              {participants?.length ? participants.map(({ id, name: participant }, index) => (
+                <Fragment key={id}>{index > 0 && " e "}<RecordLink reference={{ kind: "user", id }}>{participant}</RecordLink></Fragment>
+              )) : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{name}</RecordLink>}
             </span>
             {isPinned && <UiIcon icon={Pin} scale="metadata" aria-label="Conversa fixada" />}
             {lastMessageDateText && (
@@ -107,9 +119,9 @@ export default function ChatsMenuItem({
               </time>
             )}
           </span>
-          {customer && customer !== name && (
+          {customer && (customerId || customer !== name) && (
             <span className="attendance-conversation-customer" title={customer}>
-              {customer}
+              <RecordLink reference={{ kind: "customer", id: customerId }}>{customer}</RecordLink>
             </span>
           )}
           <span className="attendance-conversation-preview font-emoji">{message}</span>
@@ -125,7 +137,7 @@ export default function ChatsMenuItem({
             <span className="attendance-conversation-mention">Você foi mencionado</span>
           )}
         </span>
-      </button>
+      </div>
       {(onTogglePin || onToggleUnread) && (
         <div className="attendance-conversation-more">
           <OperationalIconButton

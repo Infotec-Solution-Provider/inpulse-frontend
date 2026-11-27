@@ -164,15 +164,28 @@
   touch-action: manipulation;
   transition: background 120ms;
 }
+.attendance-conversation-open {
+  position: relative;
+}
+.attendance-conversation-hit-area {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.attendance-conversation-open > :not(button) {
+  pointer-events: none;
+}
+.attendance-conversation-open a {
+  position: relative;
+  pointer-events: auto;
+}
 .ip-ui .attendance-conversation-open:hover {
   background: var(--ip-surface-muted);
 }
 .ip-ui .attendance-conversation-open:active {
   background: var(--ip-pressed);
 }
-.ip-ui .attendance-conversation-open:focus-visible {
-  position: relative;
-  z-index: 1;
+.ip-ui .attendance-conversation-hit-area:focus-visible {
   outline-offset: -4px;
 }
 .ip-ui .attendance-conversation-item[data-selected="true"] {

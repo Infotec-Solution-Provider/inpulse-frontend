@@ -42,6 +42,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
     homologOnly: true,
+    category: "melhoria",
+    title: "Nomes clicáveis para abrir cadastros",
+    description:
+      "No Atendimento, na Monitoria, nas listas e nos relatórios do CRM, clique no nome sublinhado de um usuário, cliente ou contato para abrir o cadastro em outra aba. Os links respeitam o acesso do seu perfil.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
     title: "Variáveis do in.pulse nos templates do WhatsApp",

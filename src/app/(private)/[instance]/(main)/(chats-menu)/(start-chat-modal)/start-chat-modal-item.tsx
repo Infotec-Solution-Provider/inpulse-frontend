@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import { Customer, WppChatPriority, WppChatType, WppContact, WppMessage } from "@/lib/sdk-local";
 import { Formatter } from "@in.pulse-crm/utils";
 import { IconButton, Avatar, Tooltip, Chip, CircularProgress } from "@mui/material";
@@ -230,7 +231,7 @@ export default function StartChatModalItem({
             <div className="flex items-center gap-2">
               <PersonIcon className="text-indigo-500" sx={{ fontSize: 18 }} />
               <span className="truncate text-base font-bold text-gray-800 dark:text-white">
-                {contact.name}
+                <RecordLink reference={{ kind: "whatsapp-contact", id: contact.id }} adminOnly={contact.isOnlyAdmin} unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}>{contact.name}</RecordLink>
               </span>
               {!customer && (
                 <Chip
@@ -259,7 +260,7 @@ export default function StartChatModalItem({
               <div className="flex items-center gap-2">
                 <BusinessIcon className="text-green-500" sx={{ fontSize: 18 }} />
                 <span className="truncate text-sm font-semibold text-gray-800 dark:text-white">
-                  {customer.RAZAO}
+                  <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{customer.RAZAO}</RecordLink>
                 </span>
               </div>
               <div className="flex items-center gap-2">

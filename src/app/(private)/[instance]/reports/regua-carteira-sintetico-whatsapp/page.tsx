@@ -93,9 +93,10 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
               numeric: true,
             })),
           ]}
-          rows={operators.map(({ operador, totais }, index) => ({
+          rows={operators.map(({ operador, operadorId, totais }, index) => ({
             key: index,
             search: operador,
+            recordReferences: { 0: { kind: "user", id: operadorId } },
             cells: [
               operador,
               totais.quantidadeBase,
@@ -119,7 +120,7 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
             { label: "Tipo" },
             ...detailColumns.map((label) => ({ label, numeric: true })),
           ]}
-          rows={operators.flatMap(({ operador, tipoMetrics }, index) =>
+          rows={operators.flatMap(({ operador, operadorId, tipoMetrics }, index) =>
             data.tipos.flatMap((tipo) => {
               const item = tipoMetrics[tipo];
               return item
@@ -127,6 +128,7 @@ function result(data: ReguaReportData, onExport: () => void, exportDisabled: boo
                     {
                       key: index + ":" + tipo,
                       search: operador + " " + tipo,
+                      recordReferences: { 0: { kind: "user", id: operadorId } },
                       cells: [
                         operador,
                         tipo,

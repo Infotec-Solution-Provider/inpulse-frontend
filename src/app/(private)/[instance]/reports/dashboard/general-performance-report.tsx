@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { downloadReportCsv } from "@/lib/reports/filters";
 
@@ -800,7 +801,7 @@ export default function GeneralPerformanceReport({
                     >
                       <div>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {row.userName}
+                          <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {row.userSector || "Sem setor"}
@@ -847,7 +848,7 @@ export default function GeneralPerformanceReport({
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                              {row.userName}
+                              <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {row.userSector || "Sem setor"}

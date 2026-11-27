@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import {
   Alert, Autocomplete, Button, CircularProgress, MenuItem, Table, TableBody, TableCell,
@@ -273,7 +274,12 @@ export default function NewContactsView({ instance, active }: { instance: string
                 {result.rows.map((row) => (
                   <TableRow key={row.contactId} hover>
                     {columns.map((column) => (
-                      <TableCell key={column} data-label={CONTACT_COLUMNS[column]}>{contactValue(row, column)}</TableCell>
+                      <TableCell key={column} data-label={CONTACT_COLUMNS[column]}>{column === "contactName" ? <RecordLink reference={{ kind: "whatsapp-contact", id: row.contactId }}>{contactValue(row, column)}</RecordLink>
+                        : column === "customerId" ? <RecordLink reference={{ kind: "customer", id: row.customerId }}>{contactValue(row, column)}</RecordLink>
+                        : column === "firstResponderName" && row.firstReplyStatus !== "none" && row.firstReplyStatus !== "unidentified"
+                          ? <RecordLink reference={{ kind: "user", id: row.firstResponderId }}>{contactValue(row, column)}</RecordLink>
+                          : column === "ownerName" ? <RecordLink reference={{ kind: "user", id: row.ownerId }}>{contactValue(row, column)}</RecordLink>
+                          : contactValue(row, column)}</TableCell>
                     ))}
                   </TableRow>
                 ))}

@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -80,7 +81,7 @@ export default function ActiveUsersReportPage() {
               {report.users.map(user => (
                 <tr key={user.userId} className="border-t border-slate-200 dark:border-slate-700">
                   <td className="p-3">{user.userId}</td>
-                  <td className="p-3">{user.name ?? "Cadastro não encontrado"}</td>
+                  <td className="p-3"><RecordLink reference={{ kind: "user", id: user.userId }} unavailable={!user.name}>{user.name ?? "Cadastro não encontrado"}</RecordLink></td>
                   <td className="p-3">{user.whatsappCount.toLocaleString("pt-BR")}</td>
                   <td className="p-3">{user.internalCount.toLocaleString("pt-BR")}</td>
                   <td className="p-3">{user.messageCount.toLocaleString("pt-BR")}</td>

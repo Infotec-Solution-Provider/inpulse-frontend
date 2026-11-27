@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { useState } from "react";
 import { Alert, Button, Chip, MenuItem, Tab, Tabs, TextField } from "@mui/material";
@@ -122,14 +123,16 @@ function OperatorConnectionOverview({
     return {
       key: operator.operatorId,
       cells: [
-        <Button
-          key={operator.operatorId}
+        <span key={operator.operatorId} className="flex flex-wrap items-center gap-2">
+          <RecordLink reference={{ kind: "user", id: operator.operatorId }}>{label}</RecordLink>
+          <Button
           size="small"
           onClick={() => onDrillDown(operator.operatorId)}
           aria-label={`Ver segmentos de ${label}`}
         >
-          {label}
-        </Button>,
+            Ver segmentos
+          </Button>
+        </span>,
         reportDuration(operator.observedSeconds),
         ...counts,
       ],
@@ -363,6 +366,7 @@ function OperatorConnectionDetails({
       ];
       return {
         key: row.id,
+        recordReferences: { 0: { kind: "user" as const, id: row.operatorId } },
         cells: gaps ? gapFields.map((index) => cells[index]) : cells,
         sortValues: gaps ? gapFields.map((index) => values[index]) : values,
         search: cells.join(" "),

@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton,
@@ -141,7 +142,7 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
                   {call.scheduleId !== null && <div className="ip-muted text-xs">Agenda #{call.scheduleId}</div>}
                 </TableCell>
                 <TableCell>
-                  {call.operatorName || `Operador #${call.operatorId}`}
+                  <RecordLink reference={{ kind: "user", id: call.operatorId }}>{call.operatorName || `Operador #${call.operatorId}`}</RecordLink>
                   {call.extension && <div className="ip-muted text-xs">Ramal {call.extension}</div>}
                 </TableCell>
                 <TableCell>{callStatus(call)}</TableCell>

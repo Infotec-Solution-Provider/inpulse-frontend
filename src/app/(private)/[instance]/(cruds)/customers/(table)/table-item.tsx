@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { CustomerListRow } from "@/lib/sdk-local";
@@ -17,7 +18,8 @@ interface Props {
 
 function customerCell(customer: CustomerListRow, column: CustomerColumn) {
   switch (column) {
-    case "RAZAO": return <strong style={{ fontWeight: 500 }}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</strong>;
+    case "RAZAO": return <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</RecordLink></strong>;
+    case "FANTASIA": return customer.FANTASIA ? <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{customer.FANTASIA}</RecordLink> : "—";
     case "ATIVO": return customer.ATIVO === "SIM" ? "Ativo" : customer.ATIVO === "NAO" ? "Inativo" : "Não informada";
     case "PESSOA": return customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : "—";
     case "CPF_CNPJ": return customer.CPF_CNPJ ? formatCpfCnpj(customer.CPF_CNPJ) : "—";
@@ -44,7 +46,7 @@ export default function CustomersTableItem({
         if (column === "RAZAO" && compactIdentity) return (
           <TableCell key={column} className="ip-crud-customer-identity" data-label="Cliente" sx={{ width: "45%" }}>
             <div>
-              <strong style={{ fontWeight: 500 }}>{name}</strong>
+              <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{name}</RecordLink></strong>
               <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
                 #{customer.CODIGO}
                 {customer.CPF_CNPJ ? ` · ${formatCpfCnpj(customer.CPF_CNPJ)}` : ""}

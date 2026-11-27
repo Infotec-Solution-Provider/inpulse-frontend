@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { createPortal } from "react-dom";
@@ -592,7 +593,7 @@ export default function TelephoneAttendanceDrawer({
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="truncate font-medium">{contact.name}</p>
+                              <p className="truncate font-medium"><RecordLink reference={{ kind: "whatsapp-contact", id: contact.id }}>{contact.name}</RecordLink></p>
                               {isSelectedPhone ? (
                                 <Chip size="small" color="success" label="Telefone atual" />
                               ) : null}
@@ -640,7 +641,7 @@ export default function TelephoneAttendanceDrawer({
                         <p className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-300">
                           Razao social
                         </p>
-                        <p className="mt-1 font-medium">{detail.customer.RAZAO || "-"}</p>
+                        <p className="mt-1 font-medium"><RecordLink reference={{ kind: "customer", id: detail.customer.CODIGO }}>{detail.customer.RAZAO || "-"}</RecordLink></p>
                       </div>
                       <div className="rounded-xl bg-slate-100 px-3 py-2 dark:bg-slate-700/70">
                         <p className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-300">

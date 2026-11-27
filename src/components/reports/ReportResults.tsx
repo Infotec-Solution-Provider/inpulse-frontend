@@ -1,4 +1,6 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
+import type { RecordReference } from "@/lib/record-links";
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import {
@@ -40,6 +42,7 @@ export interface ResultColumn {
 export interface ResultRow {
   key: string | number;
   cells: ReactNode[];
+  recordReferences?: Partial<Record<number, RecordReference>>;
   sortValues?: (number | string | null)[];
   search: string;
 }
@@ -201,14 +204,15 @@ export function ReportResultTable({
               : filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
             ).map((row) => (
               <tr key={row.key}>
-                {row.cells.map((value, index) => (
-                  <td
-                    key={columns[index].label}
-                    className={columns[index].numeric ? "ip-report-number" : undefined}
-                  >
-                    {typeof value === "number" ? value.toLocaleString("pt-BR") : (value ?? "—")}
-                  </td>
-                ))}
+                {row.cells.map((value, index) => {
+                  const text = typeof value === "number" ? value.toLocaleString("pt-BR") : (value ?? "—");
+                  const reference = row.recordReferences?.[index];
+                  return (
+                    <td key={columns[index].label} className={columns[index].numeric ? "ip-report-number" : undefined}>
+                      {reference && value != null ? <RecordLink reference={reference}>{text}</RecordLink> : text}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
