@@ -203,3 +203,107 @@ test("switching official channels resets templates and targets the selected numb
   await expect(page.getByText("Perfil do canal 17")).toBeVisible();
   await expect(page.getByText("Perfil atualizado")).toHaveCount(0);
 });
+
+
+test("Meta costs show channel and company data separately and save monthly operator budgets", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T14:00:00Z"));
+  await page.addInitScript(() => {
+    sessionStorage.setItem("@test/parameters", JSON.stringify({ feature_meta_management_enabled: "true" }));
+  });
+  await page.route(path + "/channels", (route) => route.fulfill({
+    json: { channels: [{ clientId: 7, name: "Atendimento", phone: "+55 11 0000-8400" }] },
+  }));
+  await page.route(path + "/channels/7/templates", (route) => route.fulfill({ json: { templates: [], nextCursor: null } }));
+  const operator = { operatorId: 16, name: "Ana Souza", active: true, paidMessages: 4, spentCents: 450, unpricedMessages: 1 };
+  let budgetCents: number | null = null;
+  let reportRequests = 0;
+  let companyRequests = 0;
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/channels/7/costs", (route) => {
+    reportRequests += 1;
+    const month = new URL(route.request().url()).searchParams.get("month");
+    return route.fulfill({ json: {
+      month,
+      timeZone: "America/Sao_Paulo",
+      report: month === "2026-11"
+        ? { currency: "USD", totalVolume: 7, totalCost: 1.25, buckets: [
+          { category: "UTILITY", pricingType: "REGULAR", cost: 1.25, volume: 7 },
+        ] }
+        : null,
+    } });
+  });
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/costs", (route) => {
+    companyRequests += 1;
+    const month = new URL(route.request().url()).searchParams.get("month");
+    return route.fulfill({ json: {
+      month,
+      timeZone: "America/Sao_Paulo",
+      estimate: {
+        status: month === "2026-11" ? "available" : "unavailable",
+        reason: month === "2026-11" ? null : "Recibos temporariamente indisponíveis.",
+        currency: "BRL",
+        totalCents: 500,
+        observedMessages: 7,
+        pricedMessages: 4,
+        channelCount: 1,
+        unpricedMessages: 1,
+        unclassifiedMessages: 0,
+        withoutOperatorCents: 50,
+        withoutOperatorMessages: 2,
+        rows: [{ category: "UTILITY", paidMessages: 5, freeMessages: 2, estimateCents: 500 }],
+      },
+      operators: [{ ...operator, budgetCents }],
+    } });
+  });
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/budgets/16", (route) => {
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().headers().authorization).toBe("Bearer fixture-token");
+    expect(new URL(route.request().url()).searchParams.get("month")).toBe("2026-11");
+    budgetCents = route.request().postDataJSON().budgetCents;
+    return route.fulfill({ json: { budgetCents } });
+  });
+
+  await page.goto(fixture);
+  await expect(page.getByText("Nenhum template encontrado.")).toBeVisible();
+  expect(reportRequests).toBe(0);
+  expect(companyRequests).toBe(0);
+  await page.getByRole("tab", { name: "Custos e orçamentos" }).click();
+
+  const officialTable = page.getByRole("table", { name: "Custos informados pela Meta por categoria" });
+  const estimateTable = page.getByRole("table", { name: "Estimativa por categoria" });
+  await expect(officialTable.getByRole("row", { name: /Utilidade/ })).toContainText(/US\$\s*1,25/);
+  await expect(estimateTable.getByRole("row", { name: /Utilidade/ })).toContainText(/R\$\s*5,00/);
+  await expect(page.getByText(/Sem operador identificado: 2 mensagens/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Adicionar orçamento", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Operador" }).fill("Ana");
+  await page.getByRole("option", { name: /Ana Souza/ }).click();
+  await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("21474836,48");
+  await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Informe um valor de até");
+  expect(budgetCents).toBeNull();
+  await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("4,00");
+  await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
+  const operatorRow = page.getByRole("table", { name: "Orçamentos mensais por operador" }).getByRole("row", { name: /Ana Souza/ });
+  await expect(operatorRow).toContainText("Orçamento ultrapassado");
+  await expect(operatorRow).toContainText("Saldo parcial");
+  expect(budgetCents).toBe(400);
+
+  await operatorRow.getByRole("button", { name: "Editar orçamento de Ana Souza" }).click();
+  await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("0");
+  await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
+  await expect(operatorRow.getByText(/^R\$\s*0,00$/)).toBeVisible();
+  expect(budgetCents).toBe(0);
+
+  await operatorRow.getByRole("button", { name: "Remover orçamento de Ana Souza" }).click();
+  await dialog.getByRole("button", { name: "Remover orçamento" }).click();
+  await expect(operatorRow.getByText("Sem orçamento")).toBeVisible();
+  expect(budgetCents).toBeNull();
+
+  await page.getByLabel("Mês de referência").fill("2026-10");
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByText("O relatório da Meta está indisponível para este canal.")).toBeVisible();
+  await expect(page.getByText("Recibos temporariamente indisponíveis.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar orçamento", exact: true })).toBeEnabled();
+  await expect(operatorRow).not.toContainText(/R\$\s*4,50/);
+});

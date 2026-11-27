@@ -7,6 +7,54 @@ export interface MetaChannel {
   phone: string | null;
 }
 
+export interface MetaCostEstimateRow {
+  category: string;
+  paidMessages: number;
+  freeMessages: number;
+  estimateCents: number;
+}
+
+export interface MetaOperatorBudget {
+  operatorId: number;
+  name: string;
+  active: boolean;
+  budgetCents: number | null;
+  spentCents: number;
+  paidMessages: number;
+  unpricedMessages: number;
+}
+
+export interface MetaCosts {
+  month: string;
+  timeZone: string;
+  estimate: {
+    currency: "BRL";
+    status: "available" | "unavailable";
+    reason: string | null;
+    observedMessages: number;
+    pricedMessages: number;
+    channelCount: number;
+    totalCents: number;
+    unpricedMessages: number;
+    unclassifiedMessages: number;
+    withoutOperatorCents: number;
+    withoutOperatorMessages: number;
+    rows: MetaCostEstimateRow[];
+  };
+  operators: MetaOperatorBudget[];
+}
+
+export interface MetaChannelCosts {
+  month: string;
+  timeZone: string;
+  report: {
+    currency: string | null;
+    totalCost: number | null;
+    totalVolume: number;
+    buckets: { category: string; pricingType: string; cost: number | null; volume: number }[];
+  } | null;
+}
+
 export interface MetaNumber extends MetaChannel {
   verifiedName: string | null;
   status: string | null;
@@ -61,6 +109,31 @@ function mutationConfig(token: string, signal: AbortSignal) {
 }
 
 export const metaManagementService = {
+  async getCosts(month: string, signal: AbortSignal) {
+    const { data } = await client.ax.get<MetaCosts>(`${base}/costs`, { params: { month }, signal });
+    return data;
+  },
+  async getChannelCosts(clientId: number, month: string, signal: AbortSignal) {
+    const { data } = await client.ax.get<MetaChannelCosts>(
+      `${channelPath(clientId)}/costs`,
+      { params: { month }, signal },
+    );
+    return data;
+  },
+  async setOperatorBudget(
+    operatorId: number,
+    month: string,
+    budgetCents: number | null,
+    token: string,
+    signal: AbortSignal,
+  ) {
+    const { data } = await client.ax.put<{ budgetCents: number | null }>(
+      `${base}/budgets/${operatorId}`,
+      { budgetCents },
+      { ...mutationConfig(token, signal), params: { month } },
+    );
+    return data;
+  },
   async listChannels(signal: AbortSignal) {
     const { data } = await client.ax.get<{ channels: MetaChannel[] }>(`${base}/channels`, { signal });
     return data.channels;
