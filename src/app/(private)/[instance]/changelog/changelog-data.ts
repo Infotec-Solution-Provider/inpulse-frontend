@@ -11,6 +11,13 @@ export interface ChangelogEntry {
 // Datas em ordem decrescente (AAAA-MM-DD). Use a data de publicação quando conhecida.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-11-27",
+    category: "melhoria",
+    title: "Escolha de telefone e retorno na fila de ligações",
+    description:
+      "No atendimento telefônico, operadores podem escolher para qual número da ficha do cliente ligar. Ao finalizar com o resultado Rediscar, o mesmo cliente volta como próximo agendamento do operador.",
+  },
+  {
     date: "2026-11-24",
     category: "correcao",
     title: "Gravação e reprodução de áudios no WhatsApp",

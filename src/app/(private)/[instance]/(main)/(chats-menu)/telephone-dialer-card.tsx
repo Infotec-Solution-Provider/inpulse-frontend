@@ -31,9 +31,11 @@ export default function TelephoneDialerCard() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedPhone, setSelectedPhone] = useState("");
   const [isStartingDial, setIsStartingDial] = useState(false);
+  const [finishedCallStartedAt, setFinishedCallStartedAt] = useState<string | null>(null);
 
   const nextAppointment = useMemo(() => queue[0] ?? null, [queue]);
-  const matchesCall = nextAppointment?.id === phone.state.scheduleId;
+  const matchesCall = nextAppointment?.id === phone.state.scheduleId &&
+    (!phone.state.startedAt || phone.state.startedAt !== finishedCallStartedAt);
   const isDialing = matchesCall && phone.busy;
   const startedAt = matchesCall ? phone.state.startedAt : null;
   const callStatusLabel = matchesCall ? callPhaseLabels[phone.state.phase] : "Não iniciado";
@@ -124,7 +126,7 @@ export default function TelephoneDialerCard() {
   };
 
   const handleStartDial = async () => {
-    if (!nextAppointment) return;
+    if (!nextAppointment?.phone) return;
 
     if (!token) {
       toast.error("Sessao invalida para iniciar atendimento.");
@@ -165,13 +167,15 @@ export default function TelephoneDialerCard() {
           scheduleDate,
           startedAt: startedAt || undefined,
           finishedAt: (matchesCall && phone.state.endedAt) || finishedAt,
-          dialedPhone: selectedPhone || nextAppointment.phone,
+          dialedPhone: (matchesCall && phone.state.number) || selectedPhone || nextAppointment.phone,
           ...extensions,
         };
       if (pause) await pause.runtime.finishLegacySchedule(nextAppointment.id, payload, operationId);
       else await customersService.finishTelephonySchedule(nextAppointment.id, { ...payload, operationId }, { instance, token });
       if (!live.current || authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
         return;
+      if (matchesCall) setFinishedCallStartedAt(phone.state.startedAt);
+      setSelectedPhone("");
       setIsDrawerOpen(false);
       await reloadQueue();
       toast.success("Atendimento telefonico finalizado com sucesso.");
@@ -210,6 +214,8 @@ export default function TelephoneDialerCard() {
           if (!live.current || authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
             throw new Error("A sessão mudou. Releia a fila.");
           if (response.data.status === "applied") {
+            if (matchesCall) setFinishedCallStartedAt(phone.state.startedAt);
+            setSelectedPhone("");
             setIsDrawerOpen(false);
             await reloadQueue();
             toast.success("Finalização confirmada. A fila foi atualizada.");
@@ -299,7 +305,7 @@ export default function TelephoneDialerCard() {
         appointment={nextAppointment}
         isDialing={isDialing || isStartingDial}
         callStatusLabel={callStatusLabel}
-        canStartCall={phone.state.connection === "ready" && !phone.busy && !isStartingDial}
+        canStartCall={Boolean(nextAppointment.phone) && phone.state.connection === "ready" && !phone.busy && !isStartingDial}
         canFinish={!phone.busy && !isStartingDial}
         dialedPhone={selectedPhone || nextAppointment.phone}
         onClose={() => setIsDrawerOpen(false)}
