@@ -1,10 +1,11 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { recordReturnPath } from "@/lib/record-links";
-import { frontendNavigationPath, frontendBasePath, frontendVersionHref } from "@/lib/frontend-versions";
+import { frontendNavigationPath, frontendBasePath, frontendVersionHref, newFrontendAvailable } from "@/lib/frontend-versions";
 import {
   activateFrontendScope, frontendChoiceFromHash, getFrontendChoiceStorage,
   parseFrontendChoice, resolveFrontendVersion, type FrontendVersion,
@@ -16,16 +17,17 @@ export function useFrontendSelection() { return useContext(FrontendSelectionCont
 export default function FrontendSessionGate({ children }: { children: ReactNode }) {
   const { instance, user, status } = useAuthContext();
   const { loaded, parameters } = useWhatsappContext();
+  const pathname = usePathname();
+  const record = recordReturnPath(frontendNavigationPath(pathname), instance);
   const currentVersion: FrontendVersion = frontendBasePath === "/nova" ? "new" : "legacy";
   const scope = user && instance ? `${encodeURIComponent(instance)}:${user.CODIGO}` : "";
   const switchEnabled = parameters.feature_frontend_switch_enabled === "true";
-  const newAvailable = currentVersion === "new" || process.env.NEXT_PUBLIC_NEW_FRONTEND_ENABLED === "true";
-  const [selection, setSelection] = useState<{ scope: string; version: FrontendVersion } | null>(null);
+  const [selection, setSelection] = useState<{ scope: string; version: FrontendVersion; record: string | null } | null>(null);
   const admittedScope = useRef("");
 
   useEffect(() => {
     if (!loaded || status !== "authenticated" || !user || !scope) return;
-    const requested = frontendChoiceFromHash(window.location.hash);
+    const requested = record ? null : frontendChoiceFromHash(window.location.hash);
     let saved: FrontendVersion | null = null;
     const storage = getFrontendChoiceStorage();
     try {
@@ -41,13 +43,15 @@ export default function FrontendSessionGate({ children }: { children: ReactNode 
     if (window.location.hash.startsWith("#frontend-choice=")) {
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
     }
-    const version = resolveFrontendVersion(parameters, switchEnabled ? requested ?? saved : null);
+    // Registration pages use the modern deployment whenever it is served by this origin.
+    const version = record && newFrontendAvailable
+      ? "new"
+      : resolveFrontendVersion(parameters, switchEnabled ? requested ?? saved : null);
     if (version === currentVersion) admittedScope.current = scope;
-    setSelection({ scope, version });
-    if (version !== currentVersion && (version !== "new" || newAvailable)) {
+    setSelection({ scope, version, record });
+    if (version !== currentVersion && (version !== "new" || newFrontendAvailable)) {
       // Full document navigation preserves registered beforeunload/call guards.
       const tenant = "/" + encodeURIComponent(instance);
-      const record = recordReturnPath(frontendNavigationPath(window.location.pathname), instance);
       const href = frontendVersionHref(instance, version) + (record ? record.slice(tenant.length) : "");
       if (admittedScope.current === scope) {
         // The CRM leave guard captures document links, preserving dirty/reconciling
@@ -61,18 +65,18 @@ export default function FrontendSessionGate({ children }: { children: ReactNode 
         link.remove();
       } else window.location.replace(href);
     }
-  }, [currentVersion, instance, loaded, newAvailable, parameters.feature_new_frontend_enabled, scope, status, switchEnabled, user?.CODIGO]);
+  }, [currentVersion, instance, loaded, record, parameters.feature_new_frontend_enabled, scope, status, switchEnabled, user?.CODIGO]);
 
-  const ready = loaded && status === "authenticated" && selection?.scope === scope;
+  const ready = loaded && status === "authenticated" && selection?.scope === scope && selection.record === record;
   const selectedVersion = selection?.scope === scope ? selection.version : null;
   if (!ready || (selectedVersion !== currentVersion && admittedScope.current !== scope)) {
     return <div role="status" className="flex h-full items-center justify-center p-6 text-center text-sm">
-      {ready && selectedVersion === "new" && !newAvailable
+      {ready && selectedVersion === "new" && !newFrontendAvailable
         ? "A nova interface ainda não está disponível neste ambiente. Contate o administrador."
         : "Carregando interface..."}
     </div>;
   }
-  return <FrontendSelectionContext.Provider value={{ canSwitch: switchEnabled && newAvailable }}>
+  return <FrontendSelectionContext.Provider value={{ canSwitch: switchEnabled && newFrontendAvailable }}>
     {children}
   </FrontendSelectionContext.Provider>;
 }

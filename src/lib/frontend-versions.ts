@@ -6,6 +6,13 @@ export function frontendVersionHref(instance: string, version: "legacy" | "new")
 
 export const frontendBasePath = process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH || "";
 
+export const newFrontendAvailable = frontendBasePath === "/nova" ||
+  process.env.NEXT_PUBLIC_NEW_FRONTEND_ENABLED === "true";
+
+export function frontendRecordHref(path: string): string {
+  return newFrontendAvailable ? "/nova" + path : path;
+}
+
 export function frontendAssetPath(path: string): string {
   return `${frontendBasePath}${path}`;
 }

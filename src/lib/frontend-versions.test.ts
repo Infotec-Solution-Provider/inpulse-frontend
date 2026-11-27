@@ -29,6 +29,19 @@ describe("voluntary frontend transition", () => {
     expect(frontendVersionHref("exatron", "legacy")).toBe("/exatron");
     expect(frontendVersionHref("//outside.example?token=secret", "legacy")).toBe("/%2F%2Foutside.example%3Ftoken%3Dsecret");
   });
+  it.each([
+    ["", "false", "/exatron/users/42"],
+    ["", "true", "/nova/exatron/users/42"],
+    ["/nova", "false", "/nova/exatron/users/42"],
+  ])("points record links at the modern deployment for base %s and proxy %s",
+    async (basePath, proxy, expected) => {
+      vi.stubEnv("NEXT_PUBLIC_FRONTEND_BASE_PATH", basePath);
+      vi.stubEnv("NEXT_PUBLIC_NEW_FRONTEND_ENABLED", proxy);
+      const { frontendRecordHref } = await import("./frontend-versions");
+      expect(frontendRecordHref("/exatron/users/42")).toBe(expected);
+    },
+  );
+
   it("keeps manifest assets and guarded SPA navigation in their application", async () => {
     vi.stubEnv("NEXT_PUBLIC_FRONTEND_BASE_PATH", "/nova");
     const { frontendAssetPath, frontendNavigationPath } = await import("./frontend-versions");

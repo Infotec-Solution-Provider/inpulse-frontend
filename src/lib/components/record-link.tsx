@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
-import { frontendAssetPath, frontendBasePath } from "@/lib/frontend-versions";
+import { frontendRecordHref } from "@/lib/frontend-versions";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
 import { recordPath, type RecordReference } from "@/lib/record-links";
 
@@ -28,11 +28,10 @@ export default function RecordLink({ reference, children, unavailable = false, a
   const fullCustomer = role === "ADMIN" && isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
   const path = recordPath(instance, reference, fullCustomer);
   if (!path) return <>{children}</>;
-  const version = frontendBasePath === "/nova" ? "new" : "legacy";
   return (
     <a
       className="underline decoration-current underline-offset-2 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-      href={frontendAssetPath(path) + "#frontend-choice=" + version}
+      href={frontendRecordHref(path)}
       target="_blank"
       rel="noopener noreferrer"
       onClick={(event) => event.stopPropagation()}

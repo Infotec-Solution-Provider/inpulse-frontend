@@ -167,8 +167,10 @@ for (const next of [false, true]) test("links de cadastro mantêm a conversa abe
   const [popup] = await Promise.all([page.waitForEvent("popup"), record.press("Enter")]);
   await expect(popup.getByRole("heading", { name: "Cadastro do contato" })).toBeVisible();
   await expect(popup.getByText("5511999999999", { exact: true })).toBeVisible();
-  expect(new URL(popup.url()).pathname).toBe(prefix + "/odim/contacts/149");
+  expect(new URL(popup.url()).pathname).toBe("/nova/odim/contacts/149");
+  expect(new URL(popup.url()).hash).toBe("");
   await popup.reload();
+  await expect(popup).toHaveURL(/\/nova\/odim\/contacts\/149$/);
   await expect(popup.getByText("Contato sintético", { exact: true })).toBeVisible();
   await popup.close();
   await expect(draft).toHaveValue("Rascunho preservado");
@@ -185,11 +187,13 @@ test("cadastros diretos respeitam o perfil e a disponibilidade do contato", asyn
   await expect(page.getByText("Cadastro indisponível para este perfil ou empresa.")).toBeVisible();
 });
 
-test("redirecionamento entre interfaces mantém o registro aberto", async ({ page }) => {
+test("cadastro direto abre na interface nova apesar da preferência pela anterior", async ({ page }) => {
   await fixtures(page, { feature_new_frontend_enabled: "false" });
-  await page.goto("/nova/odim/users/23");
-  await expect(page).toHaveURL(/127\.0\.0\.1:13011\/odim\/users\/23$/);
-  await expect(page.getByText("Operador sintético", { exact: true }).first()).toBeVisible();
+  await page.goto("/odim/users/23#frontend-choice=legacy");
+  await expect(page).toHaveURL(/127\.0\.0\.1:13011\/nova\/odim\/users\/23$/);
+  await expect(page.getByRole("heading", { name: "Cadastro do usuário" })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/nova\/odim\/users\/23$/);
 });
 
 test("cliente e contato do CRM mantêm o vínculo mesmo com códigos compartilhados", async ({ page }) => {

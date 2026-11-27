@@ -66,7 +66,7 @@ describe("users table API and authorization contract", () => {
     const enabled = renderToStaticMarkup(<UsersTable />);
     expect(renderToStaticMarkup(<UsersPage />)).toContain("Novo usuário");
     expect(enabled).toContain('aria-label="Editar Maria"');
-    expect(enabled).toContain('href="/homolog/users/42#frontend-choice=legacy"');
+    expect(enabled).toContain('href="/homolog/users/42"');
     expect(enabled).toContain('target="_blank"');
     expect(enabled).toContain('aria-label="Configurar SIP de Maria"');
     expect(enabled).toContain('aria-label="Entrar como Maria"');
