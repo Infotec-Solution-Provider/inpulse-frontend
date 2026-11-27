@@ -61,7 +61,7 @@ test("ambiguous applied save never retries and remains blocked across tabs until
   await page.getByRole("button", { name: "Descer Segmento 0001", exact: true }).click();
   await page.evaluate(() => (window as any).crmHarness.fault("unknown"));
   await page.getByRole("button", { name: "Salvar prioridades", exact: true }).click();
-  await page.getByRole("tab", { name: "Estados", exact: true }).click();
+  await page.getByRole("tab", { name: "Localidades", exact: true }).click();
   await page.getByRole("tab", { name: "Segmentos", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Salvar prioridades", exact: true }),
@@ -136,7 +136,8 @@ test("mobile controls, city scopes and mode save remain usable without horizonta
   await page.goto(url);
   await page.getByRole("button", { name: "Descer Segmento 0001", exact: true }).tap();
   await expect(list(page).getByRole("listitem").first()).toContainText("Segmento 0002");
-  await page.getByRole("tab", { name: "Cidades", exact: true }).click();
+  await page.getByRole("tab", { name: "Localidades", exact: true }).click();
+  await page.getByRole("button", { name: "Ordem anterior das cidades" }).click();
   await page.getByLabel("Lista de cidades").click();
   await page.getByRole("option", { name: "SP — São Paulo" }).click();
   await expect(page.getByText("600 itens", { exact: false })).toBeVisible();

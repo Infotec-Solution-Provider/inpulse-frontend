@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Prioridade de ligações por localidades",
+    description:
+      "Administradores podem organizar estados e municípios em Campanhas → Ordenação → Localidades. Escolha municípios do IBGE, defina a ordem por estado ou nacional e compare os pesos da fila antes de ativar.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     category: "correcao",
     title: "Retomada das sessões ao mudar o recebimento do WhatsApp",

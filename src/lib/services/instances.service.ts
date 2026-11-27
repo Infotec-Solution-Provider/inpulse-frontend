@@ -4,10 +4,19 @@ export interface GeoStateOption {
   code: string;
   name: string;
 }
+export interface GeoMunicipality {
+  id: number;
+  name: string;
+  uf: string;
+}
 
 const NEXT_PUBLIC_INSTANCES_URL = process.env.NEXT_PUBLIC_INSTANCES_URL || "http://localhost:8000";
 
 class FrontendInstancesService extends InstancesClient {
+  public async getMunicipalities() {
+    const response = await this.ax.get<{ data: GeoMunicipality[] }>("/api/instances/geo/municipalities");
+    return response.data.data;
+  }
   public async getStates() {
     const response = await this.ax.get<{
       message: string;

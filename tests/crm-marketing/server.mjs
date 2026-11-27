@@ -7,9 +7,10 @@ const require = createRequire(import.meta.url),
   doubles = "/tests/crm-marketing/doubles.ts";
 const stubs = {
   navigation: `export {usePathname,useSearchParams} from '/tests/monitor/navigation-doubles.tsx';import {navigate} from '/tests/monitor/navigation-doubles.tsx';export function useRouter(){return {push:navigate,replace:navigate}};`,
-  auth: `export { useAuthContext } from '${doubles}'`,
+  auth: `export { AuthContext, useAuthContext } from '${doubles}'`,
   client: `export { MarketingClient as default } from '${doubles}'`,
   generation: `export { GenerationClient as default } from '${doubles}'`,
+  instances: `export { geoClient as default } from '${doubles}'`,
   link: "export {TestLink as default} from '/tests/monitor/navigation-doubles.tsx';",
 };
 const server = await createServer({
@@ -29,6 +30,7 @@ const server = await createServer({
         if (source.endsWith("/auth-context")) return "\0crm:auth";
         if (source.endsWith("/crm-marketing.client")) return "\0crm:client";
         if (source.endsWith("/crm-campaign-generation.client")) return "\0crm:generation";
+        if (source.endsWith("/services/instances.service")) return "\0crm:instances";
         if (source === "next/navigation") return "\0crm:navigation";
         if (source === "next/link") return "\0crm:link";
       },

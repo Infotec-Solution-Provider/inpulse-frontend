@@ -25,6 +25,8 @@ import type {
   CrmSelectionPreview,
   CrmOrdering,
   CrmOrderingSnapshot,
+  LocalityOrdering,
+  LocalityOrderingCommand,
   CrmOrderCriterion,
   CrmMarketingValue,
   CrmCampaignMember,
@@ -280,6 +282,12 @@ export default class CrmMarketingClient {
   }
   async ordering() {
     return (await this.ax.get<CrmOrdering>(`${this.root}/ordering`)).data;
+  }
+  async localityOrdering(command?: LocalityOrderingCommand) {
+    const path = `${this.root}/ordering/localities`;
+    return (command
+      ? await this.ax.post<LocalityOrdering>(path, command)
+      : await this.ax.get<LocalityOrdering>(path)).data;
   }
   async saveOrdering(
     criteria: CrmOrderCriterion[],
