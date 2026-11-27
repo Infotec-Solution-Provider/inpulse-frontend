@@ -4,24 +4,26 @@ import { IconButton } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
 import { useContext } from "react";
 import { AppContext } from "../app-context";
+import { usePairingNotifications } from "@/lib/hooks/use-pairing-notifications";
 
-interface QRModalProps {
-  qr: string;
-  phone: string;
-}
-
-export default function QRModal({ qr, phone }: QRModalProps) {
+export default function QRModal({ channel }: { channel: string }) {
   const { closeModal } = useContext(AppContext);
+  const qr = usePairingNotifications().qrFor(channel);
 
   return (
-    <div className="flex h-max w-max flex-col items-center gap-2 rounded-md bg-slate-400 px-6 py-4 text-slate-800">
+    <section aria-labelledby="pairing-qr-title" className="flex w-[min(480px,90vw)] flex-col items-center gap-2 rounded-md bg-[var(--ip-surface)] p-4 text-[var(--ip-text)]">
       <div className="flex w-full items-center justify-between">
-        <h1 className="text-lg font-semibold"> QrCode: {phone} </h1>
-        <IconButton onClick={closeModal}>
+        <h2 id="pairing-qr-title" className="text-lg font-semibold">Parear WhatsApp</h2>
+        <IconButton aria-label="Fechar" onClick={closeModal}>
           <CloseIcon sx={{ pointerEvents: "none" }} />
         </IconButton>
       </div>
-      <QRCodeSVG value={qr} height={480} width={480} />
-    </div>
+      <p>{channel}</p>
+      {qr ? (
+        <QRCodeSVG value={qr} marginSize={4} role="img" aria-label="QR de pareamento" className="h-auto w-full" />
+      ) : (
+        <p role="status">Este código não está mais disponível.</p>
+      )}
+    </section>
   );
 }

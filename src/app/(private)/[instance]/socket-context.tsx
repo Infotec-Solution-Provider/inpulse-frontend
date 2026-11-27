@@ -2,7 +2,7 @@
 import { SocketClient, SocketEventType } from "@/lib/sdk-local";
 import { ReactNode, createContext, useContext, useEffect, useRef } from "react";
 import { AuthContext } from "../../auth-context";
-import { AppContext } from "./app-context";
+import { PairingNotificationsProvider } from "@/lib/hooks/use-pairing-notifications";
 import { toast } from "react-toastify";
 import useSocketActivity, { type WebSocketStatus } from "@/lib/hooks/use-socket-activity";
 
@@ -22,7 +22,6 @@ export const SocketContext = createContext({} as ISocketContext);
 
 export default function SocketProvider({ children }: SocketProviderProps) {
   const { token, user, instance } = useContext(AuthContext);
-  const { openModal, closeModal } = useContext(AppContext);
 
   const socket = useRef(new SocketClient(SOCKET_URL));
   const activity = useSocketActivity(socket.current, JSON.stringify([instance, user?.CODIGO, !!token]), !!token);
@@ -43,16 +42,6 @@ export default function SocketProvider({ children }: SocketProviderProps) {
   useEffect(() => {
     const socketClient = socket.current;
     const unsubscribers: Array<() => void> = [];
-
-    unsubscribers.push(
-      socketClient.subscribe(
-        SocketEventType.WwebjsQr,
-        async ({ qr, phone }: { qr: string; phone: string }) => {
-          const { default: QRModal } = await import("./(main)/qr-modal");
-          openModal(<QRModal qr={qr} phone={phone} />);
-        },
-      ),
-    );
 
     unsubscribers.push(
       socketClient.subscribe(
@@ -86,7 +75,7 @@ export default function SocketProvider({ children }: SocketProviderProps) {
     return () => {
       for (const unsubscribe of unsubscribers) unsubscribe();
     };
-  }, [socket, closeModal, openModal]);
+  }, []);
 
   return (
     <SocketContext.Provider
@@ -95,7 +84,13 @@ export default function SocketProvider({ children }: SocketProviderProps) {
         ...activity,
       }}
     >
-      {children}
+      <PairingNotificationsProvider
+        key={JSON.stringify([instance, user?.CODIGO, user?.SETOR, user?.NIVEL, !!token])}
+        socket={socket.current}
+        enabled={!!token && user?.NIVEL === "ADMIN"}
+      >
+        {children}
+      </PairingNotificationsProvider>
     </SocketContext.Provider>
   );
 }
