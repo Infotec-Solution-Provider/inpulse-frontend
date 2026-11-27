@@ -3,10 +3,10 @@ const screens: Record<string, string> = {
   "tools/mass-messages": "Disparos",
   "reports/metrics": "Métricas",
   "reports/metrics/new": "Nova métrica",
-  "reports/dashboards": "Dashboards",
+  "reports/dashboards": "Painéis personalizados",
   "reports/dashboards/1": "Painel demonstrativo",
-  "reports/generated": "Relatórios gerados",
-  "reports/report-generator": "Gerador de relatórios",
+  "reports/generated": "Relatórios personalizados",
+  "reports/report-generator": "Consultas SQL",
   contacts: "Contatos",
   "ready-messages": "Mensagens prontas",
   "internal-groups": "Grupos internos",
@@ -52,7 +52,9 @@ for (const [width, height] of [
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           route,
         ).toBe(true);
-        await expect(page.locator(".ip-crud-page").first()).toHaveCSS("font-family", /Inter/);
+        await expect(
+          page.getByRole("main").getByRole("heading", { name: screens[route], exact: true }),
+        ).toHaveCSS("font-family", /Inter/);
       }
       expect(errors).toEqual([]);
     });
@@ -121,6 +123,34 @@ test("failed message save preserves draft and can be cancelled", async ({ page }
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(page.getByLabel("Título", { exact: true })).toHaveCount(0);
 });
+
+test("ready-message attachment and submit stay reachable on a short screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 460 });
+  await open(page);
+  await page.getByRole("button", { name: "Nova mensagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Cadastrar nova mensagem rápida" });
+  await dialog.getByLabel("Título", { exact: true }).fill("Modelo de retorno");
+  await dialog.getByLabel("Texto da mensagem", { exact: true }).fill("Olá, esse é seu retorno.");
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "documento-de-atendimento-com-nome-extenso.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF"),
+  });
+  const remove = dialog.getByRole("button", { name: "Remover arquivo" });
+  await remove.scrollIntoViewIfNeeded();
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+    await dialog.evaluate((el) => el.clientWidth),
+  );
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  const submit = dialog.getByRole("button", { name: "Cadastrar", exact: true });
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await submit.click();
+  await expect(dialog).toBeHidden();
+});
+
 for (const [route, action] of [
   ["tools/mass-messages", "Novo disparo"],
   ["contacts", "Novo contato"],

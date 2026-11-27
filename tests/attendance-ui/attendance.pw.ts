@@ -26,8 +26,12 @@ async function open(page: Page, width = 1440, height = 900, fixture = "") {
   await page.evaluate(() => document.fonts.ready);
   return errors;
 }
+async function openConversation(page: Page, name: string) {
+  await page.getByRole("button", { name: "Abrir conversa com " + name, exact: true })
+    .click({ position: { x: 24, y: 24 } });
+}
 async function selectAna(page: Page) {
-  await rows(page).filter({ hasText: "Ana Souza" }).click();
+  await openConversation(page, "Ana Souza");
   await expect(draft(page)).toBeVisible();
 }
 async function selectIntegratedAttendance(page: Page) {
@@ -334,7 +338,7 @@ test("integrated attendance shows one customer with the linked WhatsApp and call
   await expect(phone.getByRole("button", { name: "Iniciar ligação", exact: true })).toBeVisible();
   await expect(details).toHaveCount(1);
 
-  await rows(page).filter({ hasText: "Bruno Lima" }).click();
+  await openConversation(page, "Bruno Lima");
   await expect(bruno).toBeVisible();
   await expect(paula).toBeHidden();
   await expect(phone).toBeHidden();
@@ -367,7 +371,7 @@ test("an asynchronous WhatsApp creation cannot reopen a previous phone attendanc
   await contact.click();
   await expect(contact).toBeDisabled();
 
-  await rows(page).filter({ hasText: "Bruno Lima" }).click();
+  await openConversation(page, "Bruno Lima");
   await expect(bruno).toBeVisible();
   await expect(phone).toBeHidden();
   await page.evaluate(() => window.attendanceFixture.resolvePhoneChat());
@@ -757,8 +761,7 @@ test("conversation actions do not open the chat and pinning moves the row first"
   await page.getByRole("menuitem", { name: "Fixar conversa", exact: true }).click();
   await expect(rows(page).first()).toContainText("Carla Santos");
   await expect(draft(page)).toHaveCount(0);
-  await rows(page).first().focus();
-  await page.keyboard.press("Enter");
+  await rows(page).first().getByRole("button", { name: "Abrir conversa com Carla Santos", exact: true }).press("Enter");
   await expect(draft(page)).toBeVisible();
   expect(errors).toEqual([]);
 });

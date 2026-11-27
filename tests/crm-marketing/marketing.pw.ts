@@ -193,7 +193,7 @@ test("generation previews a responsible user and sends only the guarded eligible
   await page.getByRole("option", { name: "Ana (7)", exact: true }).click();
   await page.getByLabel("Data e hora no CRM", { exact: true }).fill("2026-10-20T09:00");
   await page.getByRole("button", { name: "Prévia dos agendamentos", exact: true }).click();
-  await expect(page.getByText(/3 novos agendamentos elegíveis/)).toBeVisible();
+  await expect(page.getByText("Novos elegíveis: 3", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Gerar próximos 3 de 3", exact: true }).click();
   await page
     .getByRole("dialog")

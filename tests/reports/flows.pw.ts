@@ -281,7 +281,8 @@ test("messages require generation; search covers all pages and CSV uses the appl
   expect(state.messages).toHaveLength(1);
   expect(state.messages[0].searchParams.get("date")).toBe("2026-11-01_2026-11-17");
   await page.getByLabel("Pesquisar nos resultados").fill("Operador 40");
-  await expect(page.getByRole("cell", { name: "Operador 40 #40" })).toBeVisible();
+  const operatorCell = page.getByRole("cell").filter({ hasText: "#40" });
+  await expect(operatorCell.getByRole("link", { name: /^Operador 40\b/ })).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar CSV", exact: true }).click();
   const file = await download;
@@ -297,7 +298,7 @@ test("messages require generation; search covers all pages and CSV uses the appl
   state.failMessages = true;
   await page.getByRole("button", { name: "Gerar relatório", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("O resultado anterior foi mantido");
-  await expect(page.getByRole("cell", { name: "Operador 40 #40" })).toBeVisible();
+  await expect(operatorCell.getByRole("link", { name: /^Operador 40\b/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Exportar CSV", exact: true })).toBeDisabled();
 });
 

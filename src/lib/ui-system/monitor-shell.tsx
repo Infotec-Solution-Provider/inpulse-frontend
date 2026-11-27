@@ -15,13 +15,9 @@ import {
   Avatar,
   Box,
   Button,
-  Collapse,
   Divider,
   Drawer,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
   Menu,
   MenuItem,
   Tooltip,
@@ -29,22 +25,15 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import {
-  AudioLines,
-  Blocks,
-  ChartNoAxesCombined,
   ChevronDown,
   ChevronRight,
-  Headset,
   LogOut,
-  Megaphone,
   Menu as MenuIcon,
   PanelLeftClose,
   PanelLeftOpen,
-  RadioTower,
   Settings,
   SlidersHorizontal,
-  Sparkles,
-  Workflow,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -53,11 +42,9 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   getNavigationItems,
   activeNavigationPath,
-  isNavigationRouteActive,
   sidebarExpandedPreference,
   sidebarStorageKey,
   type NavigationItem,
-  type NavigationIcon,
 } from "./navigation";
 import { AppearanceMenu } from "./appearance-menu";
 import { UiIcon } from "./icons";
@@ -75,6 +62,8 @@ import { useRecentReports } from "@/lib/reports/recent";
 import type { ReportShortcuts } from "./reports-navigation-entry";
 import { PilotDesignProvider } from "./provider";
 import { uiCssVariables } from "./tokens";
+
+const narrowToolbar = "@media (max-width: 420px)";
 
 function Sidebar({
   expanded,
@@ -102,7 +91,7 @@ function Sidebar({
   return (
     <Box
       sx={{
-        width: expanded ? 240 : 64,
+        width: mobile ? "100%" : expanded ? 240 : 64,
         flexShrink: 0,
         height: "100%",
         display: "flex",
@@ -116,8 +105,8 @@ function Sidebar({
           height: 64,
           display: "flex",
           alignItems: "center",
-          justifyContent: expanded ? "flex-start" : "center",
-          px: expanded ? 2.5 : 0,
+          justifyContent: mobile ? "space-between" : expanded ? "flex-start" : "center",
+          px: mobile ? 1.5 : expanded ? 2.5 : 0,
           flexShrink: 0,
         }}
       >
@@ -149,11 +138,20 @@ function Sidebar({
             </Typography>
           )}
         </Link>
+        {mobile && (
+          <IconButton
+            aria-label="Fechar navegação"
+            onClick={onNavigate}
+            sx={{ width: 44, height: 44 }}
+          >
+            <UiIcon icon={X} scale="toolbar" />
+          </IconButton>
+        )}
       </Box>
       <Box
         component="nav"
         aria-label="Navegação principal"
-        sx={{ minHeight: 0, overflowY: "auto", flex: 1, pt: 2 }}
+        sx={{ minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain", flex: 1, pt: 2 }}
       >
         {expanded && (
           <Typography
@@ -372,6 +370,11 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
         width: "100%",
         minWidth: 0,
         height: "100%",
+        boxSizing: "border-box",
+        pt: "env(safe-area-inset-top)",
+        pb: "env(safe-area-inset-bottom)",
+        pl: "env(safe-area-inset-left)",
+        pr: "env(safe-area-inset-right)",
         color: "var(--ip-text)",
         bgcolor: "var(--ip-bg)",
         overflow: "hidden",
@@ -415,65 +418,39 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
         </PilotDesignProvider>
       )}
       <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }}>
-        <PilotDesignProvider style={{ height: 64, flexShrink: 0 }}>
-          {" "}
+        <PilotDesignProvider style={{ height: "auto", flexShrink: 0 }}>
           <Box
             component="header"
             sx={{
-              minHeight: 64,
-              height: 64,
+              minHeight: { xs: 56, sm: 64 },
               flexShrink: 0,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              px: { xs: 1.5, sm: 2, md: 3 },
-              gap: 1,
+              px: { xs: 1, sm: 2, md: 3 },
+              gap: { xs: 0.5, sm: 1 },
               borderBottom: "1px solid var(--ip-border)",
               bgcolor: "var(--ip-surface)",
+              [narrowToolbar]: {
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr) auto",
+                gridTemplateAreas: '"menu actions" "title title"',
+                py: 0.5,
+                rowGap: 0,
+              },
             }}
           >
-            <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, gap: 1.5 }}>
+            <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, gap: 1.5, gridArea: "menu" }}>
               {!desktop && (
                 <IconButton
-                  edge="start"
                   aria-label="Abrir navegação"
                   aria-expanded={mobileOpen}
                   onClick={() => setMobileOpen(true)}
+                  sx={{ width: 44, height: 44, flexShrink: 0 }}
                 >
                   <UiIcon icon={MenuIcon} scale="toolbar" />
                 </IconButton>
               )}
-              <Box
-                sx={{
-                  display: { xs: "block", sm: "none" },
-                  width: 80,
-                  minWidth: 0,
-                  containerType: "inline-size",
-                  "@container (max-width: 56px)": { "& > *": { display: "none" } },
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    lineHeight: 1.25,
-                    display: "-webkit-box",
-                    WebkitBoxOrient: "vertical",
-                    WebkitLineClamp: 2,
-                    overflowWrap: "anywhere",
-                    overflow: "hidden",
-                  }}
-                >
-                  {pageTitle}
-                </Typography>
-                <Typography
-                  noWrap
-                  title={`Instância: ${instance}`}
-                  sx={{ fontSize: 10, color: "var(--ip-muted)" }}
-                >
-                  {instance}
-                </Typography>
-              </Box>
               <Box
                 sx={{
                   display: { xs: "none", sm: "flex" },
@@ -521,19 +498,49 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               </Box>
             </Box>
             <Box
-              sx={{ display: "flex", alignItems: "center", gap: { xs: 0, sm: 0.5 }, flexShrink: 0 }}
+              sx={{
+                display: { xs: "block", sm: "none" },
+                flex: 1,
+                minWidth: 0,
+                gridArea: "title",
+                [narrowToolbar]: { display: "flex", alignItems: "baseline", gap: 1, px: 1 },
+              }}
+            >
+              <Typography noWrap sx={{ fontSize: 12, fontWeight: 600 }}>
+                {pageTitle}
+              </Typography>
+              <Typography
+                noWrap
+                title={`Instância: ${instance}`}
+                sx={{ fontSize: 10, color: "var(--ip-muted)" }}
+              >
+                {instance}
+              </Typography>
+            </Box>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: { xs: 0, sm: 0.5 },
+                flexShrink: 0,
+                gridArea: "actions",
+              }}
             >
               <OperatorPause />
               <AppearanceMenu />
               <LazyNotificationsDropdown />
-              <Divider orientation="vertical" flexItem sx={{ mx: { xs: 0.5, sm: 1 }, my: 1 }} />
+              <Divider
+                orientation="vertical"
+                flexItem
+                sx={{ display: { xs: "none", sm: "block" }, mx: 1, my: 1 }}
+              />
               <Button
                 aria-label={`Menu do usuário ${user?.NOME ?? ""}`}
                 aria-haspopup="menu"
                 aria-expanded={Boolean(userAnchor)}
                 onClick={(event) => setUserAnchor(event.currentTarget)}
                 sx={{
-                  minWidth: 0,
+                  minWidth: 44,
                   px: 0.5,
                   gap: 1,
                   color: "var(--ip-text)",
@@ -572,7 +579,18 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
             anchor="left"
             open={!desktop && mobileOpen}
             onClose={closeNavigation}
-            slotProps={{ paper: { sx: { width: "min(240px, calc(100vw - 48px))" } } }}
+            slotProps={{
+              paper: {
+                sx: {
+                  width: "min(calc(240px + env(safe-area-inset-left)), calc(100vw - 48px))",
+                  pt: "env(safe-area-inset-top)",
+                  pb: "env(safe-area-inset-bottom)",
+                  pl: "env(safe-area-inset-left)",
+                  overflow: "hidden",
+                  bgcolor: "var(--ip-surface)",
+                },
+              },
+            }}
           >
             <Sidebar
               mobile

@@ -9,7 +9,7 @@ async function openLongAttendance(page: Page) {
       : route.abort();
   });
   await page.goto("/tests/attendance-ui/index.html?long-appearance");
-  await page.getByTestId("chat-menu-item").filter({ hasText: "Ana Souza" }).click();
+  await page.getByRole("button", { name: "Abrir conversa com Ana Souza", exact: true }).press("Enter");
   await expect(page.locator(".ip-message-history .ip-message-row")).toHaveCount(30);
 }
 
@@ -47,7 +47,7 @@ test("compactar a fila e as mensagens preserva a leitura e o rascunho", async ({
   await expect.poll(() => history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
   await queue.evaluate(el => { el.scrollTop = 1900; });
   await history.evaluate(el => { el.scrollTop = 850; });
-  await expect(queue.getByText("Contato 25", { exact: true })).toBeAttached();
+  await expect(queue.getByRole("button", { name: "Abrir conversa com Contato 25", exact: true })).toBeAttached();
   const contact = await readingAnchor(queue, ".attendance-conversation-item", ".attendance-conversation-name");
   const message = await readingAnchor(history, ".ip-message-row", ".ip-message-text");
   const rowSize = await queue.locator(".attendance-conversation-open").first().evaluate(el => el.clientHeight);

@@ -214,7 +214,14 @@ export default function ChatsMenuFilters() {
         onClose={() => setNewInternalChatAnchorEl(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 350, maxWidth: "calc(100vw - 24px)" } } }}
+        slotProps={{
+          paper: {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-labelledby": "start-internal-chat-heading",
+            sx: { width: 352, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100dvh - 32px)" },
+          },
+        }}
       >
         <StartInternalChatModal onClose={() => setNewInternalChatAnchorEl(null)} />
       </Popover>

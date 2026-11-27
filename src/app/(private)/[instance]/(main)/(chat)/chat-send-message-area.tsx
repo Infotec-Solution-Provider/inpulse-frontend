@@ -1,6 +1,6 @@
 import SendTemplateModal from "@/lib/components/send-template-modal";
 import { WppMessage } from "@/lib/sdk-local";
-import { Button, CircularProgress, Modal, Popover, TextField } from "@mui/material";
+import { Button, CircularProgress, Popover, TextField } from "@mui/material";
 import { FileText, Paperclip, Send, Smile } from "lucide-react";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
@@ -77,7 +77,6 @@ export default function ChatSendMessageArea() {
   const isDisabled = !currentChat || isReadOnlyMode;
 
   const [quickMessageOpen, setQuickMessageOpen] = useState(false);
-  const [quickTemplateOpen, setQuickTemplateOpen] = useState(false);
   const recordedAudioUrl = useMemo(
     () => (state.sendAsAudio && state.file ? URL.createObjectURL(state.file) : undefined),
     [state.sendAsAudio, state.file],
@@ -204,6 +203,7 @@ export default function ChatSendMessageArea() {
     if (isDisabled) return;
     const file = e.target.files?.[0];
     if (file) dispatch({ type: "attach-file", file });
+    e.currentTarget.value = "";
   };
 
   const handleEmojiClick = useCallback(
@@ -234,17 +234,14 @@ export default function ChatSendMessageArea() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target !== textareaRef.current || e.isComposing) return;
-      const isAuxKeyPressed = e.shiftKey || e.altKey || e.ctrlKey;
-      if (e.key !== "Enter") return;
+      if (
+        e.target !== textareaRef.current || e.isComposing || e.key !== "Enter" ||
+        e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
+        window.matchMedia("(pointer: coarse)").matches
+      ) return;
+
       e.preventDefault();
-
-      if (isAuxKeyPressed) {
-        dispatch({ type: "change-text", text: state?.text + "\n" });
-        return;
-      }
-
-      if (!isDisabled) sendMessages();
+      if (!isDisabled) void sendMessages();
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -324,7 +321,10 @@ export default function ChatSendMessageArea() {
                 value={textWithNames}
                 onChange={(e) => handleTextChange(e.target.value)}
                 disabled={isDisabled}
-                inputProps={{ "aria-label": editingMessage ? "Editar mensagem" : "Mensagem" }}
+                inputProps={{
+                  "aria-label": editingMessage ? "Editar mensagem" : "Mensagem",
+                  enterKeyHint: "enter",
+                }}
                 inputRef={(ref) => {
                   textareaRef.current = ref;
                 }}
@@ -395,7 +395,7 @@ export default function ChatSendMessageArea() {
 
       <div className="ip-composer-toolbar">
         <div className="ip-composer-tools" role="group" aria-label="Recursos da mensagem">
-          {parameters["is_official"] === "true" && (
+          {currentChat?.chatType === "wpp" && parameters["is_official"] === "true" && (
             <OperationalIconButton
               label="Enviar template"
               onClick={openQuickTemplate}
@@ -478,19 +478,8 @@ export default function ChatSendMessageArea() {
           height="min(360px, 55dvh)"
         />
       </Popover>
-      {quickMessageOpen && !isDisabled && (
-        <Modal open onClose={() => setQuickMessageOpen(false)}>
-          <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-            {currentChat && (
-              <QuickMessage chat={currentChat} onClose={() => setQuickMessageOpen(false)} />
-            )}
-          </div>
-        </Modal>
-      )}
-      {quickTemplateOpen && !isDisabled && (
-        <Modal open onClose={() => setQuickTemplateOpen(false)}>
-          <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50" />
-        </Modal>
+      {quickMessageOpen && currentChat && !isDisabled && (
+        <QuickMessage chat={currentChat} onClose={() => setQuickMessageOpen(false)} />
       )}
     </section>
   );

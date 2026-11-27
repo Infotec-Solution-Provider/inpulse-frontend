@@ -438,3 +438,10 @@
 @media (pointer: coarse) {
   .attendance-channel-filter button { min-height: 44px; }
 }
+
+@media (pointer: coarse) {
+  .ip-attendance .ip-message-row .ip-icon-action.MuiIconButton-root {
+    width: 44px;
+    height: 44px;
+  }
+}

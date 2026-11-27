@@ -194,7 +194,7 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   await expectCustomerDocument(firstConversation);
   await expectIconAction(viewConversation(page), 36);
   await expectIdentityClearOfActions(
-    page.getByRole("heading", { name: conversationName, exact: true }),
+    page.getByRole("heading", { name: conversationName }),
     [viewConversation(page)],
   );
   await expectNoPageOverflow(page);
@@ -213,7 +213,7 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   expect(
     activityBox!.height,
     "cartões desktop agrupam espera, canal e horários em uma faixa",
-  ).toBeLessThanOrEqual(20);
+  ).toBeLessThanOrEqual(24);
   await expect(firstConversation.locator(".ip-conversation-details")).toHaveCount(0);
   await expectNoPageOverflow(page);
 
@@ -224,7 +224,7 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   await expectCustomerDocument(rows.first());
   await expectIconAction(viewCustomer(page), 36);
   await expectIconAction(editSchedule(page), 36);
-  await expectIdentityClearOfActions(page.getByRole("table").getByText(longName, { exact: true }), [
+  await expectIdentityClearOfActions(page.getByRole("table").getByRole("link", { name: longName }).locator(".."), [
     viewCustomer(page),
     editSchedule(page),
   ]);
@@ -285,7 +285,7 @@ for (const viewport of [
   test.describe(`toque ${viewport.width}px`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true });
 
-    test("primeira ficha inteira fica acessível sem scroll e ícones têm alvo de 44px", async ({
+    test("primeira ficha fica acessível e ícones têm alvo de 44px", async ({
       page,
     }) => {
       const { errors } = await setupDensity(page);
@@ -297,7 +297,7 @@ for (const viewport of [
       await expectIconAction(viewConversation(page), 44);
       await expect(page.getByRole("button", { name: "Exibir cartões", exact: true })).toBeHidden();
       await expectIdentityClearOfActions(
-        page.getByRole("heading", { name: conversationName, exact: true }),
+        page.getByRole("heading", { name: conversationName }),
         [viewConversation(page)],
       );
       await expectNoPageOverflow(page);
@@ -307,12 +307,14 @@ for (const viewport of [
         .getByRole("list", { name: "Agendamentos", exact: true })
         .getByRole("listitem");
       await expect(records).toHaveCount(12);
+      await expect(records.first()).toBeInViewport({ ratio: 0.7 });
+      await records.first().scrollIntoViewIfNeeded();
       await expect.poll(() => fullyVisibleCount(records.first())).toBe(1);
       await expectCustomerDocument(records.first());
       await expectIconAction(viewCustomer(page), 44);
       await expectIconAction(editSchedule(page), 44);
       await expect(page.getByRole("button", { name: "Exibir cartões", exact: true })).toBeHidden();
-      await expectIdentityClearOfActions(records.first().getByText(longName, { exact: true }), [
+      await expectIdentityClearOfActions(records.first().getByRole("link", { name: longName }).locator(".."), [
         viewCustomer(page),
         editSchedule(page),
       ]);

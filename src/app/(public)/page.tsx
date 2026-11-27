@@ -13,20 +13,24 @@ function normalizeTenantName(value: string) {
 
 export default function TenantEntryPage() {
   const router = useRouter();
-  const [tenant, setTenant] = useState("");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("trocar") === "1") return;
-    const savedTenant = normalizeTenantName(localStorage.getItem(LAST_TENANT_STORAGE_KEY) ?? "");
-    if (savedTenant) {
-      router.replace(`/${savedTenant}/login`);
+    if (new URLSearchParams(window.location.search).get("trocar") !== "1") {
+      const savedTenant = normalizeTenantName(localStorage.getItem(LAST_TENANT_STORAGE_KEY) ?? "");
+      if (savedTenant) {
+        router.replace(`/${savedTenant}/login`);
+        return;
+      }
     }
+    setReady(true);
   }, [router]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const normalizedTenant = normalizeTenantName(tenant);
+    const data = new FormData(event.currentTarget);
+    const normalizedTenant = normalizeTenantName(String(data.get("tenant") ?? ""));
     if (!normalizedTenant) {
       return;
     }
@@ -45,15 +49,14 @@ export default function TenantEntryPage() {
             id="tenant"
             name="tenant"
             placeholder="Digite o nome da empresa"
-            value={tenant}
-            onChange={(event) => setTenant(event.target.value)}
             required
             autoComplete="organization"
             autoCapitalize="none"
+            enterKeyHint="go"
             spellCheck={false}
           />
         </div>
-        <button className={styles.submit} type="submit">
+        <button className={styles.submit} type="submit" disabled={!ready}>
           Continuar <ArrowRight size={18} aria-hidden="true" />
         </button>
       </form>

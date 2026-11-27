@@ -32,6 +32,28 @@ const getBell = (page: Page) => page.getByRole("button", { name: "notificações
 const getNotice = (page: Page) => page.getByRole("menuitem", { name: new RegExp(channelName) });
 const getQr = (page: Page) => page.getByRole("img", { name: "QR de pareamento" });
 
+test.describe("notificações no celular", () => {
+  test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+
+  test("mantém o nome do canal e os filtros legíveis na menor largura", async ({ page }) => {
+    const socket = await mockSocket(page);
+    const channel = "CanalSemEspaços".repeat(12);
+    await page.goto(fixturePath);
+    await socket.waitForConnection();
+    socket.emit("wwebjs_qr", { phone: channel, qr: firstQr });
+    await expect(getBell(page).getByText("1", { exact: true })).toBeVisible();
+    await getBell(page).tap();
+    const notice = page.getByRole("menuitem", { name: new RegExp(channel) });
+    await expect(notice).toBeVisible();
+    const paper = page.getByRole("menu").locator("..");
+    await expect.poll(() => paper.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    await page.getByRole("button", { name: "Não lidas", exact: true }).tap();
+    await expect(notice).toBeVisible();
+    await notice.tap();
+    await expect(getQr(page)).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test("QR pelo socket avisa no sino, abre pelo clique, atualiza a imagem e termina após autenticação", async ({ page, context }) => {
   const socket = await mockSocket(page);
   const otherTab = await context.newPage();

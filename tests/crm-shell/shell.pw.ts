@@ -1,4 +1,42 @@
 import { test, expect } from "@playwright/test";
+
+test.describe("mobile shell", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+  test("keeps the page title and account controls reachable during a pause", async ({ page }) => {
+    await page.goto("/tests/crm-shell/index.html?runtime&all-channels");
+    const banner = page.getByRole("banner");
+    const navigation = banner.getByRole("button", { name: "Abrir navegação" });
+    await navigation.tap();
+    const drawer = page.getByRole("navigation", { name: "Navegação principal" });
+    await expect(drawer).toBeVisible();
+    await page.getByRole("button", { name: "Fechar navegação" }).tap();
+    await expect(drawer).toBeHidden();
+    await expect(navigation).toBeFocused();
+    await banner.getByRole("button", { name: "Preferência de tema" }).tap();
+    const appearance = page.getByRole("dialog", { name: "Aparência" });
+    await expect(appearance.getByRole("button", { name: "Aplicar" })).toBeInViewport({ ratio: 1 });
+    await appearance.getByRole("button", { name: "Cancelar" }).tap();
+    await expect(appearance).toBeHidden();
+
+    const pause = banner.getByRole("group", { name: "Pausa do operador" });
+    await pause.getByRole("button", { name: "Opções de pausa" }).tap();
+    const dialog = page.getByRole("dialog", { name: "Pausa" });
+    await dialog.getByLabel("Motivo da pausa", { exact: true }).tap();
+    await page.getByRole("option", { name: "Café", exact: true }).tap();
+    await dialog.getByRole("button", { name: "Pausar agora" }).tap();
+    await expect(dialog).toBeHidden();
+    const pageTitle = banner.getByText("Área de Atendimento", { exact: true }).filter({ visible: true });
+    await expect(pageTitle).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => pageTitle.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    await expect(pause.getByRole("button", { name: "Retomar" })).toBeInViewport({ ratio: 1 });
+    await expect(banner.getByRole("button", { name: "Notificações" })).toBeInViewport({ ratio: 1 });
+    const user = banner.getByRole("button", { name: "Menu do usuário Demo" });
+    await user.tap();
+    await expect(page.getByRole("menuitem", { name: "Preferências de notificações" })).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test("actual private layout preserves the active phone, composer and accepted send across routes", async ({
   page,
 }) => {

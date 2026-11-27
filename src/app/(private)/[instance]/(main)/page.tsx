@@ -16,6 +16,7 @@ import { AttendanceCallBar } from "@/lib/telephony/attendance-call-bar";
 import { useTelephony } from "@/lib/telephony/telephony-provider";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { useAttendanceView } from "./attendance-view";
+import { useAttendanceBackNavigation } from "./attendance-back-navigation";
 import { AttendanceViewMenu } from "./attendance-view-menu";
 import { AttendancePanelDivider } from "./attendance-panel-divider";
 import { useAttendancePanelWidths } from "./attendance-panel-widths";
@@ -189,14 +190,7 @@ export default function Home() {
     `${historyVersion}:${phone.state.endedAt ?? ""}`,
   );
 
-  // Opening the WhatsApp conversation within a phone attendance keeps the same back target.
-  React.useEffect(() => {
-    if (showWorkspace) {
-      window.history.pushState({ chatOpen: true }, "");
-      window.addEventListener("popstate", handleCloseChat);
-      return () => window.removeEventListener("popstate", handleCloseChat);
-    }
-  }, [showWorkspace, handleCloseChat]);
+  useAttendanceBackNavigation(showWorkspace, handleCloseChat);
 
   return (
     <section

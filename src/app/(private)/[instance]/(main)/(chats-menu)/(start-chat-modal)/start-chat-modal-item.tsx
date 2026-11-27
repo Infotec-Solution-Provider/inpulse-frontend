@@ -286,8 +286,10 @@ export default function StartChatModalItem({
           {customer && (
             <Tooltip title="Detalhes do cliente" arrow>
               <IconButton
+                aria-label={`Detalhes do cliente de ${contact.name}`}
                 onClick={handleOpenCustomerDetail}
                 sx={{
+                  "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 },
                   background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
                   color: "white",
                   transition: "all 0.3s",
@@ -305,8 +307,10 @@ export default function StartChatModalItem({
           {shouldShowViewOnly && (
             <Tooltip title="Visualizar conversa" arrow>
               <IconButton
+                aria-label={`Visualizar conversa com ${contact.name}`}
                 onClick={handleClickViewOnly}
                 sx={{
+                  "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 },
                   background: "linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)",
                   color: "white",
                   transition: "all 0.3s",
@@ -327,6 +331,7 @@ export default function StartChatModalItem({
               color="primary"
               disabled={transferringChatId !== null}
               aria-busy={transferringChatId === transferChatId}
+              sx={{ "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 } }}
               onClick={() => onTransfer(transferChatId)}
             >
               {transferringChatId === transferChatId ? <CircularProgress size={24} /> : <SwapHorizIcon />}
@@ -348,8 +353,10 @@ export default function StartChatModalItem({
           ) : (
             <Tooltip title="Iniciar conversa" arrow>
               <IconButton
+                aria-label={`Iniciar conversa com ${contact.name}`}
                 onClick={handleClickStart}
                 sx={{
+                  "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 },
                   background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
                   color: "white",
                   transition: "all 0.3s",

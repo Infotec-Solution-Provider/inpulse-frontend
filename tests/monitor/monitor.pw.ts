@@ -205,7 +205,7 @@ test("ignora resposta antiga e isola preferências/dados ao mudar instância", a
   await expect.poll(() => !!release).toBe(true);
   await page.getByLabel("Pesquisar", { exact: true }).fill("atual");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "atual", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^atual\b/ })).toBeVisible();
   release?.();
   await page.getByRole("button", { name: "Exibir cartões" }).click();
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));

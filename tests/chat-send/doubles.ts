@@ -116,6 +116,7 @@ export const WhatsappContext = createContext({ ...whatsapp, ...environment });
 export const InternalChatContext = createContext(internal);
 export const useAuthContext = () => useContext(AuthContext);
 export const useWhatsappContext = () => useContext(WhatsappContext);
+export const useInternalChatContext = () => useContext(InternalChatContext);
 export const toast = {
   error: (message: string) => { state.toasts.push(message); },
   info: (message: string) => { state.toasts.push(message); },

@@ -30,6 +30,29 @@ function duration(seconds: number | null) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+function DialerDestination({ call }: { call: DialerCall }) {
+  return (
+    <>
+      {call.number}
+      {call.dialedNumber && call.dialedNumber !== call.number && (
+        <div className="ip-muted text-xs">Discado como {call.dialedNumber}</div>
+      )}
+      {call.scheduleId !== null && <div className="ip-muted text-xs">Agenda #{call.scheduleId}</div>}
+    </>
+  );
+}
+
+function DialerOperator({ call }: { call: DialerCall }) {
+  return (
+    <>
+      <RecordLink reference={{ kind: "user", id: call.operatorId }}>
+        {call.operatorName || `Operador #${call.operatorId}`}
+      </RecordLink>
+      {call.extension && <div className="ip-muted text-xs">Ramal {call.extension}</div>}
+    </>
+  );
+}
+
 export default function DialerMonitor({ instance, token, onModeChange, now }: RecordingSession & {
   onModeChange: (mode: TelephonyMonitorSelection) => void;
   now: number;
@@ -57,6 +80,19 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
   const items = current?.data?.items ?? [];
   const totalCount = current?.data?.totalCount ?? 0;
   const refetch = () => setRefresh(value => value + 1);
+  const recordingAction = (call: DialerCall) => (
+    call.recordings.length ? (
+      <Button
+        size="small"
+        aria-label={`Escutar discagem para ${call.number}`}
+        startIcon={<Headphones size={16} />}
+        onClick={() => setSelected(call)}
+        sx={{ minHeight: { xs: 44, lg: 0 } }}
+      >
+        Escutar
+      </Button>
+    ) : <span className="ip-muted">Sem áudio</span>
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,21 +133,21 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
         totalCount, isLoading, isRefreshing, lastUpdatedAt: current?.updatedAt ?? null,
         retryAfterUntil: null, summary: null,
       }} />
-      <form className="flex flex-wrap items-center gap-3" onSubmit={event => {
+      <form className="grid grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap" onSubmit={event => {
         event.preventDefault();
         if (invalidRange) return;
         setPage(1);
         setApplied(range);
         refetch();
       }}>
-        <TextField size="small" label="Data inicial" type="date" required value={range.start}
+        <TextField className="min-w-0" size="small" label="Data inicial" type="date" required value={range.start}
           slotProps={{ inputLabel: { shrink: true } }}
           onChange={event => setRange({ ...range, start: event.target.value })} />
-        <TextField size="small" label="Data final" type="date" required value={range.end}
+        <TextField className="min-w-0" size="small" label="Data final" type="date" required value={range.end}
           slotProps={{ inputLabel: { shrink: true } }}
           onChange={event => setRange({ ...range, end: event.target.value })} />
-        <Button type="submit" variant="outlined" disabled={invalidRange}>Aplicar período</Button>
-        {invalidRange && <span className="ip-muted text-sm" role="status">Informe um período de até 92 dias.</span>}
+        <Button className="col-span-2 min-h-11 sm:min-h-0" type="submit" variant="outlined" disabled={invalidRange}>Aplicar período</Button>
+        {invalidRange && <span className="ip-muted col-span-2 text-sm" role="status">Informe um período de até 92 dias.</span>}
       </form>
 
       {current?.error && <Alert severity="error">{current.error}</Alert>}
@@ -122,7 +158,7 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
         onRefresh={refetch} busy={isRefreshing}
       />}
       {!!items.length && <>
-        <TableContainer className="min-h-0 flex-1">
+        <TableContainer className="hidden min-h-0 flex-1 lg:block">
           <Table stickyHeader size="small" aria-label="Discagens do CRM">
             <TableHead><TableRow>
               <TableCell>Data e hora</TableCell>
@@ -136,25 +172,45 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
               <TableRow key={call.id} hover>
                 <TableCell className="whitespace-nowrap">{localDateTime.format(new Date(call.sentAt))}</TableCell>
                 <TableCell>
-                  {call.number}
-                  {call.dialedNumber && call.dialedNumber !== call.number &&
-                    <div className="ip-muted text-xs">Discado como {call.dialedNumber}</div>}
-                  {call.scheduleId !== null && <div className="ip-muted text-xs">Agenda #{call.scheduleId}</div>}
+                  <DialerDestination call={call} />
                 </TableCell>
                 <TableCell>
-                  <RecordLink reference={{ kind: "user", id: call.operatorId }}>{call.operatorName || `Operador #${call.operatorId}`}</RecordLink>
-                  {call.extension && <div className="ip-muted text-xs">Ramal {call.extension}</div>}
+                  <DialerOperator call={call} />
                 </TableCell>
                 <TableCell>{callStatus(call)}</TableCell>
                 <TableCell className="tabular-nums">{duration(call.durationSeconds)}</TableCell>
-                <TableCell className="whitespace-nowrap">{call.recordings.length ? (
-                  <Button size="small" aria-label={`Escutar discagem para ${call.number}`}
-                    startIcon={<Headphones size={16} />} onClick={() => setSelected(call)}>Escutar</Button>
-                ) : <span className="ip-muted">Sem áudio</span>}</TableCell>
+                <TableCell className="whitespace-nowrap">{recordingAction(call)}</TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
         </TableContainer>
+        <ul className="min-w-0 space-y-3 lg:hidden" role="list" aria-label="Discagens do CRM">
+          {items.map(call => (
+            <li key={call.id} className="ip-result-card min-w-0 space-y-3 p-3 text-sm">
+              <div className="ip-telephony-metadata flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <time dateTime={call.sentAt}>{localDateTime.format(new Date(call.sentAt))}</time>
+                <span>{callStatus(call)}</span>
+              </div>
+              <dl className="grid grid-cols-2 gap-3 break-words">
+                <div className="min-w-0">
+                  <dt className="ip-muted">Destino</dt>
+                  <dd className="mt-1"><DialerDestination call={call} /></dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="ip-muted">Operador</dt>
+                  <dd className="mt-1"><DialerOperator call={call} /></dd>
+                </div>
+              </dl>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <dl className="flex gap-1">
+                  <dt className="ip-muted">Duração</dt>
+                  <dd className="tabular-nums">{duration(call.durationSeconds)}</dd>
+                </dl>
+                {recordingAction(call)}
+              </div>
+            </li>
+          ))}
+        </ul>
         <TelephonyPagination state={{ page, pageSize, totalCount, isLoading, setPage, setPageSize: size => {
           setPage(1);
           setPageSize(size);

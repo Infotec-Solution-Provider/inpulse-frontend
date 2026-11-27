@@ -379,6 +379,9 @@ export const usersService = {
   async getGlobalSipConfig() {
     return {};
   },
+  async getDialingPolicy() {
+    return { available: false };
+  },
   async getWebrtcSettings() {
     return {
       enabled: true,

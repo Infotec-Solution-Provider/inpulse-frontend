@@ -3,7 +3,11 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: clamp(20px, 6vw, 80px);
+  --access-gutter: clamp(20px, 6vw, 80px);
+  padding: max(var(--access-gutter), env(safe-area-inset-top))
+    max(var(--access-gutter), env(safe-area-inset-right))
+    max(var(--access-gutter), env(safe-area-inset-bottom))
+    max(var(--access-gutter), env(safe-area-inset-left));
   background:
     linear-gradient(125deg, #24132f54, #140d2366),
     #171020 url("../../assets/img/login-light-trails.webp") center / cover no-repeat;
@@ -50,6 +54,7 @@
 }
 .panel {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   justify-content: center;
   background: white;
@@ -77,6 +82,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.company svg { flex-shrink: 0; }
 .form { display: grid; gap: 18px; }
 .field { display: grid; gap: 7px; }
 .field label { font-size: 15px; font-weight: 500; }
@@ -120,9 +126,10 @@
 .submit:disabled { background: #705e77; cursor: wait; }
 .panel :focus-visible { outline: 3px solid #9b62ad; outline-offset: 2px; }
 @media (max-width: 720px) {
-  .page { padding: 16px; background-position: center, 32% center; }
-  .shell { grid-template-columns: 1fr; width: min(100%, 440px); min-height: 0; border-radius: 18px; }
+  .page { --access-gutter: 16px; background-position: center, 32% center; }
+  .shell { grid-template-columns: minmax(0, 1fr); width: min(100%, 440px); min-height: 0; border-radius: 18px; }
   .brand { padding: 22px 26px; }
   .art img { display: none; }
   .panel { padding: 30px clamp(20px, 6vw, 36px) 36px; }
+  .company a { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 4px; }
 }

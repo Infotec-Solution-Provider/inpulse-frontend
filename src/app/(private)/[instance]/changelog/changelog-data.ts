@@ -17,6 +17,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-11-27",
     homologOnly: true,
     category: "melhoria",
+    title: "Uso do CRM no celular",
+    description:
+      "No celular, o menu e as notificações se ajustam à tela. No WhatsApp e no Chat Interno, os anexos cabem na conversa e o botão Enviar fica separado da nova linha. Os formulários de mensagens prontas, a lista de discagens e o relatório de usuários ativos também foram ajustados para telas estreitas.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
+    category: "melhoria",
     title: "Pareamento do WhatsApp pelo sino de notificações",
     description:
       "Quando um canal precisa de pareamento, os administradores do setor recebem um aviso no sino. Clique no aviso para abrir o QR quando quiser. Se o WhatsApp renovar o código, o mesmo aviso passa a mostrar a versão atual.",

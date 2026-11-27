@@ -19,6 +19,7 @@ import DashboardViewPage from "../../src/app/(private)/[instance]/reports/dashbo
 import GeneratedReportsList from "../../src/app/(private)/[instance]/reports/generated/page";
 import GeneratedReportPage from "../../src/app/(private)/[instance]/reports/generated/[reportId]/page";
 import CallAbcPage from "../../src/app/(private)/[instance]/reports/call-abc/page";
+import ActiveUsersPage from "../../src/app/(private)/[instance]/reports/active-users/page";
 import OperatorPausesPage from "../../src/app/(private)/[instance]/reports/operator-pauses/page";
 import CallOrderPage from "../../src/app/(private)/[instance]/reports/call-order/page";
 import OperatorConnectionsPage from "../../src/app/(private)/[instance]/reports/operator-connections/page";
@@ -82,6 +83,7 @@ function Harness() {
               <>
                 <button onClick={() => setPage("operator-pauses")}>Ver pausas</button>
                 <button onClick={() => setPage("operator-connections")}>Ver conexões</button>
+                <button onClick={() => setPage("active-users")}>Ver usuários ativos</button>
                 <button onClick={() => setPage("team-goals")}>Equipe</button>
                 <button onClick={() => setPage("goals-dashboard")}>Metas</button>
                 <button onClick={() => setPage("lead-origin")}>Origens</button>
@@ -132,6 +134,8 @@ function Harness() {
                 <CallOrderPage />
               ) : page === "operator-connections" ? (
                 <OperatorConnectionsPage />
+              ) : page === "active-users" ? (
+                <ActiveUsersPage />
               ) : page === "chat-export" ? (
                 <ChatsReportProvider key={instance}>
                   <ChatReportForm instance={instance} />

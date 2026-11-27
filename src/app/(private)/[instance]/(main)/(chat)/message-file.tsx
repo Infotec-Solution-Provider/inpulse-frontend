@@ -43,8 +43,8 @@ export default function MessageFile({
 
     if ((isImage || isVideo) && !shouldRenderMedia) {
       return (
-        <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-white/80 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/80">
-          <span className="max-w-[14rem] truncate text-xs text-slate-700 dark:text-slate-300">
+        <div className="flex max-w-full items-center gap-2 rounded-md border border-slate-200 bg-white/80 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/80">
+          <span className="min-w-0 max-w-[14rem] truncate text-xs text-slate-700 dark:text-slate-300">
             {fileName}
           </span>
           <Button size="small" variant="outlined" onClick={showMedia}>
@@ -69,7 +69,7 @@ export default function MessageFile({
           <img
             src={url}
             alt={fileName}
-            className="max-h-[20rem] max-w-[40rem] sm:max-h-[15rem] sm:max-w-full"
+            className="max-h-[20rem] max-w-full object-contain sm:max-h-[15rem]"
           />
         </button>
       );
@@ -80,7 +80,8 @@ export default function MessageFile({
       return (
         <video
           controls
-          className="max-h-[15rem] max-w-[40rem] object-contain sm:max-h-[10rem] sm:max-w-full"
+          playsInline
+          className="max-h-[15rem] max-w-full object-contain sm:max-h-[10rem]"
         >
           <source src={url} type={fileType} />
         </video>
@@ -90,7 +91,7 @@ export default function MessageFile({
     if (fileType.includes("audio")) {
       const url = filesService.getFileDownloadUrl(fileId);
       return (
-        <audio controls>
+        <audio controls className="w-72 max-w-full">
           <source src={url} type={fileType} />
         </audio>
       );
@@ -114,20 +115,20 @@ export default function MessageFile({
           href={url}
           target="_blank"
           rel="noreferrer"
-          className="flex w-72 items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-slate-800 shadow-sm hover:border-indigo-300 hover:text-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="flex w-72 max-w-full items-center gap-2 sm:gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-slate-800 shadow-sm hover:border-indigo-300 hover:text-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded bg-slate-100 text-red-600 dark:bg-slate-700">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-slate-100 text-red-600 dark:bg-slate-700">
             {isPdf ? <PictureAsPdfIcon /> : <DescriptionIcon />}
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{fileName}</p>
             <p className="truncate text-xs text-slate-500 dark:text-slate-300">{fileLabel}</p>
           </div>
-          <DownloadIcon />
+          <DownloadIcon className="shrink-0" />
         </a>
       </Tooltip>
     );
   };
 
-  return <div>{renderFile()}</div>;
+  return <div className="min-w-0 max-w-full">{renderFile()}</div>;
 }

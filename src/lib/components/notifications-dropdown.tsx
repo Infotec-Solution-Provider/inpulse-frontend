@@ -277,7 +277,16 @@ export default function NotificationsDropdown({
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleClose}
-        PaperProps={{ style: { maxHeight: 500, width: 380, padding: 0, borderRadius: "8px" } }}
+        slotProps={{
+          paper: {
+            sx: {
+              maxHeight: "min(500px, calc(100dvh - 32px))",
+              width: 380,
+              p: 0,
+              borderRadius: "8px",
+            },
+          },
+        }}
         transformOrigin={{ horizontal: "right", vertical: "top" }}
         anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
       >
@@ -287,6 +296,8 @@ export default function NotificationsDropdown({
           display="flex"
           justifyContent="space-between"
           alignItems="center"
+          flexWrap="wrap"
+          gap={1}
           borderBottom={1}
           borderColor="divider"
         >
@@ -321,7 +332,10 @@ export default function NotificationsDropdown({
         </Box>
 
         {error && (
-          <MenuItem disabled sx={{ justifyContent: "center", color: "error.main", p: 2 }}>
+          <MenuItem
+            disabled
+            sx={{ justifyContent: "center", color: "error.main", p: 2, whiteSpace: "normal" }}
+          >
             {error}
           </MenuItem>
         )}
@@ -331,7 +345,10 @@ export default function NotificationsDropdown({
           </Box>
         ) : filteredNotifications.length === 0 ? (
           !error && (
-            <MenuItem disabled sx={{ justifyContent: "center", fontStyle: "italic", p: 4 }}>
+            <MenuItem
+              disabled
+              sx={{ justifyContent: "center", fontStyle: "italic", p: 4, whiteSpace: "normal" }}
+            >
               {filter === "unread" ? "Nenhuma notificação não lida" : "Sem notificações"}
             </MenuItem>
           )
@@ -359,15 +376,18 @@ export default function NotificationsDropdown({
                     display: "flex",
                     alignItems: "center",
                     gap: 1.5,
+                    whiteSpace: "normal",
                     backgroundColor: !notif.read ? theme.palette.action.hover : "transparent",
                     "&:hover": {
                       backgroundColor: theme.palette.action.selected,
                     },
                   }}
                 >
-                  <ListItemAvatar sx={{ minWidth: "auto" }}>
+                  <ListItemAvatar sx={{ minWidth: "auto", flexShrink: 0 }}>
                     {item.kind === "pairing" ? (
-                      <Avatar sx={{ width: 56, height: 56, bgcolor: "primary.main" }}>
+                      <Avatar
+                        sx={{ width: { xs: 40, sm: 56 }, height: { xs: 40, sm: 56 }, bgcolor: "primary.main" }}
+                      >
                         <QrCode2Icon />
                       </Avatar>
                     ) : (
@@ -387,14 +407,20 @@ export default function NotificationsDropdown({
                           />
                         }
                       >
-                        <Avatar alt={title} sx={{ width: 56, height: 56 }} />
+                        <Avatar
+                          alt={title}
+                          sx={{ width: { xs: 40, sm: 56 }, height: { xs: 40, sm: 56 } }}
+                        />
                       </Badge>
                     )}
                   </ListItemAvatar>
 
                   <ListItemText
                     primary={
-                      <Typography variant="body2" sx={{ fontWeight: "500", color: "text.primary" }}>
+                      <Typography
+                        variant="body2"
+                        sx={{ fontWeight: 500, color: "text.primary", overflowWrap: "anywhere" }}
+                      >
                         {title}
                       </Typography>
                     }
@@ -419,7 +445,7 @@ export default function NotificationsDropdown({
                         </Typography>
                       </>
                     }
-                    sx={{ my: 0 }}
+                    sx={{ my: 0, minWidth: 0 }}
                   />
 
                   {!notif.read && (

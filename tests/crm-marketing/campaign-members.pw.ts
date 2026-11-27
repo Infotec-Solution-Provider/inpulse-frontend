@@ -16,7 +16,7 @@ test("campaign members are real named records and active options support paging"
   await page.goto(url);
   await page.getByRole("tab", { name: "Equipe", exact: true }).click();
   const section = panel(page);
-  await expect(section.getByRole("cell", { name: "Bruno A", exact: true })).toBeVisible();
+  await expect(section.getByRole("link", { name: /^Bruno A\b/ })).toBeVisible();
   await section.getByRole("combobox", { name: "Usuário ativo para vincular", exact: true }).click();
   await expect(page.getByRole("option", { name: "Usuário 25 (#25)", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Carregar mais usuários", exact: true }).click();
@@ -147,7 +147,7 @@ test("tenant switch discards a delayed membership response and loads the new ten
   await panel(page).getByRole("button", { name: "Vincular usuário", exact: true }).click();
   await page.getByRole("button", { name: "Trocar tenant", exact: true }).click();
   await page.getByRole("tab", { name: "Equipe", exact: true }).click();
-  await expect(panel(page).getByRole("cell", { name: "Bruno B", exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("link", { name: /^Bruno B\b/ })).toBeVisible();
   await page.evaluate(() => (window as any).crmHarness.release());
   await expect(panel(page).getByText("Usuário vinculado à campanha.")).toHaveCount(0);
   await expect(
