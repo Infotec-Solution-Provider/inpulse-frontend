@@ -16,6 +16,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
     homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Custos do WhatsApp e orçamento por operador",
+    description:
+      "Em Comunicação → Meta → Custos e orçamentos, administradores podem consultar custos por categoria e definir orçamentos mensais em reais por operador. A aba mostra a estimativa de consumo do in.pulse e os dados disponíveis na Meta para o canal selecionado.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
     category: "correcao",
     title: "Foto de perfil no cabeçalho",
     description:
