@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Nomes das paletas em português",
+    description:
+      "No painel Aparência, as paletas têm nomes em português. As opções in.pulse Atual, in.pulse Clássico e in.pulse Legado ajudam a reconhecer as cores inspiradas nas versões do CRM.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
