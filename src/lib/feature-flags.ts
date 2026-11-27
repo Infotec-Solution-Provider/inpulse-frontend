@@ -13,6 +13,7 @@ export const FEATURE_FLAGS = {
   telephonyMonitoring: "feature_telephony_monitoring_enabled",
   contactRequests: "feature_contact_requests_enabled",
   parameterSettings: "feature_parameter_settings_enabled",
+  changelogCorrections: "feature_changelog_corrections_enabled",
   ai: "feature_ai_enabled",
   aiAgents: "feature_ai_agents_enabled",
   aiSupervisor: "feature_ai_supervisor_enabled",

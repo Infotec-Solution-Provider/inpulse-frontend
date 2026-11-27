@@ -18,7 +18,7 @@ for (const homolog of [true, false]) {
       const response = await route.fetch({ url: `${baseURL}${pathname}${search}` });
       await route.fulfill({ response });
     });
-    await page.goto(`${origin}/tests/crm-ui/index.html?changelog-preview`);
+    await page.goto(`${origin}/tests/crm-ui/index.html?changelog-preview&changelog-corrections=true`);
     await page.getByRole("link", { name: "Novidades", exact: true }).click();
     const main = page.getByRole("main");
     const count = homolog
@@ -48,7 +48,7 @@ test("administrators can browse recent and historical updates and filter by keyb
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/tests/crm-ui/index.html");
+  await page.goto("/tests/crm-ui/index.html?changelog-corrections=true");
   const navigation = page.getByRole("navigation", { name: "Navegação principal" });
   const news = navigation.getByRole("link", { name: "Novidades", exact: true });
   await news.click();
@@ -83,7 +83,7 @@ test("search finds terms across the title and description and combines them with
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/tests/crm-ui/index.html");
+  await page.goto("/tests/crm-ui/index.html?changelog-corrections=true");
   await expect(page.getByRole("heading", { name: "Clientes", exact: true })).toBeVisible();
   await page.evaluate(() => window.crmUiTest.navigate("/tenant-a/changelog"));
 
@@ -122,6 +122,28 @@ test("search finds terms across the title and description and combines them with
   );
   await expect(articles).toHaveCount(initialCount);
 });
+
+for (const parameter of ["", "?changelog-corrections=false"]) {
+  test(`oculta correções na categoria Todas e na busca com parâmetro ${parameter ? "desativado" : "ausente"}`, async ({
+    page,
+  }) => {
+    await page.goto(`/tests/crm-ui/index.html${parameter}`);
+    await page.getByRole("link", { name: "Novidades", exact: true }).click();
+
+    const main = page.getByRole("main");
+    const articles = main.getByRole("article");
+    const count = CHANGELOG_ENTRIES.filter((entry) => !entry.homologOnly && entry.category !== "correcao").length;
+    await expect(main.getByRole("button", { name: "Correções", exact: true })).toHaveCount(0);
+    await expect(articles).toHaveCount(count);
+    await expect(articles.getByText("Correção", { exact: true })).toHaveCount(0);
+    await expect(main.getByRole("status")).toHaveText(`${count} atualizações encontradas`);
+
+    await main.getByRole("searchbox", { name: "Buscar nas novidades" })
+      .fill("Atualização das reações do WhatsApp oficial");
+    await expect(articles).toHaveCount(0);
+    await expect(main.getByRole("status")).toHaveText("Nenhuma atualização encontrada.");
+  });
+}
 
 test("direct access keeps news entries hidden from other roles", async ({ page }) => {
   await page.goto("/tests/crm-ui/index.html");

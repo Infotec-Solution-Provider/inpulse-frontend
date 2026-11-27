@@ -1,6 +1,6 @@
 import "../monitor/harness.css";
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { ThemeProvider } from "../../src/app/theme-context";
 import { PilotDesignProvider, CrmQueryProvider } from "../../src/lib/ui-system";
 import Shell from "../../src/lib/ui-system/monitor-shell";
@@ -11,6 +11,7 @@ import UserCatalog from "../../src/lib/components/crm-user-catalog-management";
 import UsersProvider from "../../src/app/(private)/[instance]/(cruds)/users/users-context";
 import ChangelogPage from "../../src/app/(private)/[instance]/changelog/page";
 import { CHANGELOG_ENTRIES } from "../../src/app/(private)/[instance]/changelog/changelog-data";
+import { FEATURE_FLAGS } from "../../src/lib/feature-flags";
 import UsersPage from "../../src/app/(private)/[instance]/(cruds)/users/page";
 import CustomerManagement from "../../src/lib/components/crm-customer-management";
 import { CrmLeaveGuardProvider } from "../../src/lib/ui-system/leave-guard";
@@ -22,8 +23,9 @@ import Purchases from "../../src/lib/components/crm-purchases";
 import Catalog from "../../src/lib/components/crm-catalog-management";
 import { isCrmCatalog } from "../../src/lib/crm-catalogs-form";
 import { navigate, usePathname } from "../monitor/navigation-doubles";
-import { AuthContext, AppContext } from "./doubles";
-if (new URLSearchParams(location.search).has("changelog-preview")) {
+import { AuthContext, AppContext, WhatsappContext } from "./doubles";
+const previewParameters = new URLSearchParams(location.search);
+if (previewParameters.has("changelog-preview")) {
   CHANGELOG_ENTRIES.push({
     date: "2026-07-24",
     category: "melhoria",
@@ -35,12 +37,17 @@ if (new URLSearchParams(location.search).has("changelog-preview")) {
 }
 navigate("/tenant-a/customers");
 function Harness() {
+  const whatsapp = useContext(WhatsappContext);
   const [actor, setActor] = useState(1),
     [tenant, setTenant] = useState("tenant-a"),
     [role, setRole] = useState("ADMIN"),
     [modal, setModal] = useState<unknown>(null);
   const path = usePathname(),
     catalog = path.split("/").at(-1)!;
+  const corrections = previewParameters.get("changelog-corrections");
+  const parameters = tenant === "tenant-a" && corrections !== null
+    ? { ...whatsapp.parameters, [FEATURE_FLAGS.changelogCorrections]: corrections }
+    : whatsapp.parameters;
   Object.assign(window, {
     crmUiTest: {
       navigate,
@@ -55,7 +62,9 @@ function Harness() {
   const content = path.endsWith("/customers") ? (
     <CustomersPage />
   ) : path.endsWith("/changelog") ? (
-    <ChangelogPage />
+    <WhatsappContext.Provider value={{ ...whatsapp, parameters }}>
+      <ChangelogPage />
+    </WhatsappContext.Provider>
   ) : path.endsWith("/users") ? (
     <UsersProvider key={`${tenant}:${actor}`}>
       <UsersPage />

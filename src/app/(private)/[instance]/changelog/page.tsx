@@ -1,6 +1,7 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { UserRole } from "@/lib/sdk-local";
 import { CrmPage, CrmToolbar } from "@/lib/ui-system/crm-components";
 import { UiIcon } from "@/lib/ui-system/icons";
@@ -8,6 +9,7 @@ import { normalizeSearchText } from "@/lib/utils/normalize-search-text";
 import { Alert, Button, Chip, InputAdornment, TextField } from "@mui/material";
 import { Bug, Sparkles, TrendingUp } from "lucide-react";
 import { useContext, useEffect, useRef, useState } from "react";
+import { useWhatsappContext } from "../whatsapp-context";
 import { CHANGELOG_ENTRIES, type ChangelogCategory, type ChangelogEntry } from "./changelog-data";
 import "./changelog.css";
 
@@ -37,6 +39,7 @@ const dateFormat = new Intl.DateTimeFormat("pt-BR", {
 
 export default function ChangelogPage() {
   const { user } = useContext(AuthContext);
+  const { loaded, parameters } = useWhatsappContext();
   const [category, setCategory] = useState<ChangelogCategory | "todos">("todos");
   const [query, setQuery] = useState("");
   const [isHomolog, setIsHomolog] = useState(false);
@@ -63,10 +66,14 @@ export default function ChangelogPage() {
     );
   }
 
+  const showCorrections = loaded && isFeatureEnabled(parameters, FEATURE_FLAGS.changelogCorrections);
+  const filters = showCorrections ? FILTERS : FILTERS.filter((item) => item.value !== "correcao");
+  const activeCategory = !showCorrections && category === "correcao" ? "todos" : category;
   const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
   const visibleEntries = CHANGELOG_ENTRIES.filter((entry) => {
     if (entry.homologOnly && !isHomolog) return false;
-    if (category !== "todos" && entry.category !== category) return false;
+    if (!showCorrections && entry.category === "correcao") return false;
+    if (activeCategory !== "todos" && entry.category !== activeCategory) return false;
     const text = normalizeSearchText(`${entry.title} ${entry.description}`);
     return terms.every((term) => text.includes(term));
   });
@@ -107,14 +114,14 @@ export default function ChangelogPage() {
             />
           </div>
           <div className="ip-changelog-filters" role="group" aria-label="Filtrar por categoria">
-            {FILTERS.map((item) => (
+            {filters.map((item) => (
               <Chip
                 key={item.value}
                 label={item.label}
-                color={category === item.value ? "primary" : "default"}
-                variant={category === item.value ? "filled" : "outlined"}
+                color={activeCategory === item.value ? "primary" : "default"}
+                variant={activeCategory === item.value ? "filled" : "outlined"}
                 onClick={() => setCategory(item.value)}
-                aria-pressed={category === item.value}
+                aria-pressed={activeCategory === item.value}
               />
             ))}
           </div>
