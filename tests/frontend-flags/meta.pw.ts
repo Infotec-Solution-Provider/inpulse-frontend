@@ -215,7 +215,8 @@ test("Meta costs show channel and company data separately and save monthly opera
   }));
   await page.route(path + "/channels/7/templates", (route) => route.fulfill({ json: { templates: [], nextCursor: null } }));
   const operator = { operatorId: 16, name: "Ana Souza", active: true, paidMessages: 4, spentCents: 450, unpricedMessages: 1 };
-  let budgetCents: number | null = null;
+  const budgetByMonth = new Map<string, number | null>();
+  const budgetForNovember = () => budgetByMonth.get("2026-11") ?? null;
   let reportRequests = 0;
   let companyRequests = 0;
   await page.route((url) => url.pathname === "/api/whatsapp/meta/channels/7/costs", (route) => {
@@ -251,14 +252,16 @@ test("Meta costs show channel and company data separately and save monthly opera
         withoutOperatorMessages: 2,
         rows: [{ category: "UTILITY", paidMessages: 5, freeMessages: 2, estimateCents: 500 }],
       },
-      operators: [{ ...operator, budgetCents }],
+      operators: [{ ...operator, budgetCents: budgetByMonth.get(month ?? "") ?? null }],
     } });
   });
   await page.route((url) => url.pathname === "/api/whatsapp/meta/budgets/16", (route) => {
     expect(route.request().method()).toBe("PUT");
     expect(route.request().headers().authorization).toBe("Bearer fixture-token");
-    expect(new URL(route.request().url()).searchParams.get("month")).toBe("2026-11");
-    budgetCents = route.request().postDataJSON().budgetCents;
+    const month = new URL(route.request().url()).searchParams.get("month") ?? "";
+    expect(["2026-11", "2026-12"]).toContain(month);
+    const budgetCents = route.request().postDataJSON().budgetCents;
+    budgetByMonth.set(month, budgetCents);
     return route.fulfill({ json: { budgetCents } });
   });
 
@@ -281,24 +284,24 @@ test("Meta costs show channel and company data separately and save monthly opera
   await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("21474836,48");
   await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Informe um valor de até");
-  expect(budgetCents).toBeNull();
+  expect(budgetForNovember()).toBeNull();
   await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("4,00");
   await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
   const operatorRow = page.getByRole("table", { name: "Orçamentos mensais por operador" }).getByRole("row", { name: /Ana Souza/ });
   await expect(operatorRow).toContainText("Orçamento ultrapassado");
   await expect(operatorRow).toContainText("Saldo parcial");
-  expect(budgetCents).toBe(400);
+  expect(budgetForNovember()).toBe(400);
 
   await operatorRow.getByRole("button", { name: "Editar orçamento de Ana Souza" }).click();
   await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("0");
   await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
   await expect(operatorRow.getByText(/^R\$\s*0,00$/)).toBeVisible();
-  expect(budgetCents).toBe(0);
+  expect(budgetForNovember()).toBe(0);
 
   await operatorRow.getByRole("button", { name: "Remover orçamento de Ana Souza" }).click();
   await dialog.getByRole("button", { name: "Remover orçamento" }).click();
   await expect(operatorRow.getByText("Sem orçamento")).toBeVisible();
-  expect(budgetCents).toBeNull();
+  expect(budgetForNovember()).toBeNull();
 
   await page.getByLabel("Mês de referência").fill("2026-10");
   await page.getByRole("button", { name: "Aplicar" }).click();
@@ -306,4 +309,17 @@ test("Meta costs show channel and company data separately and save monthly opera
   await expect(page.getByText("Recibos temporariamente indisponíveis.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Adicionar orçamento", exact: true })).toBeEnabled();
   await expect(operatorRow).not.toContainText(/R\$\s*4,50/);
+
+  const countBeforeFutureMonth = reportRequests;
+  await page.getByLabel("Mês de referência").fill("2026-12");
+  await page.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByText("O relatório fica disponível após o início do mês.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Adicionar orçamento", exact: true })).toBeEnabled();
+  expect(reportRequests).toBe(countBeforeFutureMonth);
+  await operatorRow.getByRole("button", { name: "Adicionar orçamento de Ana Souza" }).click();
+  await dialog.getByRole("textbox", { name: "Orçamento mensal" }).fill("60,00");
+  await dialog.getByRole("button", { name: "Salvar orçamento" }).click();
+  await expect(operatorRow).toContainText(/R\$\s*60,00/);
+  expect(budgetByMonth.get("2026-12")).toBe(6000);
+  expect(budgetForNovember()).toBeNull();
 });

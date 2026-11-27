@@ -37,7 +37,7 @@ export function MetaCostsPanel({ clientId, token }: { clientId?: number; token: 
 
   function applyMonth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(draftMonth) && draftMonth <= currentMonth) {
+    if (/^20\d{2}-(0[1-9]|1[0-2])$/.test(draftMonth)) {
       setMonth(draftMonth);
       setRevision((value) => value + 1);
     }
@@ -59,7 +59,7 @@ export function MetaCostsPanel({ clientId, token }: { clientId?: number; token: 
           required
           value={draftMonth}
           onChange={(event) => setDraftMonth(event.target.value)}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: currentMonth } }}
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: "2000-01", max: "2099-12" } }}
         />
         <Button type="submit" variant="outlined" disabled={!draftMonth}>
           {draftMonth === month ? "Atualizar" : "Aplicar"}
@@ -81,7 +81,9 @@ function MetaChannelCostReport({ clientId, month }: { clientId?: number; month: 
       title="Relatório da Meta"
       description="Estimativa da Meta para o canal oficial selecionado."
     >
-      {clientId === undefined ? (
+      {month > metaCurrentMonth() ? (
+        <Alert severity="info">O relatório fica disponível após o início do mês.</Alert>
+      ) : clientId === undefined ? (
         <Alert severity="info">
           Selecione um canal oficial para consultar o relatório da Meta.
         </Alert>
