@@ -54,7 +54,7 @@ async function addConversationFixture(page: Page) {
         };
     await route.fulfill({ json: { data } });
   });
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await expect(page.getByRole("article")).toHaveCount(1);
 }
 
@@ -65,8 +65,8 @@ test("ícones compartilham escala por contexto e ações repetidas mantêm nome 
   const { errors } = await setupTelephony(page);
   const currentNavigation = page
     .getByRole("navigation", { name: "Navegação principal", exact: true })
-    .getByRole("link", { name: "Monitoria", exact: true });
-  await expectIcon(currentNavigation, 20);
+    .getByRole("link", { name: "Conversas", exact: true });
+  await expectIcon(page.getByRole("navigation", { name: "Navegação principal" }).getByRole("button", { name: "Monitoria", exact: true }), 20);
   const refresh = page.getByRole("button", { name: "Atualizar", exact: true });
   await expectIcon(refresh, 20);
   expect((await refresh.innerText()).trim()).toBe("");
@@ -92,7 +92,7 @@ test("seleção de navegação, indicador e visualização possui sinal além da
   await addConversationFixture(page);
   const currentNavigation = page
     .getByRole("navigation", { name: "Navegação principal", exact: true })
-    .getByRole("link", { name: "Monitoria", exact: true });
+    .getByRole("link", { name: "Conversas", exact: true });
   await expect(currentNavigation).toHaveAttribute("aria-current", "page");
   const navigationSignal = await currentNavigation.evaluate((element) => {
     const style = getComputedStyle(element);

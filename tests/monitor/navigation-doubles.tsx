@@ -1,11 +1,22 @@
 import { forwardRef, useEffect, useState, type ComponentProps } from "react";
 
 const routeEvent = "monitor-test:navigate";
-let currentPath = "/tenant-a/monitor";
-export function navigate(path: string) {
+let currentPath = sessionStorage.getItem("monitor-test:path") || "/tenant-a/monitor";
+history.replaceState({ monitorPath: currentPath }, "", location.href);
+function changePath(path: string, replace = false) {
   currentPath = path;
+  sessionStorage.setItem("monitor-test:path", path);
+  history[replace ? "replaceState" : "pushState"]({ monitorPath: path }, "", location.href);
   window.dispatchEvent(new Event(routeEvent));
 }
+export function navigate(path: string) { changePath(path); }
+window.addEventListener("popstate", (event) => {
+  currentPath = event.state?.monitorPath || "/tenant-a/monitor";
+  sessionStorage.setItem("monitor-test:path", currentPath);
+  window.dispatchEvent(new Event(routeEvent));
+});
+const router = { replace: (path: string) => changePath(path, true), push: navigate };
+export function useRouter() { return router; }
 export function usePathname() {
   const [pathname, setPathname] = useState(currentPath);
   useEffect(() => {

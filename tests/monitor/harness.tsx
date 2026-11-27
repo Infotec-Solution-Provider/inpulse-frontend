@@ -8,6 +8,7 @@ import Header from "../../src/app/(private)/[instance]/header";
 import { isMonitorPath } from "../../src/lib/ui-system/navigation";
 import { navigate, usePathname } from "./navigation-doubles";
 import MonitorPage from "../../src/app/(private)/[instance]/monitor/page";
+import MonitorRoute from "../../src/app/(private)/[instance]/monitor/monitor-route";
 import MonitorLayout from "../../src/app/(private)/[instance]/monitor/layout";
 import { AuthContext, AppContext, WhatsappContext, socket, state } from "./doubles";
 import { authSession } from "../../src/lib/auth-session";
@@ -104,7 +105,8 @@ function Harness() {
             {isMonitorPath(pathname) ? (
               <PilotDesignProvider>
                 <MonitorLayout>
-                  <MonitorPage />
+                  {pathname.endsWith("/monitor/conversations") ? <MonitorRoute channel="conversations" /> :
+                   pathname.endsWith("/monitor/telephony") ? <MonitorRoute channel="telephony" /> : <MonitorPage />}
                 </MonitorLayout>
                 {appModal}
               </PilotDesignProvider>

@@ -128,7 +128,11 @@ export function getNavigationItems(
   const items: NavigationItem[] = [
     { ...link("attendance", "Área de Atendimento", "/"), icon: "headset" },
   ];
-  if (isAdmin) items.push({ ...link("monitor", "Monitoria", "/monitor"), icon: "monitor" });
+  if (isAdmin) items.push(group("monitor", "Monitoria", [
+    link("monitor-conversations", "Conversas", "/monitor/conversations"),
+    ...(isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyMonitoring)
+      ? [link("monitor-telephony", "Telefonia", "/monitor/telephony")] : []),
+  ], "monitor"));
   if (!isExternalOperator(role)) {
     items.push(
       group(

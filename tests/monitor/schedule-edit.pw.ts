@@ -398,7 +398,7 @@ test("bloqueia duplo envio e ignora resposta da mutation após troca de usuário
   await expect(editor(page).getByRole("button", { name: "Salvando…", exact: true })).toBeDisabled();
   await page.evaluate(() => window.monitorHarness.switchUser(2));
   await expect(editor(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-20T00:15:42");
   release?.();
@@ -435,7 +435,7 @@ test("ignora detalhe antigo após troca de tenant e remove edição fora de agen
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
   await expect(editor(page)).toHaveCount(0);
   release?.();
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-20T00:15:42");
   await expect(page.getByText("Cliente do tenant antigo", { exact: true })).toHaveCount(0);
