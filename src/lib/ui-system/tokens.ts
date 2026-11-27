@@ -50,14 +50,14 @@ type UiColors = { [Role in keyof (typeof uiPalette)["light"]]: string };
 export const DEFAULT_UI_THEME_PROFILE = "current";
 
 export const UI_THEME_PROFILES = {
-  current: { label: "New" },
-  classic: { label: "Classic" },
-  old: { label: "Legacy" },
-  atlantic: { label: "Atlantic" },
-  pinky: { label: "Pinky" },
-  graphite: { label: "Graphite" },
-  forest: { label: "Forest" },
-  amber: { label: "Amber" },
+  current: { label: "in.pulse Atual" },
+  classic: { label: "in.pulse Clássico" },
+  old: { label: "in.pulse Legado" },
+  atlantic: { label: "Atlântico" },
+  pinky: { label: "Rosa Antigo" },
+  graphite: { label: "Grafite" },
+  forest: { label: "Verde Floresta" },
+  amber: { label: "Âmbar" },
   babyBlue: { label: "Azul Bebê" },
   lavender: { label: "Lavanda" },
   peach: { label: "Pêssego" },

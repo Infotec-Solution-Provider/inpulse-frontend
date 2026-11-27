@@ -1,4 +1,4 @@
-export const CUSTOMER_COLUMNS = {
+export const SORTABLE_CUSTOMER_COLUMNS = {
   RAZAO: "Cliente",
   CODIGO: "Código",
   FANTASIA: "Nome fantasia",
@@ -10,6 +10,19 @@ export const CUSTOMER_COLUMNS = {
   COD_ERP: "Código ERP",
   DATACAD: "Data de cadastro",
 } as const;
+
+export const CUSTOMER_LINK_COLUMNS = {
+  GRUPO_NOME: "Grupo",
+  SEGMENTO_NOME: "Segmento",
+  ORIGEM_NOME: "Origem",
+  MIDIA_NOME: "Mídia",
+  UNIDADE_NOME: "Unidade",
+  CAMPANHA_NOME: "Campanha vinculada",
+  OPERADOR_NOME: "Responsável pelo cliente",
+} as const;
+
+export const CUSTOMER_COLUMNS = { ...SORTABLE_CUSTOMER_COLUMNS, ...CUSTOMER_LINK_COLUMNS };
+export const CUSTOMER_SORT_FIELDS = Object.keys(SORTABLE_CUSTOMER_COLUMNS);
 
 export const CONTACT_COLUMNS = {
   contactName: "Contato",
@@ -32,6 +45,8 @@ export type Sort = { field: string; direction: "asc" | "desc" };
 export const DEFAULT_CUSTOMER_COLUMNS: CustomerColumn[] = [
   "RAZAO", "CODIGO", "ATIVO", "CIDADE", "COD_ERP",
 ];
+
+export const COMPACT_CUSTOMER_COLUMNS: CustomerColumn[] = ["RAZAO", "ATIVO", "CIDADE", "COD_ERP"];
 
 export const DEFAULT_CONTACT_COLUMNS: ContactColumn[] = [
   "contactName", "firstInboundAt", "firstChannelName", "customerId", "firstResponderName",

@@ -1,6 +1,6 @@
 import { Button, IconButton, MenuItem, TextField } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { Customer, UpdateCustomerDTO } from "@/lib/sdk-local";
+import { Customer, CustomerListRow, UpdateCustomerDTO } from "@/lib/sdk-local";
 import { toast } from "react-toastify";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
@@ -10,7 +10,7 @@ import CustomerAddressLocality from "@/lib/components/customer-address-locality"
 import { useCustomersContext } from "../../customers-context";
 
 export interface EditModalProps {
-  customer: Customer;
+  customer: CustomerListRow;
 }
 
 const validateKey: Record<keyof UpdateCustomerDTO, (value: unknown) => boolean> = {

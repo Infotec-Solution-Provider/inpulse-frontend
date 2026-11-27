@@ -65,10 +65,10 @@ interface Props {
 
 export default function CustomerFilters({ customizable = false, renderToolbar }: Props) {
   const { state, dispatch, loadCustomers } = useCustomersContext();
-  const { options, loading } = useCustomerBusinessFilterOptions();
   const [open, setOpen] = useState(false),
     [name, setName] = useState(state.filters.RAZAO ?? ""),
     [draft, setDraft] = useState<CustomerListFilters>({ ...state.filters });
+  const { options, loading } = useCustomerBusinessFilterOptions({ enabled: open });
   useEffect(() => setName(state.filters.RAZAO ?? ""), [state.filters.RAZAO]);
   const apply = (filters: CustomerListFilters) => {
     const clean = Object.fromEntries(

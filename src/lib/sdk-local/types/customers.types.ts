@@ -65,6 +65,18 @@ export interface Customer {
 	SETOR: number | null;
 }
 
+export type CustomerListRow = Pick<Customer,
+	"CODIGO" | "RAZAO" | "FANTASIA" | "PESSOA" | "ATIVO" | "CPF_CNPJ" | "IE_RG" | "CIDADE" | "ESTADO" | "COD_ERP"
+> & Partial<Pick<Customer, "DATACAD">> & {
+	GRUPO_NOME?: string | null;
+	SEGMENTO_NOME?: string | null;
+	ORIGEM_NOME?: string | null;
+	MIDIA_NOME?: string | null;
+	UNIDADE_NOME?: string | null;
+	CAMPANHA_NOME?: string | null;
+	OPERADOR_NOME?: string | null;
+};
+
 type AdditionalCustomerPhone = "AREA2" | "AREA3" | "AREAFAX" | "FONE2" | "FONE3" | "FAX"
   | "DESC_FONE1" | "DESC_FONE2" | "DESC_FONE3" | "DESCFAX";
 

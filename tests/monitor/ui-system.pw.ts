@@ -93,7 +93,7 @@ for (const width of [1440, 320]) {
     await dialog.getByRole("button", { name: "Cancelar" }).click();
     await expect(opener).toBeFocused();
     await opener.click();
-    await expect(dialog.getByRole("radio", { name: "Atual" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Atual", exact: true })).toBeChecked();
     await select("Minimalista");
     await dialog.getByRole("button", { name: "Fechar" }).click();
     await expect(opener).toBeFocused();
@@ -191,12 +191,13 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   const menu = page.getByRole("dialog", { name: "Aparência" });
   const palettes = menu.getByRole("radiogroup", { name: "Paleta", exact: true });
   const labels = [
-    "New", "Classic", "Legacy", "Atlantic", "Pinky", "Graphite", "Forest", "Amber",
+    "in.pulse Atual", "in.pulse Clássico", "in.pulse Legado", "Atlântico",
+    "Rosa Antigo", "Grafite", "Verde Floresta", "Âmbar",
     "Azul Bebê", "Lavanda", "Pêssego", "Menta",
   ];
   await expect(palettes.getByRole("radio")).toHaveCount(labels.length);
   for (const name of labels) await expect(palettes.getByRole("radio", { name, exact: true })).toHaveCount(1);
-  const legacy = palettes.getByRole("radio", { name: "Legacy", exact: true });
+  const legacy = palettes.getByRole("radio", { name: "in.pulse Legado", exact: true });
   await legacy.check();
   await menu.getByRole("button", { name: "Aplicar" }).click();
   await expectPalette(page, "old", "light");
@@ -222,7 +223,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await setupTelephony(otherTab);
   await expectPalette(otherTab, "old", "dark");
   await themeButton(otherTab).click();
-  await otherTab.getByRole("radio", { name: "Classic", exact: true }).check();
+  await otherTab.getByRole("radio", { name: "in.pulse Clássico", exact: true }).check();
   await otherTab.getByRole("radio", { name: "Minimalista", exact: true }).check();
   await otherTab.getByRole("radio", { name: "Compacta", exact: true }).check();
   await otherTab.getByRole("button", { name: "Aplicar" }).click();
@@ -234,7 +235,7 @@ test("paleta e modo são independentes e a paleta sincroniza entre abas", async 
   await otherTab.close();
 
   for (const [name, profile] of [
-    ["Pinky", "pinky"], ["Graphite", "graphite"], ["Forest", "forest"], ["Amber", "amber"],
+    ["Rosa Antigo", "pinky"], ["Grafite", "graphite"], ["Verde Floresta", "forest"], ["Âmbar", "amber"],
     ["Azul Bebê", "babyBlue"], ["Lavanda", "lavender"], ["Pêssego", "peach"], ["Menta", "mint"],
   ] as const) {
     await page.emulateMedia({ colorScheme: "dark" });

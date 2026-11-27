@@ -1,23 +1,25 @@
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { ContactRegistrationConflict, Customer, WppContact } from "@/lib/sdk-local";
 import { Button, IconButton, TextField } from "@mui/material";
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ContactItem from "./contact-item";
 import { toast } from "react-toastify";
-import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
+import { Logger, sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { Add, Close } from "@mui/icons-material";
 import { AppContext } from "@/app/(private)/[instance]/app-context";
 import { getContactRegistrationConflict } from "@/lib/utils/contact-registration-conflict";
 import ContactRegistrationConflictModal from "../../../contacts/(table)/(modal)/contact-registration-conflict-modal";
 
 interface ContactModalProps {
-  customer: Customer;
+  customer: Pick<Customer, "CODIGO" | "RAZAO">;
+  loadCustomer: () => Promise<Customer>;
 }
 
-export default function ContactsModal({ customer }: ContactModalProps) {
+export default function ContactsModal({ customer, loadCustomer }: ContactModalProps) {
   const { closeModal } = useContext(AppContext);
   const { wppApi, updateChatContact } = useContext(WhatsappContext);
   const [contacts, setContacts] = useState<WppContact[]>([]);
+  const mounted = useRef(false);
   const [isRegistering, setIsRegistering] = useState(false);
   const [registrationConflict, setRegistrationConflict] =
     useState<ContactRegistrationConflict | null>(null);
@@ -57,11 +59,13 @@ export default function ContactsModal({ customer }: ContactModalProps) {
   const isFormValid = form.name.length > 0 && form.phone.length >= 10 && form.phone.length <= 15;
 
   useEffect(() => {
+    mounted.current = true;
     if (wppApi.current) {
       wppApi.current.getCustomerContacts(customer?.CODIGO).then((data) => {
         setContacts(data);
       });
     }
+    return () => { mounted.current = false; };
   }, []);
 
   const handleEdit = useCallback(async (updatedContact: WppContact) => {
@@ -72,7 +76,7 @@ export default function ContactsModal({ customer }: ContactModalProps) {
         setContacts((prevContacts) =>
           prevContacts.map((c) => (c.id === updatedContact.id ? updatedContact : c)),
         );
-        updateChatContact(updatedContact.id, updatedContact.name, customer);
+        updateChatContact(updatedContact.id, updatedContact.name);
       } catch (err) {
         toast.error("Falha ao atualizar contato:\n" + sanitizeErrorMessage(err));
       }
@@ -111,7 +115,10 @@ export default function ContactsModal({ customer }: ContactModalProps) {
           )
         : [...prevContacts, registeredContact],
     );
-    updateChatContact(registeredContact.id, registeredContact.name, customer);
+    updateChatContact(registeredContact.id, registeredContact.name);
+    void loadCustomer().then((fullCustomer) => {
+      if (mounted.current) updateChatContact(registeredContact.id, registeredContact.name, fullCustomer);
+    }).catch((error) => Logger.error("Error refreshing the customer linked to the chat", error));
   };
 
   const handleClickRegister = async () => {

@@ -15,6 +15,24 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Colunas opcionais em Clientes cadastrados",
+    description:
+      "Quem tem acesso à lista de Clientes pode abrir Colunas e exibir grupo, segmento, origem, mídia, unidade, campanha vinculada e responsável pelo cliente. Essas colunas começam ocultas e exibem os nomes dos vínculos quando selecionadas.",
+  },
+  {
+    date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Nomes das paletas em português",
+    description:
+      "No painel Aparência, as paletas têm nomes em português. As opções in.pulse Atual, in.pulse Clássico e in.pulse Legado ajudam a reconhecer as cores inspiradas nas versões do CRM.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     category: "melhoria",
     title: "Acesso direto à monitoria de conversas e telefonia",
