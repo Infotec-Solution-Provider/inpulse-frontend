@@ -186,16 +186,25 @@ export class FrontendUsersService extends UsersClient {
 		return response.data.data;
 	}
 
-	public async getPushVapidPublicKey() {
+	public async getPushVapidPublicKey(context: CrmRequestContext) {
 		const response = await this.ax.get<{ data: { publicKey: string | null } }>(
 			"/api/users/push/vapid-public-key",
+			{ ...crmMutationConfig(context), timeout: 5000 },
 		);
 
 		return response.data.data.publicKey;
 	}
 
-	public async upsertPushSubscription(userId: number, payload: PushSubscriptionPayload) {
-		await this.ax.post(`/api/users/${userId}/push-subscriptions`, payload);
+	public async upsertPushSubscription(userId: number, payload: PushSubscriptionPayload, context: CrmRequestContext) {
+		await this.ax.post(`/api/users/${userId}/push-subscriptions`, payload, {
+			...crmMutationConfig(context), timeout: 5000,
+		});
+	}
+
+	public async removePushSubscription(userId: number, endpoint: string, context: CrmRequestContext) {
+		await this.ax.delete(`/api/users/${userId}/push-subscriptions`, {
+			...crmMutationConfig(context), data: { endpoint }, timeout: 3000,
+		});
 	}
 
 	public async getSipConfigs(filters?: Record<string, string>) {

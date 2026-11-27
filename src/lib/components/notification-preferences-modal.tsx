@@ -8,7 +8,14 @@ import {
   UserNotificationPreferences,
 } from "@/lib/sdk-local";
 import { dispatchConfiguredNotification } from "@/lib/utils/notification-dispatch";
-import { subscribeToPushNotifications } from "@/lib/utils/push-notifications";
+import {
+  getDevicePushSettings,
+  isDevicePushEnabled,
+  subscribeToPushNotifications,
+  supportsDevicePush,
+  unsubscribeFromPushNotifications,
+  type DevicePushSettings,
+} from "@/lib/utils/push-notifications";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import {
   notificationEvents,
@@ -34,7 +41,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 interface NotificationPreferencesModalProps {
@@ -84,12 +91,48 @@ export default function NotificationPreferencesModal({
   onClose,
 }: NotificationPreferencesModalProps) {
   const theme = useTheme();
-  const { token, user } = useAuthContext();
+  const { instance, token, user, impersonating } = useAuthContext();
+  const pushScope = !impersonating && token && user ? JSON.stringify([instance, user.CODIGO]) : null;
+  const pushSession = useRef({ scope: pushScope, token });
+  pushSession.current = { scope: pushScope, token };
   const { notificationPreferences, updateNotificationPreferences } = useWhatsappContext();
   const [activeSection, setActiveSection] = useState<SettingsSection>("notifications");
   const [draft, setDraft] = useState<UserNotificationPreferences>(notificationPreferences);
   const [isSaving, setIsSaving] = useState(false);
-  const [isEnablingPush, setIsEnablingPush] = useState(false);
+  const [isUpdatingPush, setIsUpdatingPush] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushSettings, setPushSettings] = useState<DevicePushSettings | null>(null);
+  const [pushStatus, setPushStatus] = useState("");
+  const userId = user?.CODIGO;
+
+  useEffect(() => {
+    if (!open) return;
+    setPushSettings(null);
+    setPushEnabled(false);
+    setPushStatus("");
+    const currentToken = pushSession.current.token;
+    if (!pushScope || !userId || !currentToken) return;
+    if (!supportsDevicePush()) {
+      setPushStatus("Seu navegador precisa oferecer Web Push. No iPhone ou iPad, abra o CRM pela tela de início.");
+      return;
+    }
+
+    let cancelled = false;
+    const session = { instance, userId, token: currentToken };
+    setPushStatus("Verificando disponibilidade…");
+    void getDevicePushSettings(session).then((settings) => {
+      if (cancelled) return;
+      setPushSettings(settings);
+      setPushEnabled(!!settings.subscription && isDevicePushEnabled(session));
+      setPushStatus(settings.publicKey ? "" : "O envio de push ainda não está disponível neste ambiente.");
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setPushStatus(error instanceof Error && error.message.startsWith("O serviço")
+        ? error.message
+        : "Não foi possível verificar a disponibilidade do push.");
+    });
+    return () => { cancelled = true; };
+  }, [instance, open, pushScope, userId]);
 
   useEffect(() => {
     if (open) {
@@ -116,20 +159,27 @@ export default function NotificationPreferencesModal({
     }
   };
 
-  const handleEnablePush = async () => {
-    if (!token || !user) {
-      toast.error("Sessão indisponível para ativar notificações do aparelho.");
-      return;
-    }
+  const handleTogglePush = async () => {
+    if (!pushScope || !token || !userId || !pushSettings) return;
 
-    setIsEnablingPush(true);
+    const session = { instance, userId, token };
+    const isCurrent = () => pushSession.current.scope === pushScope;
+    setIsUpdatingPush(true);
     try {
-      await subscribeToPushNotifications(user.CODIGO, token);
-      toast.success("Notificações do aparelho ativadas.");
+      if (pushEnabled) {
+        await unsubscribeFromPushNotifications(session);
+        setPushSettings({ ...pushSettings, subscription: null });
+        setPushEnabled(false);
+      } else {
+        const subscription = await subscribeToPushNotifications(session, pushSettings, isCurrent);
+        setPushSettings({ ...pushSettings, subscription });
+        setPushEnabled(true);
+      }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Falha ao ativar notificações do aparelho.");
+      setPushEnabled(isDevicePushEnabled(session));
+      toast.error(error instanceof Error ? error.message : "Falha ao atualizar notificações do aparelho.");
     } finally {
-      setIsEnablingPush(false);
+      setIsUpdatingPush(false);
     }
   };
 
@@ -311,7 +361,7 @@ export default function NotificationPreferencesModal({
                             border: `1px solid ${theme.palette.divider}`,
                           }}
                         >
-                          <Typography variant="body2">Ignorar com chat em foco</Typography>
+                          <Typography variant="body2">Silenciar avisos da aba com chat em foco</Typography>
                           <Switch
                             checked={eventConfig.suppressWhenChatFocused}
                             onChange={(e) => {
@@ -382,6 +432,29 @@ export default function NotificationPreferencesModal({
             )}
           </Box>
         </Box>
+        {!impersonating && (
+          <Stack spacing={1} sx={{ mt: 2, p: 2, border: 1, borderColor: "divider", borderRadius: 1 }}>
+            <Typography variant="subtitle1">Push neste aparelho</Typography>
+            <Typography variant="body2">
+              Receba avisos de mensagens e conversas de WhatsApp atribuídas a você, mesmo com o CRM fechado.
+              O evento e o canal de notificação do navegador precisam estar ativados nas preferências salvas.
+            </Typography>
+            {(pushStatus || pushEnabled) && (
+              <Typography variant="body2" color="text.secondary" role="status">
+                {pushStatus || "Ativo neste aparelho."}
+              </Typography>
+            )}
+            <Button
+              sx={{ alignSelf: "flex-start" }}
+              variant="outlined"
+              startIcon={<NotificationsActiveIcon />}
+              onClick={handleTogglePush}
+              disabled={isUpdatingPush || (!pushEnabled && !pushSettings?.publicKey)}
+            >
+              {pushEnabled ? "Desativar neste aparelho" : "Ativar neste aparelho"}
+            </Button>
+          </Stack>
+        )}
       </DialogContent>
 
       <DialogActions>
@@ -397,13 +470,6 @@ export default function NotificationPreferencesModal({
           Salvar
         </Button>
       </DialogActions>
-        <Button
-          startIcon={<NotificationsActiveIcon />}
-          onClick={handleEnablePush}
-          disabled={isEnablingPush}
-        >
-          {isEnablingPush ? "Ativando..." : "Ativar no aparelho"}
-        </Button>
     </Dialog>
   );
 }

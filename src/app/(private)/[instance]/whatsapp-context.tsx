@@ -59,6 +59,7 @@ import { WhatsappSessionContext } from "./whatsapp-session-context";
 import { WhatsappChatListContext } from "./whatsapp-chat-list-context";
 import filesService from "../../../lib/services/files.service";
 import usersService from "../../../lib/services/users.service";
+import { isDevicePushRegistered } from "@/lib/utils/push-notifications";
 import { dispatchConfiguredNotification } from "../../../lib/utils/notification-dispatch";
 import {
   createDefaultNotificationPreferences,
@@ -238,7 +239,7 @@ export const NOTIFICATIONS_PER_PAGE = 15;
 export const WhatsappContext = createContext({} as IWhatsappContext);
 
 export default function WhatsappProvider({ children }: WhatsappProviderProps) {
-  const { token, instance, user } = useContext(AuthContext);
+  const { token, instance, user, impersonating } = useContext(AuthContext);
   const sessionScope = JSON.stringify([
     instance,
     user?.CODIGO,
@@ -448,6 +449,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
       title: string;
       body: string;
       isChatFocused: boolean;
+      pushUserId?: number;
     }) => {
       const prefs = notificationPreferencesRef.current;
 
@@ -460,13 +462,17 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         return;
       }
 
+      const pushUserId = payload.pushUserId;
       dispatchConfiguredNotification(prefs, payload.event, {
         title: payload.title,
         body: payload.body,
         icon: HorizontalLogo.src,
+        isPushRegistered: pushUserId && pushUserId === user?.CODIGO && !impersonating
+          ? () => isDevicePushRegistered({ instance, userId: pushUserId })
+          : undefined,
       });
     },
-    [],
+    [impersonating, instance, user?.CODIGO],
   );
 
   const prepareReadOnlyOpen = useCallback((enabled: boolean) => {
@@ -1236,7 +1242,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         emitPolicyNotification,
         () => mentionDirectoryRef.current,
       );
-      socket.on(SocketEventType.WppMessage, (data: { message: WppMessage }) => {
+      socket.on(SocketEventType.WppMessage, (data: { message: WppMessage; pushUserId?: number }) => {
         handleMessage(data);
         // Auto-update per-chat channel based on incoming message
         const { message } = data;

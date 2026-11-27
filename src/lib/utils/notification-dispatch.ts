@@ -6,6 +6,7 @@ interface NotificationDispatchInput {
   title: string;
   body: string;
   icon?: string;
+  isPushRegistered?: () => Promise<boolean>;
 }
 
 export function dispatchConfiguredNotification(
@@ -20,10 +21,14 @@ export function dispatchConfiguredNotification(
   }
 
   if (config.channels.browser) {
-    safeNotification(payload.title, {
-      body: payload.body,
-      icon: payload.icon,
-    });
+    const showNative = () => safeNotification(payload.title, { body: payload.body, icon: payload.icon });
+    if (payload.isPushRegistered) {
+      void payload.isPushRegistered().catch(() => false).then((registered) => {
+        if (!registered) showNative();
+      });
+    } else {
+      showNative();
+    }
   }
 
   if (config.channels.sound.enabled && typeof window !== "undefined") {

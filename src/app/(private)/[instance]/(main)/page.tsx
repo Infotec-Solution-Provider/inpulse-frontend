@@ -2,6 +2,8 @@
 import Chat from "./(chat)/chat";
 import ChatsMenu from "./(chats-menu)/chats-menu";
 import React, { useContext } from "react";
+import { toast } from "react-toastify";
+import { getPushChatId } from "@/lib/utils/push-notifications";
 import { Dialog, DialogContent, DialogTitle, useMediaQuery } from "@mui/material";
 import { WhatsappContext, type DetailedChat } from "../whatsapp-context";
 import type { WppMessage } from "@/lib/sdk-local";
@@ -50,7 +52,7 @@ function isAppointmentChat(
 
 export default function Home() {
   const {
-    chats, currentChat, currentChatRef, isReadOnlyMode, openChat, prepareReadOnlyOpen, setCurrentChat,
+    chats, currentChat, currentChatRef, isReadOnlyMode, openChat, prepareReadOnlyOpen, setCurrentChat, loaded, messageSync,
   } = useContext(WhatsappContext);
   const { user, instance, impersonating, token } = useContext(AuthContext);
   const { density } = useThemeContext();
@@ -121,6 +123,25 @@ export default function Home() {
       selectAppointment(null);
     }
   }, [activeAppointment, appointmentSelection, selectAppointment]);
+
+  React.useEffect(() => {
+    if (!loaded || !messageSync.lastSuccessAt || !user || !token || impersonating) return;
+    const url = new URL(window.location.href);
+    const chatId = getPushChatId(url.search);
+    if (chatId === null) return;
+
+    url.searchParams.delete("pushChat");
+    window.history.replaceState(window.history.state, "", url);
+    const chat = chats.find((item) => item.id === chatId && item.instance === instance &&
+      item.userId === user.CODIGO && !item.walletId && !item.isFinished);
+    if (!chat) {
+      toast.info("A conversa não está mais na sua fila de atendimento.");
+      return;
+    }
+    selectAppointment(null);
+    prepareReadOnlyOpen(false);
+    openChat(chat);
+  }, [chats, impersonating, instance, loaded, messageSync.lastSuccessAt, openChat, prepareReadOnlyOpen, selectAppointment, token, user]);
 
   const handleOpenAppointment = (appointment: TelephoneQueueItem) => {
     if (activeAppointment?.appointment.id === appointment.id) return;

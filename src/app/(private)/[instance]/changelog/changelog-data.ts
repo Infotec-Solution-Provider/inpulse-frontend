@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Notificações de WhatsApp com o CRM fechado",
+    description:
+      "Em Preferências de notificações, ative o push neste aparelho para receber avisos de mensagens e conversas de WhatsApp atribuídas diretamente a você. Toque no aviso para abrir o atendimento. O recurso depende da habilitação no ambiente e da permissão do navegador.",
+  },
+  {
     date: "2026-11-26",
     homologOnly: true,
     category: "novidade",

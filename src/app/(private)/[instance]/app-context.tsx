@@ -5,7 +5,6 @@ import {
   ReactNode,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
 } from "react";
 
@@ -44,14 +43,6 @@ export default function AppProvider({ children, modal, setModal }: AppProviderPr
   }, [setModal]);
 
   const value = useMemo(() => ({ modal, openModal, closeModal }), [closeModal, modal, openModal]);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && "Notification" in window) {
-      if (Notification.permission === "default") {
-        Notification.requestPermission();
-      }
-    }
-  }, []);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

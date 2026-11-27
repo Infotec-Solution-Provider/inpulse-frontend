@@ -17,32 +17,54 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-self.addEventListener("push", (event) => {
-  const payload = event.data?.json() || {};
-  const title = payload.title || "InPulse";
-  const options = {
-    body: payload.body || "Você recebeu uma nova notificação.",
-    ...(payload.icon ? { icon: payload.icon } : {}),
-    tag: payload.tag,
-    data: { url: payload.url || "/" },
-  };
+function notificationUrl(value) {
+  try {
+    const url = new URL(typeof value === "string" ? value : "/", self.location.origin);
+    if (url.origin === self.location.origin) return url;
+  } catch {
+    // An invalid or old notification can still open the CRM.
+  }
+  return new URL("/", self.location.origin);
+}
 
-  event.waitUntil(self.registration.showNotification(title, options));
+self.addEventListener("push", (event) => {
+  let payload;
+  try {
+    payload = event.data?.json();
+  } catch {
+    // Display a generic alert if the data could not be read.
+  }
+  event.waitUntil(self.registration.showNotification(payload?.title || "InPulse", {
+    body: payload?.body || "Você recebeu uma nova notificação.",
+    tag: payload?.tag,
+    data: { url: notificationUrl(payload?.url).href },
+  }));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const destination = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  const destination = notificationUrl(event.notification.data?.url);
 
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if (client.url === destination && "focus" in client) {
-          return client.focus();
-        }
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const tenantPath = destination.pathname;
+    for (const client of windows) {
+      const current = new URL(client.url);
+      const base = current.pathname.startsWith("/nova/") ? "/nova" : "";
+      const target = new URL(destination.href);
+      target.pathname = base + tenantPath;
+      if (client.url === target.href) return client.focus();
+      if (tenantPath === "/" || current.origin !== target.origin ||
+          (current.pathname !== target.pathname && !current.pathname.startsWith(target.pathname + "/"))) {
+        continue;
       }
-
-      return clients.openWindow(destination);
-    }),
-  );
+      try {
+        const navigated = await client.navigate(target.href);
+        if (navigated) return navigated.focus();
+      } catch {
+        // The window might have closed while handling the click.
+      }
+    }
+    return self.clients.openWindow(destination.href);
+  })());
 });
