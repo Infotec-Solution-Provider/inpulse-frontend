@@ -350,6 +350,7 @@ export default function TelephoneAttendanceDrawer({
               color="success"
               startIcon={<PhoneInTalkIcon />}
               onClick={onStartDial}
+              disabled={isDialing || !dialedPhone}
             >
               {isDialing ? "Ligacao em andamento" : "Iniciar ligacao"}
             </Button>
@@ -391,13 +392,15 @@ export default function TelephoneAttendanceDrawer({
               <section className="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <ScheduleIcon fontSize="small" />
-                  <span>Telefones para atendimento</span>
+                  <span>Telefones do cliente</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {appointment.phoneOptions.map((phoneOption) => (
                     <button
                       key={`${appointment.id}-${phoneOption.phone}`}
                       type="button"
+                      disabled={isDialing}
+                      aria-pressed={dialedPhone === phoneOption.phone}
                       onClick={() => onSelectPhone(phoneOption.phone)}
                       className={`rounded-full border px-3 py-2 text-left text-sm transition ${
                         dialedPhone === phoneOption.phone

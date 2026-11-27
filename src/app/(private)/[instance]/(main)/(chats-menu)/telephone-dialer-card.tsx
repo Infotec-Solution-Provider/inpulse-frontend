@@ -146,7 +146,7 @@ export default function TelephoneDialerCard() {
   };
 
   const handleStartDial = async () => {
-    if (!nextAppointment) return;
+    if (!nextAppointment?.phone) return;
 
     if (!token) {
       toast.error("Sessao invalida para iniciar atendimento.");
@@ -207,6 +207,7 @@ export default function TelephoneDialerCard() {
       if (!live.current) return;
       setActiveId(null);
       setStartedAt(null);
+      setSelectedPhone("");
       setIsDrawerOpen(false);
       await reloadQueue();
       toast.success("Atendimento telefonico finalizado com sucesso.");

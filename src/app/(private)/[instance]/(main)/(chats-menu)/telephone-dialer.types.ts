@@ -1,7 +1,7 @@
 import { CustomerTelephonySchedule } from "@/lib/sdk-local";
 
 export interface TelephoneQueuePhoneOption {
-  key: "FONE1" | "FONE2" | "FONE3";
+  key: "FONE1" | "FONE2" | "FONE3" | "FONE4";
   phone: string;
   description: string | null;
 }
@@ -31,34 +31,26 @@ export interface TelephoneFinishResult {
   COD_ACAO?: number | null;
 }
 
-function cleanPhone(phone?: string | null) {
-  return phone?.trim() || "";
-}
+type PhoneSlot = 1 | 2 | 3 | 4;
+type CustomerPhones = Partial<Record<
+  `CLIENTE_FONE${PhoneSlot}` | `CLIENTE_DESC_FONE${PhoneSlot}` | "CLIENTE_FONE_PREFERIDO",
+  string | null
+>>;
 
 export function mapTelephonyScheduleToQueueItem(
-  schedule: CustomerTelephonySchedule,
+  schedule: CustomerTelephonySchedule & CustomerPhones,
 ): TelephoneQueueItem {
-  const phoneOptions = [
-    {
-      key: "FONE1",
-      phone: cleanPhone(schedule.FONE1),
-      description: schedule.DESC_FONE1,
-    },
-    {
-      key: "FONE2",
-      phone: cleanPhone(schedule.FONE2),
-      description: schedule.DESC_FONE2,
-    },
-    {
-      key: "FONE3",
-      phone: cleanPhone(schedule.FONE3),
-      description: schedule.DESC_FONE3,
-    },
-  ] as TelephoneQueuePhoneOption[];
-
-  const availablePhoneOptions = phoneOptions.filter((item) => Boolean(item.phone));
-
-  const mainPhone = availablePhoneOptions[0]?.phone || "";
+  const availablePhoneOptions: TelephoneQueuePhoneOption[] = [];
+  for (const slot of [1, 2, 3, 4] as const) {
+    const phone = schedule[`CLIENTE_FONE${slot}`]?.trim() ?? "";
+    if (!/^[0-9]{10,12}$/.test(phone) || availablePhoneOptions.some(option => option.phone === phone))
+      continue;
+    availablePhoneOptions.push({
+      key: `FONE${slot}`, phone, description: schedule[`CLIENTE_DESC_FONE${slot}`] ?? null,
+    });
+  }
+  const preferred = availablePhoneOptions.find(option => option.phone === schedule.CLIENTE_FONE_PREFERIDO);
+  const mainPhone = (preferred ?? availablePhoneOptions[0])?.phone ?? "";
   const customerName = schedule.CLIENTE_RAZAO || schedule.CLIENTE_FANTASIA || null;
   const contactName = schedule.CLIENTE_FANTASIA || schedule.CLIENTE_RAZAO || "Cliente sem identificacao";
   const notes = availablePhoneOptions.find((item) => item.phone === mainPhone)?.description || null;
