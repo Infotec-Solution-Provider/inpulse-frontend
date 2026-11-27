@@ -10,6 +10,7 @@ const stubs = {
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/lib/sdk-local": `export const UserRole = { ADMIN: 'ADMIN' }`,
   "@/lib/services/parameter-settings.service": `export { parameterSettingsService as default } from '${doubles}'`,
+  "@/lib/services/chat-closure-dates.service": `export { parameterSettingsService as default } from '${doubles}'`,
 };
 const server = await createServer({
   define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify("") },

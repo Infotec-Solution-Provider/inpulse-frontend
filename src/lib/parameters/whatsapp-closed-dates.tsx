@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, Button, CircularProgress, TextField, Typography } from "@mui/material";
-import parameterSettingsService from "@/lib/services/parameter-settings.service";
+import chatClosureDatesService from "@/lib/services/chat-closure-dates.service";
 
 const displayDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" });
 const formatDate = (date: string) => displayDate.format(new Date(`${date}T00:00:00Z`));
@@ -20,7 +20,7 @@ export function WhatsappClosedDates() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    void parameterSettingsService.getClosedDates(controller.signal)
+    void chatClosureDatesService.getClosedDates(controller.signal)
       .then(({ data, enabled }) => {
         if (controller.signal.aborted) return;
         setDates(data);
@@ -41,7 +41,7 @@ export function WhatsappClosedDates() {
     setSaving(true);
     setError("");
     try {
-      await parameterSettingsService.addClosedDate(date);
+      await chatClosureDatesService.addClosedDate(date);
       setDates([...new Set([...dates, date])].sort());
       setDate("");
     } catch {
@@ -56,7 +56,7 @@ export function WhatsappClosedDates() {
     setSaving(true);
     setError("");
     try {
-      await parameterSettingsService.removeClosedDate(value);
+      await chatClosureDatesService.removeClosedDate(value);
       setDates(dates.filter((item) => item !== value));
     } catch {
       setError("Não foi possível remover a data. Tente novamente.");
