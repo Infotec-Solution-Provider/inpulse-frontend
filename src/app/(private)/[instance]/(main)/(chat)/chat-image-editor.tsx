@@ -359,8 +359,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
                 overflow: "hidden",
               }}
             >
-              <Box
-                component="canvas"
+              <canvas
                 aria-label="Imagem em edição"
                 aria-describedby={instructionsId}
                 ref={canvasRef}
@@ -371,12 +370,12 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
                 onPointerUp={finishGesture}
                 onPointerCancel={cancelGesture}
                 onLostPointerCapture={cancelGesture}
-                sx={{
+                style={{
                   display: "block",
                   width: `min(100%, 680px, calc(clamp(9rem, 48dvh, 32rem) * ${area.width / area.height}))`,
                   height: "auto",
                   aspectRatio: `${area.width} / ${area.height}`,
-                  bgcolor: "background.paper",
+                  backgroundColor: theme.palette.background.paper,
                   cursor: saving ? "progress" : "crosshair",
                   touchAction: "none",
                   userSelect: "none",
