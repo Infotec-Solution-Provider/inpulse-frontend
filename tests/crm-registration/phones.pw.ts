@@ -21,7 +21,7 @@ test("refuses DDD-only pairs and deletion of the last phone without sending a re
   await page.getByRole("button", { name: "Salvar cadastro", exact: true }).click();
   await expect(page.getByText("Informe o DDD e o telefone 2 completos e válidos.")).toBeVisible();
   expect(await page.evaluate(() => window.registrationTest.writes)).toHaveLength(0);
-  await page.getByLabel("DDD do telefone 2", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Remover telefone 2", exact: true }).click();
   await page.getByRole("button", { name: "Remover telefone 1", exact: true }).click();
   await page.getByRole("button", { name: "Remover telefone 4", exact: true }).click();
   await page.getByRole("button", { name: "Salvar cadastro", exact: true }).click();

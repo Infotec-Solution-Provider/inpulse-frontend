@@ -33,6 +33,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Cadastro e ficha do cliente",
+    description:
+      "Em Clientes e na ficha aberta pelo atendimento, CPF, CNPJ, RG e inscrição estadual ganham formatação ao digitar ou colar. O endereço sugere estados e cidades, e a ficha mostra os nomes de origem e classificação. Quem pode editar o cadastro tem campos separados para DDD e telefone e pode adicionar ou remover números pelos ícones.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     requiresActivation: true,
     category: "novidade",

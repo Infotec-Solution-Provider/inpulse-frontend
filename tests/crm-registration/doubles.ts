@@ -91,6 +91,15 @@ const fields: CustomerCrmField[] = [
     maxLength: 65535,
   },
 ];
+if (query.has("polish")) {
+  fields.push(
+    { name: "CPF_CNPJ", label: "CPF ou CNPJ", group: "identification", type: "text", nullable: true, maxLength: 14 },
+    { name: "IE_RG", label: "Inscrição estadual ou RG", group: "identification", type: "text", nullable: true, maxLength: 20 },
+    { name: "ESTADO", label: "Estado", group: "address", type: "text", nullable: true, maxLength: 2 },
+    { name: "CIDADE", label: "Cidade", group: "address", type: "text", nullable: true, maxLength: 60 },
+    { name: "ORIGEM", label: "Origem", group: "origin", type: "integer", nullable: true, lookup: "origins" },
+  );
+}
 const contactFields: CustomerCrmField[] = [
   {
     name: "NOME",
@@ -172,6 +181,7 @@ window.registrationTest = {
       END_RUA: "Rua anterior",
       EMAIL: "a@teste.com",
       GRUPO: 0,
+      ...(query.has("polish") ? { ORIGEM: 1, ESTADO: "RS", CIDADE: "Cidade legada" } : {}),
       OBS_ADMIN: null,
       ...(query.has("phones") ? { AREA1: 11, FONE1: "33333333", DESC_FONE1: "Primeiro", OBS_FONE1: "Observação um", AREA2: 21, FONE2: "44444444", DESC_FONE2: "Segundo", OBS_FONE2: "Observação dois", AREA3: null, FONE3: null, DESC_FONE3: null, OBS_FONE3: null, AREAFAX: 31, FAX: "55555555", DESCFAX: "Quarto" } : {}),
     }),
@@ -320,13 +330,14 @@ export class FakeCrmClient {
       (item) => item.record.CODIGO !== linkId,
     );
   }
-  async registrationLookup(kind: string) {
+  async registrationLookup(kind: string, search = "") {
+    window.registrationTest.reads.push(`lookup:${kind}:${search}`);
     return {
       data: [
         {
           id: "1",
           label:
-            kind === "brands" ? "Marca real" : kind === "positions" ? "Cargo real" : "Grupo real",
+            kind === "brands" ? "Marca real" : kind === "positions" ? "Cargo real" : kind === "origins" ? "Indicação" : "Grupo real",
         },
       ],
       page: { current: 1, hasNext: false },

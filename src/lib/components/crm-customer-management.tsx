@@ -29,7 +29,9 @@ import {
   type ContactPhoneDraft,
   type ContactPhoneField,
 } from "@/lib/crm-contact-phone";
-import { crmPhoneSlots } from "@/lib/crm-phone-form";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import CustomerDocumentInput from "@/lib/components/customer-document-input";
+import CustomerPhoneFields, { customerPhoneKeys } from "@/lib/components/customer-phone-fields";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import {
   Add,
@@ -84,7 +86,6 @@ const lookupKinds = {
   medias: "medias",
   brands: "brands",
   units: "units",
-  states: "states",
 } as const;
 function CrmLookup({
   api,
@@ -95,6 +96,7 @@ function CrmLookup({
   disabled,
   error,
   size = "medium",
+  namesOnly = false,
 }: {
   api: CustomerCrmClient;
   kind: string;
@@ -104,6 +106,7 @@ function CrmLookup({
   disabled: boolean;
   error?: string;
   size?: "small" | "medium";
+  namesOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [search, setSearch] = useState(""),
@@ -111,6 +114,36 @@ function CrmLookup({
     [loading, setLoading] = useState(false),
     [failed, setFailed] = useState(false),
     [hasMore, setHasMore] = useState(false);
+  const selectedId = value == null || value === "" || (namesOnly && Number(value) <= 0) ? "" : String(value);
+  const [resolved, setResolved] = useState<{ api: CustomerCrmClient; kind: string; id: string; label: string | null; failed?: boolean }>();
+  const [picked, setPicked] = useState<LookupOption | null>(null);
+  const selectedFromList = options.find((row) => row.id === selectedId) ?? (picked?.id === selectedId ? picked : undefined);
+  const currentLabel = resolved?.api === api && resolved.kind === kind && resolved.id === selectedId ? resolved : undefined;
+  useEffect(() => {
+    if (!namesOnly || !selectedId || selectedFromList || currentLabel) return;
+    let active = true;
+    const resolve = async () => {
+      const catalog = lookupKinds[kind as keyof typeof lookupKinds];
+      if (catalog) {
+        for (let page = 1; active; page++) {
+          const result = await api.registrationLookup(catalog, selectedId, page);
+          const row = result.data.find((item) => item.id === selectedId);
+          if (row || !result.page.hasNext) return row?.label ?? null;
+        }
+        return null;
+      }
+      const rows = kind === "segments" ? await api.getSegments() : kind === "operators"
+        ? await api.getOperators() : await api.getCampaigns();
+      return rows.find((row) => String(row.CODIGO) === selectedId)?.NOME ?? null;
+    };
+    resolve().then((label) => {
+      if (active) setResolved({ api, kind, id: selectedId, label });
+    }).catch(() => {
+      if (active) setResolved({ api, kind, id: selectedId, label: null, failed: true });
+    });
+    return () => { active = false; };
+  }, [api, currentLabel, kind, namesOnly, selectedFromList, selectedId]);
+
   const sequence = useRef(0);
   useEffect(() => {
     const request = ++sequence.current;
@@ -146,7 +179,7 @@ function CrmLookup({
           more = filtered.length > 100;
         }
         if (request !== sequence.current) return;
-        setOptions(rows.filter((row) => kind === "states" || Number(row.id) > 0));
+        setOptions(rows.filter((row) => Number(row.id) > 0 && (!namesOnly || Boolean(row.label?.trim()))));
         setHasMore(more);
       } catch {
         if (request === sequence.current) {
@@ -161,15 +194,16 @@ function CrmLookup({
       clearTimeout(timer);
       sequence.current += 1;
     };
-  }, [api, disabled, kind, open, search]);
-  const selected =
-    value === undefined || value === null || value === ""
-      ? null
-      : (options.find((item) => item.id === String(value)) ?? {
-          id: String(value),
-          label: `Código ${value} (atual)`,
-          historical: true,
-        });
+  }, [api, disabled, kind, namesOnly, open, search]);
+  const selected = selectedId
+    ? selectedFromList ?? {
+        id: selectedId,
+        label: namesOnly
+          ? currentLabel?.label?.trim() || (currentLabel?.failed ? "Nome indisponível" : currentLabel ? "Nenhum" : "Carregando…")
+          : `Código ${selectedId} (atual)`,
+        historical: true,
+      }
+    : null;
   return (
     <Autocomplete<LookupOption>
       fullWidth
@@ -182,20 +216,23 @@ function CrmLookup({
       disabled={disabled}
       loading={loading}
       filterOptions={(rows) => rows}
-      getOptionLabel={(option) => option.label ?? `Código ${option.id}`}
+      getOptionLabel={(option) => option.label ?? (namesOnly ? "Nenhum" : `Código ${option.id}`)}
       getOptionDisabled={(option) => Boolean(option.historical)}
       isOptionEqualToValue={(option, item) => option.id === item.id}
       onInputChange={(_, text, reason) => {
         if (reason === "input") setSearch(text);
       }}
-      onChange={(_, option) =>
-        onChange(option ? (kind === "states" ? option.id : Number(option.id)) : null)
-      }
+      onChange={(_, option) => {
+        setPicked(option);
+        onChange(option ? Number(option.id) : null);
+      }}
       noOptionsText={failed ? "Não foi possível buscar as opções" : "Nenhum cadastro encontrado"}
       renderInput={(params) => (
         <TextField
           {...params}
           label={label}
+          placeholder={namesOnly ? "Nenhum" : undefined}
+          InputLabelProps={namesOnly ? { ...params.InputLabelProps, shrink: true } : params.InputLabelProps}
           error={Boolean(error)}
           helperText={
             error ||
@@ -269,6 +306,7 @@ function CrmFields({
   original,
   contactPhones,
   groupTabs = false,
+  phoneEditorVersion,
   groupExtra,
 }: {
   api: CustomerCrmClient;
@@ -280,6 +318,7 @@ function CrmFields({
   original?: CustomerCrmRecord;
   contactPhones?: { draft: ContactPhoneDraft; setValue: (name: string, value: string) => void };
   groupTabs?: boolean;
+  phoneEditorVersion?: string;
   groupExtra?: { group: string; content: ReactNode };
 }) {
   const [activeGroup, setActiveGroup] = useState<string>("identification");
@@ -317,12 +356,30 @@ function CrmFields({
     );
     const value = draft[field.name],
       label = `${field.label}${field.required ? " *" : ""}`;
-    if (field.lookup || field.name === "ESTADO")
+    if (field.name === "CPF_CNPJ" || field.name === "IE_RG")
+      return (
+        <CustomerDocumentInput
+          key={field.name}
+          kind={field.name}
+          label={field.name === "CPF_CNPJ" ? "CPF/CNPJ" : "RG / Inscrição estadual"}
+          required={field.required}
+          value={value == null ? null : String(value)}
+          person={String(draft.PESSOA ?? "")}
+          state={String(draft.ESTADO ?? "")}
+          maxLength={field.maxLength}
+          onChange={(next) => change(field.name, next === "" && field.nullable ? null : next)}
+          disabled={disabled}
+          error={errors[field.name]}
+          size={fieldSize}
+        />
+      );
+    if (field.lookup)
       return (
         <CrmLookup
           key={field.name}
           api={api}
-          kind={field.lookup ?? "states"}
+          kind={field.lookup}
+          namesOnly={field.group === "origin"}
           label={label}
           value={value}
           onChange={(next) => change(field.name, next)}
@@ -418,32 +475,43 @@ function CrmFields({
         const selected = groups.some((group) => group.id === activeGroup) ? activeGroup : groups[0]?.id;
         const groupContent = (group: (typeof CRM_FIELD_GROUPS)[number]) => {
           const groupFields = fields.filter((field) => field.group === group.id);
-          if (group.id === "phones") {
-            const order: readonly string[] = crmPhoneSlots.flat();
-            const position = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
-            groupFields.sort((left, right) => position(left.name) - position(right.name));
-          }
+          const state = groupFields.find((field) => field.name === "ESTADO");
+          const city = groupFields.find((field) => field.name === "CIDADE");
+          const hasPhones = group.id === "phones" && groupFields.some((field) => field.name === "FONE1");
           return (
             <Stack spacing={2}>
-              {group.id === "phones" && fields.some(field => field.name === "FONE1") && (
-                <Stack spacing={1}>
-                  <Typography variant="body2">Informe DDD e número juntos. Ao salvar, os telefones seguintes ocupam as posições removidas, com suas descrições e observações.</Typography>
-                  <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-                    {crmPhoneSlots.map((slot, index) => fields.some(field => field.name === slot[1]) && (
-                      <Button key={slot[1]} size="small" disabled={disabled || !draft[slot[1]]} onClick={() => {
-                        const cleared = { ...draft };
-                        for (const name of slot) {
-                          const field = fields.find(field => field.name === name);
-                          if (field) cleared[name] = field.nullable ? null : field.type === "integer" ? 0 : "";
-                        }
-                        setDraft(cleared);
-                      }}>Remover telefone {index + 1}</Button>
-                    ))}
-                  </Stack>
-                </Stack>
+              {hasPhones && (
+                <CustomerPhoneFields
+                  key={phoneEditorVersion}
+                  fields={groupFields}
+                  draft={draft}
+                  onChange={(patch) => setDraft({ ...draft, ...patch })}
+                  errors={errors}
+                  disabled={disabled}
+                />
               )}
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" }, gap: 2 }}>
-                {groupFields.map(render)}
+                {(state || city) && (
+                  <CustomerAddressLocality
+                    state={String(draft.ESTADO ?? "")}
+                    city={String(draft.CIDADE ?? "")}
+                    showState={Boolean(state)}
+                    showCity={Boolean(city)}
+                    stateRequired={state?.required}
+                    cityRequired={city?.required}
+                    cityMaxLength={city?.maxLength}
+                    stateError={errors.ESTADO}
+                    cityError={errors.CIDADE}
+                    disabled={disabled}
+                    size={fieldSize}
+                    onChange={(next) => setDraft({
+                      ...draft,
+                      ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
+                      ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
+                    })}
+                  />
+                )}
+                {groupFields.filter((field) => field !== state && field !== city && !(hasPhones && customerPhoneKeys.has(field.name))).map(render)}
               </Box>
               {groupExtra?.group === group.id && groupExtra.content}
             </Stack>
@@ -886,6 +954,7 @@ export function CustomerCrmEditor({
                   disabled={saving || snapshot?.writable === false}
                   original={snapshot?.record}
                   groupTabs
+                  phoneEditorVersion={snapshot?.version}
                   groupExtra={{
                     group: fields.find(field => field.name === "ATIVO")?.group ?? "administration",
                     content: draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && (

@@ -8,6 +8,14 @@ export const crmPhoneSlots = [
 ] as const;
 const phoneKeys: readonly string[] = crmPhoneSlots.flat();
 
+export const operationalCustomerPhoneFields: CustomerCrmField[] = crmPhoneSlots.flat().map((name) => ({
+  name,
+  label: name,
+  group: "phones",
+  type: name.startsWith("AREA") ? "integer" : "text",
+  nullable: true,
+}));
+
 /** Mirrors the API contract; operational tabs validate only, leaving compaction to the server. */
 export function crmPhonePayload(fields: CustomerCrmField[], changes: CustomerCrmRecord, original?: CustomerCrmRecord, compact = true) {
   const errors: Record<string, string> = {}, values: CustomerCrmRecord = {};

@@ -31,7 +31,7 @@ test("uses real lookup options while preserving a historical zero until explicit
   await page.goto(path);
   await page.getByRole("tab", { name: "Origem e classificação" }).click();
   const group = page.getByRole("combobox", { name: "Grupo de clientes" });
-  await expect(group).toHaveValue("Código 0 (atual)");
+  await expect(group).toHaveAttribute("placeholder", "Nenhum");
   await group.click();
   await page.getByRole("option", { name: "Grupo real" }).click();
   await page.getByRole("button", { name: "Salvar cadastro", exact: true }).click();
