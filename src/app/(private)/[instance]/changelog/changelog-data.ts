@@ -15,6 +15,14 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    homologOnly: true,
+    category: "novidade",
+    title: "Edite imagens antes de enviar",
+    description:
+      "Ao anexar uma imagem no chat, clique em Editar imagem na prévia. Você pode desenhar, adicionar emojis, recortar e desfazer alterações antes de enviar. O recurso está disponível para quem pode enviar mensagens na conversa.",
+  },
+  {
+    date: "2026-11-27",
     dateKind: "implementation",
     homologOnly: true,
     requiresActivation: true,
