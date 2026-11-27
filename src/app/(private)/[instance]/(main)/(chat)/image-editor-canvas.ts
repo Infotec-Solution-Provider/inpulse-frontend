@@ -33,6 +33,7 @@ export interface TextMark {
   size: number;
   maxWidth: number;
   maxHeight: number;
+  placementArea: CropArea;
   quarterTurns: QuarterTurns;
 }
 
@@ -80,6 +81,33 @@ export function getSourcePoint(
     case 3:
       return { x: x + (1 - yRatio) * width, y: y + xRatio * height };
   }
+}
+
+function getOrientedPoint(area: CropArea, quarterTurns: QuarterTurns, point: Point): Point {
+  const x = point.x - area.x;
+  const y = point.y - area.y;
+  switch (quarterTurns) {
+    case 0:
+      return { x, y };
+    case 1:
+      return { x: area.height - y, y: x };
+    case 2:
+      return { x: area.width - x, y: area.height - y };
+    case 3:
+      return { x: y, y: area.width - x };
+  }
+}
+
+function fitTextAnchor(mark: TextMark, halfWidth: number, halfHeight: number): Point {
+  const area = mark.placementArea;
+  const point = getOrientedPoint(area, mark.quarterTurns, mark.position);
+  const { width, height } = getOrientedSize(area, mark.quarterTurns);
+  const marginX = Math.min(halfWidth, width / 2);
+  const marginY = Math.min(halfHeight, height / 2);
+  const x = Math.max(marginX, Math.min(point.x, width - marginX));
+  const y = Math.max(marginY, Math.min(point.y, height - marginY));
+  if (x === point.x && y === point.y) return mark.position;
+  return getSourcePoint(area, mark.quarterTurns, x / width, y / height);
 }
 
 function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke) {
@@ -133,14 +161,21 @@ function wrapParagraph(context: CanvasRenderingContext2D, paragraph: string, max
   return lines;
 }
 
-function drawMark(context: CanvasRenderingContext2D, mark: EmojiMark | TextMark) {
-  context.save();
-  context.translate(mark.position.x, mark.position.y);
-  context.rotate((-mark.quarterTurns * Math.PI) / 2);
+function orientMark(
+  context: CanvasRenderingContext2D,
+  position: Point,
+  quarterTurns: QuarterTurns,
+) {
+  context.translate(position.x, position.y);
+  context.rotate((-quarterTurns * Math.PI) / 2);
   context.textAlign = "center";
   context.textBaseline = "middle";
+}
 
+function drawMark(context: CanvasRenderingContext2D, mark: EmojiMark | TextMark) {
+  context.save();
   if (mark.kind === "emoji") {
+    orientMark(context, mark.position, mark.quarterTurns);
     context.font = `${mark.size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
     context.fillStyle = "#111827";
     context.fillText(mark.emoji, 0, 0);
@@ -165,6 +200,17 @@ function drawMark(context: CanvasRenderingContext2D, mark: EmojiMark | TextMark)
     context.lineWidth = Math.max(0.8, size * 0.08);
     context.lineJoin = "round";
     const lineHeight = size * 1.2;
+    const blockWidth = Math.min(
+      mark.maxWidth,
+      Math.max(...lines.map((line) => context.measureText(line).width)),
+    );
+    const outlineMargin = context.lineWidth / 2 + 1;
+    const anchor = fitTextAnchor(
+      mark,
+      blockWidth / 2 + outlineMargin,
+      (lines.length * lineHeight) / 2 + outlineMargin,
+    );
+    orientMark(context, anchor, mark.quarterTurns);
     lines.forEach((line, index) => {
       const baseline = (index - (lines.length - 1) / 2) * lineHeight;
       context.strokeText(line, 0, baseline, mark.maxWidth);

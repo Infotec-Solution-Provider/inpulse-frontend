@@ -213,12 +213,13 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
 
   const placeText = (position: Point, scale: number) => {
     const value = textDraft.trim();
-    if (!value || !orientedSize) return;
+    if (!value || !area || !orientedSize) return;
     setEdits((current) => [
       ...current,
       {
         kind: "text",
         position,
+        placementArea: area,
         text: value,
         size: 34 * scale,
         maxWidth: orientedSize.width * 0.82,
