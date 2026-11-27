@@ -36,7 +36,6 @@ export default function MetaPage() {
 
 function MetaManagement({ token }: { token: string }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const [activeSection, setActiveSection] = useState("templates");
   const { state, reload } = useMetaQuery(metaManagementService.listChannels);
   if (state.phase === "loading") return <LinearProgress aria-label="Carregando canais oficiais" />;
   if (state.phase === "failed") {
@@ -75,65 +74,73 @@ function MetaManagement({ token }: { token: string }) {
           ))}
         </TextField>
       )}
-      {channel?.managementMode === "pricing-only" ? (
-        <>
-          <Alert severity="info">Canal habilitado para consulta de custos.</Alert>
-          <MetaCostsPanel clientId={channel.clientId} token={token} />
-        </>
-      ) : (
-        <MetaChannelSections
-          channel={channel ? { clientId: channel.clientId, label: channelLabel(channel) } : null}
-          missingChannelMessage={channels.length
-            ? "Selecione um canal oficial para gerenciar seus templates, número e perfil comercial."
-            : "Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância."}
-          token={token}
-          active={activeSection}
-          onChange={setActiveSection}
-        />
-      )}
+      <MetaChannelSections
+        key={channel?.managementMode ?? "full"}
+        channel={channel ? { ...channel, label: channelLabel(channel) } : null}
+        missingChannelMessage={channels.length
+          ? "Selecione um canal oficial para gerenciar seus templates, número e perfil comercial."
+          : "Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância."}
+        token={token}
+      />
     </Stack>
   );
 }
 
-function MetaChannelSections({ channel, missingChannelMessage, token, active, onChange }: {
-  channel: { clientId: number; label: string } | null;
+function MetaChannelSections({ channel, missingChannelMessage, token }: {
+  channel: (MetaChannel & { label: string }) | null;
   missingChannelMessage: string;
   token: string;
-  active: string;
-  onChange: (section: string) => void;
 }) {
+  const isolated = channel?.managementMode === "pricing-only";
+  const allowCreate = !isolated || channel.templateCreationEnabled === true;
+  const [active, setActive] = useState(isolated ? "costs" : "templates");
   const [opened, setOpened] = useState(() => new Set([active]));
   function changeSection(next: string) {
     if (!opened.has(next)) setOpened(new Set([...opened, next]));
-    onChange(next);
+    setActive(next);
   }
   const missingChannel = <Alert severity="info">{missingChannelMessage}</Alert>;
   return (
-    <SettingsSections
-      label="Gerenciamento Meta"
-      value={active}
-      onChange={changeSection}
-      sections={[
-        {
-          id: "templates",
-          label: "Templates",
-          content: opened.has("templates") && (channel
-            ? <MetaTemplates key={channel.clientId} clientId={channel.clientId} channelLabel={channel.label} token={token} />
-            : missingChannel),
-        },
-        {
-          id: "number",
-          label: "Número e perfil",
-          content: opened.has("number") && (channel
-            ? <MetaNumberPanel key={channel.clientId} clientId={channel.clientId} token={token} />
-            : missingChannel),
-        },
-        {
-          id: "costs",
-          label: "Custos e orçamentos",
-          content: opened.has("costs") && <MetaCostsPanel clientId={channel?.clientId} token={token} />,
-        },
-      ]}
-    />
+    <>
+      {isolated && (
+        <Alert severity="info">
+          {allowCreate
+            ? "Canal habilitado para consulta de custos e gerenciamento de templates."
+            : "Canal habilitado para consulta de custos e templates."}
+        </Alert>
+      )}
+      <SettingsSections
+        label="Gerenciamento Meta"
+        value={active}
+        onChange={changeSection}
+        sections={[
+          {
+            id: "templates",
+            label: "Templates",
+            content: opened.has("templates") && (channel
+              ? <MetaTemplates
+                  key={channel.clientId}
+                  clientId={channel.clientId}
+                  channelLabel={channel.label}
+                  token={token}
+                  allowCreate={allowCreate}
+                />
+              : missingChannel),
+          },
+          ...(isolated ? [] : [{
+            id: "number",
+            label: "Número e perfil",
+            content: opened.has("number") && (channel
+              ? <MetaNumberPanel key={channel.clientId} clientId={channel.clientId} token={token} />
+              : missingChannel),
+          }]),
+          {
+            id: "costs",
+            label: "Custos e orçamentos",
+            content: opened.has("costs") && <MetaCostsPanel clientId={channel?.clientId} token={token} />,
+          },
+        ]}
+      />
+    </>
   );
 }

@@ -38,10 +38,11 @@ import {
 const noFilters = { status: "", language: "" };
 const firstPage = [undefined];
 
-export function MetaTemplates({ clientId, channelLabel, token }: {
+export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
   clientId: number;
   channelLabel: string;
   token: string;
+  allowCreate: boolean;
 }) {
   const [filterInputs, setFilterInputs] = useState(noFilters);
   const [filters, setFilters] = useState(noFilters);
@@ -115,9 +116,11 @@ export function MetaTemplates({ clientId, channelLabel, token }: {
         </Stack>
         <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "flex-start" }}>
           <Button onClick={refresh} variant="outlined">Atualizar</Button>
-          <Button onClick={() => setCreating(true)} variant="contained" disableElevation>
-            Novo template
-          </Button>
+          {allowCreate && (
+            <Button onClick={() => setCreating(true)} variant="contained" disableElevation>
+              Novo template
+            </Button>
+          )}
         </Stack>
       </Stack>
 
@@ -200,7 +203,7 @@ export function MetaTemplates({ clientId, channelLabel, token }: {
         </>
       )}
 
-      {creating && (
+      {allowCreate && creating && (
         <TemplateDialog
           clientId={clientId}
           channelLabel={channelLabel}
@@ -247,6 +250,7 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
           <Stack spacing={2}>
             <Typography variant="body2" color="text.secondary">
               O template será enviado para análise na conta WhatsApp Business do canal {channelLabel}.
+              Após a aprovação, ficará disponível aos números vinculados à conta.
             </Typography>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField

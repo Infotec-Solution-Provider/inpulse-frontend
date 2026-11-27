@@ -6,6 +6,7 @@ export interface MetaChannel {
   name: string;
   phone: string | null;
   managementMode?: "pricing-only";
+  templateCreationEnabled?: boolean;
 }
 
 export interface MetaCostEstimateRow {

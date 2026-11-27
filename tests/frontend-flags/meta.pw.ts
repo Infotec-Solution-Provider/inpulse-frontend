@@ -325,7 +325,7 @@ test("Meta costs show channel and company data separately and save monthly opera
 });
 
 
-test("a pricing-only official channel opens costs without requesting templates or profile", async ({ page }) => {
+test("an isolated channel opens costs, then lists Meta templates without offering creation", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-27T14:00:00Z"));
   await page.addInitScript(() => {
     sessionStorage.setItem("@test/parameters", JSON.stringify({ feature_meta_management_enabled: "true" }));
@@ -361,13 +361,87 @@ test("a pricing-only official channel opens costs without requesting templates o
     },
   }));
 
+  await page.route(path + "/channels/7/templates", (route) => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: { templates: [{
+      id: "41", name: "pedido_confirmado", body: "Seu pedido foi confirmado.",
+      status: "APPROVED", category: "UTILITY", language: "pt_BR", rejectionReason: null,
+    }], nextCursor: null } });
+  });
+
   await page.goto(fixture);
-  await expect(page.getByText("Canal habilitado para consulta de custos.")).toBeVisible();
+  await expect(page.getByText("Canal habilitado para consulta de custos e templates.")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Custos e orçamentos" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("table", { name: "Custos informados pela Meta por categoria" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Templates" })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Número e perfil" })).toHaveCount(0);
   expect(requests).toHaveLength(3);
   expect(requests).toEqual(expect.arrayContaining([
     "/api/whatsapp/meta/channels", "/api/whatsapp/meta/channels/7/costs", "/api/whatsapp/meta/costs",
   ]));
+
+  await page.getByRole("tab", { name: "Templates" }).click();
+  const table = page.getByRole("table", { name: "Templates da Meta" });
+  await expect(table.getByRole("row", { name: /pedido_confirmado/ })).toContainText("Aprovado");
+  await table.getByText("Ver detalhes").click();
+  await expect(table.getByText("Seu pedido foi confirmado.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Novo template" })).toHaveCount(0);
+  expect(requests).toHaveLength(4);
+  expect(requests.at(-1)).toBe("/api/whatsapp/meta/channels/7/templates");
+});
+
+test("an isolated channel with template creation permission sends a new model to its own Meta account", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("@test/parameters", JSON.stringify({ feature_meta_management_enabled: "true" }));
+  });
+  await page.route(path + "/channels", (route) => route.fulfill({
+    json: { channels: [
+      { clientId: 7, name: "Consulta", phone: "+55 11 0000-8400", managementMode: "pricing-only" },
+      { clientId: 8, name: "Teste", phone: "+1 555 000-9434", managementMode: "pricing-only", templateCreationEnabled: true },
+    ] },
+  }));
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/channels/8/costs", (route) => route.fulfill({
+    json: { month: "2026-11", timeZone: "America/Sao_Paulo", report: null },
+  }));
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/costs", (route) => route.fulfill({
+    json: {
+      month: "2026-11", timeZone: "America/Sao_Paulo", operators: [],
+      estimate: {
+        currency: "BRL", status: "available", reason: null, observedMessages: 0, pricedMessages: 0,
+        channelCount: 1, totalCents: 0, unpricedMessages: 0, unclassifiedMessages: 0,
+        withoutOperatorCents: 0, withoutOperatorMessages: 0, rows: [],
+      },
+    },
+  }));
+  const template = {
+    id: "61", name: "lembrete_teste", body: "Confira o horário combinado.",
+    status: "PENDING", category: "UTILITY", language: "pt_BR", rejectionReason: null,
+  };
+  let posts = 0;
+  await page.route(path + "/channels/8/templates", (route) => {
+    if (route.request().method() === "POST") {
+      posts += 1;
+      expect(route.request().headers().authorization).toBe("Bearer fixture-token");
+      expect(route.request().postDataJSON()).toEqual({
+        name: template.name, body: template.body, language: template.language, category: template.category, examples: [],
+      });
+      return route.fulfill({ status: 201, json: { template } });
+    }
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({ json: { templates: posts > 0 ? [template] : [], nextCursor: null } });
+  });
+
+  await page.goto(fixture);
+  await page.getByRole("combobox", { name: "Canal oficial" }).click();
+  await page.getByRole("option", { name: /Teste .*9434/ }).click();
+  await page.getByRole("tab", { name: "Templates" }).click();
+  await expect(page.getByText("Nenhum template encontrado.")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Número e perfil" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Novo template" }).click();
+  const dialog = page.getByRole("dialog", { name: "Novo template" });
+  await expect(dialog.getByText(/conta WhatsApp Business do canal Teste.*9434/)).toContainText("disponível aos números vinculados à conta");
+  await dialog.getByRole("textbox", { name: "Nome do template" }).fill(template.name);
+  await dialog.getByRole("textbox", { name: "Texto da mensagem" }).fill(template.body);
+  await dialog.getByRole("button", { name: "Enviar para análise" }).click();
+  await expect(page.getByRole("table", { name: "Templates da Meta" }).getByRole("row", { name: /lembrete_teste/ })).toContainText("Em análise");
+  expect(posts).toBe(1);
 });

@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Templates da conta oficial do WhatsApp",
+    description:
+      "Em Comunicação → Meta → Templates, administradores podem consultar os modelos cadastrados e seus status. Quando o cadastro estiver habilitado, o botão Novo template envia o modelo para aprovação na conta WhatsApp Business selecionada.",
+  },
+  {
+    date: "2026-11-27",
     dateKind: "implementation",
     homologOnly: true,
     category: "melhoria",
