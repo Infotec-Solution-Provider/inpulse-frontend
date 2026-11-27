@@ -3,9 +3,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url),
   vitestRequire = createRequire(require.resolve("vitest/package.json"));
 const { createServer } = await import(pathToFileURL(vitestRequire.resolve("vite")).href);
+const root = fileURLToPath(new URL("../../", import.meta.url));
+process.chdir(root);
 const doubles = "/tests/crm-registration/doubles.ts";
 const stubs = {
-  "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
+  "@/app/auth-context": `export { AuthContext, useAuthContext } from '${doubles}'`,
   "@/lib/sdk-local/customer-crm.client": `export { FakeCrmClient as default } from '${doubles}'`,
   "@/lib/cache/hybrid-cache": "export const hybridCache={invalidateResource:async()=>{}}",
   "next/navigation": `export { useRouter } from '${doubles}'`,
@@ -14,7 +16,7 @@ const stubs = {
 const server = await createServer({
   configFile: false,
   define: { "process.env.NEXT_PUBLIC_INSTANCES_URL": JSON.stringify("http://localhost:8000"), "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""), "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://fixture.invalid") },
-  root: fileURLToPath(new URL("../../", import.meta.url)),
+  root,
   cacheDir: "node_modules/.vite-crm-registration",
   resolve: { dedupe: ["react", "react-dom"], alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
   optimizeDeps: { entries: ["tests/crm-registration/index.html"] },

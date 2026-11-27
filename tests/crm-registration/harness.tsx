@@ -4,8 +4,18 @@ import { CssBaseline, ThemeProvider } from "@mui/material";
 import light from "../../src/lib/themes/light";
 import dark from "../../src/lib/themes/dark";
 import CustomerCrmManagement from "../../src/lib/components/crm-customer-management";
-import { switchAuth } from "./doubles";
+import { AuthContext, switchAuth, useAuthContext } from "./doubles";
 const params = new URLSearchParams(location.search);
+
+function Registration() {
+  const auth = useAuthContext();
+  return (
+    <AuthContext.Provider value={auth}>
+      <CustomerCrmManagement customerId={params.has("new") ? undefined : 41} />
+    </AuthContext.Provider>
+  );
+}
+
 createRoot(document.getElementById("root")!).render(
   <ThemeProvider theme={params.has("dark") ? dark : light}>
     <CssBaseline />
@@ -15,7 +25,7 @@ createRoot(document.getElementById("root")!).render(
         <button onClick={() => switchAuth("tenant-a", "token-refreshed")}>Renovar sessão</button>
       </div>
       <div style={{ paddingTop: 30 }}>
-        <CustomerCrmManagement customerId={params.has("new") ? undefined : 41} />
+        <Registration />
       </div>
     </PilotDesignProvider>
   </ThemeProvider>,

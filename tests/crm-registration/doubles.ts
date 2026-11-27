@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 import type {
   CustomerCrmField,
   CustomerCrmRecord,
@@ -13,6 +13,7 @@ let auth = {
   },
   authSnapshot = JSON.stringify(auth);
 const listeners = new Set<() => void>();
+export const AuthContext = createContext(auth);
 export function switchAuth(tenant: string, token: string) {
   auth = { ...auth, instance: tenant, token };
   authSnapshot = JSON.stringify(auth);
