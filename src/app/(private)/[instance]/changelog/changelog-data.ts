@@ -15,6 +15,24 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Prioridade de ligações por localidades",
+    description:
+      "Administradores podem organizar estados e municípios em Campanhas → Ordenação → Localidades. Escolha municípios do IBGE, defina a ordem por estado ou nacional e compare os pesos da fila antes de ativar.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
+    category: "correcao",
+    title: "Retomada das sessões ao mudar o recebimento do WhatsApp",
+    description:
+      "Em Canais WhatsApp, administradores podem alternar entre Somente comparar e Entregar também pelo shadow. As sessões voltam a funcionar após a troca mesmo quando há conversas com nomes longos.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     category: "melhoria",
     title: "Uso do CRM no celular",

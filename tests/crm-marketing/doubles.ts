@@ -1,4 +1,16 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
+import type { LocalityOrderingCommand } from "../../src/lib/sdk-local/types/crm-marketing.types";
+
+export const geoClient = {
+  async getStates() { return [{ code: "SC", name: "Santa Catarina" }, { code: "PR", name: "Paraná" }]; },
+  async getMunicipalities() {
+    return [
+      { id: 4209102, name: "Joinville", uf: "SC" },
+      { id: 4202404, name: "Blumenau", uf: "SC" },
+      { id: 4106902, name: "Curitiba", uf: "PR" },
+    ];
+  },
+};
 const listeners = new Set<() => void>();
 let auth = {
   instance: "tenant-a",
@@ -6,6 +18,7 @@ let auth = {
   status: "authenticated",
   user: { CODIGO: 7, NIVEL: "ADMIN" },
 };
+export const AuthContext = createContext(auth);
 export function useAuthContext() {
   return useSyncExternalStore(
     (callback) => {
@@ -517,6 +530,28 @@ export class MarketingClient {
   }
   async ordering() {
     return copy(data[this.instance].ordering);
+  }
+  async localityOrdering(command?: LocalityOrderingCommand) {
+    const tenant = data[this.instance];
+    tenant.localities ??= { available: true, prepared: false, active: false, managed: true, cityMode: "N", revision: "geo-1", ranks: [] };
+    if (!command) return copy(tenant.localities);
+    return mutate("localityOrdering", this.instance, this.token, command, () => {
+      const snapshot = tenant.localities;
+      if (command.action === "prepare") {
+        snapshot.prepared = true;
+        snapshot.ranks = [{ scope: "SC", locality: "4209102", priority: 1 }];
+      }
+      if (command.action === "save") {
+        snapshot.ranks = [
+          ...snapshot.ranks.filter((rank: { scope: string }) => rank.scope !== command.scope),
+          ...command.ids.map((locality, index) => ({ scope: command.scope, locality, priority: index + 1 })),
+        ];
+      }
+      if (command.action === "review") snapshot.review = { revision: "review-1", changed: [], unmapped: [] };
+      else delete snapshot.review;
+      if (command.action === "activate") snapshot.active = true;
+      return snapshot;
+    });
   }
   async saveOrdering(criteria: any, expected: any, cityMode?: string) {
     return mutate(

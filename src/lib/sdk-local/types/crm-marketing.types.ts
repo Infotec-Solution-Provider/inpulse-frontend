@@ -77,6 +77,24 @@ export interface CrmOrdering {
   supportedCriteria: CrmOrderCriterion[];
   managed: boolean;
 }
+export type LocalityOrdering = { available: false; active: boolean } | {
+  available: true;
+  prepared: boolean;
+  active: boolean;
+  managed: boolean;
+  cityMode: "S" | "N";
+  revision: string;
+  ranks: { scope: string; locality: string; priority: number }[];
+  review?: {
+    revision: string;
+    changed: { id: number; city: string | null; state: string | null }[];
+    unmapped: { city: string; state: string }[];
+  };
+};
+export type LocalityOrderingCommand =
+  | { action: "prepare" | "review"; revision: string }
+  | { action: "save"; revision: string; scope: string; ids: string[] }
+  | { action: "activate"; revision: string; reviewRevision: string; acceptDifferences: boolean };
 export interface CrmCampaignMember {
   CODIGO: number;
   CAMPANHA: number | null;
