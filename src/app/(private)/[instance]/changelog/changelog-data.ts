@@ -26,6 +26,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-11-27",
     homologOnly: true,
     category: "correcao",
+    title: "Visualizador de imagens centralizado",
+    description:
+      "Ao abrir uma imagem enviada ou recebida no histórico do chat, ela aparece no centro da tela com o nome do arquivo e os controles de zoom no rodapé. Você pode ampliar, mover a imagem e fechar pelo botão ou pela tecla Escape.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
+    category: "correcao",
     title: "Foto de perfil no cabeçalho",
     description:
       "A foto cadastrada para o usuário aparece no menu do cabeçalho. Quando não há foto disponível, as iniciais continuam visíveis.",
