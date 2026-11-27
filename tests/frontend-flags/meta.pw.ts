@@ -323,3 +323,51 @@ test("Meta costs show channel and company data separately and save monthly opera
   expect(budgetByMonth.get("2026-12")).toBe(6000);
   expect(budgetForNovember()).toBeNull();
 });
+
+
+test("a pricing-only official channel opens costs without requesting templates or profile", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-27T14:00:00Z"));
+  await page.addInitScript(() => {
+    sessionStorage.setItem("@test/parameters", JSON.stringify({ feature_meta_management_enabled: "true" }));
+  });
+
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/whatsapp/meta/")) requests.push(pathname);
+  });
+  await page.route(path + "/channels", (route) => route.fulfill({
+    json: { channels: [{ clientId: 7, name: "Canal de consulta", phone: "+55 11 0000-8400", managementMode: "pricing-only" }] },
+  }));
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/channels/7/costs", (route) => route.fulfill({
+    json: {
+      month: "2026-11",
+      timeZone: "America/Sao_Paulo",
+      report: { currency: "BRL", totalVolume: 1, totalCost: 0.035, buckets: [
+        { category: "UTILITY", pricingType: "REGULAR", cost: 0.035, volume: 1 },
+      ] },
+    },
+  }));
+  await page.route((url) => url.pathname === "/api/whatsapp/meta/costs", (route) => route.fulfill({
+    json: {
+      month: "2026-11",
+      timeZone: "America/Sao_Paulo",
+      estimate: {
+        currency: "BRL", status: "available", reason: null, observedMessages: 0, pricedMessages: 0,
+        channelCount: 1, totalCents: 0, unpricedMessages: 0, unclassifiedMessages: 0,
+        withoutOperatorCents: 0, withoutOperatorMessages: 0, rows: [],
+      },
+      operators: [],
+    },
+  }));
+
+  await page.goto(fixture);
+  await expect(page.getByText("Canal habilitado para consulta de custos.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Custos informados pela Meta por categoria" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Templates" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Número e perfil" })).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+  expect(requests).toEqual(expect.arrayContaining([
+    "/api/whatsapp/meta/channels", "/api/whatsapp/meta/channels/7/costs", "/api/whatsapp/meta/costs",
+  ]));
+});

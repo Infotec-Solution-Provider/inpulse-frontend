@@ -75,15 +75,22 @@ function MetaManagement({ token }: { token: string }) {
           ))}
         </TextField>
       )}
-      <MetaChannelSections
-        channel={channel ? { clientId: channel.clientId, label: channelLabel(channel) } : null}
-        missingChannelMessage={channels.length
-          ? "Selecione um canal oficial para gerenciar seus templates, número e perfil comercial."
-          : "Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância."}
-        token={token}
-        active={activeSection}
-        onChange={setActiveSection}
-      />
+      {channel?.managementMode === "pricing-only" ? (
+        <>
+          <Alert severity="info">Canal habilitado para consulta de custos.</Alert>
+          <MetaCostsPanel clientId={channel.clientId} token={token} />
+        </>
+      ) : (
+        <MetaChannelSections
+          channel={channel ? { clientId: channel.clientId, label: channelLabel(channel) } : null}
+          missingChannelMessage={channels.length
+            ? "Selecione um canal oficial para gerenciar seus templates, número e perfil comercial."
+            : "Nenhum canal oficial do WhatsApp está disponível para gerenciamento nesta instância."}
+          token={token}
+          active={activeSection}
+          onChange={setActiveSection}
+        />
+      )}
     </Stack>
   );
 }

@@ -5,6 +5,7 @@ export interface MetaChannel {
   clientId: number;
   name: string;
   phone: string | null;
+  managementMode?: "pricing-only";
 }
 
 export interface MetaCostEstimateRow {
