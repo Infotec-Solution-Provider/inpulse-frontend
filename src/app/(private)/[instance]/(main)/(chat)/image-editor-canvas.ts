@@ -105,6 +105,18 @@ export function renderImage(
     context.fillRect(crop.x, selection.y, selection.x - crop.x, selection.height);
     context.fillRect(selectionRight, selection.y, right - selectionRight, selection.height);
     const pixel = crop.width / canvas.getBoundingClientRect().width;
+    context.beginPath();
+    for (const fraction of [1 / 3, 2 / 3]) {
+      const x = selection.x + selection.width * fraction;
+      const y = selection.y + selection.height * fraction;
+      context.moveTo(x, selection.y);
+      context.lineTo(x, selectionBottom);
+      context.moveTo(selection.x, y);
+      context.lineTo(selectionRight, y);
+    }
+    context.strokeStyle = "rgba(255, 255, 255, 0.42)";
+    context.lineWidth = pixel;
+    context.stroke();
     context.strokeStyle = "#fff";
     context.lineWidth = 2 * pixel;
     context.strokeRect(selection.x, selection.y, selection.width, selection.height);

@@ -1,19 +1,16 @@
 import {
   Alert,
-  Box,
   Button,
   CircularProgress,
   Dialog,
-  DialogActions,
-  DialogContent,
   DialogTitle,
+  IconButton,
   Popover,
-  Stack,
-  Typography,
+  Tooltip,
   useTheme,
 } from "@mui/material";
 import EmojiPicker, { EmojiStyle, Theme } from "emoji-picker-react";
-import { Crop, Pencil, Smile, Undo2 } from "lucide-react";
+import { Check, Crop, Pencil, Smile, Undo2, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -21,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
 } from "react";
 import {
@@ -32,6 +30,7 @@ import {
   type Point,
   type Stroke,
 } from "./image-editor-canvas";
+import styles from "./chat-image-editor.module.css";
 
 interface ChatImageEditorProps {
   file: File;
@@ -45,6 +44,36 @@ const tools = [
   { id: "crop", label: "Recortar", icon: Crop },
 ] as const;
 
+const brushColors = [
+  { label: "Vermelho", value: "#e03131" },
+  { label: "Amarelo", value: "#ffcc33" },
+  { label: "Verde", value: "#12a875" },
+  { label: "Azul", value: "#3489f0" },
+  { label: "Preto", value: "#172033" },
+  { label: "Branco", value: "#ffffff" },
+];
+
+const toolButtonStyle = {
+  minWidth: 44,
+  minHeight: 40,
+  gap: 0.75,
+  px: 1,
+  borderRadius: "8px",
+  color: "#f1f4fa",
+  fontSize: 12,
+  "&[aria-pressed=true]": {
+    bgcolor: "var(--editor-accent)",
+    color: "var(--editor-on-accent)",
+  },
+  "&:hover": { bgcolor: "rgb(255 255 255 / 12%)", color: "#fff" },
+  "&[aria-pressed=true]:hover": {
+    bgcolor: "var(--editor-accent)",
+    color: "var(--editor-on-accent)",
+  },
+  "&.Mui-disabled": { color: "rgb(241 244 250 / 44%)" },
+  "&.Mui-focusVisible": { outline: "2px solid #f1f4fa", outlineOffset: "-3px" },
+} as const;
+
 type Tool = (typeof tools)[number]["id"];
 type Gesture = { pointerId: number } & (
   | { tool: "draw"; stroke: Stroke }
@@ -52,8 +81,8 @@ type Gesture = { pointerId: number } & (
 );
 
 const instructions = {
-  draw: "Arraste sobre a imagem para desenhar.",
-  emoji: "Toque na imagem para posicionar o emoji.",
+  draw: "Arraste para desenhar na imagem.",
+  emoji: "Clique ou toque na imagem para posicionar o emoji.",
   crop: "Arraste para selecionar a área que deseja manter.",
 };
 
@@ -69,6 +98,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   const instructionsId = useId();
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const emojiTrigger = useRef<HTMLButtonElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const sessionRef = useRef<HTMLImageElement | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -101,7 +131,8 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
       ? selection
       : null;
   const previewScale = area ? Math.min(1, 1200 / Math.max(area.width, area.height)) : 1;
-  const canEdit = Boolean(area) && !loadError && !saving;
+  const hasImage = Boolean(area) && !loadError;
+  const canEdit = hasImage && !saving;
 
   useEffect(() => {
     const source = new Image();
@@ -137,6 +168,11 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
     onClose();
   };
 
+  const openEmojiPicker = (trigger: HTMLButtonElement) => {
+    emojiTrigger.current = trigger;
+    setEmojiAnchor(trigger);
+  };
+
   const changeTool = (nextTool: Tool, button: HTMLButtonElement) => {
     if (tool !== nextTool) {
       gestureRef.current = null;
@@ -144,7 +180,7 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
       setSelection(null);
       setTool(nextTool);
     }
-    if (nextTool === "emoji") setEmojiAnchor(button);
+    if (nextTool === "emoji") openEmojiPicker(button);
   };
 
   const startGesture = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -243,125 +279,112 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
   return (
     <Dialog
       open
-      fullWidth
-      maxWidth="md"
+      maxWidth={false}
       aria-labelledby={titleId}
       onClose={(_, reason) => {
         if (reason === "escapeKeyDown") close();
       }}
       slotProps={{
-        paper: { sx: { mx: { xs: 1, sm: 4 }, width: { xs: "calc(100% - 16px)", sm: undefined } } },
+        paper: {
+          sx: {
+            "--editor-surface": theme.palette.background.paper,
+            "--editor-stage":
+              theme.palette.mode === "dark"
+                ? theme.palette.background.default
+                : theme.palette.text.primary,
+            "--editor-text": theme.palette.text.primary,
+            "--editor-muted": theme.palette.text.secondary,
+            "--editor-border": theme.palette.divider,
+            "--editor-hover": theme.palette.action.hover,
+            "--editor-checker": "color-mix(in srgb, var(--editor-text) 12%, transparent)",
+            "--editor-accent": theme.palette.primary.main,
+            "--editor-on-accent": theme.palette.primary.contrastText,
+            width: { xs: "100%", sm: "calc(100% - 48px)" },
+            height: { xs: "100dvh", sm: "min(792px, calc(100dvh - 48px))" },
+            maxWidth: 1040,
+            maxHeight: { xs: "100dvh", sm: "calc(100dvh - 48px)" },
+            m: { xs: 0, sm: 3 },
+            borderWidth: { xs: 0, sm: 1 },
+            borderRadius: { xs: 0 },
+            "@media (orientation: landscape) and (max-height: 540px)": {
+              m: 0,
+              width: "100%",
+              height: "100dvh",
+              maxHeight: "100dvh",
+              borderRadius: 0,
+            },
+          },
+        },
       }}
     >
-      <DialogTitle id={titleId} sx={{ px: { xs: 2, sm: 3 }, py: 1.5 }}>
-        Editar imagem
-      </DialogTitle>
-      <DialogContent dividers sx={{ p: { xs: 1.5, sm: 2 } }}>
-        <Stack
-          direction="row"
-          useFlexGap
-          flexWrap="wrap"
-          spacing={1}
-          role="group"
-          aria-label="Ferramentas de edição"
-        >
-          {tools.map(({ id, label, icon: Icon }) => (
-            <Button
-              key={id}
-              size="small"
-              variant={tool === id ? "contained" : "outlined"}
-              disableElevation
-              aria-pressed={tool === id}
-              aria-haspopup={id === "emoji" ? "dialog" : undefined}
-              disabled={!canEdit}
-              startIcon={<Icon size={16} />}
-              onClick={(event) => changeTool(id, event.currentTarget)}
-            >
-              {label}
-            </Button>
-          ))}
-          <Button
-            size="small"
-            startIcon={<Undo2 size={16} />}
-            onClick={undo}
-            disabled={!canEdit || (!edits.length && !pendingCrop)}
-          >
-            Desfazer
-          </Button>
-        </Stack>
-
-        {canEdit && (
-          <Stack
-            direction="row"
-            useFlexGap
-            flexWrap="wrap"
-            spacing={1.5}
-            alignItems="center"
-            sx={{ my: 1, minHeight: 32 }}
-          >
-            {tool === "draw" ? (
-              <>
-                <Stack component="label" direction="row" alignItems="center" spacing={0.75}>
-                  <Typography component="span" variant="body2">
-                    Cor do pincel
-                  </Typography>
-                  <Box
-                    component="input"
-                    type="color"
-                    value={color}
-                    onChange={(event) => setColor(event.target.value)}
-                    sx={{ width: 36, height: 32, cursor: "pointer" }}
-                  />
-                </Stack>
-                <Stack component="label" direction="row" alignItems="center" spacing={0.75}>
-                  <Typography component="span" variant="body2">
-                    Espessura
-                  </Typography>
-                  <Box
-                    component="input"
-                    type="range"
-                    min={1}
-                    max={30}
-                    value={brushSize}
-                    onChange={(event) => setBrushSize(event.target.valueAsNumber)}
-                    sx={{ width: 88, accentColor: "primary.main" }}
-                  />
-                </Stack>
-              </>
-            ) : null}
-            {tool === "emoji" && emoji && (
-              <Typography aria-label="Emoji selecionado">{emoji}</Typography>
-            )}
-            {tool === "crop" && (
-              <Button size="small" onClick={applyCrop} disabled={!pendingCrop}>
-                Aplicar recorte
-              </Button>
-            )}
-          </Stack>
+      <header className={styles.header}>
+        <div className={styles.identity}>
+          <DialogTitle id={titleId} sx={{ p: 0, fontSize: 16, fontWeight: 650, lineHeight: 1.4 }}>
+            Editar imagem
+          </DialogTitle>
+          <div className={styles.filename} title={file.name}>
+            {file.name}
+          </div>
+        </div>
+        {area && (
+          <span className={styles.dimensions}>
+            {area.width} × {area.height} px
+          </span>
         )}
+        <Tooltip title="Cancelar">
+          <IconButton aria-label="Cancelar" onClick={close} sx={{ minWidth: 44, minHeight: 44 }}>
+            <X size={20} aria-hidden="true" />
+          </IconButton>
+        </Tooltip>
+      </header>
 
-        {loadError ? (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            O navegador não conseguiu abrir esta imagem para edição.
-          </Alert>
-        ) : area ? (
-          <>
-            <Typography id={instructionsId} variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              {tool === "emoji" && !emoji ? "Escolha um emoji para inserir." : instructions[tool]}
-            </Typography>
-            <Box
-              sx={{
-                display: "grid",
-                placeItems: "center",
-                bgcolor: "action.hover",
-                borderRadius: 1,
-                p: 1,
-                overflow: "hidden",
-              }}
-            >
+      <div className={styles.workspace}>
+        <div className={styles.rail}>
+          <div className={styles.tools} role="group" aria-label="Ferramentas de edição">
+            {tools.map(({ id, label, icon: Icon }) => (
+              <Button
+                key={id}
+                aria-label={label}
+                aria-pressed={tool === id}
+                aria-haspopup={id === "emoji" ? "dialog" : undefined}
+                aria-expanded={id === "emoji" ? Boolean(emojiAnchor) : undefined}
+                disabled={!canEdit}
+                sx={toolButtonStyle}
+                onClick={(event) => changeTool(id, event.currentTarget)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span className={styles.toolLabel}>{label}</span>
+              </Button>
+            ))}
+            <div className={styles.undo}>
+              <Tooltip title="Desfazer">
+                <span>
+                  <IconButton
+                    aria-label="Desfazer"
+                    onClick={undo}
+                    disabled={!canEdit || (!edits.length && !pendingCrop)}
+                    sx={toolButtonStyle}
+                  >
+                    <Undo2 size={20} aria-hidden="true" />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.stage}>
+          <div className={styles.imageViewport}>
+            {loadError ? (
+              <Alert severity="error">
+                O navegador não conseguiu abrir esta imagem para edição.
+              </Alert>
+            ) : area ? (
               <canvas
+                className={styles.image}
                 aria-label="Imagem em edição"
                 aria-describedby={instructionsId}
+                aria-busy={saving}
                 ref={canvasRef}
                 width={Math.max(1, Math.round(area.width * previewScale))}
                 height={Math.max(1, Math.round(area.height * previewScale))}
@@ -370,69 +393,154 @@ export default function ChatImageEditor({ file, onClose, onApply }: ChatImageEdi
                 onPointerUp={finishGesture}
                 onPointerCancel={cancelGesture}
                 onLostPointerCapture={cancelGesture}
-                style={{
-                  display: "block",
-                  width: `min(100%, 680px, calc(clamp(9rem, 48dvh, 32rem) * ${area.width / area.height}))`,
-                  height: "auto",
-                  aspectRatio: `${area.width} / ${area.height}`,
-                  backgroundColor: theme.palette.background.paper,
-                  cursor: saving ? "progress" : "crosshair",
-                  touchAction: "none",
-                  userSelect: "none",
-                }}
+                style={{ "--editor-image-ratio": area.width / area.height } as CSSProperties}
               />
-            </Box>
-          </>
-        ) : (
-          <Stack role="status" direction="row" spacing={1} alignItems="center" sx={{ mt: 2 }}>
-            <CircularProgress size={16} />
-            <Typography variant="body2">Carregando imagem…</Typography>
-          </Stack>
+            ) : (
+              <div className={styles.status} role="status">
+                <CircularProgress size={16} color="inherit" />
+                Carregando imagem…
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {hasImage && (
+        <div className={styles.options}>
+          {tool === "draw" && (
+            <>
+              <div className={styles.brushControl} role="group" aria-label="Cores do pincel">
+                <span className={styles.controlLabel} aria-hidden="true">
+                  Cor
+                </span>
+                <div className={styles.swatches}>
+                  {brushColors.map(({ label, value }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={styles.swatch}
+                      aria-label={label}
+                      aria-pressed={color === value}
+                      title={label}
+                      disabled={!canEdit}
+                      style={{ "--editor-swatch": value } as CSSProperties}
+                      onClick={() => setColor(value)}
+                    />
+                  ))}
+                  <div
+                    className={styles.customColor}
+                    title="Cor personalizada"
+                    data-active={!brushColors.some(({ value }) => color === value)}
+                    style={{ "--editor-swatch": color } as CSSProperties}
+                  >
+                    <input
+                      type="color"
+                      aria-label="Cor do pincel"
+                      value={color}
+                      disabled={!canEdit}
+                      onChange={(event) => setColor(event.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <label className={styles.brushControl}>
+                <span className={styles.controlLabel}>Espessura</span>
+                <span className={styles.sizeDot} aria-hidden="true" />
+                <input
+                  className={styles.brushSize}
+                  type="range"
+                  min={1}
+                  max={30}
+                  value={brushSize}
+                  disabled={!canEdit}
+                  onChange={(event) => setBrushSize(event.target.valueAsNumber)}
+                />
+                <span className={styles.sizeDot} aria-hidden="true" />
+              </label>
+            </>
+          )}
+          {tool === "emoji" && (
+            <Button
+              variant="outlined"
+              size="small"
+              disabled={!canEdit}
+              aria-haspopup="dialog"
+              onClick={(event) => openEmojiPicker(event.currentTarget)}
+              startIcon={
+                emoji ? <span className={styles.emojiStamp}>{emoji}</span> : <Smile size={17} />
+              }
+            >
+              {emoji ? "Trocar emoji" : "Escolher emoji"}
+            </Button>
+          )}
+          {tool === "crop" && (
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={applyCrop}
+              disabled={!canEdit || !pendingCrop}
+            >
+              Aplicar recorte
+            </Button>
+          )}
+        </div>
+      )}
+
+      {saveError && (
+        <Alert severity="error" className={styles.saveError}>
+          Não foi possível salvar a edição. Tente novamente ou cancele para voltar ao anexo.
+        </Alert>
+      )}
+      <footer className={styles.footer}>
+        {hasImage && (
+          <span id={instructionsId} className={styles.hint}>
+            {tool === "emoji" && !emoji ? "Escolha um emoji para inserir." : instructions[tool]}
+          </span>
         )}
-        {saveError && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            Não foi possível salvar a edição. Tente novamente ou cancele para voltar ao anexo.
-          </Alert>
-        )}
-        <Popover
-          open={Boolean(emojiAnchor)}
-          anchorEl={emojiAnchor}
-          onClose={() => setEmojiAnchor(null)}
-          anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-          slotProps={{
-            paper: {
-              role: "dialog",
-              "aria-label": "Selecionar emoji",
-              sx: { width: "min(320px, calc(100vw - 32px))" },
-            },
-          }}
-        >
-          <EmojiPicker
-            width="100%"
-            height="min(350px, 60dvh)"
-            emojiStyle={EmojiStyle.NATIVE}
-            theme={theme.palette.mode === "dark" ? Theme.DARK : Theme.LIGHT}
-            searchPlaceholder="Buscar emoji"
-            previewConfig={{ showPreview: false }}
-            lazyLoadEmojis
-            onEmojiClick={({ emoji: chosenEmoji }) => {
-              setEmoji(chosenEmoji);
-              setEmojiAnchor(null);
-            }}
-          />
-        </Popover>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>Cancelar</Button>
         <Button
           variant="contained"
           disableElevation
+          startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <Check size={17} />}
           onClick={() => void save()}
           disabled={!canEdit || (!edits.length && !pendingCrop)}
+          sx={{ minHeight: 44, flexShrink: 0, marginInlineStart: "auto", px: 2 }}
         >
           {saving ? "Aplicando…" : "Aplicar edições"}
         </Button>
-      </DialogActions>
+      </footer>
+
+      <Popover
+        open={Boolean(emojiAnchor)}
+        disableRestoreFocus
+        anchorEl={emojiAnchor}
+        onClose={() => setEmojiAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        slotProps={{
+          transition: {
+            onExited: () => emojiTrigger.current?.focus({ preventScroll: true }),
+          },
+          paper: {
+            role: "dialog",
+            "aria-label": "Selecionar emoji",
+            sx: { width: "min(320px, calc(100vw - 32px))" },
+          },
+        }}
+      >
+        <EmojiPicker
+          width="100%"
+          height="min(350px, 60dvh)"
+          emojiStyle={EmojiStyle.NATIVE}
+          theme={theme.palette.mode === "dark" ? Theme.DARK : Theme.LIGHT}
+          searchPlaceholder="Buscar emoji"
+          previewConfig={{ showPreview: false }}
+          lazyLoadEmojis
+          onEmojiClick={({ emoji: chosenEmoji }) => {
+            setEmoji(chosenEmoji);
+            setEmojiAnchor(null);
+          }}
+        />
+      </Popover>
     </Dialog>
   );
 }
