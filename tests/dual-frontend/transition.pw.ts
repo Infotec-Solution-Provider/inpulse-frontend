@@ -27,6 +27,15 @@ async function fixtures(page: Page, parameters: Record<string, string>, authenti
       if (path.endsWith("/session/chats")) return send({ data: { chats: historyChat && path.includes("/whatsapp/") ? [chat] : [], messages: [], syncCursor: "fixture-cursor" } });
       if (path.endsWith("/chats/41/legacy-history")) return send({ data: { entries: [{ id: 100, body: "Registro antigo preservado", occurredAt: "2026-11-08T12:00:00Z" }], nextBeforeId: null } });
       if (path.endsWith("/contacts/149/legacy-messages")) return send({ data: { entries: [{ id: 201, contactId: 149, chatId: null, body: "Mensagem antiga sem atendimento", type: "chat", sentAt: null, userId: -5000, agentId: null, from: "origem sintética", to: "destino sintético", status: "READ", fileId: null, fileName: null }], nextBeforeId: null } });
+      const customer = /\/api\/customers\/(140|141)\/full$/.exec(path);
+      if (customer) {
+        const id = Number(customer[1]);
+        return send({ data: {
+          customer: { CODIGO: id, RAZAO: "Empresa sintética", COD_ERP: "ERP-" + id, ATIVO: "SIM" },
+          contacts: id === 140 ? [{ CODIGO: "149", CLIENTE: id, NOME: "Contato do cadastro CRM", EMAIL: "fixture@example.test" }] : [],
+          metadata: {}, campaign: {}, campaigns: [], callHistory: [], purchases: [], schedules: [],
+        } });
+      }
       if (path.endsWith("/api/whatsapp/contacts/149")) return send({ data: { ...chat.contact, sectors: [] } });
       if (path.endsWith("/api/whatsapp/contacts/150") || path.endsWith("/api/whatsapp/contacts/151")) return send({ message: "Cadastro indisponível" }, 404);
       if (path.endsWith("/api/users/23")) return send({ data: user });
@@ -181,4 +190,18 @@ test("redirecionamento entre interfaces mantém o registro aberto", async ({ pag
   await page.goto("/nova/odim/users/23");
   await expect(page).toHaveURL(/127\.0\.0\.1:13011\/odim\/users\/23$/);
   await expect(page.getByText("Operador sintético", { exact: true }).first()).toBeVisible();
+});
+
+test("cliente e contato do CRM mantêm o vínculo mesmo com códigos compartilhados", async ({ page }) => {
+  await fixtures(page, {}, true, false, false, false, true, "ATIVO");
+  await page.goto("/odim/customers/140");
+  await expect(page.getByRole("textbox", { name: "Razão Social", exact: true })).toHaveValue("Empresa sintética");
+  await expect(page.getByRole("textbox", { name: "Código ERP", exact: true })).toHaveValue("ERP-140");
+  await page.getByRole("tab", { name: "Contatos", exact: true }).click();
+  const link = page.getByRole("link", { name: /Contato do cadastro CRM/ });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(popup).toHaveURL(/\/odim\/customers\/140\/contacts\/149/);
+  await expect(popup.getByText("fixture@example.test")).toBeVisible();
+  await popup.goto("/odim/customers/141/contacts/149");
+  await expect(popup.getByText("Contato indisponível para este cliente.")).toBeVisible();
 });
