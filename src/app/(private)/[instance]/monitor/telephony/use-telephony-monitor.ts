@@ -28,7 +28,7 @@ interface FilterState extends TelephonyMonitorPreferences {
 
 export default function useTelephonyMonitor(
   mode: TelephonyMonitorMode,
-  options: { modalOpen?: boolean } = {},
+  options: { modalOpen?: boolean; enabled?: boolean } = {},
 ) {
   const { instance, user, token } = useContext(AuthContext);
   const { modal } = useContext(AppContext);
@@ -86,7 +86,7 @@ export default function useTelephonyMonitor(
     filters: current.appliedFilters,
     page: current.page,
     pageSize: current.pageSize,
-    enabled: ready,
+    enabled: ready && options.enabled !== false,
     autoRefresh: current.autoRefresh,
     modalOpen,
     onPageOverflow: setPage,

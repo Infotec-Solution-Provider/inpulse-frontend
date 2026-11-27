@@ -24,6 +24,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-27",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Discagens e gravações na Monitoria de Telefonia",
+    description:
+      "Em Monitoria → Telefonia → Discagens, administradores podem consultar as chamadas feitas pelo discador do CRM, filtrar por período e escutar a gravação quando disponível.",
+  },
+  {
+    date: "2026-11-27",
     homologOnly: true,
     requiresActivation: true,
     category: "novidade",

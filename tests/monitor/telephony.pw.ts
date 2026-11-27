@@ -3,6 +3,52 @@ import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 
 const openFilters = (page: Page) => page.getByRole("button", { name: /^Filtros/ }).click();
 
+test("discagens lista tentativas com e sem gravação e aplica o período local", async ({ page }) => {
+  const id = "e39162ef-c47d-8815-8927-711f6ad45255";
+  const calls: URLSearchParams[] = [];
+  const wav = Buffer.alloc(64_044);
+  wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8_000, 24); wav.writeUInt32LE(16_000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+  await page.route(`**/api/telephony/recordings/${id}`, route => {
+    expect(route.request().headers()["authorization"]).toMatch(/^Bearer /);
+    return route.fulfill({ body: wav, contentType: "audio/wav" });
+  });
+  await page.route("**/api/telephony/recordings/dialer?*", route => {
+    const { searchParams } = new URL(route.request().url());
+    calls.push(searchParams);
+    const sample = {
+      id, number: "51987654321", dialedNumber: "0987654321", extension: "2000", operatorId: 7, operatorName: "Ana",
+      scheduleId: null, sentAt: "2026-11-26T12:00:00Z", endedAt: "2026-11-26T12:01:00Z",
+      answeredAt: "2026-11-26T12:00:30Z", durationSeconds: 30, state: "ended",
+    };
+    return route.fulfill({ json: { available: true, totalCount: 2, items: [
+      { ...sample, recordings: [{ id, direction: "outgoing", answeredAt: sample.answeredAt }] },
+      { ...sample, id: "other-call", number: "2010", dialedNumber: null, scheduleId: 8, answeredAt: null, durationSeconds: null, recordings: [] },
+    ] } });
+  });
+  await setupTelephony(page);
+  await page.getByRole("button", { name: "Discagens", exact: true }).click();
+  const table = page.getByRole("table", { name: "Discagens do CRM" });
+  await expect(table.getByRole("cell", { name: "Ana Ramal 2000" })).toHaveCount(2);
+  await expect(table.getByText("Discado como 0987654321")).toBeVisible();
+  await expect(table.getByText("Sem atendimento")).toBeVisible();
+  await expect(table.getByText("Sem áudio")).toBeVisible();
+  await table.getByRole("button", { name: "Escutar discagem para 51987654321" }).click();
+  const dialog = page.getByRole("dialog", { name: "Gravação da discagem" });
+  await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Escutar ligação" }).click();
+  await expect.poll(() => dialog.locator("audio").evaluate(audio => (audio as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.getByLabel("Data inicial").fill("2026-11-26");
+  await page.getByLabel("Data final").fill("2026-11-26");
+  await page.getByRole("button", { name: "Aplicar período" }).click();
+  await expect.poll(() => calls.at(-1)?.get("from")).toBe("2026-11-26T03:00:00.000Z");
+  expect(calls.at(-1)?.get("to")).toBe("2026-11-27T03:00:00.000Z");
+});
+
 test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação", async ({ page }) => {
   let saved = false;
   let writes = 0;

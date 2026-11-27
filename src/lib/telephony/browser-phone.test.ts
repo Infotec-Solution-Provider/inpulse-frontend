@@ -203,8 +203,10 @@ describe("advanced phone controls", () => {
     await phone.dial("102");
     const outgoingId = prepareCall.mock.calls[0]![0].callId;
     expect(prepareCall.mock.calls[0]![0]).toMatchObject({ direction: "outgoing", number: "102" });
-    agent.session.emit("sending");
-    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ callId: outgoingId, type: "sent" }));
+    agent.session.emit("sending", { request: { call_id: "Exact-Call-ID@sip.test" } });
+    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({
+      callId: outgoingId, type: "sent", sipCallId: "Exact-Call-ID@sip.test",
+    }));
     agent.session.emit("confirmed");
     const incoming = new Session(); incoming.direction = "incoming";
     agent.emit("newRTCSession", { originator: "remote", session: incoming });

@@ -27,7 +27,8 @@ import {
 } from "./lookup-fields";
 import TelephonyPagination from "./pagination";
 import TelephonyResults, { monitorCallHistoryId } from "./results";
-import TelephonyToolbar from "./toolbar";
+import TelephonyToolbar, { type TelephonyMonitorSelection } from "./toolbar";
+import DialerMonitor from "./dialer-monitor";
 import { telephonyModes } from "./presentation";
 import TelephonyAppliedFilters from "./applied-filters";
 import ScheduleEditDialog from "./schedule-edit-dialog";
@@ -40,6 +41,7 @@ function ScopedTelephonyMonitor() {
   const recordingSession = useRecordingAdminSession();
   const viewKey = instance && user ? telephonyViewStorageKey(instance, user.CODIGO) : null;
   const [mode, setMode] = useState<TelephonyMonitorMode>("schedules");
+  const [showDialer, setShowDialer] = useState(false);
   const [listeningTracks, setListeningTracks] = useState<CallRecording[] | null>(null);
   // The table stays the default; storage is optional (private mode, quota).
   const [view, setView] = useState<TelephonyMonitorView>(() => {
@@ -69,11 +71,12 @@ function ScopedTelephonyMonitor() {
   >({});
   const [now, setNow] = useState(Date.now);
   const state = useTelephonyMonitor(mode, {
+    enabled: !showDialer,
     modalOpen:
       filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null ||
       scheduleCustomer !== null || correctResultId !== null || listeningTracks !== null,
   });
-  const historyRecordings = useHistoryRecordings(mode === "calls" ? recordingSession : null,
+  const historyRecordings = useHistoryRecordings(!showDialer && mode === "calls" ? recordingSession : null,
     state.items.flatMap(item => {
       const id = monitorCallHistoryId(item);
       return id === null ? [] : [id];
@@ -141,6 +144,19 @@ function ScopedTelephonyMonitor() {
     : 0;
   const busy = state.isLoading || state.isRefreshing;
 
+  function changeMode(next: TelephonyMonitorSelection) {
+    setEditScheduleId(null);
+    setListeningTracks(null);
+    setScheduleCustomer(null);
+    setSavedNotice(null);
+    setShowDialer(next === "dialer");
+    if (next !== "dialer") setMode(next);
+  }
+
+  if (showDialer && instance && token) {
+    return <DialerMonitor instance={instance} token={token} onModeChange={changeMode} now={now} />;
+  }
+
   return (
     <section
       className="ip-page flex min-h-0 w-full min-w-0 flex-col gap-4 lg:h-full lg:overflow-hidden"
@@ -148,13 +164,7 @@ function ScopedTelephonyMonitor() {
     >
       <TelephonyToolbar
         mode={mode}
-        onModeChange={(next) => {
-          setEditScheduleId(null);
-          setListeningTracks(null);
-          setScheduleCustomer(null);
-          setSavedNotice(null);
-          setMode(next);
-        }}
+        onModeChange={changeMode}
         view={view}
         onViewChange={setView}
         state={state}

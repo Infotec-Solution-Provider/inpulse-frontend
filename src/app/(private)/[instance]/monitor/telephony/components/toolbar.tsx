@@ -2,16 +2,25 @@
 
 import { ToggleButton, ToggleButtonGroup, Tooltip } from "@mui/material";
 import { MonitorRefreshActions, UiIcon } from "@/lib/ui-system";
-import type { TelephonyMonitorMode, TelephonyMonitorView } from "../types";
+import type { TelephonyMonitorView } from "../types";
 import type useTelephonyMonitor from "../use-telephony-monitor";
 import { telephonyModes } from "./presentation";
 
+const modes = {
+  ...telephonyModes,
+  dialer: { label: "Discagens", description: "Chamadas feitas pelo discador do CRM", unit: "discagens" },
+};
+
+export type TelephonyMonitorSelection = keyof typeof modes;
+
 interface TelephonyToolbarProps {
-  mode: TelephonyMonitorMode;
-  onModeChange: (mode: TelephonyMonitorMode) => void;
-  view: TelephonyMonitorView;
-  onViewChange: (view: TelephonyMonitorView) => void;
-  state: ReturnType<typeof useTelephonyMonitor>;
+  mode: TelephonyMonitorSelection;
+  onModeChange: (mode: TelephonyMonitorSelection) => void;
+  view?: TelephonyMonitorView;
+  onViewChange?: (view: TelephonyMonitorView) => void;
+  state: Pick<ReturnType<typeof useTelephonyMonitor>,
+    "lastUpdatedAt" | "retryAfterUntil" | "isLoading" | "isRefreshing" | "totalCount" |
+    "autoRefresh" | "autoRefreshPaused" | "setAutoRefresh" | "refetch" | "summary">;
   now: number;
 }
 
@@ -85,20 +94,20 @@ export default function TelephonyToolbar({
               flexShrink: 0,
               "& .MuiToggleButton-root": { px: { xs: 1, sm: 1.5 }, whiteSpace: "nowrap" },
             }}
-            onChange={(_event, value: TelephonyMonitorMode | null) => {
+            onChange={(_event, value: TelephonyMonitorSelection | null) => {
               if (value) onModeChange(value);
             }}
           >
-            {(Object.keys(telephonyModes) as TelephonyMonitorMode[]).map((value) => (
+            {(Object.keys(modes) as TelephonyMonitorSelection[]).map((value) => (
               <ToggleButton key={value} value={value}>
-                {telephonyModes[value].label}
+                {modes[value].label}
               </ToggleButton>
             ))}
           </ToggleButtonGroup>
-          <Tooltip describeChild title={telephonyModes[mode].description}>
+          <Tooltip describeChild title={modes[mode].description}>
             <span
               tabIndex={0}
-              aria-label={telephonyModes[mode].description}
+              aria-label={modes[mode].description}
               className="ip-muted hidden shrink-0 rounded p-1 sm:inline-flex"
             >
               <UiIcon name="info" scale="metadata" />
@@ -113,9 +122,9 @@ export default function TelephonyToolbar({
             <strong className="font-semibold tabular-nums text-[var(--ip-text)]">
               {state.isLoading ? "—" : state.totalCount.toLocaleString("pt-BR")}
             </strong>{" "}
-            {telephonyModes[mode].unit}
+            {modes[mode].unit}
           </p>
-          {mode !== "unscheduled" && (
+          {(mode === "schedules" || mode === "calls") && (
             <p className="whitespace-nowrap">
               <strong className="font-semibold tabular-nums text-[var(--ip-text)]">
                 {state.summary?.customerCount.toLocaleString("pt-BR") ?? "—"}
@@ -132,7 +141,7 @@ export default function TelephonyToolbar({
             </p>
           )}
         </div>
-        <ToggleButtonGroup
+        {view && onViewChange && <ToggleButtonGroup
           className="ml-auto"
           sx={{ display: { xs: "none", lg: "inline-flex" } }}
           value={view}
@@ -153,7 +162,7 @@ export default function TelephonyToolbar({
               <UiIcon name="cards" scale="toolbar" />
             </ToggleButton>
           </Tooltip>
-        </ToggleButtonGroup>
+        </ToggleButtonGroup>}
       </div>
     </header>
   );

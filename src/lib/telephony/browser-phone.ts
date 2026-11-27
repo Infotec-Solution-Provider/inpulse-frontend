@@ -36,8 +36,12 @@ export class BrowserPhone {
 
   constructor(private readonly deps: Dependencies) {}
 
-  private report(type: CallReport["type"], detail?: string, callId = this.callId) {
-    if (callId) this.deps.reportCall?.({ callId, eventId: crypto.randomUUID(), type, occurredAt: new Date().toISOString(), ...(detail ? { detail } : {}) });
+  private report(type: CallReport["type"], detail?: string, callId = this.callId, sipCallId?: string) {
+    if (callId) this.deps.reportCall?.({
+      callId, eventId: crypto.randomUUID(), type, occurredAt: new Date().toISOString(),
+      ...(detail ? { detail } : {}),
+      ...(sipCallId && /^[A-Za-z0-9._@+%:!~*-]{1,255}$/.test(sipCallId) ? { sipCallId } : {}),
+    });
   }
 
   private update(patch: Partial<PhoneState>) {
@@ -196,7 +200,9 @@ export class BrowserPhone {
     session.on("peerconnection", ({ peerconnection }) => attachAudio(peerconnection));
     if (session.connection) attachAudio(session.connection);
     session.on("connecting", () => { if (current() && session.connection) applyCodecPreferences(session.connection, this.deps.codecOrder?.() ?? []); });
-    session.on("sending", () => { if (current()) this.report("sent"); });
+    session.on("sending", (event) => {
+      if (current()) this.report("sent", undefined, this.callId, event?.request?.call_id);
+    });
     session.on("progress", () => { if (current() && session.direction === "outgoing" && this.state.phase === "dialing") { this.update({ phase: "ringing" }); this.report("ringing"); } });
     session.on("confirmed", () => {
       if (!current()) return;
