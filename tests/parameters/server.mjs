@@ -29,6 +29,8 @@ const server = await createServer({
         if (source.endsWith("/sdk-local")) return "\0parameters:@/lib/sdk-local";
         if (source.endsWith("/parameter-settings.service"))
           return "\0parameters:@/lib/services/parameter-settings.service";
+        if (source.endsWith("/chat-closure-dates.service"))
+          return "\0parameters:@/lib/services/chat-closure-dates.service";
         if (source.endsWith("/whatsapp-context")) return "\0parameters:whatsapp";
       },
       load(id) {
