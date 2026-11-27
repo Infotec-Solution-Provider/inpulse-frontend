@@ -18,7 +18,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Encerramento automático de chats em dias úteis",
     description:
-      "Quando o encerramento por inatividade está ativo, a contagem pausa aos sábados, domingos e nas datas de fechamento da empresa. Administradores podem cadastrar feriados e recessos em Parâmetros → WhatsApp → Dias de fechamento, no escopo Instância.",
+      "Quando o encerramento por inatividade está ativo, a contagem pausa aos sábados, domingos e nas datas de fechamento da empresa. Administradores podem cadastrar feriados e recessos em Parâmetros → WhatsApp → Dias de fechamento, no escopo Instância, ou em Cadastros → Dias de fechamento no CRM legado.",
   },
   {
     date: "2026-11-27",
