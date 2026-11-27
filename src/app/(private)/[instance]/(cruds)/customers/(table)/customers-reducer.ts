@@ -1,4 +1,5 @@
-import { Customer, RequestFilters, UpdateCustomerDTO } from "@/lib/sdk-local";
+import { Customer, CustomerListRow, RequestFilters, UpdateCustomerDTO } from "@/lib/sdk-local";
+import type { CustomerColumn } from "../_views/model";
 import { CustomerBusinessQueryFilters } from "@/lib/types/customer-business-filters";
 
 export type CustomerListFilters = RequestFilters<Customer> & CustomerBusinessQueryFilters & {
@@ -9,7 +10,8 @@ export type CustomerListFilterKey = keyof Customer | keyof CustomerBusinessQuery
 // State Type
 export interface CustomersContextState {
   scope?: string;
-  customers: Customer[];
+  customers: CustomerListRow[];
+  columns?: CustomerColumn[];
   totalRows: number;
   filters: CustomerListFilters;
   isLoading: boolean;
@@ -24,7 +26,7 @@ type ChangeTotalRowsAction = { type: "change-total-rows"; totalRows: number };
 type ChangeFilterAction = { type: "change-filter"; key: CustomerListFilterKey; value: string };
 type RemoveFilterAction = { type: "remove-filter"; key: CustomerListFilterKey };
 type ClearFiltersAction = { type: "clear-filters" };
-type LoadCustomersAction = { type: "load-customers"; customers: Customer[] };
+type LoadCustomersAction = { type: "load-customers"; customers: CustomerListRow[] };
 type UpdateCustomerAction = { type: "update-customer"; id: number; data: UpdateCustomerDTO };
 type AddCustomerAction = { type: "add-customer"; data: Customer };
 
@@ -42,9 +44,10 @@ export type ChangeCustomersStateAction =
   | FilterActions
   | CustomerActions
   | ChanngeLoadingAction
+  | { type: "change-columns"; columns: CustomerColumn[] }
   | { type: "load-error" }
   | { type: "apply-filters"; filters: CustomerListFilters }
-  | { type: "reset-context"; scope: string };
+  | { type: "reset-context"; scope: string; columns?: CustomerColumn[] };
 
 // Reducer Function
 export default function customersReducer(
@@ -57,6 +60,7 @@ export default function customersReducer(
     case "reset-context":
       return {
         scope: action.scope,
+        ...(action.columns && { columns: action.columns }),
         customers: [],
         totalRows: 0,
         filters: { page: "1", perPage: "10" },
@@ -64,6 +68,8 @@ export default function customersReducer(
       };
     case "apply-filters":
       return { ...next, filters: { ...action.filters, page: "1" } };
+    case "change-columns":
+      return { ...next, columns: action.columns };
     case "change-loading":
       return { ...next, isLoading: action.isLoading, loadError: false };
     case "load-error":
@@ -99,9 +105,7 @@ export default function customersReducer(
         ...next,
         customers: next.customers.map((customer) => {
           if (customer.CODIGO === action.id) {
-            const updatedCustomer = { ...customer, ...action.data } as Customer;
-
-            return updatedCustomer;
+            return { ...customer, ...action.data };
           }
           return customer;
         }),

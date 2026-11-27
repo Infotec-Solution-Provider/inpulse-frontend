@@ -25,10 +25,10 @@ import { toast } from "react-toastify";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import customersReducer, {
   ChangeCustomersStateAction,
-  CustomerListFilters,
   CustomersContextState,
   MultipleActions,
 } from "./(table)/customers-reducer";
+import { COMPACT_CUSTOMER_COLUMNS, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS, validColumns } from "./_views/model";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import { hybridCache } from "@/lib/cache/hybrid-cache";
 
@@ -42,6 +42,7 @@ interface ICustomersContext {
   updateCustomer: (id: number, data: UpdateCustomerDTO) => Promise<boolean>;
   createCustomer: (data: CreateCustomerDTO) => Promise<boolean>;
   loadCustomers: () => void;
+  loadCustomer: (id: number) => Promise<Customer>;
   searchCustomers: (
     term: string,
     filterBy?: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ",
@@ -72,13 +73,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     // Retire pages persisted by older versions; search controls and rows stay in memory.
     if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
   }, [cacheScope]);
-  const currentContext = `${scope}:${token ?? ""}`;
-  const contextRef = useRef(currentContext);
-  contextRef.current = currentContext;
-  const sequence = useRef(0);
-
   const [state, dispatch] = useReducer(customersReducer, {
-    scope,
     customers: [],
     totalRows: 0,
     filters: {
@@ -88,10 +83,23 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     isLoading: false,
   });
 
+  const defaultColumns =
+    user?.NIVEL === "ADMIN" && instance.trim().toLowerCase() === "suprimaxxi"
+      ? DEFAULT_CUSTOMER_COLUMNS
+      : COMPACT_CUSTOMER_COLUMNS;
+  const columns = state.columns ?? defaultColumns;
+  const storageKey = `customer-list-columns:${scope}`;
+  const queryColumns = [...columns].sort();
+  const currentContext = JSON.stringify([scope, token, state.filters, queryColumns]);
+  const contextRef = useRef(currentContext);
+  contextRef.current = currentContext;
+  const sequence = useRef(0);
+
   const createCustomer = useCallback(
     async (data: CreateCustomerDTO) => {
       try {
         if (token) {
+          api.current.setAuth(token);
           await api.current.createCustomer(data);
           if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
           toast.success("Cliente cadastrado com sucesso!");
@@ -116,6 +124,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
 
       try {
         if (token) {
+          api.current.setAuth(token);
           await api.current.updateCustomer(id, data);
           if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
           dispatch({ type: "update-customer", id, data });
@@ -144,7 +153,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       if (!token) {
         return dispatch({ type: "change-loading", isLoading: false });
       }
-      const res = await api.current.getCustomers(state.filters as unknown as CustomerListFilters);
+      const res = await api.current.getCustomerList(state.filters, queryColumns);
       if (!active()) return;
       dispatch({
         type: "multiple",
@@ -160,13 +169,20 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       Logger.error("Error loading customers", err as Error);
       toast.error("Falha ao carregar clientes!");
     }
-  }, [cacheScope, JSON.stringify(state.filters), token, scope, state.scope]);
+  }, [currentContext, token, scope, state.scope]);
+
+  const loadCustomer = useCallback(async (id: number) => {
+    api.current.setAuth(token ?? "");
+    const response = await api.current.getCustomerFullDetail(id);
+    return response.data.customer;
+  }, [token]);
 
   const searchCustomers = useCallback(
     async (term: string, filterBy: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ" = "RAZAO") => {
       if (!token) return [];
 
       try {
+        api.current.setAuth(token);
         const filters: RequestFilters<Customer> = {
           perPage: "20",
           page: "1",
@@ -197,17 +213,33 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
   );
 
   useEffect(() => {
-    if (state.scope !== scope) dispatch({ type: "reset-context", scope });
-  }, [scope, state.scope]);
+    if (state.scope === scope) return;
+    let savedColumns: unknown;
+    try {
+      savedColumns = JSON.parse(window.sessionStorage.getItem(storageKey) ?? "null");
+    } catch {
+      // The table still works when session storage is unavailable.
+    }
+    dispatch({
+      type: "reset-context",
+      scope,
+      ...(Array.isArray(savedColumns) && { columns: validColumns(savedColumns, CUSTOMER_COLUMNS, defaultColumns) }),
+    });
+  }, [scope, state.scope, storageKey, defaultColumns]);
+  useEffect(() => {
+    if (!user || state.scope !== scope || !state.columns) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(state.columns));
+    } catch {
+      // Keep the in-memory selection when session storage is unavailable.
+    }
+  }, [scope, state.scope, state.columns, storageKey, user]);
   useEffect(
     () => () => {
       sequence.current++;
     },
     [],
   );
-  useEffect(() => {
-    if (token && state.scope === scope) void loadCustomers();
-  }, [token, scope, state.scope, JSON.stringify(state.filters)]);
   const visibleState =
     state.scope === scope
       ? state
@@ -227,6 +259,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
         updateCustomer,
         createCustomer,
         loadCustomers,
+        loadCustomer,
         searchCustomers,
       }}
     >

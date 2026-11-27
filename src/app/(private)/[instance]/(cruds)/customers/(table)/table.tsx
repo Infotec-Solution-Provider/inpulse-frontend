@@ -4,8 +4,8 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { useRouter } from "next/navigation";
-import { UiIcon } from "@/lib/ui-system";
-import { Customer } from "@/lib/sdk-local";
+import { CrmToolbar } from "@/lib/ui-system";
+import { CustomerListRow } from "@/lib/sdk-local";
 import {
   Alert,
   CircularProgress,
@@ -17,7 +17,7 @@ import {
   TablePagination,
   TableRow,
 } from "@mui/material";
-import { useContext, useState } from "react";
+import { useContext, useEffect } from "react";
 import { AppContext } from "../../../app-context";
 import { useCustomersContext } from "../customers-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
@@ -27,14 +27,14 @@ import EditCustomerModal from "./(modal)/edit-customer-modal";
 import ClientTableHeader from "./table-header";
 import CustomersTableItem from "./table-item";
 import type { CustomerListFilters } from "./customers-reducer";
-import { CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS, validColumns, type CustomerColumn, type Sort } from "../_views/model";
+import { COMPACT_CUSTOMER_COLUMNS, CUSTOMER_COLUMNS, CUSTOMER_SORT_FIELDS, DEFAULT_CUSTOMER_COLUMNS, SORTABLE_CUSTOMER_COLUMNS, validColumns, type Sort } from "../_views/model";
 import ViewToolbar from "../_views/view-toolbar";
 
-const fixedHeaders = ["Cliente", "Situação", "Cidade", "Código ERP"];
+import ViewColumns from "../_views/view-columns";
 
 function sortCustomerColumns(sort: Sort | undefined) {
   return {
-    sortBy: sort && Object.hasOwn(CUSTOMER_COLUMNS, sort.field) ? sort.field as CustomerColumn : "CODIGO" as const,
+    sortBy: sort && Object.hasOwn(SORTABLE_CUSTOMER_COLUMNS, sort.field) ? sort.field as keyof typeof SORTABLE_CUSTOMER_COLUMNS : "CODIGO" as const,
     sortDirection: sort?.direction === "desc" ? "desc" as const : "asc" as const,
   };
 }
@@ -42,13 +42,21 @@ function sortCustomerColumns(sort: Sort | undefined) {
 export default function CustomersTable({ customizable = false }: { customizable?: boolean }) {
   const { parameters } = useWhatsappContext();
   const fullRegistration = isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
-  const { user, instance } = useAuthContext();
+  const { user, instance, token } = useAuthContext();
   const router = useRouter();
   const { openModal, closeModal } = useContext(AppContext);
-  const { state, dispatch } = useCustomersContext();
-  const [columns, setColumns] = useState(DEFAULT_CUSTOMER_COLUMNS);
-  const unavailable = customizable && state.loadError;
-  const headers = customizable ? columns.map((column) => CUSTOMER_COLUMNS[column]) : fixedHeaders;
+  const { state, dispatch, loadCustomers, loadCustomer } = useCustomersContext();
+  const defaultColumns = customizable ? DEFAULT_CUSTOMER_COLUMNS : COMPACT_CUSTOMER_COLUMNS;
+  const columns = state.columns ?? defaultColumns;
+  const unavailable = state.loadError;
+  const headers = columns.map((column) => CUSTOMER_COLUMNS[column]);
+  useEffect(() => {
+    if (token) void loadCustomers();
+  }, [token, loadCustomers]);
+
+  const setColumns = (next: string[]) => dispatch({
+    type: "change-columns", columns: validColumns(next, CUSTOMER_COLUMNS, defaultColumns),
+  });
   const filters = Object.fromEntries(Object.entries(state.filters).filter(
     ([key, value]) => !["page", "perPage", "sortBy", "sortDirection"].includes(key) && value,
   ));
@@ -56,7 +64,7 @@ export default function CustomersTable({ customizable = false }: { customizable?
     state.filters.sortBy ? { field: state.filters.sortBy, direction: state.filters.sortDirection ?? "asc" } : undefined,
   );
 
-  function openEditCustomerModal(customer: Customer) {
+  function openEditCustomerModal(customer: CustomerListRow) {
     if (isSystemDefaultCustomer(customer.CODIGO)) {
       toast.info("O cliente padrão do sistema não pode ser editado.");
       return;
@@ -66,8 +74,8 @@ export default function CustomersTable({ customizable = false }: { customizable?
     else openModal(<EditCustomerModal customer={customer} />);
   }
 
-  function openContactModal(customer: Customer) {
-    openModal(<ContactsModal customer={customer} />);
+  function openContactModal(customer: CustomerListRow) {
+    openModal(<ContactsModal customer={customer} loadCustomer={() => loadCustomer(customer.CODIGO)} />);
   }
 
   const onChangePage = (page: number) => {
@@ -93,17 +101,18 @@ export default function CustomersTable({ customizable = false }: { customizable?
               sort: { field: currentSort.sortBy, direction: currentSort.sortDirection },
             }}
             columnLabels={CUSTOMER_COLUMNS}
+            sortFields={CUSTOMER_SORT_FIELDS}
             total={state.totalRows}
             exportDisabled={state.isLoading || unavailable}
             onLayout={(nextColumns, sort) => {
-              setColumns(validColumns(nextColumns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
+              setColumns(nextColumns);
               const query = sortCustomerColumns(sort);
               if (query.sortBy !== currentSort.sortBy || query.sortDirection !== currentSort.sortDirection) {
                 dispatch({ type: "apply-filters", filters: { ...state.filters, ...query } });
               }
             }}
             onApply={(preset) => {
-              setColumns(validColumns(preset.columns, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS));
+              setColumns(preset.columns);
               dispatch({ type: "apply-filters", filters: {
                 ...preset.filters as CustomerListFilters,
                 perPage: state.filters.perPage,
@@ -111,7 +120,13 @@ export default function CustomersTable({ customizable = false }: { customizable?
               } });
             }}
           />
-        ) : undefined}
+        ) : (controls, refreshControl) => (
+          <CrmToolbar>
+            {controls}
+            {refreshControl}
+            <ViewColumns columns={columns} columnLabels={CUSTOMER_COLUMNS} onApply={setColumns} />
+          </CrmToolbar>
+        )}
       />
       {unavailable && <Alert severity="error">Não foi possível consultar os clientes deste recorte. Use Atualizar para tentar novamente.</Alert>}
       <div className="ip-crud-table">
@@ -176,7 +191,8 @@ export default function CustomersTable({ customizable = false }: { customizable?
                   <CustomersTableItem
                     key={`${client.CODIGO}`}
                     customer={client}
-                    columns={customizable ? columns : undefined}
+                    columns={columns}
+                    compactIdentity={!customizable}
                     openEditModalHandler={openEditCustomerModal}
                     openContactModalHandler={openContactModal}
                     openDetailsHandler={(customer) => openModal(<CustomerCrmDetailModal customerId={customer.CODIGO} canEdit={false} onClose={closeModal} />)}

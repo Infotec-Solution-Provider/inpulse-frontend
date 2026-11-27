@@ -1,33 +1,37 @@
 "use client";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
-import { Customer } from "@/lib/sdk-local";
+import { CustomerListRow } from "@/lib/sdk-local";
 import { TableCell, TableRow } from "@mui/material";
 import { ClipboardList, ContactRound } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
-import { CUSTOMER_COLUMNS, formatRegistrationDate, type CustomerColumn } from "../_views/model";
+import { CUSTOMER_COLUMNS, CUSTOMER_LINK_COLUMNS, formatRegistrationDate, type CustomerColumn } from "../_views/model";
 interface Props {
-  customer: Customer;
-  columns?: CustomerColumn[];
-  openEditModalHandler: (customer: Customer) => void;
-  openContactModalHandler: (customer: Customer) => void;
-  openDetailsHandler: (customer: Customer) => void;
+  customer: CustomerListRow;
+  columns: CustomerColumn[];
+  compactIdentity: boolean;
+  openEditModalHandler: (customer: CustomerListRow) => void;
+  openContactModalHandler: (customer: CustomerListRow) => void;
+  openDetailsHandler: (customer: CustomerListRow) => void;
 }
 
-function customerCell(customer: Customer, column: CustomerColumn) {
+function customerCell(customer: CustomerListRow, column: CustomerColumn) {
   switch (column) {
     case "RAZAO": return <strong style={{ fontWeight: 500 }}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</strong>;
     case "ATIVO": return customer.ATIVO === "SIM" ? "Ativo" : customer.ATIVO === "NAO" ? "Inativo" : "Não informada";
     case "PESSOA": return customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : "—";
     case "CPF_CNPJ": return customer.CPF_CNPJ ? formatCpfCnpj(customer.CPF_CNPJ) : "—";
-    case "DATACAD": return formatRegistrationDate(customer.DATACAD);
-    default: return customer[column] ?? "—";
+    case "DATACAD": return formatRegistrationDate(customer.DATACAD ?? null);
+    default: return Object.hasOwn(CUSTOMER_LINK_COLUMNS, column)
+      ? customer[column] || "Nenhum"
+      : customer[column] ?? "—";
   }
 }
 
 export default function CustomersTableItem({
   customer,
   columns,
+  compactIdentity,
   openEditModalHandler,
   openContactModalHandler,
   openDetailsHandler,
@@ -36,31 +40,26 @@ export default function CustomersTableItem({
     name = customer.RAZAO || `Cliente #${customer.CODIGO}`;
   return (
     <TableRow hover>
-      {columns ? columns.map((column) => (
-        <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customerCell(customer, column)}</TableCell>
-      )) : <>
-      <TableCell className="ip-crud-customer-identity" data-label="Cliente" sx={{ width: "45%" }}>
-        <div>
-          <strong style={{ fontWeight: 500 }}>{name}</strong>
-          <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
-            #{customer.CODIGO}
-            {customer.CPF_CNPJ ? ` · ${formatCpfCnpj(customer.CPF_CNPJ)}` : ""}
-            {customer.PESSOA
-              ? ` · ${customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : customer.PESSOA}`
-              : ""}
-          </div>
-        </div>
-      </TableCell>
-      <TableCell data-label="Situação">
-        {customer.ATIVO === "SIM"
-          ? "Ativo"
-          : customer.ATIVO === "NAO"
-            ? "Inativo"
-            : "Não informada"}
-      </TableCell>
-      <TableCell data-label="Cidade">{customer.CIDADE || "—"}</TableCell>
-      <TableCell data-label="Código ERP">{customer.COD_ERP || "—"}</TableCell>
-      </>}
+      {columns.map((column) => {
+        if (column === "RAZAO" && compactIdentity) return (
+          <TableCell key={column} className="ip-crud-customer-identity" data-label="Cliente" sx={{ width: "45%" }}>
+            <div>
+              <strong style={{ fontWeight: 500 }}>{name}</strong>
+              <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
+                #{customer.CODIGO}
+                {customer.CPF_CNPJ ? ` · ${formatCpfCnpj(customer.CPF_CNPJ)}` : ""}
+                {customer.PESSOA
+                  ? ` · ${customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : customer.PESSOA}`
+                  : ""}
+              </div>
+            </div>
+          </TableCell>
+        );
+        if (compactIdentity && (column === "CIDADE" || column === "COD_ERP")) {
+          return <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customer[column] || "—"}</TableCell>;
+        }
+        return <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customerCell(customer, column)}</TableCell>;
+      })}
       <TableCell data-label="Ações" align="right" sx={{ whiteSpace: "nowrap" }}>
         <div className="flex justify-end gap-1">
           <OperationalIconButton

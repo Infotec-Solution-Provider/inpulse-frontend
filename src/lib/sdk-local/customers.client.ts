@@ -8,6 +8,7 @@ import {
 	CreateCustomerDTO,
 	CreateSegmentRequest,
 	Customer,
+	CustomerListRow,
 	CustomerFullDetail,
 	CustomerLookupOption,
 	CustomerSegmentAssignment,
@@ -165,6 +166,13 @@ class CustomersClient extends ApiClient {
 		const response =
 			await this.ax.get<PaginatedResponse<Customer>>(baseUrl);
 
+		return response.data;
+	}
+
+	public async getCustomerList(filters: RequestFilters<Customer>, columns: readonly (keyof CustomerListRow)[]) {
+		const params = new URLSearchParams(filters);
+		params.set("columns", columns.join(","));
+		const response = await this.ax.get<PaginatedResponse<CustomerListRow>>(`/api/customers?${params}`);
 		return response.data;
 	}
 

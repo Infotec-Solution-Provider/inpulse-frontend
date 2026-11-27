@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, FormControlLabel, ListItemIcon, Menu, MenuItem, TextField,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
+  Divider, ListItemIcon, Menu, MenuItem, TextField,
 } from "@mui/material";
-import { ChevronDown, ChevronRight, ChevronUp, Columns3, Download, FileSpreadsheet, FileText } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { CrmToolbar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
+import { CrmToolbar, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { CSV_EXPORT_LIMIT, exportCustomerView, readPresets, removePreset, savePreset, type ExportOptions } from "./api";
+import ViewColumns from "./view-columns";
 import type { NamedView, SavedView, Sort, ViewDefinition } from "./model";
 
 interface Props {
@@ -45,9 +46,6 @@ export default function ViewToolbar({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [layoutOpen, setLayoutOpen] = useState(false);
-  const [columns, setColumns] = useState(definition.columns);
-  const [sort, setSort] = useState(definition.sort);
   const [action, setAction] = useState<PresetAction>();
   const [name, setName] = useState("");
   const [dialogError, setDialogError] = useState("");
@@ -65,7 +63,6 @@ export default function ViewToolbar({
     ...(builtIn ? [{ id: BUILT_IN_ID, name: builtIn.name }] : []),
     ...presets,
   ];
-  const effectiveSortFields = sortFields ?? Object.keys(columnLabels);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -90,18 +87,6 @@ export default function ViewToolbar({
     setSelected(id);
     const preset = id === BUILT_IN_ID ? builtIn : presets.find((item) => item.id === id);
     if (preset) onApply(preset);
-  }
-
-  function moveColumn(column: string, step: number) {
-    setColumns((old) => {
-      const from = old.indexOf(column);
-      const to = from + step;
-      if (from < 0 || to < 0 || to >= old.length) return old;
-      const next = [...old];
-      next.splice(from, 1);
-      next.splice(to, 0, column);
-      return next;
-    });
   }
 
   function openAction(kind: PresetAction) {
@@ -170,7 +155,6 @@ export default function ViewToolbar({
     }
   }
 
-  const orderedChoices = [...columns, ...Object.keys(columnLabels).filter((column) => !columns.includes(column))];
   return (
     <div className="flex flex-col gap-2">
       <CrmToolbar>
@@ -192,16 +176,13 @@ export default function ViewToolbar({
         </Box>
         <Box sx={{ display: "flex", ml: "auto", flexShrink: 0, alignItems: "center", gap: 1 }}>
           {refreshControl}
-          <OperationalIconButton
-            label="Colunas e ordenação"
-            onClick={() => {
-              setColumns(definition.columns);
-              setSort(definition.sort);
-              setLayoutOpen(true);
-            }}
-          >
-            <UiIcon icon={Columns3} scale="toolbar" style={{ color: "var(--ip-warning)" }} />
-          </OperationalIconButton>
+          <ViewColumns
+            columnLabels={columnLabels}
+            columns={definition.columns}
+            sort={definition.sort}
+            sortFields={sortFields ?? Object.keys(columnLabels)}
+            onApply={onLayout}
+          />
           <OperationalIconButton
             label="Exportar"
             disabled={busy || exportDisabled}
@@ -266,63 +247,6 @@ export default function ViewToolbar({
         error === PRESET_LOAD_ERROR ? <Button color="inherit" onClick={() => { setError(""); setReload((n) => n + 1); }}>Tentar novamente</Button> : undefined
       }>{error}</Alert>}
       {notice && <Alert severity="success" onClose={() => setNotice("")}>{notice}</Alert>}
-      <OperationalPanel
-        open={layoutOpen}
-        title="Colunas e ordenação"
-        onClose={() => setLayoutOpen(false)}
-        footer={<>
-          <Button onClick={() => setLayoutOpen(false)}>Cancelar</Button>
-          <Button variant="contained" disabled={columns.length === 0} onClick={() => {
-            onLayout(columns, sort);
-            setLayoutOpen(false);
-          }}>Aplicar</Button>
-        </>}
-      >
-        <div className="flex flex-wrap gap-3">
-          <TextField
-            select label="Ordenar por" size="small" value={sort?.field ?? ""}
-            sx={{ flex: "1 1 150px" }}
-            onChange={(event) => setSort({ field: event.target.value, direction: sort?.direction ?? "asc" })}
-          >
-            {effectiveSortFields.map((field) => <MenuItem key={field} value={field}>{columnLabels[field]}</MenuItem>)}
-          </TextField>
-          <TextField
-            select label="Direção" size="small" value={sort?.direction ?? "asc"}
-            sx={{ flex: "1 1 120px" }}
-            onChange={(event) => setSort({
-              field: sort?.field ?? effectiveSortFields[0],
-              direction: event.target.value === "desc" ? "desc" : "asc",
-            })}
-          >
-            <MenuItem value="asc">Crescente</MenuItem>
-            <MenuItem value="desc">Decrescente</MenuItem>
-          </TextField>
-        </div>
-        <div className="mt-4 flex flex-col gap-1">
-          {orderedChoices.map((column) => {
-            const position = columns.indexOf(column);
-            return (
-              <div key={column} className="flex items-center justify-between gap-2">
-                <FormControlLabel label={columnLabels[column]} control={
-                  <Checkbox
-                    size="small" checked={position >= 0}
-                    disabled={position >= 0 && columns.length === 1}
-                    onChange={(event) => setColumns((old) => event.target.checked ? [...old, column] : old.filter((item) => item !== column))}
-                  />
-                } />
-                {position >= 0 && <div className="flex shrink-0">
-                  <OperationalIconButton label={`Subir ${columnLabels[column]}`} tooltip="Subir" disabled={position === 0} onClick={() => moveColumn(column, -1)}>
-                    <UiIcon icon={ChevronUp} />
-                  </OperationalIconButton>
-                  <OperationalIconButton label={`Descer ${columnLabels[column]}`} tooltip="Descer" disabled={position === columns.length - 1} onClick={() => moveColumn(column, 1)}>
-                    <UiIcon icon={ChevronDown} />
-                  </OperationalIconButton>
-                </div>}
-              </div>
-            );
-          })}
-        </div>
-      </OperationalPanel>
       <Dialog open={Boolean(action)} onClose={busy ? undefined : () => setAction(undefined)} aria-labelledby={presetDialogId} fullWidth maxWidth="xs">
         <DialogTitle id={presetDialogId}>{action && PRESET_ACTION_LABELS[action]}</DialogTitle>
         <form onSubmit={(event) => { event.preventDefault(); void applyAction(); }}>

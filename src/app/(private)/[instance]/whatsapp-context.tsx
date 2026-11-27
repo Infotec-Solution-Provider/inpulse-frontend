@@ -167,7 +167,7 @@ interface IWhatsappContext {
   changeChatFilters: ActionDispatch<[ChangeFiltersAction]>;
   finishChat: (chatId: number, resultId: number, scheduleDate?: Date | null) => Promise<void>;
   startChatByContactId: (contactId: number, template?: SendTemplateData) => Promise<any>;
-  updateChatContact: (contactId: number, newName: string, newCustomer: Customer | null) => void;
+  updateChatContact: (contactId: number, newName: string, newCustomer?: Customer | null) => void;
   currentChatRef: React.RefObject<DetailedChat | DetailedInternalChat | null>;
   monitorChats: DetailedChat[];
   getChats: () => void;
@@ -564,7 +564,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   );
 
   const updateChatContact = useCallback(
-    (contactId: number, newName: string, newCustomer: Customer | null, newPhone?: string) => {
+    (contactId: number, newName: string, newCustomer?: Customer | null, newPhone?: string) => {
       setChats((prev) =>
         prev.map((chat) => {
           if (chat.contact && chat.contactId === contactId) {
@@ -575,7 +575,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
                 name: newName,
                 ...(newPhone ? { phone: newPhone } : {}),
               },
-              customer: newCustomer,
+              ...(newCustomer !== undefined && { customer: newCustomer }),
             };
           }
           return chat;
@@ -585,7 +585,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
       if (currentChat && currentChat.chatType === "wpp" && currentChat.contactId === contactId) {
         setCurrentChat((prev) => {
           (prev as DetailedChat)!.contact!.name = newName;
-          (prev as DetailedChat)!.customer = newCustomer;
+          if (newCustomer !== undefined) (prev as DetailedChat)!.customer = newCustomer;
           return prev;
         });
       }
