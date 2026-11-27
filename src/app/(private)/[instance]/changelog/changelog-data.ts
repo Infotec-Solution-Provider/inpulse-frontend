@@ -16,6 +16,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-27",
     homologOnly: true,
+    category: "melhoria",
+    title: "Acesso direto à monitoria de conversas e telefonia",
+    description:
+      "Em Monitoria, administradores podem abrir diretamente Conversas ou Telefonia pelo menu. A monitoria de telefonia aparece quando está habilitada para a empresa.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
     title: "Variáveis do in.pulse nos templates do WhatsApp",
