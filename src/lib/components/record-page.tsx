@@ -23,7 +23,9 @@ export function useRecord<T>(
       setResult(data ? { scope, data } : { scope, error: "Cadastro indisponível." });
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
-      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const cause = error instanceof Error ? error.cause : undefined;
+      const status = isAxiosError(error) ? error.response?.status
+        : isAxiosError(cause) ? cause.response?.status : undefined;
       setResult({
         scope,
         error: status === 401 || status === 403 || status === 404

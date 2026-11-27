@@ -31,6 +31,7 @@ async function fixtures(page: Page, parameters: Record<string, string>, authenti
       if (path.endsWith("/api/whatsapp/contacts/150") || path.endsWith("/api/whatsapp/contacts/151")) return send({ message: "Cadastro indisponível" }, 404);
       if (path.endsWith("/api/users/23")) return send({ data: user });
       if (path.endsWith("/chats/41")) return send({ data: { chat, messages: [] } });
+      if (path.endsWith("/contacts/customer") && legacyContacts) return send({ data: [{ ...chat.contact, sectors: [] }], pagination: { total: 1 } });
       if (path.endsWith("/contacts") && legacyContacts) return send({ data: [{ ...chat.contact, sectors: [] }], page: { totalRows: 1, current: 1, totalPages: 1 } });
       if (path.endsWith("/contacts") || path.endsWith("/customers") || path.endsWith("/users")) return send({ data: [], page: { totalRows: 0, current: 1, totalPages: 1 } });
       return send({ data: [] });
@@ -100,10 +101,8 @@ for (const next of [false, true]) test(`legacy history has a working entry in th
   const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_legacy_history_enabled: "true" }, true, true);
   await page.goto("/odim");
   await page.getByRole("button", { name: "Abrir conversa com Contato sintético", exact: true }).click();
-  if (next) {
-    await page.getByRole("button", { name: "Ações da conversa com Contato sintético", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Histórico do sistema antigo", exact: true }).click();
-  } else await page.getByRole("button", { name: "Histórico do sistema antigo", exact: true }).click();
+  await page.getByRole("button", { name: "Ações da conversa com Contato sintético", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Histórico do sistema antigo", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Histórico do sistema antigo", exact: true })).toBeVisible();
   await expect(page.getByText("Registro antigo preservado", { exact: true })).toBeVisible();
   expect(proof.calls.some(call => call.endsWith("/chats/41/legacy-history"))).toBe(true);
