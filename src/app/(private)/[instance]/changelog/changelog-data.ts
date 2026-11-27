@@ -35,6 +35,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-11-27",
     homologOnly: true,
     category: "melhoria",
+    title: "Acesso direto à monitoria de conversas e telefonia",
+    description:
+      "Em Monitoria, administradores podem abrir diretamente Conversas ou Telefonia pelo menu. A monitoria de telefonia aparece quando está habilitada para a empresa.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
+    category: "melhoria",
     title: "Fotos na lista de usuários",
     description:
       "Em Usuários, a foto cadastrada aparece ao lado do nome na lista. Quando a imagem não está disponível, são exibidas as iniciais.",

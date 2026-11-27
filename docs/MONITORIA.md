@@ -1,6 +1,6 @@
 # Monitoria de conversas e telefonia
 
-A rota `/{instance}/monitor` exige perfil ADMIN, assim como os novos endpoints do
+As rotas `/{instance}/monitor/conversations` e `/{instance}/monitor/telephony` exigem perfil ADMIN, assim como os novos endpoints do
 whatsapp-service. A autorização de instância e setor continua sendo validada pelo
 backend. Publicar o backend antes do frontend: a tela depende dos endpoints de busca,
 resumo e histórico paginado; não faz fallback para carregar históricos completos.
@@ -43,8 +43,10 @@ com dados e EXPLAIN no ambiente correspondente antes de afirmar resultado em pro
 
 ## Telefonia
 
-A aba **Telefonia** consulta o customers-service; a aba **Conversas** continua usando
-o whatsapp-service. Somente a aba ativa mantém sua consulta e atualização automática.
+A página **Telefonia** consulta o customers-service; **Conversas** usa o whatsapp-service.
+Acesse cada página pelo menu Monitoria. Somente a página aberta consulta e atualiza seus dados.
+O endereço antigo `/monitor` abre a última página usada, ou Conversas por padrão.
+Telefonia continua sujeita à habilitação da instância.
 Publicar os novos endpoints do customers-service antes desta versão do frontend.
 Não há execução de migração ou alteração de dados ao abrir a monitoria.
 

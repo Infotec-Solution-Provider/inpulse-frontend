@@ -54,7 +54,7 @@ test("reorders modules by mouse and nested shortcuts by keyboard, then reloads",
 
   await page.reload();
   const nav = navigation(page);
-  await expect(nav.getByRole("link").first()).toHaveText("Monitoria");
+  await expect(nav.getByRole("button", { name: "Monitoria", exact: true })).toBeVisible();
   await nav.getByRole("button", { name: "Usuários", exact: true }).click();
   await nav.getByRole("button", { name: "Vendas", exact: true }).click();
   const sales = nav.locator("#navigation-sales");
@@ -275,7 +275,7 @@ test.describe("mobile navigation", () => {
     await dialog.getByRole("button", { name: "Salvar" }).tap();
     await expect(trigger(page)).toBeFocused();
     const nav = navigation(page);
-    await expect(nav.getByRole("link").first()).toHaveText("Monitoria");
+    await expect(nav.getByRole("button", { name: "Monitoria", exact: true })).toBeVisible();
 
     await page.evaluate(() => window.monitorHarness.setRole("EXTERNO"));
     await expect(nav.getByRole("link")).toHaveCount(0);

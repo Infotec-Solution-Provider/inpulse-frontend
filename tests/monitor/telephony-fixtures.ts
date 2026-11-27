@@ -188,7 +188,7 @@ export async function setupTelephony(
     });
   });
   await page.goto("/tests/monitor/index.html");
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
   return { queries, optionQueries, errors, conversationQueries: () => conversationQueries };
 }

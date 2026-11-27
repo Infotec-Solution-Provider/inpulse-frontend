@@ -302,7 +302,7 @@ test("telefonia descarta resposta lenta e fecha detalhes ao trocar instância", 
   await expect(page.getByText("Cliente 1 · Somente leitura", { exact: true })).toBeVisible();
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-b/monitor/telephony"));
   await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
   await expect.poll(() => queries.at(-1)?.filters.searchText).toBe("");
   expect(errors).toEqual([]);
@@ -428,10 +428,7 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   );
   expect(stored).not.toContain("rascunho privado");
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
   await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
 });
 
@@ -458,7 +455,7 @@ test("telefonia pausa eventos, atualiza manualmente e limpa listeners da aba ina
   await page.clock.runFor(50);
   await expect.poll(() => queries.length).toBe(pausedCount + 2);
   expect(await page.evaluate(() => window.monitorHarness.listeners())).toBe(listenerCount);
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   const inactiveCount = queries.length;
   await page.evaluate(() => window.monitorHarness.emit());
   await page.clock.runFor(61_000);
@@ -645,8 +642,9 @@ test("disabled telephony monitoring ignores a restored tab and performs no telep
   await page.route("**/api/customers/monitor/telephony/**", route => { reads++; return route.fulfill({ json: { data: {} } }); });
   await page.route("**/api/whatsapp/monitor/**", route => route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20 } } }));
   await page.goto("/tests/monitor/index.html?telephony-off=1");
-  await expect(page.getByRole("tab", { name: "Conversas", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Monitoria de conversas" })).toBeVisible();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
+  await expect(page.getByRole("alert")).toContainText("indisponível");
   expect(reads).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem("monitor_tab:v1:tenant-a:1"))).toBe("conversations");
 });
@@ -654,5 +652,6 @@ test("disabled telephony monitoring ignores a restored tab and performs no telep
 
 test("homolog without rollout flags retains telephony monitoring", async ({ page }) => {
   await page.goto("/tests/monitor/index.html?homolog-no-flags=1");
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toBeVisible();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
+  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
 });

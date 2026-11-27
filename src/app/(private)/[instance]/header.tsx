@@ -170,9 +170,9 @@ const MobileMenu = ({
                 <ListItemText primary="Monitoria" sx={{ pl: 2, pt: 1, fontWeight: "bold" }} />
               </ListItem>
               {renderMenuItems([
-                { title: "Agendamentos", href: "/monitor/schedules" },
-                { title: "Conversas", href: "/monitor/chats" },
-                { title: "Conversas Internas", href: "/monitor/internal-chats" },
+                { title: "Conversas", href: "/monitor/conversations" },
+                ...(isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyMonitoring)
+                  ? [{ title: "Telefonia", href: "/monitor/telephony" }] : []),
               ])}
             </>
           )}
@@ -313,7 +313,11 @@ export default function Header() {
                   <HeadsetMicIcon className="text-gray-900 dark:text-slate-200" />
                 </HeaderNavItem>
                 {isUserAdmin && (
-                  <HeaderNavItem title="Monitoria" href="/monitor">
+                  <HeaderNavItem title="Monitoria" routes={[
+                    { title: "Conversas", href: "/monitor/conversations" },
+                    ...(isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyMonitoring)
+                      ? [{ title: "Telefonia", href: "/monitor/telephony" }] : []),
+                  ]}>
                     <MonitorIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}

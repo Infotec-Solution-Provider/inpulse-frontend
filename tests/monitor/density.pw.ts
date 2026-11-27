@@ -96,7 +96,7 @@ async function setupDensity(page: Page) {
 }
 
 async function openConversations(page: Page) {
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await expect(page.getByRole("article")).toHaveCount(12);
 }
 
@@ -217,7 +217,7 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   await expect(firstConversation.locator(".ip-conversation-details")).toHaveCount(0);
   await expectNoPageOverflow(page);
 
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   const rows = page.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(12);
   await expect.poll(() => fullyVisibleCount(rows)).toBeGreaterThanOrEqual(6);
@@ -265,14 +265,14 @@ test("ações por ícone oferecem tooltip no mouse e teclado e devolvem foco ap�
   await expect(preview).toHaveCount(0);
   await expect(view).toBeFocused();
 
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   const edit = editSchedule(page);
   await edit.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(edit).toBeFocused();
   await expectPaintedTooltip(page, "Editar agendamento");
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).focus();
+  await page.getByRole("heading", { name: /Monitoria.*telefonia/i }).click();
   await viewCustomer(page).hover();
   await expectPaintedTooltip(page, "Ver cliente");
   expect(errors).toEqual([]);
@@ -302,7 +302,7 @@ for (const viewport of [
       );
       await expectNoPageOverflow(page);
 
-      await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+      await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
       const records = page
         .getByRole("list", { name: "Agendamentos", exact: true })
         .getByRole("listitem");
@@ -351,12 +351,12 @@ test("ocultar alternadores no mobile preserva as duas preferências de visualiza
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(cards()).toBeHidden();
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await expect(cards()).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(cards()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("table")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await expect(cards()).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(cards()).toHaveAttribute("aria-pressed", "true");

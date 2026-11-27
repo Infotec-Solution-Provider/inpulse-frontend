@@ -299,7 +299,7 @@ test("mobile mantém cabeçalho com chat ativo e navegação modal acessível em
   await opener.click();
   await expectSidebarWidth(page, 240);
   await expect(
-    navigation(page).getByRole("link", { name: "Monitoria", exact: true }),
+    navigation(page).getByRole("button", { name: "Monitoria", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Tab");
   await expect
@@ -477,7 +477,7 @@ test("consulta de conversa anuncia diálogo e recebe foco antes da primeira nave
           };
     await route.fulfill({ json: { data } });
   });
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   const opener = page.getByRole("button", {
     name: "Visualizar conversa de Consulta acessível",
     exact: true,

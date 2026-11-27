@@ -80,7 +80,7 @@ describe("shared navigation authorization", () => {
   it("preserves administrator destinations and gates optional functionality", () => {
     const base = routes(UserRole.ADMIN);
     expect(base).toEqual(
-      expect.arrayContaining(["/monitor", "/customers", "/users", "/reports", "/changelog"]),
+      expect.arrayContaining(["/monitor/conversations", "/customers", "/users", "/reports", "/changelog"]),
     );
     for (const path of [
       "/parameters",
