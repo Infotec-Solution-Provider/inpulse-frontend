@@ -282,9 +282,9 @@ export default function TelephoneAttendancePanel({
 
       <AttendanceCustomerSummary customer={{ ...customer, id: appointment.customerId }} />
 
-      {(appointment.phoneOptions.length > 1 || appointment.notes) && (
-        <details className="telephone-attendance-panel-group">
-          <summary>Telefones do atendimento</summary>
+      {appointment.phoneOptions.length > 0 && (
+        <details className="telephone-attendance-panel-group" open={appointment.phoneOptions.length > 1}>
+          <summary>Telefones do cliente</summary>
           <div className="telephone-attendance-panel-items">
             {appointment.phoneOptions.map((option) => (
               <button

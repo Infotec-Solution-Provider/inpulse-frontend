@@ -357,8 +357,10 @@ const anaAppointment = {
   CLIENTE: 1,
   CLIENTE_FANTASIA: appointmentOverflowFixture ? "SUPERMERCADO DEMONSTRATIVO FILIAL CENTRAL" : "Ana da fila",
   CAMPANHA_NOME: appointmentOverflowFixture ? "Campanha demonstrativa para retornos do departamento de compras" : "Retorno de pós-venda",
-  FONE1: "11900000001",
-  FONE2: "11900000008",
+  FONE1: "11900000097",
+  CLIENTE_FONE1: "11900000001",
+  CLIENTE_FONE2: "11900000008",
+  CLIENTE_DESC_FONE2: "Comercial",
   CONCLUIDO: "NAO",
   DT_AGENDAMENTO: date.toISOString(),
 };
@@ -368,8 +370,9 @@ const phoneAppointment = {
   CLIENTE: phoneContactChat.customer.CODIGO,
   CLIENTE_FANTASIA: "Paula da fila",
   CAMPANHA_NOME: "Retorno da central de pedidos",
-  FONE1: "11900000005",
-  FONE2: null,
+  CLIENTE_FONE1: "11900000005",
+  CLIENTE_FONE2: null,
+  CLIENTE_DESC_FONE2: null,
 };
 const schedules = exclusiveAttendanceFixture
   ? [phoneAppointment, { ...anaAppointment, DT_AGENDAMENTO: "2099-10-19T12:00:00.000Z" }]

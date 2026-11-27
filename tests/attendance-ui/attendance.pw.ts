@@ -400,6 +400,21 @@ test("the mobile phone workspace offers contact selection and returns to the que
   expect(errors).toEqual([]);
 });
 
+test("dials the customer number selected in the appointment", async ({ page }) => {
+  await open(page, 1440, 900, "?integrated-fixture");
+  await selectIntegratedAttendance(page);
+  const queue = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
+  await queue.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
+  await expect(queue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Abrir próxima ligação: Ana da fila" }).click();
+  const panel = page.getByRole("region", { name: "Atendimento telefônico", exact: true });
+  await expect(panel.getByText(/0000-0097/)).toHaveCount(0);
+  await panel.getByRole("button", { name: /Comercial/ }).click();
+  await panel.getByRole("button", { name: "Iniciar ligação", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.phoneHarness.calls))
+    .toEqual(["sip:11900000008@pbx.example.test"]);
+});
+
 for (const { device, width, height } of [
   { device: "desktop", width: 1440, height: 900 },
   { device: "mobile", width: 320, height: 844 },
@@ -429,10 +444,11 @@ for (const { device, width, height } of [
     await expect.poll(async () => (await panel.locator("dd").allTextContents()).map((value) => value.trim()))
       .toEqual(expect.arrayContaining([legalName, tradeName]));
 
-    await panel.getByText("Telefones do atendimento", { exact: true }).click();
+    await expect(panel.getByText("Telefones do cliente", { exact: true })).toBeVisible();
     const phones = panel.locator("button[aria-pressed]");
     await expect(phones).toHaveCount(2);
     await expect(phones.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(phones.last()).toContainText("Comercial");
     await phones.last().click();
     await expect(phones.last()).toHaveAttribute("aria-pressed", "true");
     await panel.getByText("Contatos do WhatsApp", { exact: true }).click();

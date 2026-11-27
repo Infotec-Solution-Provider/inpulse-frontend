@@ -43,21 +43,25 @@ export default function TelephoneDialerCard({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [phoneSelection, setPhoneSelection] = useState<{ appointmentId: number; phone: string }>();
   const [isStartingDial, setIsStartingDial] = useState(false);
+  const [finishedCallId, setFinishedCallId] = useState<string | null>(null);
 
+  const callIsCurrent = !phone.state.callId || phone.state.callId !== finishedCallId;
   const nextAppointment = useMemo(() =>
-    automatic.dialing?.scheduleId === phone.state.scheduleId && automatic.dialing
+    callIsCurrent && automatic.dialing?.scheduleId === phone.state.scheduleId && automatic.dialing
       ? mapTelephonyScheduleToQueueItem(automatic.dialing.schedule) : queue[0] ?? null,
-    [automatic.dialing, phone.state.scheduleId, queue]);
+    [callIsCurrent, automatic.dialing, phone.state.scheduleId, queue]);
   const appointment = workspace ? workspace.appointment : nextAppointment;
-  const matchesCall = appointment != null && appointment.id === phone.state.scheduleId;
-  const nextMatchesCall = nextAppointment != null && nextAppointment.id === phone.state.scheduleId;
+  const matchesCall = callIsCurrent && appointment != null && appointment.id === phone.state.scheduleId;
+  const nextMatchesCall = callIsCurrent && nextAppointment != null && nextAppointment.id === phone.state.scheduleId;
   const isDialing = matchesCall && phone.busy;
   const startedAt = matchesCall ? phone.state.startedAt : null;
   const callStatusLabel = matchesCall ? callPhaseLabels[phone.state.phase] : "Não iniciado";
   const dialedPhone = phoneSelection && appointment?.id === phoneSelection.appointmentId &&
     appointment.phoneOptions.some(({ phone }) => phone === phoneSelection.phone)
     ? phoneSelection.phone
-    : appointment?.phone || "";
+    : matchesCall && appointment.phoneOptions.some(option => option.phone === phone.state.number)
+      ? phone.state.number
+      : appointment?.phone || "";
   const closeAttendance = workspace?.onClose ?? (() => setIsDrawerOpen(false));
 
   const integrated = workspace !== undefined;
@@ -181,13 +185,15 @@ export default function TelephoneDialerCard({
           scheduleDate,
           startedAt: startedAt || undefined,
           finishedAt: (matchesCall && phone.state.endedAt) || finishedAt,
-          dialedPhone,
+          dialedPhone: (matchesCall && phone.state.number) || dialedPhone,
           ...extensions,
         },
         { instance, token },
       );
       if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
         return;
+      if (matchesCall) setFinishedCallId(phone.state.callId ?? null);
+      setPhoneSelection(undefined);
       closeAttendance();
       onFinished?.();
       toast.success("Atendimento telefonico finalizado com sucesso.");
@@ -209,12 +215,15 @@ export default function TelephoneDialerCard({
     openModal(
       <TelephoneFinishModal
         appointment={appointment}
+        selectedPhone={dialedPhone}
         callId={matchesCall ? phone.state.callId || undefined : undefined}
         beforeV2Confirm={async () => {
           if (phone.busy) throw new Error("Desligue a ligação antes de finalizar.");
           await phone.waitForSync();
         }}
         onV2Committed={async (operationId, recovered) => {
+          if (matchesCall) setFinishedCallId(phone.state.callId ?? null);
+          setPhoneSelection(undefined);
           onFinished?.();
           closeAttendance();
           try {
@@ -239,6 +248,8 @@ export default function TelephoneDialerCard({
           if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
             throw new Error("A sessão mudou. Releia a fila.");
           if (response.data.status === "applied") {
+            if (matchesCall) setFinishedCallId(phone.state.callId ?? null);
+            setPhoneSelection(undefined);
             closeAttendance();
             onFinished?.();
             await reloadQueue();

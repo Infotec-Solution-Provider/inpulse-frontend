@@ -33,6 +33,7 @@ import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
 
 interface TelephoneFinishModalProps {
   appointment: TelephoneQueueItem;
+  selectedPhone?: string;
   callId?: string;
   beforeV2Confirm?: () => Promise<void>;
   onV2Committed?: (operationId: string, recovered: boolean) => Promise<void>;
@@ -56,6 +57,7 @@ const formatPhone = (phone: string) => {
 
 export default function TelephoneFinishModal({
   appointment,
+  selectedPhone = appointment.phone,
   onConfirm,
   onCheckConfirmation,
   callId,
@@ -118,7 +120,7 @@ export default function TelephoneFinishModal({
   const [loadingProposals, setLoadingProposals] = useState(false);
   const [proposalError, setProposalError] = useState("");
   const [observation, setObservation] = useState("");
-  const [redialPhone, setRedialPhone] = useState(appointment.phone);
+  const [redialPhone, setRedialPhone] = useState(selectedPhone);
   const [delegateOperatorId, setDelegateOperatorId] = useState("");
   const [phaseContactId, setPhaseContactId] = useState("");
   const [priority, setPriority] = useState(false);

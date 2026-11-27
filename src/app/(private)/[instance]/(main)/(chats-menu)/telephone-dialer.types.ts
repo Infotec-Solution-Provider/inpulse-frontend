@@ -41,32 +41,24 @@ function cleanPhone(phone?: string | null) {
 export function mapTelephonyScheduleToQueueItem(
   schedule: CustomerTelephonySchedule,
 ): TelephoneQueueItem {
-  const phoneOptions = [
-    {
-      key: "FONE1",
-      phone: cleanPhone(schedule.FONE1),
-      description: schedule.DESC_FONE1,
-    },
-    {
-      key: "FONE2",
-      phone: cleanPhone(schedule.FONE2),
-      description: schedule.DESC_FONE2,
-    },
-    {
-      key: "FONE3",
-      phone: cleanPhone(schedule.FONE3),
-      description: schedule.DESC_FONE3,
-    },
-    { key: "FONE4", phone: cleanPhone(schedule.FONE4), description: schedule.DESC_FONE4 ?? null },
-  ] as TelephoneQueuePhoneOption[];
+  const availablePhoneOptions: TelephoneQueuePhoneOption[] = [];
+  for (const slot of [1, 2, 3, 4] as const) {
+    const phone = cleanPhone(schedule[`CLIENTE_FONE${slot}`]);
+    if (!/^[0-9]{10,12}$/.test(phone) || availablePhoneOptions.some(option => option.phone === phone))
+      continue;
+    availablePhoneOptions.push({
+      key: `FONE${slot}`,
+      phone,
+      description: schedule[`CLIENTE_DESC_FONE${slot}`] ?? null,
+    });
+  }
 
-  const availablePhoneOptions = phoneOptions.filter((item, index, items) => /^[0-9]{10,12}$/.test(item.phone) && !items.slice(0, index).some(previous => previous.phone === item.phone));
-
-  const mainPhone = availablePhoneOptions[0]?.phone || "";
+  const preferred = availablePhoneOptions.find(option => option.phone === schedule.CLIENTE_FONE_PREFERIDO);
+  const primary = preferred ?? availablePhoneOptions[0];
+  const mainPhone = primary?.phone ?? "";
   const customerName = schedule.CLIENTE_RAZAO || schedule.CLIENTE_FANTASIA || null;
   const contactName =
     schedule.CLIENTE_FANTASIA || schedule.CLIENTE_RAZAO || "Cliente sem identificacao";
-  const notes = availablePhoneOptions.find((item) => item.phone === mainPhone)?.description || null;
 
   return {
     id: schedule.CODIGO,
@@ -80,7 +72,7 @@ export function mapTelephonyScheduleToQueueItem(
     campaignName: schedule.CAMPANHA_NOME || "Campanha sem nome",
     customerName,
     customerFantasyName: schedule.CLIENTE_FANTASIA || null,
-    notes,
+    notes: primary?.description ?? null,
     operatorName: schedule.OPERADOR_NOME || null,
     linkedOperatorName: schedule.OPERADOR_LIGACAO_NOME || null,
     status: schedule.CONCLUIDO === "SIM" ? "done" : "pending",

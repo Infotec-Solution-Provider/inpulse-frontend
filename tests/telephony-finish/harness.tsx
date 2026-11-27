@@ -15,8 +15,8 @@ const appointment = mapTelephonyScheduleToQueueItem({
   CAMPANHA: 2,
   OPERADOR: 7,
   CONCLUIDO: "NAO",
-  FONE1: "51999999999",
-  FONE2: "51988888888",
+  CLIENTE_FONE1: "51999999999",
+  CLIENTE_FONE2: "51988888888",
   CLIENTE_RAZAO: "Cliente fixture",
   DT_AGENDAMENTO: "2026-11-13 10:00:00",
 } as any);

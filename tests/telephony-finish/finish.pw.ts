@@ -94,6 +94,8 @@ test("failed discovery cannot fall back to legacy finalization", async ({ page }
 test("ambiguous response blocks repeat and confirms original receipt", async ({ page }) => {
   const commands = await setup(page, false, true);
   await result(page, "Rediscar");
+  await page.getByLabel("Telefone para rediscar").click();
+  await page.getByRole("option", { name: "(51) 9 8888-8888", exact: true }).click();
   await page.getByLabel("Observação do atendimento").fill("Retorno solicitado.");
   await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Conferir finalização" })).toBeVisible();
@@ -101,6 +103,7 @@ test("ambiguous response blocks repeat and confirms original receipt", async ({ 
   await page.getByRole("button", { name: "Conferir finalização" }).click();
   await expect.poll(() => page.evaluate(() => window.finishHarness.committed)).toBe(1);
   expect(commands).toHaveLength(1);
+  expect(commands[0]).toMatchObject({ resultId: 1, redialPhone: "51988888888" });
 });
 test("sale and proposal fields are required only by enabled tenant result", async ({ page }) => {
   const commands = await setup(page);

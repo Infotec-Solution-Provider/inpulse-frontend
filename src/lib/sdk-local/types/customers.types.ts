@@ -207,6 +207,15 @@ export interface CustomerScheduleDetail {
 export interface CustomerTelephonySchedule extends CustomerScheduleDetail {
   FONE4?: string | null;
   DESC_FONE4?: string | null;
+  CLIENTE_FONE1?: string | null;
+  CLIENTE_FONE2?: string | null;
+  CLIENTE_FONE3?: string | null;
+  CLIENTE_FONE4?: string | null;
+  CLIENTE_DESC_FONE1?: string | null;
+  CLIENTE_DESC_FONE2?: string | null;
+  CLIENTE_DESC_FONE3?: string | null;
+  CLIENTE_DESC_FONE4?: string | null;
+  CLIENTE_FONE_PREFERIDO?: string | null;
 	CAMPANHA_NOME: string | null;
 	OPERADOR_NOME: string | null;
 	OPERADOR_LIGACAO_NOME: string | null;
