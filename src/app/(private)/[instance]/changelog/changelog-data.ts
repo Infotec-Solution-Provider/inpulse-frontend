@@ -24,7 +24,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-27",
-    dateKind: "implementation",
     homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
