@@ -8,6 +8,7 @@ import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { AuthContextProps, AuthSignForm } from "@/lib/types/auth-context.types";
 import { ProviderProps } from "@/lib/types/generic.types";
 import { User } from "@/lib/sdk-local";
+import { disableNunesPush, releasePreviousNunesDevice } from "@/lib/utils/nunes-device-push";
 import { authSession } from "@/lib/auth-session";
 import authService from "../lib/services/auth.service";
 import usersService from "../lib/services/users.service";
@@ -40,6 +41,7 @@ export default function AuthProvider({ children }: ProviderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const instanceRef = useRef(getInstanceFromPath(pathname));
+  const pushUser = useRef<number | null>(null);
   const tokenRef = useRef<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const refreshAbortRef = useRef<AbortController | null>(null);
@@ -69,6 +71,10 @@ export default function AuthProvider({ children }: ProviderProps) {
   }, []);
 
   const clearLocalSession = useCallback((redirect = true) => {
+    if (instanceRef.current === "nunes" && pushUser.current !== null && !impersonationRef.current) {
+      void disableNunesPush(pushUser.current, tokenRef.current || undefined).catch(() => undefined);
+    }
+    pushUser.current = null;
     clearSessionFrontendChoices();
     sessionEpochRef.current += 1;
     refreshAbortRef.current?.abort();
@@ -90,6 +96,10 @@ export default function AuthProvider({ children }: ProviderProps) {
   }, [router]);
 
   const applySession = useCallback((session: { token: string; user: User }) => {
+    if (instanceRef.current === "nunes" && !impersonationRef.current) {
+      pushUser.current = session.user.CODIGO;
+      void releasePreviousNunesDevice(session.user.CODIGO).catch(() => undefined);
+    }
     activateSessionFrontendScope(instanceRef.current, session.user.CODIGO);
     tokenRef.current = session.token;
     authSession.setAccessToken(session.token);

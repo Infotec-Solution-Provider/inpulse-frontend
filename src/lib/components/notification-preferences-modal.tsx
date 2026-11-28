@@ -9,6 +9,8 @@ import {
 } from "@/lib/sdk-local";
 import { dispatchConfiguredNotification } from "@/lib/utils/notification-dispatch";
 import { subscribeToPushNotifications } from "@/lib/utils/push-notifications";
+import { authSession } from "@/lib/auth-session";
+import { disableNunesPush, enableNunesPush, nunesPushEnabled } from "@/lib/utils/nunes-device-push";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import {
   notificationEvents,
@@ -84,7 +86,7 @@ export default function NotificationPreferencesModal({
   onClose,
 }: NotificationPreferencesModalProps) {
   const theme = useTheme();
-  const { token, user } = useAuthContext();
+  const { token, user, instance, impersonating } = useAuthContext();
   const { notificationPreferences, updateNotificationPreferences } = useWhatsappContext();
   const [activeSection, setActiveSection] = useState<SettingsSection>("notifications");
   const [draft, setDraft] = useState<UserNotificationPreferences>(notificationPreferences);
@@ -116,6 +118,18 @@ export default function NotificationPreferencesModal({
     }
   };
 
+  const [deviceEnabled, setDeviceEnabled] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setDeviceEnabled(false);
+    if (open && instance === "nunes" && user && !impersonating) {
+      void nunesPushEnabled(user.CODIGO).then(value => {
+        if (current) setDeviceEnabled(value);
+      }).catch(() => undefined);
+    }
+    return () => { current = false; };
+  }, [open, instance, user, impersonating]);
+
   const handleEnablePush = async () => {
     if (!token || !user) {
       toast.error("Sessão indisponível para ativar notificações do aparelho.");
@@ -124,7 +138,19 @@ export default function NotificationPreferencesModal({
 
     setIsEnablingPush(true);
     try {
-      await subscribeToPushNotifications(user.CODIGO, token);
+      if (instance === "nunes") {
+        if (impersonating) return;
+        if (deviceEnabled) {
+          await disableNunesPush(user.CODIGO, token);
+          setDeviceEnabled(false);
+          toast.success("Notificações deste aparelho desativadas.");
+          return;
+        }
+        await enableNunesPush(user.CODIGO, token, () => authSession.getAccessToken() === token);
+        setDeviceEnabled(true);
+      } else {
+        await subscribeToPushNotifications(user.CODIGO, token);
+      }
       toast.success("Notificações do aparelho ativadas.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Falha ao ativar notificações do aparelho.");
@@ -400,9 +426,9 @@ export default function NotificationPreferencesModal({
         <Button
           startIcon={<NotificationsActiveIcon />}
           onClick={handleEnablePush}
-          disabled={isEnablingPush}
+          disabled={isEnablingPush || (instance === "nunes" && impersonating)}
         >
-          {isEnablingPush ? "Ativando..." : "Ativar no aparelho"}
+          {isEnablingPush ? "Aguarde..." : deviceEnabled ? "Desativar neste aparelho" : "Ativar no aparelho"}
         </Button>
     </Dialog>
   );
