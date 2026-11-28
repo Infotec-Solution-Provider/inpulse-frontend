@@ -350,6 +350,19 @@
   border-top: 1px solid var(--ip-border);
   background: var(--ip-surface-raised);
 }
+.ip-ui .ip-panel-compact {
+  height: auto;
+}
+.ip-ui .ip-panel-compact .ip-panel-header {
+  align-items: center;
+  padding: 12px 16px;
+}
+.ip-ui .ip-panel-compact .ip-panel-body {
+  padding: 16px;
+}
+.ip-ui .ip-panel-compact .ip-panel-footer {
+  padding-inline: 16px;
+}
 .ip-ui .ip-panel-section {
   display: flex;
   flex-direction: column;

@@ -17,6 +17,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-11-27",
     dateKind: "implementation",
     homologOnly: true,
+    category: "melhoria",
+    title: "Filtros de conversas e janela Iniciar Conversa",
+    description:
+      "Em Atendimento, quem usa a lista de conversas pode ajustar o tipo e a ordenação em um painel lateral compacto. Em Nova conversa com cliente, a busca e os resultados seguem o padrão visual do CRM e se ajustam a telas menores.",
+  },
+  {
+    date: "2026-11-27",
+    homologOnly: true,
     requiresActivation: true,
     category: "melhoria",
     title: "Prioridade de ligações por localidades",

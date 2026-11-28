@@ -15,6 +15,7 @@ export interface OperationalPanelProps {
   footer?: ReactNode;
   headerAction?: ReactNode;
   embedded?: boolean;
+  compact?: boolean;
   closeLabel?: string;
 }
 export function OperationalPanel({
@@ -27,6 +28,7 @@ export function OperationalPanel({
   footer,
   headerAction,
   embedded = false,
+  compact = false,
   closeLabel,
 }: OperationalPanelProps) {
   const titleId = useId();
@@ -58,7 +60,7 @@ export function OperationalPanel({
       {footer && <footer className="ip-panel-footer">{footer}</footer>}
     </>
   );
-  if (!open) return null;
+  if (!open && (embedded || !compact)) return null;
   if (embedded)
     return (
       <aside
@@ -75,26 +77,27 @@ export function OperationalPanel({
     );
   return (
     <Drawer
-      open
+      open={open}
       anchor="right"
       onClose={(_event, reason) => {
-        if (reason !== "backdropClick") onClose();
+        if (compact || reason !== "backdropClick") onClose();
       }}
       ModalProps={{ container }}
       slotProps={{
+        backdrop: compact ? { invisible: true } : undefined,
         paper: {
           role: "dialog",
           "aria-modal": true,
           "aria-labelledby": titleId,
           "aria-describedby": description ? descriptionId : undefined,
-          className: "ip-panel",
+          className: compact ? "ip-panel ip-panel-compact" : "ip-panel",
           sx: {
             width,
             maxWidth: "100vw",
-            borderRadius: 0,
+            borderRadius: compact ? "0 0 0 var(--ip-panel-radius)" : 0,
             borderLeft: "1px solid var(--ip-border)",
             backgroundImage: "none",
-            "@media(max-width:1023px)": { width: "100vw" },
+            ...(!compact && { "@media(max-width:1023px)": { width: "100vw" } }),
           },
         },
       }}
