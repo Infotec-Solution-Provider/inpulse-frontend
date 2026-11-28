@@ -110,7 +110,10 @@ async function mockApis(page: Page) {
       });
     }
     if (path === "/api/whatsapp/session/chats") {
-      return route.fulfill({ json: { data: { chats, messages: [] } } });
+      return route.fulfill({ json: { data: { chats, messages: [], syncCursor: "fixture-snapshot" } } });
+    }
+    if (path === "/api/whatsapp/session/changes") {
+      return route.fulfill({ json: { data: { resetRequired: false, nextCursor: "fixture-snapshot", changes: null, hasMore: false } } });
     }
     if (path === "/api/whatsapp/sector/1/clients") {
       return route.fulfill({ json: { data: [{ id: 1, name: "Canal", type: "WWEBJS" }] } });
