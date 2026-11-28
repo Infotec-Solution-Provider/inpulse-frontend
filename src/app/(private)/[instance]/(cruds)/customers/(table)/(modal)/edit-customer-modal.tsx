@@ -4,7 +4,9 @@ import { Customer, UpdateCustomerDTO } from "@/lib/sdk-local";
 import { toast } from "react-toastify";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
-import { useRef } from "react";
+import { useState } from "react";
+import CustomerDocumentInput from "@/lib/components/customer-document-input";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
 import { useCustomersContext } from "../../customers-context";
 
 export interface EditModalProps {
@@ -20,6 +22,7 @@ const validateKey: Record<keyof UpdateCustomerDTO, (value: unknown) => boolean> 
     value
       ? typeof value === "string" && (/^[0-9]{11}$/.test(value) || /^[0-9]{14}$/.test(value))
       : true,
+  IE_RG: value => value == null || typeof value === "string" && /^\d{0,20}$/.test(value),
   FANTASIA: (value: unknown) => (value ? typeof value === "string" && value.length <= 60 : true),
   PESSOA: (value: unknown) => (value ? value === "FIS" || value === "JUR" : true),
   CIDADE: (value: unknown) => (value ? typeof value === "string" && value.length <= 60 : true),
@@ -33,11 +36,10 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
   const { closeModal } = useAppContext();
   const { updateCustomer } = useCustomersContext();
 
-  const formRef = useRef<UpdateCustomerDTO>({
+  const [draft, setDraft] = useState<UpdateCustomerDTO>({
     ATIVO: customer.ATIVO,
     COD_ERP: customer.COD_ERP,
     CIDADE: customer.CIDADE,
-    CPF_CNPJ: customer.CPF_CNPJ,
     FANTASIA: customer.FANTASIA,
     PESSOA: customer.PESSOA,
     RAZAO: customer.RAZAO,
@@ -50,10 +52,10 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
       return;
     }
 
-    const isValid = validateForm(formRef.current);
+    const isValid = validateForm(draft);
 
     if (isValid) {
-      if (await updateCustomer(customer?.CODIGO, formRef.current)) closeModal();
+      if (await updateCustomer(customer?.CODIGO, draft)) closeModal();
     }
   };
 
@@ -81,7 +83,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
   };
 
   return (
-    <aside className="flex h-full w-full max-w-4xl flex-col gap-6 rounded-lg bg-white p-6 shadow-xl dark:bg-slate-800">
+    <aside className="flex max-h-[90dvh] w-[min(96vw,56rem)] flex-col gap-6 overflow-y-auto rounded-lg bg-white p-6 shadow-xl dark:bg-slate-800">
       <header className="flex w-full items-center justify-between border-b border-slate-200 pb-4 dark:border-slate-700">
         <h1 className="text-xl font-semibold text-slate-800 dark:text-white">
           Editar Cliente
@@ -95,7 +97,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
       </header>
 
       <div className="flex flex-col gap-6">
-        <TextField label="Motivo da inativação (se alterar para inativo)" multiline onChange={event => { formRef.current.deactivationReason = event.target.value; }} inputProps={{ maxLength: 4000 }} />
+        <TextField label="Motivo da inativação (se alterar para inativo)" multiline onChange={event => setDraft({ ...draft, deactivationReason: event.target.value })} inputProps={{ maxLength: 4000 }} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <TextField
             fullWidth
@@ -114,7 +116,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               },
             }}
             onChange={(e) => {
-              formRef.current = { ...formRef.current, RAZAO: e.target.value };
+              setDraft({ ...draft, RAZAO: e.target.value });
             }}
           />
           <TextField
@@ -133,51 +135,26 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               },
             }}
             onChange={(e) => {
-              formRef.current = { ...formRef.current, FANTASIA: e.target.value };
+              setDraft({ ...draft, FANTASIA: e.target.value });
             }}
           />
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <TextField
-            label="CPF/CNPJ"
-            name="CPF_CNPJ"
-            type="text"
-            id="CPF_CNPJ"
-            defaultValue={customer.CPF_CNPJ}
-            fullWidth
-            required
-            variant="outlined"
-            className="bg-white dark:bg-slate-700"
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgb(51 65 85)" : "white",
-              },
-            }}
-            onChange={(e) => {
-              formRef.current = { ...formRef.current, CPF_CNPJ: e.target.value.trim() };
-            }}
-          />
-          <TextField
-            label="Cidade"
-            name="CIDADE"
-            type="text"
-            fullWidth
-            defaultValue={customer.CIDADE}
-            id="CIDADE"
-            required
-            variant="outlined"
-            className="bg-white dark:bg-slate-700"
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgb(51 65 85)" : "white",
-              },
-            }}
-            onChange={(e) => {
-              formRef.current = { ...formRef.current, CIDADE: e.target.value };
-            }}
+          <CustomerDocumentInput kind="CPF_CNPJ" value={draft.CPF_CNPJ ?? customer.CPF_CNPJ}
+            onChange={(CPF_CNPJ) => setDraft({ ...draft, CPF_CNPJ })} />
+          <CustomerDocumentInput kind="IE_RG" value={draft.IE_RG ?? customer.IE_RG}
+            person={draft.PESSOA} state={draft.ESTADO === undefined ? customer.ESTADO : draft.ESTADO}
+            onChange={(IE_RG) => setDraft({ ...draft, IE_RG })} />
+          <CustomerAddressLocality
+            state={(draft.ESTADO === undefined ? customer.ESTADO : draft.ESTADO) ?? ""}
+            city={draft.CIDADE ?? ""}
+            cityMaxLength={60}
+            onChange={({ state, city }) => setDraft({
+              ...draft,
+              ...(state !== ((draft.ESTADO === undefined ? customer.ESTADO : draft.ESTADO) ?? "") ? { ESTADO: state || null } : {}),
+              CIDADE: city,
+            })}
           />
           <TextField
             label="Código ERP"
@@ -194,7 +171,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               },
             }}
             onChange={(e) => {
-              formRef.current = { ...formRef.current, COD_ERP: e.target.value.trim() ?? "" };
+              setDraft({ ...draft, COD_ERP: e.target.value.trim() });
             }}
           />
         </div>
@@ -216,10 +193,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               },
             }}
             onChange={(e) => {
-              formRef.current = {
-                ...formRef.current,
-                ATIVO: e.target.value as "SIM" | "NAO" | null,
-              };
+              setDraft({ ...draft, ATIVO: e.target.value as "SIM" | "NAO" | null });
             }}
           >
             <MenuItem value="SIM">Sim</MenuItem>
@@ -242,10 +216,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               },
             }}
             onChange={(e) => {
-              formRef.current = {
-                ...formRef.current,
-                PESSOA: e.target.value as "FIS" | "JUR" | null,
-              };
+              setDraft({ ...draft, PESSOA: e.target.value as "FIS" | "JUR" | null });
             }}
           >
             <MenuItem value="FIS">Física</MenuItem>

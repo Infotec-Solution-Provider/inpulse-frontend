@@ -31,7 +31,9 @@ import CustomersTableItem from "./table-item";
 
 export default function CustomersTable() {
   const access = useOperatorFeatures();
-  const canWrite = !access.managed || access.allows("crm");
+  const hasCrmAccess = access.allows("crm");
+  const canWrite = !access.managed || hasCrmAccess;
+  const supervisorEditor = access.canEditCustomer && !hasCrmAccess;
 
   const { parameters } = useWhatsappContext();
   const fullRegistration = isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
@@ -41,14 +43,17 @@ export default function CustomersTable() {
   const { state, dispatch } = useCustomersContext();
 
   function openEditCustomerModal(customer: Customer) {
-    if (!canWrite) return;
+    if (!canWrite && !supervisorEditor) return;
     if (isSystemDefaultCustomer(customer.CODIGO)) {
       toast.info("O cliente padrão do sistema não pode ser editado.");
       return;
     }
 
-    if ((user?.NIVEL === "ADMIN" || (access.managed && canWrite)) && fullRegistration) router.push(`/${instance}/crm-customers/${customer.CODIGO}`);
-    else openModal(<EditCustomerModal customer={customer} />);
+    if (supervisorEditor || (fullRegistration && (hasCrmAccess || user?.NIVEL === "ADMIN"))) {
+      router.push(`/${instance}/crm-customers/${customer.CODIGO}`);
+    } else {
+      openModal(<EditCustomerModal customer={customer} />);
+    }
   }
 
   function openCreateCustomerModal() {

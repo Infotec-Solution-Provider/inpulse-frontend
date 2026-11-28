@@ -4,6 +4,8 @@ export interface OperatorFeatureCapabilities {
   instance: "odim";
   operatorId: number;
   canCreateCustomer?: boolean;
+  canEditCustomer?: boolean;
+  canEditContact?: boolean;
   features: Record<OperatorFeature, boolean>;
   revision: string;
 }
@@ -26,6 +28,8 @@ export function readOperatorFeatures(
     data.instance !== "odim" ||
     data.operatorId !== operatorId ||
     (data.canCreateCustomer !== undefined && typeof data.canCreateCustomer !== "boolean") ||
+    (data.canEditCustomer !== undefined && typeof data.canEditCustomer !== "boolean") ||
+    (data.canEditContact !== undefined && typeof data.canEditContact !== "boolean") ||
     !/^[a-f0-9]{64}$/.test(data.revision) ||
     !data.features ||
     !["operator", "telephony", "crm", "whatsapp"].every(

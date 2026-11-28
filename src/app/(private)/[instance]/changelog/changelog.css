@@ -58,3 +58,16 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+.ip-changelog-month .ip-changelog-activation {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+.ip-changelog-activation .ip-icon {
+  margin-top: 1px;
+  color: var(--ip-accent);
+}

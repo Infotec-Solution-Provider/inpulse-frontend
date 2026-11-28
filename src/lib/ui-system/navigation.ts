@@ -92,7 +92,10 @@ export const aiRoutes = (params: Record<string, string>) => {
 };
 
 export const reportsRoutes = (params: Record<string, string>, instance: string) => {
-  const routes = [{ title: "Relatórios", href: "/reports/dashboard" }];
+  const routes = [
+    { title: "Relatórios", href: "/reports/dashboard" },
+    { title: "Usuários ativos", href: "/reports/active-users" },
+  ];
   if (isFeatureEnabled(params, FEATURE_FLAGS.chatExport)) {
     routes.push({ title: "Conversas", href: "/reports/chats" });
   }

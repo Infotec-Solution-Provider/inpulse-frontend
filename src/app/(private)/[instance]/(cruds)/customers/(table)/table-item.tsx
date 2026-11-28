@@ -16,7 +16,7 @@ export default function CustomersTableItem({
   openContactModalHandler,
 }: Props) {
   const access = useOperatorFeatures();
-  const canWrite = !access.managed || access.allows("crm");
+  const canEdit = !access.managed || access.allows("crm") || access.canEditCustomer;
   const system = isSystemDefaultCustomer(customer.CODIGO),
     name = customer.RAZAO || `Cliente #${customer.CODIGO}`;
   return (
@@ -47,7 +47,7 @@ export default function CustomersTableItem({
           <OperationalIconButton
             label={`Editar ${name}`}
             tooltip={system ? "Cadastro do sistema somente para consulta" : "Editar cliente"}
-            disabled={system || !canWrite}
+            disabled={system || !canEdit}
             onClick={() => openEditModalHandler(customer)}
           >
             <UiIcon name="edit" scale="row" />

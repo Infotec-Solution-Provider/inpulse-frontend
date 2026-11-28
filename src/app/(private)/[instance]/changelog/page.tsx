@@ -120,6 +120,12 @@ export default function ChangelogPage() {
                       </div>
                       <h3>{entry.title}</h3>
                       <p className="ip-muted">{entry.description}</p>
+                      {entry.requiresActivation && (
+                        <p className="ip-changelog-activation ip-muted">
+                          <UiIcon name="info" scale="metadata" />
+                          <span>Se ainda não estiver habilitado, solicite a ativação.</span>
+                        </p>
+                      )}
                     </article>
                   </li>
                 );

@@ -150,26 +150,6 @@ export default function ChatSendMessageArea() {
   };
 
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === "file") {
-          const file = item.getAsFile();
-          if (file && !isDisabled) dispatch({ type: "attach-file", file });
-        }
-      }
-    };
-
-    textarea.addEventListener("paste", handlePaste);
-    return () => textarea.removeEventListener("paste", handlePaste);
-  }, [isDisabled]);
-
-  useEffect(() => {
     const handleFocusComposer = () => {
       const textarea = textareaRef.current;
       if (!textarea) {
@@ -335,6 +315,7 @@ export default function ChatSendMessageArea() {
           ) : (
             <>
               <TextField
+                data-chat-composer
                 multiline
                 fullWidth
                 maxRows={5}
