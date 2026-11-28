@@ -1,0 +1,20 @@
+{
+  "service": "inpulse-frontend",
+  "schema": 1,
+  "status": "verified",
+  "primary": "modern",
+  "components": [
+    {
+      "name": "legacy",
+      "source": "8d7367c3614fbc3d98448a2f46a2302fc56d90d4",
+      "receipt": ".release/legacy.json",
+      "receiptSha256": "e58dd5e176656ffe91c0751fc241e4497cd70a8042a8336aec244dd915b9f21e"
+    },
+    {
+      "name": "modern",
+      "source": "20f2b2bd07f5a0e18e488a03f6138abeea64088f",
+      "receipt": ".release/modern.json",
+      "receiptSha256": "255fc358bfa06badd6da5a91d4dfecf267a6ddd8005b47286e6c52f37e7071c9"
+    }
+  ]
+}

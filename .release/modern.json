@@ -1,0 +1,31 @@
+{
+  "component": "modern",
+  "source": "20f2b2bd07f5a0e18e488a03f6138abeea64088f",
+  "buildId": "Uvz05sr94SEg3ounP5lFd",
+  "artifactSha256": "1de861cb857b3f389df1554079d5935c55b5ec4893d6e1e4c4658dfc99b5c32b",
+  "artifactFiles": 2595,
+  "digestFormat": "SHA-256 of sorted relative path + space + raw file SHA-256 + LF per section BUILD_ID, static, server",
+  "sourceFiles": 824,
+  "sourceControl": "/home/inpulse/telefonia-rediscagem-20261127.djhZ9U/modern/candidate",
+  "checks": [
+    {
+      "command": "pnpm install --frozen-lockfile; next build --webpack",
+      "passed": true
+    },
+    {
+      "command": "GET /fixture/login on isolated next start",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "command": "compare installed build ID and deployed chunks to original install receipt",
+      "passed": true
+    }
+  ],
+  "verifiedAssets": {
+    "phones": true,
+    "changelog": true
+  },
+  "rebuildId": "tTVhaYh9r2m59LaE00vQk",
+  "installedBuildRecipe": "INF-20261127-005/publicacao/frontend.py stage modern"
+}
