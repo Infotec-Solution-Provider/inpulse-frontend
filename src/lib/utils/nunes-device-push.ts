@@ -41,8 +41,9 @@ async function callUsers(path: string, token: string, method = "GET", body?: unk
   return response;
 }
 
-function updateDevice<T>(action: () => Promise<T>): Promise<T> {
-  return navigator.locks ? navigator.locks.request(ownerKey, action) : action();
+async function updateDevice(action: () => Promise<void>): Promise<void> {
+  if (navigator.locks) await navigator.locks.request(ownerKey, action);
+  else await action();
 }
 
 export async function enableNunesPush(userId: number, token: string, isCurrent: () => boolean) {
