@@ -86,7 +86,7 @@ export default function SalesFunnelReport() {
       <header className="border-b border-slate-100 pb-5 dark:border-slate-800">
         <h3 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Funil de Vendas</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-          Acompanhe a progressão entre atendimentos trabalhados, produtividade comercial, cotações, pedidos e vendas.
+          Demonstração com valores ilustrativos para as etapas de atendimento, cotações, pedidos e vendas.
         </p>
       </header>
 

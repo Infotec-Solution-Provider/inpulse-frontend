@@ -516,7 +516,7 @@ export default function DashboardReports() {
           className="min-w-[240px]"
         >
           <MenuItem value="generalPerformance">Performance Geral</MenuItem>
-          <MenuItem value="salesFunnel">Funil de Vendas</MenuItem>
+          <MenuItem value="salesFunnel">Funil de Vendas (demonstração)</MenuItem>
           <MenuItem value="messagesPerUser">Mensagens por Operador</MenuItem>
           <MenuItem value="messagesPerContact">Mensagens por Contato</MenuItem>
           <MenuItem value="messagesPerHourDay">Mensagens por Hora e Dia</MenuItem>
