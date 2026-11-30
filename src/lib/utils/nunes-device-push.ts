@@ -37,7 +37,15 @@ async function callUsers(path: string, token: string, method = "GET", body?: unk
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) throw new Error("Não foi possível atualizar as notificações no servidor.");
+  if (!response.ok) {
+    if (response.status === 400 && method === "POST") {
+      const reason = await response.json().catch(() => null);
+      if (reason?.message === "invalid push subscription") {
+        throw new Error("O servidor recusou a inscrição deste navegador. Abra o CRM diretamente no Chrome, Edge, Firefox ou pelo ícone na Tela de Início do iPhone e tente novamente.");
+      }
+    }
+    throw new Error("Não foi possível atualizar as notificações no servidor.");
+  }
   return response;
 }
 

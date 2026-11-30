@@ -54,6 +54,14 @@ it("undoes a subscription when its authenticated registration fails", async () =
   expect(owner.size).toBe(0);
 });
 
+it("explains when the provider refuses the browser subscription and clears the device", async () => {
+  api.mockResolvedValueOnce({ ok: true, json: async () => ({ data: { publicKey: "test" } }) })
+    .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ message: "invalid push subscription" }) });
+  await expect(enableNunesPush(7, "operator-token", () => true)).rejects.toThrow("recusou a inscrição deste navegador");
+  expect(sub.unsubscribe).toHaveBeenCalledOnce();
+  expect(owner.size).toBe(0);
+});
+
 it("never mistakes the shared root worker for a Nunes device", async () => {
   owner.set("@inpulse/nunes/push-owner", "7");
   sw.getRegistration.mockResolvedValue({ ...worker, scope: "https://crm.example/" });
