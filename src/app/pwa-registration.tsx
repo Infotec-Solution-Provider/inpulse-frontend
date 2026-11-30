@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-export function PwaRegistration() {
+export function PwaRegistration({ nunes = false }: { nunes?: boolean }) {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) {
       return;
@@ -10,9 +10,9 @@ export function PwaRegistration() {
 
     const register = async () => {
       try {
-        // Both interfaces share the original worker and push subscription on this origin.
-        const registration = await navigator.serviceWorker.register("/sw.js", {
-          scope: "/",
+        const scope = nunes ? "/nova/nunes/" : "/";
+        const registration = await navigator.serviceWorker.register(scope + "sw.js", {
+          scope,
           updateViaCache: "none",
         });
         await registration.update();
@@ -22,7 +22,7 @@ export function PwaRegistration() {
     };
 
     void register();
-  }, []);
+  }, [nunes]);
 
   return null;
 }

@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: "InPulse",
   description: "CRM InPulse com atendimento, notificacoes e operacao em tempo real.",
   applicationName: "InPulse",
-  manifest: frontendAssetPath("/manifest.webmanifest"),
+  manifest: frontendAssetPath(process.env.NUNES_MOBILE_ASSETS === "true" ? "/nunes/manifest.webmanifest" : "/manifest.webmanifest"),
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
@@ -46,7 +46,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className={`${firaSans.variable} relative bg-fixed text-slate-200`}
       >
-        <PwaRegistration />
+        <PwaRegistration nunes={process.env.NUNES_MOBILE_ASSETS === "true"} />
         <AuthProvider>
           {children}
           <ToastContainer
