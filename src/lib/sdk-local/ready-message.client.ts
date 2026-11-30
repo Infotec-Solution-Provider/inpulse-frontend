@@ -54,7 +54,8 @@ export default class ReadyMessageClient extends ApiClient {
 			form.append("file", file);
 		}
 
-		form.append("data", JSON.stringify(data));
+		// O servidor de produção usa sectorIdFromBody para cadastros do setor TI.
+		form.append("data", JSON.stringify({ ...data, sectorIdFromBody: data.sectorId }));
 
 		const { data: res } = await this.ax.post<DataResponse<ReadyMessage>>(
 			`/api/ready-messages`,

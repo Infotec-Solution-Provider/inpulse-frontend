@@ -17,7 +17,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Uso do CRM no celular",
     description:
-      "No celular, o menu e as notificações se ajustam à tela. Em conversas, use Enter para começar uma linha e Enviar para confirmar. Anexos, mensagens prontas e filtros dos relatórios também se adaptam à largura do aparelho.",
+      "No celular, o menu e as notificações se ajustam à tela. Em conversas, use Enter para começar uma linha e Enviar para confirmar. É possível ampliar e arrastar imagens por toque, cadastrar mensagens prontas no setor selecionado e filtrar relatórios em telas estreitas.",
   },
   {
     date: "2026-11-27",
