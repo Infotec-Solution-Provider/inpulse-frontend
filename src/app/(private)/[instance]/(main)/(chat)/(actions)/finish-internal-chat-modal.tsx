@@ -26,10 +26,10 @@ export default function FinishInternalChatModal() {
     currentChatRef.current.isGroup;
 
   return (
-    <div className="w-[26rem] rounded-md bg-white px-6 py-6 text-gray-900 dark:bg-slate-700 dark:text-white">
-      <header className="flex items-center justify-between pb-6">
+    <div className="max-h-[calc(100dvh-1.5rem)] w-[26rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-md bg-white px-6 py-6 text-gray-900 dark:bg-slate-700 dark:text-white">
+      <header className="flex items-center justify-between gap-2 pb-6">
         <h1 className="text-xl font-semibold">Finalizar conversa interna</h1>
-        <IconButton onClick={closeModal} className="text-gray-900 dark:text-white">
+        <IconButton aria-label="Fechar confirmação" onClick={closeModal} className="text-gray-900 dark:text-white">
           <CloseIcon />
         </IconButton>
       </header>
@@ -51,7 +51,7 @@ export default function FinishInternalChatModal() {
             type="button"
             variant="outlined"
             color="secondary"
-            className="w-32"
+            className="flex-1 sm:flex-none sm:w-32"
             onClick={closeModal}
           >
             Cancelar
@@ -60,7 +60,7 @@ export default function FinishInternalChatModal() {
             type="button"
             variant="contained"
             color="primary"
-            className="w-32"
+            className="flex-1 sm:flex-none sm:w-32"
             onClick={handleFinishChat}
             disabled={isDisabled}
           >

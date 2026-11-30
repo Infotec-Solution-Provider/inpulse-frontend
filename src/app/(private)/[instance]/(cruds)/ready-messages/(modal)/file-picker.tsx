@@ -90,7 +90,7 @@ export default function FilePicker({
   const displayFileType = selectedFile ? currentFileType : existingFileType;
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-2 sm:gap-4">
       <Button
         variant="outlined"
         onClick={() => fileInputRef.current?.click()}
@@ -101,9 +101,9 @@ export default function FilePicker({
       </Button>
 
       {(selectedFile || existingFilePreview) && (
-        <div className="flex items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
+        <div className="flex min-w-0 max-w-full items-center gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
           {/* Ícone ou preview do arquivo */}
-          <div className="flex h-8 w-8 items-center justify-center">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center">
             {displayFileType === "image" && displayPreview ? (
               <img src={displayPreview} alt="Preview" className="h-8 w-8 rounded object-cover" />
             ) : displayFileType === "video" && displayPreview ? (
@@ -118,7 +118,7 @@ export default function FilePicker({
             variant="body2"
             noWrap
             sx={{ maxWidth: 200 }}
-            className="text-gray-800 dark:text-white"
+            className="min-w-0 text-gray-800 dark:text-white"
           >
             {selectedFile?.name || "Arquivo existente"}
           </Typography>
@@ -128,7 +128,7 @@ export default function FilePicker({
             aria-label="Remover arquivo"
             size="small"
             onClick={handleRemoveFile}
-            className="text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
+            className="shrink-0 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
             title="Remover arquivo"
           >
             <CloseIcon fontSize="small" />

@@ -232,6 +232,7 @@ export default function NotificationPreferencesModal({
               <Box className="flex flex-col gap-4">
                 {notificationEvents.map((eventItem) => {
                   const eventConfig = draft.events[eventItem.key];
+                  const label = eventItem.label.toLowerCase();
                   return (
                     <Box
                       key={eventItem.key}
@@ -258,6 +259,7 @@ export default function NotificationPreferencesModal({
                           </Button>
                           <Switch
                             checked={eventConfig.enabled}
+                            slotProps={{ input: { "aria-label": `Ativar aviso de ${label}` } }}
                             onChange={(e) => {
                               setDraft((prev) =>
                                 updateEventConfig(prev, eventItem.key, { enabled: e.target.checked }),
@@ -280,6 +282,7 @@ export default function NotificationPreferencesModal({
                           <Typography variant="body2">Toast flutuante</Typography>
                           <Switch
                             checked={eventConfig.channels.toast}
+                            slotProps={{ input: { "aria-label": `Toast flutuante para ${label}` } }}
                             onChange={(e) => {
                               setDraft((prev) =>
                                 updateEventConfig(prev, eventItem.key, {
@@ -300,6 +303,7 @@ export default function NotificationPreferencesModal({
                           <Typography variant="body2">Notificação nativa do navegador</Typography>
                           <Switch
                             checked={eventConfig.channels.browser}
+                            slotProps={{ input: { "aria-label": `Notificação nativa do navegador para ${label}` } }}
                             onChange={(e) => {
                               setDraft((prev) =>
                                 updateEventConfig(prev, eventItem.key, {
@@ -320,6 +324,7 @@ export default function NotificationPreferencesModal({
                           <Typography variant="body2">Som</Typography>
                           <Switch
                             checked={eventConfig.channels.sound.enabled}
+                            slotProps={{ input: { "aria-label": `Som para ${label}` } }}
                             onChange={(e) => {
                               setDraft((prev) =>
                                 updateEventConfig(prev, eventItem.key, {
@@ -340,6 +345,7 @@ export default function NotificationPreferencesModal({
                           <Typography variant="body2">Ignorar com chat em foco</Typography>
                           <Switch
                             checked={eventConfig.suppressWhenChatFocused}
+                            slotProps={{ input: { "aria-label": `Silenciar avisos de ${label} com chat em foco` } }}
                             onChange={(e) => {
                               setDraft((prev) =>
                                 updateEventConfig(prev, eventItem.key, {
@@ -385,6 +391,7 @@ export default function NotificationPreferencesModal({
                           Volume do som
                         </Typography>
                         <Slider
+                          aria-label={`Volume do som para ${label}`}
                           min={0}
                           max={1}
                           step={0.05}

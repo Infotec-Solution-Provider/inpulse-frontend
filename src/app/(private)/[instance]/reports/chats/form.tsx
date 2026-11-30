@@ -25,11 +25,11 @@ export default function ChatReportForm() {
 
   return (
     <form
-      className="flex items-center gap-3 bg-indigo-700/5 px-4 py-4 text-xs shadow-md"
+      className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center bg-indigo-700/5 px-4 py-4 text-xs shadow-md"
       onSubmit={handleSubmit}
     >
       <TextField
-        className="w-32"
+        className="w-full sm:w-32"
         select
         onChange={(e) => setFormData({ ...formData, format: e.target.value as ChatsReportFormat })}
         label="Formato"
@@ -43,7 +43,7 @@ export default function ChatReportForm() {
       </TextField>
 
       <Autocomplete
-        className="w-96"
+        className="w-full sm:w-72"
         size="small"
         options={[
           ...users.map((u) => ({ label: u.NOME, value: String(u.CODIGO) })),
@@ -62,22 +62,26 @@ export default function ChatReportForm() {
         renderInput={(params) => <TextField {...params} label="Usuário" />}
       />
 
-      <div className="ml-4 flex items-center gap-2">
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap">
         <TextField
-          className="w-52"
+          className="min-w-0 w-full sm:w-44"
           type="date"
+          label="Data inicial"
+          slotProps={{ inputLabel: { shrink: true } }}
           size="small"
           onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
         />
         <ArrowRightAltIcon />
         <TextField
-          className="w-52"
+          className="min-w-0 w-full sm:w-44"
           size="small"
           type="date"
+          label="Data final"
+          slotProps={{ inputLabel: { shrink: true } }}
           onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
         />
       </div>
-      <div className="ml-auto">
+      <div className="self-end sm:ml-auto">
         <Button title="Exportar" type="submit" variant="outlined" size="small">
           Exportar
         </Button>

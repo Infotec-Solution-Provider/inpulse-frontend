@@ -145,8 +145,15 @@ export default function MessageReactions({
               if (!pending) setAnchor(null);
             }}
             anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+            slotProps={{
+              paper: {
+                role: "dialog",
+                "aria-label": "Escolher reação",
+                sx: { width: "min(316px, calc(100vw - 32px))", maxHeight: "calc(100dvh - 32px)" },
+              },
+            }}
           >
-            <div className="max-w-[calc(100vw-24px)] p-2" aria-busy={pending}>
+            <div className="p-2" aria-busy={pending}>
               <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">
                 Reação da conta WhatsApp compartilhada
               </p>
@@ -160,8 +167,8 @@ export default function MessageReactions({
                   onEmojiClick={(data) => void changeReaction(data.emoji)}
                   theme={Theme.AUTO}
                   emojiStyle={EmojiStyle.NATIVE}
-                  width={300}
-                  height={350}
+                  width="100%"
+                  height="min(350px, 55dvh)"
                   searchPlaceHolder="Buscar emoji"
                   previewConfig={{ showPreview: false }}
                   lazyLoadEmojis

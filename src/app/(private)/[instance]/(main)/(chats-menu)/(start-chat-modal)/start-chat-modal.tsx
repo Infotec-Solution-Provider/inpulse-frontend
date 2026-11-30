@@ -165,24 +165,28 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
   const activeBusinessFiltersCount = countCustomerBusinessFilters(businessFilters);
 
   return (
-    <div className="flex h-[100dvh] max-h-[inherit] w-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 shadow-2xl dark:from-slate-900 dark:to-slate-800 sm:mx-auto sm:h-[85dvh] sm:max-h-[90dvh] sm:min-h-[min(38rem,90dvh)] sm:w-[60rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-xl">
-      <header className="flex items-center justify-between bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-4 text-white shadow-lg sm:px-6 sm:py-5">
+    <div className="flex h-[100dvh] max-h-[inherit] w-screen flex-col overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 shadow-2xl dark:from-slate-900 dark:to-slate-800 sm:mx-auto sm:h-[85dvh] sm:max-h-[90dvh] sm:min-h-[min(38rem,90dvh)] sm:w-[60rem] sm:max-w-[calc(100vw-2rem)] sm:rounded-xl"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="start-chat-heading"
+    >
+      <header className="flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-4 text-white shadow-lg sm:px-6 sm:py-5 [@media(max-height:540px)]:py-2">
         <div className="flex items-center gap-3">
           <div className="rounded-full bg-white/20 p-2 backdrop-blur-sm">
             <ChatBubbleOutlineIcon className="text-2xl" />
           </div>
           <div>
-            <h1 className="text-xl font-bold">Iniciar Conversa</h1>
+            <h1 id="start-chat-heading" className="text-xl font-bold">Iniciar Conversa</h1>
             <p className="text-sm text-white/80">Busque e conecte-se com seus contatos</p>
           </div>
         </div>
-        <IconButton onClick={onClose} sx={{ color: "white" }}>
+        <IconButton aria-label="Fechar início de conversa" onClick={onClose} sx={{ color: "white", minWidth: 44, minHeight: 44 }}>
           <CloseIcon />
         </IconButton>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-6">
-        <div className="mb-4 space-y-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-6 [@media(max-height:540px)]:overflow-y-auto">
+        <div className="mb-4 shrink-0 space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <TextField
               size="small"
@@ -198,6 +202,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
                 }
               }}
               InputProps={{ endAdornment: loading ? <CircularProgress size={20} /> : null }}
+              inputProps={{ enterKeyHint: "search" }}
             />
             <TextField
               select
@@ -252,7 +257,7 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
             >
               Filtros CRM {activeBusinessFiltersCount ? `(${activeBusinessFiltersCount})` : ""}
             </Button>
-            {appliedSearchTerm && <Chip size="small" label={`Busca: ${appliedSearchTerm}`} />}
+            {appliedSearchTerm && <Chip size="small" label={`Busca: ${appliedSearchTerm}`} sx={{ maxWidth: "100%" }} />}
             <span className="text-xs text-slate-500">{totalResults} resultado(s)</span>
             <Button
               size="small"
@@ -291,8 +296,8 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
           </Popover>
         </div>
 
-        <div className="mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-white p-2 shadow-inner dark:bg-slate-800/50">
-          <ul className="scrollbar-whatsapp flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+        <div className="mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-white p-2 shadow-inner dark:bg-slate-800/50 [@media(max-height:540px)]:flex-none [@media(max-height:540px)]:overflow-visible">
+          <ul className="scrollbar-whatsapp flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2 [@media(max-height:540px)]:overflow-visible">
             {loading ? (
               <li className="space-y-3 px-1 py-2" aria-label="Carregando contatos">
                 {Array.from({ length: 5 }).map((_, index) => (
@@ -335,21 +340,23 @@ export default function StartChatModal({ onClose }: { onClose: () => void }) {
           </ul>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl bg-indigo-50 p-3 dark:bg-indigo-950/30">
+        <div className="flex shrink-0 items-center justify-between gap-1 rounded-xl bg-indigo-50 p-2 dark:bg-indigo-950/30 sm:gap-2 sm:p-3">
           <Button
             variant="contained"
             onClick={() => setPage((current) => Math.max(1, current - 1))}
             disabled={page === 1 || loading}
+            sx={{ px: { xs: 1, sm: 2 }, "@media (pointer: coarse)": { minHeight: 44 } }}
           >
             Anterior
           </Button>
-          <span className="text-sm font-medium">
+          <span className="min-w-0 text-center text-xs font-medium sm:text-sm">
             Página {page} de {totalPages}
           </span>
           <Button
             variant="contained"
             onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
             disabled={page >= totalPages || loading}
+            sx={{ px: { xs: 1, sm: 2 }, "@media (pointer: coarse)": { minHeight: 44 } }}
           >
             Próxima
           </Button>

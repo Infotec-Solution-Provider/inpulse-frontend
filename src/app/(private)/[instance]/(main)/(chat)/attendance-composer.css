@@ -394,6 +394,13 @@
   }
 }
 @media (pointer: coarse) {
+  .ip-ui .ip-composer-field .MuiInputBase-root,
+  .ip-ui .ip-attachment-caption .MuiInputBase-root {
+    font-size: 16px;
+  }
+  .ip-ui .ip-attachment-header .MuiButton-root {
+    min-height: 44px;
+  }
   .ip-ui .ip-composer-keyboard-hint:not([role="status"]) {
     display: none;
   }

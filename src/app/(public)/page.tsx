@@ -37,10 +37,10 @@ export default function TenantEntryPage() {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center">
+    <div className="flex min-h-dvh w-full items-center py-3">
       <ThemeProvider theme={darkTheme}>
         <form
-          className="mx-auto box-border flex w-80 flex-col gap-4 rounded-md bg-indigo-500/5 px-8 py-8 pt-14"
+          className="mx-auto box-border flex w-full max-w-80 flex-col gap-4 rounded-md bg-indigo-500/5 px-8 py-8 pt-14"
           onSubmit={handleSubmit}
         >
           <Image src={HorizontalLogo} alt="Logo" height={64} className="mb-12" />

@@ -75,15 +75,28 @@ export default function TelephonyToolbar({
         onRefresh={state.refetch}
       />
       <div className="ip-telephony-modes flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex min-w-0 max-w-full items-center gap-1.5 pb-0.5 max-[599px]:w-full">
           <ToggleButtonGroup
             exclusive
             value={mode}
             aria-label="Visualizar telefonia"
             size="small"
             sx={{
-              flexShrink: 0,
               "& .MuiToggleButton-root": { px: { xs: 1, sm: 1.5 }, whiteSpace: "nowrap" },
+              "@media (max-width: 599px)": {
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                width: "100%",
+                gap: 0.5,
+                "& .MuiToggleButton-root": {
+                  minHeight: 44,
+                  margin: 0,
+                  border: "1px solid",
+                  borderColor: "divider",
+                  borderRadius: 1,
+                  whiteSpace: "normal",
+                },
+              },
             }}
             onChange={(_event, value: TelephonyMonitorMode | null) => {
               if (value) onModeChange(value);

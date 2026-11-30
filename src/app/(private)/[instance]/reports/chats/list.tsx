@@ -8,7 +8,7 @@ export default function ChatsReportList() {
   const { reports, users } = useContext(ChatsReportContext);
 
   return (
-    <div className="scrollbar-whatsapp mx-auto w-full overflow-y-scroll bg-indigo-700/5 dark:bg-indigo-900/10">
+    <div className="scrollbar-whatsapp mx-auto min-w-0 w-full overflow-auto bg-indigo-700/5 dark:bg-indigo-900/10">
       <table className="w-max text-sm text-black dark:text-white">
         <thead className="sticky top-0 rounded-md bg-white shadow-sm dark:bg-indigo-900 dark:shadow-md">
           <tr>

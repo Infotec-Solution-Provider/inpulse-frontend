@@ -28,10 +28,6 @@ interface Props {
   onClose: () => void;
 }
 
-function isWhatsappChat(chat: any): chat is DetailedChat {
-  return "chatType" in chat;
-}
-
 export const QuickMessage = ({ chat, onClose }: Props) => {
   const { readyMessages, replaceVariables, fetchReadyMessages } = useReadyMessagesContext();
   const { user } = useContext(AuthContext);
@@ -54,7 +50,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
     operatorNameExibition: user?.NOME_EXIBICAO || user?.NOME || "",
   };
 
-  const chatValues = isWhatsappChat(chat)
+  const chatValues = chat.chatType === "wpp"
     ? {
         customerCnpj: chat.customer?.CPF_CNPJ || "",
         customerFirstName: chat.customer?.FANTASIA?.split(" ")[0] || "",
@@ -129,7 +125,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
           }}
         >
           Mensagens rápidas
-          <IconButton onClick={onClose}>
+          <IconButton aria-label="Fechar mensagens rápidas" onClick={onClose}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -165,7 +161,8 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
                       edge="end"
                       size="small"
                       onClick={() => setPreviewMessage(msg)}
-                      sx={{ color: "text.secondary" }}
+                      aria-label={`Prévia de ${msg.title}`}
+                      sx={{ color: "text.secondary", "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 } }}
                     >
                       <VisibilityIcon fontSize="small" />
                     </IconButton>
@@ -201,8 +198,8 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
             alignItems: "center",
           }}
         >
-          {previewMessage?.title}
-          <IconButton onClick={() => setPreviewMessage(null)}>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{previewMessage?.title}</span>
+          <IconButton aria-label="Fechar prévia" onClick={() => setPreviewMessage(null)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -211,6 +208,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
           <Box
             sx={{
               whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
               fontSize: 14,
               color: "text.primary",
               backgroundColor: "background.default",

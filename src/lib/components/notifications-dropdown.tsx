@@ -264,7 +264,16 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleClose}
-        PaperProps={{ style: { maxHeight: 500, width: 380, padding: 0, borderRadius: "8px" } }}
+        slotProps={{
+          paper: {
+            sx: {
+              maxHeight: "min(500px, calc(100dvh - 32px))",
+              width: 380,
+              p: 0,
+              borderRadius: "8px",
+            },
+          },
+        }}
         transformOrigin={{ horizontal: "right", vertical: "top" }}
         anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
       >
@@ -274,6 +283,8 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
           display="flex"
           justifyContent="space-between"
           alignItems="center"
+          flexWrap="wrap"
+          gap={1}
           borderBottom={1}
           borderColor="divider"
         >
@@ -316,7 +327,7 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
             {error}
           </MenuItem>
         ) : filteredNotifications.length === 0 ? (
-          <MenuItem disabled sx={{ justifyContent: "center", fontStyle: "italic", p: 4 }}>
+          <MenuItem disabled sx={{ justifyContent: "center", fontStyle: "italic", p: 4, whiteSpace: "normal" }}>
             {filter === "unread" ? "Nenhuma notificação não lida" : "Sem notificações"}
           </MenuItem>
         ) : (
@@ -354,7 +365,7 @@ export default function NotificationsDropdown({ openOnMount = false }: { openOnM
                       />
                     }
                   >
-                    <Avatar alt={notif.title} sx={{ width: 56, height: 56 }} />
+                    <Avatar alt={notif.title} sx={{ width: { xs: 40, sm: 56 }, height: { xs: 40, sm: 56 } }} />
                   </Badge>
                 </ListItemAvatar>
 

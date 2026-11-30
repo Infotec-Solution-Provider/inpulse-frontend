@@ -30,18 +30,18 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target !== captionRef.current || e.isComposing || e.key !== "Enter") return;
-      const isAuxKeyPressed = e.shiftKey || e.altKey || e.ctrlKey;
+      if (
+        e.target !== captionRef.current || e.isComposing || e.key !== "Enter" ||
+        e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
+        window.matchMedia("(pointer: coarse)").matches
+      ) return;
+
       e.preventDefault();
-      if (isAuxKeyPressed) {
-        dispatch({ type: "change-text", text: state.text + "\n" });
-      } else if (!isDisabled) {
-        void sendMessage();
-      }
+      if (!isDisabled) void sendMessage();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [dispatch, sendMessage, state.text, isDisabled]);
+  }, [sendMessage, isDisabled]);
 
   const ext = file.name.split(".").reverse()[0];
   return (
@@ -59,7 +59,7 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
         {file.type.includes("image") ? (
           <img src={sourceUrl} alt={file.name} />
         ) : file.type.includes("video") ? (
-          <video controls aria-label={file.name}>
+          <video key={sourceUrl} controls playsInline aria-label={file.name}>
             <source src={sourceUrl} type={file.type} />
           </video>
         ) : file.type.includes("audio") ? (
@@ -79,7 +79,7 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
         <TextField
           className="ip-attachment-caption"
           placeholder="Adicione uma legenda"
-          inputProps={{ "aria-label": "Legenda do anexo" }}
+          inputProps={{ "aria-label": "Legenda do anexo", enterKeyHint: "enter" }}
           inputRef={captionRef}
           fullWidth
           multiline

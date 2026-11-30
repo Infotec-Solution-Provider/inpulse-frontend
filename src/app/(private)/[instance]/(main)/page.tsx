@@ -7,30 +7,15 @@ import { AuthContext } from "@/app/auth-context";
 import filesService from "@/lib/services/files.service";
 import { TelephonyPanelSlot } from "@/lib/telephony/telephony-panel";
 import { UiIcon } from "@/lib/ui-system/icons";
+import { useAttendanceBackNavigation } from "./attendance-back-navigation";
 import "./attendance.css";
 
 export default function Home() {
   const { currentChat, setCurrentChat } = useContext(WhatsappContext);
   const { user, instance } = useContext(AuthContext);
 
-  // Handle browser/hardware back to close chat on mobile
-  React.useEffect(() => {
-    if (currentChat) {
-      window.history.pushState({ chatOpen: true }, "");
-
-      const handlePopState = () => {
-        setCurrentChat(null);
-      };
-
-      window.addEventListener("popstate", handlePopState);
-
-      return () => window.removeEventListener("popstate", handlePopState);
-    }
-  }, [currentChat, setCurrentChat]);
-
-  const handleCloseChat = () => {
-    setCurrentChat(null);
-  };
+  const handleCloseChat = React.useCallback(() => setCurrentChat(null), [setCurrentChat]);
+  useAttendanceBackNavigation(Boolean(currentChat), handleCloseChat);
 
   return (
     <section

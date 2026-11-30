@@ -94,7 +94,7 @@ export default function NewMetricPage() {
         { label: "Nova métrica" },
       ]}
     >
-      <Stepper activeStep={step} alternativeLabel sx={{ mb: 4 }}>
+      <Stepper activeStep={step} alternativeLabel sx={{ mb: 4, "& .MuiStep-root": { minWidth: 0, px: { xs: 0.25, sm: 1 } }, "& .MuiStepLabel-label": { overflowWrap: "anywhere" } }}>
         {STEPS.map((label) => (
           <Step key={label}>
             <StepLabel>{label}</StepLabel>

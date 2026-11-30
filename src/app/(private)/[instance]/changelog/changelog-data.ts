@@ -13,6 +13,13 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-11-29",
+    category: "melhoria",
+    title: "Uso do CRM no celular",
+    description:
+      "No celular, o menu e as notificações se ajustam à tela. Em conversas, use Enter para começar uma linha e Enviar para confirmar. Anexos, mensagens prontas e filtros dos relatórios também se adaptam à largura do aparelho.",
+  },
+  {
     date: "2026-11-27",
     category: "melhoria",
     title: "Escolha de telefone e retorno na fila de ligações",
