@@ -14,6 +14,13 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-11-30",
+    category: "novidade",
+    title: "Edite imagens antes de enviar",
+    description:
+      "No chat, quem pode enviar mensagens pode tocar em Editar imagem na prévia de um anexo JPEG, PNG ou WebP. Desenhe, adicione texto ou emojis, recorte ou gire a imagem. Toque em Aplicar edições para voltar à prévia com a legenda e em Enviar quando estiver pronta.",
+  },
+  {
+    date: "2026-11-30",
     category: "correcao",
     title: "Logo do in.pulse no login e no menu",
     description: "O logo do in.pulse volta a aparecer na tela de entrada e no menu da nova interface, no celular e no computador.",

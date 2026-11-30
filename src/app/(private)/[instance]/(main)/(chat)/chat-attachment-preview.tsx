@@ -1,6 +1,6 @@
-import { useContext, useEffect, useMemo, useRef } from "react";
-import { Button, CircularProgress, TextField } from "@mui/material";
-import { Send } from "lucide-react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { Button, CircularProgress, Dialog, DialogActions, DialogTitle, TextField } from "@mui/material";
+import { Pencil, Send } from "lucide-react";
 import { DefaultExtensionType, FileIcon, defaultStyles } from "react-file-icon";
 import prettyBytes from "pretty-bytes";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
@@ -8,21 +8,42 @@ import { UiIcon } from "@/lib/ui-system/icons";
 import { ChatContext } from "./chat-context";
 import "./attendance-composer.css";
 
+const ChatImageEditor = lazy(() => import("./chat-image-editor"));
+const EDITABLE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
 interface ChatAttachmentPreviewProps {
   file: File;
 }
 
 export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewProps) {
-  const { dispatch, sendMessage, state, isSending, isReadOnlyMode } = useContext(ChatContext);
+  const { dispatch, sendMessage, state, isSending, isReadOnlyMode, editingMessage } =
+    useContext(ChatContext);
   const isDisabled = isSending || isReadOnlyMode;
+  const canEdit = !editingMessage && EDITABLE_IMAGE_TYPES.has(file.type);
   const captionRef = useRef<HTMLTextAreaElement | null>(null);
-  const sourceUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  const [source, setSource] = useState<{ file: File; url: string }>();
+  const [editingFile, setEditingFile] = useState<File | null>(null);
+  const sourceUrl = source?.file === file ? source.url : undefined;
+  const isEditing = canEdit && !isDisabled && editingFile === file;
+  const canSend = !isDisabled && !isEditing;
 
-  useEffect(() => () => URL.revokeObjectURL(sourceUrl), [sourceUrl]);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    setSource({ file, url });
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  if (editingFile && !isEditing) setEditingFile(null);
 
   const handleClose = () => dispatch({ type: "remove-file" });
+  const handleCloseEditor = () => setEditingFile(null);
+  const handleApplyEdit = (editedFile: File) => {
+    if (!isEditing) return;
+    dispatch({ type: "replace-file", originalFile: file, file: editedFile });
+    handleCloseEditor();
+  };
   const handleSend = () => {
-    if (!isDisabled) void sendMessage();
+    if (canSend) void sendMessage();
   };
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     dispatch({ type: "change-text", text: e.target.value });
@@ -37,11 +58,11 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
       ) return;
 
       e.preventDefault();
-      if (!isDisabled) void sendMessage();
+      if (canSend) void sendMessage();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [sendMessage, isDisabled]);
+  }, [sendMessage, canSend]);
 
   const ext = file.name.split(".").reverse()[0];
   return (
@@ -51,6 +72,18 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
           <strong title={file.name}>{file.name}</strong>
           <span>{prettyBytes(file.size)} · Prévia do anexo</span>
         </div>
+        {canEdit && (
+          <Button
+            size="small"
+            aria-haspopup="dialog"
+            disabled={isDisabled}
+            onClick={() => setEditingFile(file)}
+            startIcon={<UiIcon icon={Pencil} scale="row" />}
+            sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
+          >
+            Editar imagem
+          </Button>
+        )}
         <OperationalIconButton label="Remover anexo" onClick={handleClose}>
           <UiIcon name="close" scale="toolbar" />
         </OperationalIconButton>
@@ -63,7 +96,7 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
             <source src={sourceUrl} type={file.type} />
           </video>
         ) : file.type.includes("audio") ? (
-          <audio controls aria-label={file.name}>
+          <audio key={sourceUrl} controls aria-label={file.name}>
             <source src={sourceUrl} type={file.type} />
           </audio>
         ) : (
@@ -97,7 +130,7 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
             variant="contained"
             disableElevation
             onClick={handleSend}
-            disabled={isDisabled}
+            disabled={!canSend}
             aria-label={isSending ? "Registrando anexo" : "Enviar anexo"}
             startIcon={
               isSending ? (
@@ -115,6 +148,20 @@ export default function ChatAttachmentPreview({ file }: ChatAttachmentPreviewPro
         <p className="ip-composer-help" role="status">
           Registrando anexo…
         </p>
+      )}
+      {isEditing && (
+        <Suspense
+          fallback={
+            <Dialog open onClose={handleCloseEditor} aria-label="Abrindo editor de imagem">
+              <DialogTitle role="status">Abrindo editor de imagem…</DialogTitle>
+              <DialogActions>
+                <Button onClick={handleCloseEditor}>Cancelar</Button>
+              </DialogActions>
+            </Dialog>
+          }
+        >
+          <ChatImageEditor file={file} onClose={handleCloseEditor} onApply={handleApplyEdit} />
+        </Suspense>
       )}
     </section>
   );

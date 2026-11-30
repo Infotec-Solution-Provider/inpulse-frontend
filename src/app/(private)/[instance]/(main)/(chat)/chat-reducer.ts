@@ -19,6 +19,7 @@ interface MentionableUser {
 type ChangeTextAction = { type: "change-text"; text: string };
 type AddEmojiAction = { type: "add-emoji"; emoji: string };
 type AttachFileAction = { type: "attach-file"; file: File };
+type ReplaceFileAction = { type: "replace-file"; originalFile: File; file: File };
 type AttachFileIdAction = { type: "attach-file-id"; fileId: number };
 type SetAudioAction = { type: "set-audio"; file: File };
 type RemoveFileAction = { type: "remove-file" };
@@ -42,6 +43,7 @@ export type ChangeMessageDataAction =
   | ChangeTextAction
   | AddEmojiAction
   | AttachFileAction
+  | ReplaceFileAction
   | AttachFileIdAction
   | SetAudioAction
   | RemoveFileAction
@@ -78,6 +80,8 @@ export default function ChatReducer(
         fileId: undefined,
         isEmojiMenuOpen: false,
       };
+    case "replace-file":
+      return state.file === action.originalFile ? { ...state, file: action.file } : state;
     case "attach-file-id":
       return {
         ...state,
