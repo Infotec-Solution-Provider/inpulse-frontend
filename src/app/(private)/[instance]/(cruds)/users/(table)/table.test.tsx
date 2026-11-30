@@ -6,7 +6,8 @@ import UsersPage from "../page";
 import { USERS_TABLE_COLUMNS } from "./table-config";
 
 const session = vi.hoisted(() => ({ role: "ADMIN" as string | null, sipEnabled: true }));
-vi.mock("@/lib/sdk-local", async () => ({
+vi.mock("@/lib/sdk-local", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/sdk-local")>(),
   UserRole: (await import("@/lib/sdk-local/types/user.types")).UserRole,
 }));
 vi.mock("@/app/auth-context", () => ({

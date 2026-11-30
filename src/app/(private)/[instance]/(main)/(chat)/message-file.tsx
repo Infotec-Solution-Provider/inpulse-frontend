@@ -86,16 +86,15 @@ export default function MessageFile({
       });
     };
 
-    const onMouseDown = (e: React.MouseEvent) => {
-      if (zoom === 1) return;
+    const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (zoom === 1 || !e.isPrimary || (e.target as Element).closest("button")) return;
       e.preventDefault();
       lastPosition.current = { x: e.clientX, y: e.clientY };
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
+      e.currentTarget.setPointerCapture(e.pointerId);
     };
 
-    const onMouseMove = (e: MouseEvent) => {
-      if (!lastPosition.current) return;
+    const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!lastPosition.current || !e.isPrimary) return;
       e.preventDefault();
       const dx = e.clientX - lastPosition.current.x;
       const dy = e.clientY - lastPosition.current.y;
@@ -103,10 +102,8 @@ export default function MessageFile({
       lastPosition.current = { x: e.clientX, y: e.clientY };
     };
 
-    const onMouseUp = () => {
+    const stopDrag = () => {
       lastPosition.current = null;
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
     };
 
     const resetZoom = () => {
@@ -131,6 +128,9 @@ export default function MessageFile({
 
     return (
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={alt}
         className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black bg-opacity-90 p-4 text-white"
         style={{ userSelect: "none" }}
       >
@@ -167,7 +167,7 @@ export default function MessageFile({
               </MenuItem>
             ))}
           </Menu>
-          <IconButton onClick={onClose} sx={{ color: "white" }}>
+          <IconButton aria-label="Fechar imagem" onClick={onClose} sx={{ color: "white" }}>
             <CloseIcon />
           </IconButton>
         </header>
@@ -175,9 +175,11 @@ export default function MessageFile({
         <div
           ref={containerRef}
           onWheel={onWheel}
-          onMouseDown={onMouseDown}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onLostPointerCapture={stopDrag}
           className="relative flex max-h-[85vh] max-w-[95vw] cursor-grab items-center justify-center overflow-hidden rounded bg-black"
-          style={{ flexGrow: 1, width: "100%" }}
+          style={{ flexGrow: 1, width: "100%", touchAction: zoom === 1 ? "auto" : "none" }}
         >
           <img
             src={url}
@@ -287,12 +289,9 @@ export default function MessageFile({
     if (isImage) {
       const url = filesService.getFileDownloadUrl(fileId);
       return (
-        <img
-          src={url}
-          alt={fileName}
-          className="max-h-[20rem] max-w-full object-contain cursor-zoom-in sm:max-h-[15rem] sm:max-w-[100%]"
-          onClick={handleClickImage}
-        />
+        <button type="button" aria-label={`Abrir imagem: ${fileName}`} onClick={handleClickImage} className="block max-w-full cursor-zoom-in">
+          <img src={url} alt={fileName} className="block max-h-[20rem] max-w-full object-contain sm:max-h-[15rem]" />
+        </button>
       );
     }
 

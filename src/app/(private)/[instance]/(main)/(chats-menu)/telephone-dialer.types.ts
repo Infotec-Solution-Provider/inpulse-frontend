@@ -4,7 +4,7 @@ import { CustomerTelephonySchedule } from "@/lib/sdk-local";
 export interface TelephoneQueuePhoneOption {
   key: "FONE1" | "FONE2" | "FONE3" | "FONE4";
   phone: string;
-  description: string | null;
+  description: string | null | undefined;
 }
 
 export interface TelephoneQueueItem {
@@ -45,11 +45,14 @@ export function mapTelephonyScheduleToQueueItem(
 ): TelephoneQueueItem {
   const availablePhoneOptions: TelephoneQueuePhoneOption[] = [];
   for (const slot of [1, 2, 3, 4] as const) {
-    const phone = schedule[`CLIENTE_FONE${slot}`]?.trim() ?? "";
+    const current = schedule[`CLIENTE_FONE${slot}`]?.trim() ?? "";
+    const useCurrent = /^[0-9]{10,12}$/.test(current);
+    const phone = useCurrent ? current : schedule[`FONE${slot}`]?.trim() ?? "";
     if (!/^[0-9]{10,12}$/.test(phone) || availablePhoneOptions.some(option => option.phone === phone))
       continue;
     availablePhoneOptions.push({
-      key: `FONE${slot}`, phone, description: schedule[`CLIENTE_DESC_FONE${slot}`] ?? null,
+      key: `FONE${slot}`, phone,
+      description: useCurrent ? schedule[`CLIENTE_DESC_FONE${slot}`] : schedule[`DESC_FONE${slot}`],
     });
   }
   const preferred = availablePhoneOptions.find(option => option.phone === schedule.CLIENTE_FONE_PREFERIDO);
