@@ -1,8 +1,11 @@
 import type { MetadataRoute } from "next";
 import { frontendAssetPath } from "@/lib/frontend-versions";
 
-export default function manifest(): MetadataRoute.Manifest {
-  return {
+export const dynamic = "force-static";
+
+export function GET(): Response {
+  const manifest: MetadataRoute.Manifest = {
+
     name: "InPulse",
     short_name: "InPulse",
     description: "CRM InPulse com atendimento, notificacoes e operacao em tempo real.",
@@ -33,4 +36,5 @@ export default function manifest(): MetadataRoute.Manifest {
       },
     ],
   };
+  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json" } });
 }
