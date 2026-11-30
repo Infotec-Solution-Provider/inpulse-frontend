@@ -9,11 +9,14 @@ export function frontendRouting(environment: Record<string, string | undefined>)
   if (nunesAssets && basePath !== "/nova") throw new Error("Nunes assets require the modern frontend");
   return {
     basePath,
-    ...(nunesAssets ? { assetPrefix: "/nova/nunes" } : {}),
+    ...(nunesAssets ? { assetPrefix: "/nova/nunes", images: { path: "/nova/nunes/_next/image" } } : {}),
     env: {
       NEXT_PUBLIC_FRONTEND_BASE_PATH: basePath,
       NEXT_PUBLIC_NEW_FRONTEND_ENABLED: origin ? "true" : "false",
     },
-    versionRewrites: origin ? [{ source: "/nova/:path*", destination: `${origin}/nova/:path*` }] : nunesAssets ? [{ source: "/nunes/_next/static/:path*", destination: "/_next/static/:path*" }] : [],
+    versionRewrites: origin ? [{ source: "/nova/:path*", destination: `${origin}/nova/:path*` }] : nunesAssets ? [
+      { source: "/nunes/_next/static/:path*", destination: "/_next/static/:path*" },
+      { source: "/nunes/_next/image", destination: "/_next/image" },
+    ] : [],
   };
 }

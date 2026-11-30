@@ -15,6 +15,14 @@ describe("voluntary frontend transition", () => {
       .toEqual([{ source: "/nova/:path*", destination: "http://127.0.0.1:3031/nova/:path*" }]);
     expect(frontendRouting({ FRONTEND_BASE_PATH: "/nova" }).versionRewrites).toEqual([]);
   });
+  it("serves Nunes optimized images from the same deployment as their source", () => {
+    const config = frontendRouting({ FRONTEND_BASE_PATH: "/nova", NUNES_MOBILE_ASSETS: "true" });
+    expect(config.images?.path).toBe("/nova/nunes/_next/image");
+    expect(config.versionRewrites).toContainEqual({
+      source: "/nunes/_next/image", destination: "/_next/image",
+    });
+    expect(frontendRouting({ FRONTEND_BASE_PATH: "/nova" }).images).toBeUndefined();
+  });
   it.each(["https://external.example", "http://localhost:3031", "http://127.0.0.1:99999", "http://127.0.0.1:3031/path"])(
     "rejects an unintended proxy destination: %s", (origin) => {
       expect(() => frontendRouting({ NEW_FRONTEND_ORIGIN: origin })).toThrow();
