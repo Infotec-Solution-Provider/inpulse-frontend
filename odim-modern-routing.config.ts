@@ -7,7 +7,7 @@ export const odimModernRewrites = [
   ...["manifest.webmanifest", "icon", "apple-icon", "favicon.ico", "chat-interno.mp3", "file.svg", "globe.svg", "next.svg", "notification-sound_wpp.mp3", "notification-sound.wav", "notify-chat.mp3", "notify-mention.mp3", "notify-message.mp3", "vercel.svg", "window.svg"].map(name => ({ source: `/nova/${name}`, destination: `http://127.0.0.1:3031/nova/${name}` })),
   { source: "/api/ai/:path*", destination: "http://127.0.0.1:8008/api/ai/:path*" },
   { source: "/nova/infotec/:path*", destination: "http://127.0.0.1:3031/nova/infotec/:path*" },
-  { source: "/nova/nunes/:path*", destination: "http://127.0.0.1:3031/nova/nunes/:path*" },
+  { source: "/nova/nunes/:path*", destination: "http://127.0.0.1:3032/nova/nunes/:path*" },
 ];
 
 export const odimModernRedirects = [
