@@ -21,6 +21,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-11-30",
+    category: "melhoria",
+    title: "Acesso ao relatório de usuários ativos",
+    description:
+      "O relatório Usuários ativos e a exportação em CSV estão temporariamente disponíveis apenas para a conta autorizada.",
+  },
+  {
+    date: "2026-11-30",
     category: "correcao",
     title: "Logo do in.pulse no login e no menu",
     description: "O logo do in.pulse volta a aparecer na tela de entrada e no menu da nova interface, no celular e no computador.",

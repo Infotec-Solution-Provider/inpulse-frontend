@@ -7,7 +7,7 @@ import LazyNotificationsDropdown from "@/lib/components/lazy-notifications-dropd
 import ThemeToggleButton from "@/lib/components/theme-toggle-button";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
-import { aiRoutes, crudsRoutes, reportsRoutes } from "@/lib/ui-system/navigation";
+import { aiRoutes, canSeeReportRoute, crudsRoutes, reportsRoutes } from "@/lib/ui-system/navigation";
 import { UserRole } from "@/lib/sdk-local";
 import AppRegistrationIcon from "@mui/icons-material/AppRegistration";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
@@ -246,7 +246,9 @@ export default function Header() {
 
   const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, user?.NIVEL);
   const visibleAiRoutes = aiRoutes(parameters);
-  const visibleReportsRoutes = reportsRoutes(parameters, instance);
+  const visibleReportsRoutes = reportsRoutes(parameters, instance).filter(
+    (route) => canSeeReportRoute(route.href, instance, user?.LOGIN),
+  );
   const showFunnels = !isExternal && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels);
   const showMassMessages = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages);
   const showSessionMonitoring =

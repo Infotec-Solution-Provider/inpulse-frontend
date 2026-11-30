@@ -91,6 +91,11 @@ export const aiRoutes = (params: Record<string, string>) => {
   ];
 };
 
+export function canSeeReportRoute(href: string, instance: string, login?: string) {
+  return href !== "/reports/active-users" ||
+    (instance === "nunes" && login?.toLowerCase() === "infotec");
+}
+
 export const reportsRoutes = (params: Record<string, string>, instance: string) => {
   const routes = [
     { title: "Relatórios", href: "/reports/dashboard" },
@@ -144,6 +149,7 @@ export function getNavigationItems(
   parameters: Record<string, string>,
   role: UserRole | null | undefined,
   instance: string,
+  login?: string,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
   const ai = aiRoutes(parameters);
@@ -312,7 +318,10 @@ export function getNavigationItems(
     items.push({ ...link("news", "Novidades", "/changelog"), icon: "news" });
   }
   const visible = (nodes: NavigationItem[]): NavigationItem[] => nodes.flatMap<NavigationItem>(item => {
-    if (item.kind === "link") return canAccessFeaturePath(parameters, item.href) ? [item] : [];
+    if (item.kind === "link") {
+      return canSeeReportRoute(item.href, instance, login) && canAccessFeaturePath(parameters, item.href)
+        ? [item] : [];
+    }
     const routes = visible(item.routes);
     return routes.length ? [{ ...item, routes }] : [];
   });

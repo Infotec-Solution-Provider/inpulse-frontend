@@ -285,8 +285,8 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     ? navigationSettings.preferences
     : defaultNavigationPreferences;
   const catalog = useMemo(
-    () => getNavigationItems(parameters, user?.NIVEL, instance),
-    [parameters, user?.NIVEL, instance],
+    () => getNavigationItems(parameters, user?.NIVEL, instance, user?.LOGIN),
+    [parameters, user?.NIVEL, instance, user?.LOGIN],
   );
   const items = useMemo(() => visibleNavigation(catalog, preferences), [catalog, preferences]);
   const activePath = useMemo(
