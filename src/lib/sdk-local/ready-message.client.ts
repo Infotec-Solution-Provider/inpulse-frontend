@@ -125,6 +125,7 @@ export default class ReadyMessageClient extends ApiClient {
 
 		// Converter para o formato que o backend espera (UPPERCASE)
 		const backendData: any = {};
+		if (data.sectorId != null) backendData.sectorId = data.sectorId;
 		if (data.title !== undefined) backendData.TITULO = data.title;
 		if (data.message !== undefined)
 			backendData.TEXTO_MENSAGEM = data.message;

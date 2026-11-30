@@ -96,7 +96,8 @@ export default function CreateReadyMessageModal({ onSubmit }: Props) {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
-      const selected = namespace.mode === "legacy" ? sectorId : sectorId ?? whatsappSectorId;
+      const selected = sectorId ?? defaultSector;
+      if (!selected) throw new Error("Selecione um setor.");
       if (namespace.mode !== "legacy" && (!selected || !namespace.crmByWhatsapp.has(selected))) throw new Error(SECTOR_MAPPING_ERROR);
       await onSubmit({ title, message, sectorId: selected }, selectedFile);
 
@@ -137,7 +138,7 @@ export default function CreateReadyMessageModal({ onSubmit }: Props) {
             value={sectorId ?? defaultSector ?? ""}
             onChange={(e) => setSectorId(e.target.value === "" ? null : Number(e.target.value))}
           >
-            <MenuItem value="">Nenhum</MenuItem>
+            <MenuItem value="" disabled>Selecione um setor</MenuItem>
             {sectors?.map((s) => (
               <MenuItem key={s.id} value={s.id}>
                 {s.name}
@@ -182,7 +183,7 @@ export default function CreateReadyMessageModal({ onSubmit }: Props) {
         <Button color="error" onClick={closeModal}>
           Cancelar
         </Button>
-        <Button onClick={handleSubmit} variant="contained" disabled={isSubmitting}>
+        <Button onClick={handleSubmit} variant="contained" disabled={isSubmitting || !(sectorId ?? defaultSector)}>
           {isSubmitting ? "Cadastrando..." : "Cadastrar"}
         </Button>
       </div>
