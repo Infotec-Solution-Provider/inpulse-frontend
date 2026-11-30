@@ -163,7 +163,7 @@ export interface CreateUserDTO {
 /**
  * Interface que representa o objeto de transferência de dados para atualizar um usuário.
  */
-export type UpdateUserDTO = Partial<CreateUserDTO>;
+export type UpdateUserDTO = Partial<CreateUserDTO> & { ATIVO?: "SIM" | "NAO" };
 
 export type NotificationEventKey =
 	| "new_message"

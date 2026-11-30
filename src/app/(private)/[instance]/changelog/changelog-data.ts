@@ -17,7 +17,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Uso do CRM no celular",
     description:
-      "No celular, o menu e as notificações se ajustam à tela. Em conversas, use Enter para começar uma linha e Enviar para confirmar. É possível ampliar imagens por toque, escolher o setor das mensagens prontas e filtrar relatórios em telas estreitas. O atalho instalado abre o CRM da sua empresa. A Monitoria exibe os indicadores das conversas e permite filtrar pelos cartões.",
+      "No celular, o menu e as notificações se ajustam à tela. Em conversas, use Enter para começar uma linha e Enviar para confirmar. É possível ampliar imagens por toque, escolher o setor das mensagens prontas e filtrar relatórios em telas estreitas. O atalho instalado abre o CRM da sua empresa. A Monitoria exibe os indicadores das conversas e permite filtrar pelos cartões. Administradores também podem atualizar a situação de acesso de um operador no cadastro de usuários.",
   },
   {
     date: "2026-11-27",

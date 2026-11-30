@@ -36,6 +36,8 @@ export default function LegacyUserModal({ user }: UserModalProps) {
   const [avatar, setAvatar] = useState<File | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const isEdit = !!user;
+  const canSetStatus = actor?.NIVEL === UserRole.ADMIN && !!user && user.CODIGO > 0 && user.CODIGO !== actor.CODIGO;
+  const [active, setActive] = useState<"SIM" | "NAO">(user?.ATIVO === "NAO" ? "NAO" : "SIM");
   const initialImage = user?.AVATAR_ID ? filesService.getFileDownloadUrl(user.AVATAR_ID) : null;
 
   const handleFormChange = (field: string, value: any) => {
@@ -64,7 +66,10 @@ export default function LegacyUserModal({ user }: UserModalProps) {
 
       if (isEdit) {
         const { SENHA, ...fields } = formData;
-        await updateUser(user!.CODIGO, { ...fields, ...(SENHA ? { SENHA } : {}), AVATAR_ID });
+        await updateUser(user!.CODIGO, {
+          ...fields, ...(SENHA ? { SENHA } : {}), AVATAR_ID,
+          ...(canSetStatus && active !== (user.ATIVO === "NAO" ? "NAO" : "SIM") ? { ATIVO: active } : {}),
+        });
       } else {
         await createUser({ ...formData, AVATAR_ID });
       }
@@ -206,6 +211,14 @@ export default function LegacyUserModal({ user }: UserModalProps) {
                 <MenuItem value={UserRole.EXTERNAL}>Operador Externo</MenuItem>
               </TextField>
             </div>
+
+            {canSetStatus && (
+              <TextField select label="Situação do acesso" fullWidth value={active}
+                onChange={(event) => setActive(event.target.value === "NAO" ? "NAO" : "SIM")}>
+                <MenuItem value="SIM">Ativo</MenuItem>
+                <MenuItem value="NAO">Inativo</MenuItem>
+              </TextField>
+            )}
 
             {/* Informações Complementares */}
             <div className="grid gap-4 md:grid-cols-2">
