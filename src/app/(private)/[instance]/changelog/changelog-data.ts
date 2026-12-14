@@ -9,6 +9,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "09/12/2026",
+    category: "correcao",
+    title: "Confirmação de mensagens prontas com anexo no WhatsApp",
+    description:
+      "No Atendimento, ao enviar uma mensagem pronta com anexo pelo WhatsApp oficial, a confirmação do envio é registrada no histórico da conversa.",
+  },
+  {
     date: "06/08/2026",
     category: "novidade",
     title: "Central de novidades",
