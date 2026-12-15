@@ -1,0 +1,27 @@
+{
+  "scope": "Dedicated mobile frontend 20261129 only",
+  "date": "2026-12-15",
+  "kind": "incremental source patch",
+  "source": "e542422aab2f28e30724269836cf1e57e952589c",
+  "parent": "2d12764e1449dc34f071a41754b375d3cfc24ace",
+  "baseBuild": "5w3M_UACLvYgiJ6_mzi3Z",
+  "candidateBuild": "qzw7E9zfD18cXxV8b099n",
+  "patch": "20261215-whatsapp-reply.patch",
+  "sha256": "46b28f2eceb29526e3138c963aa19221a955308e8e9b5f5ada831a7a7ac47eab",
+  "apply": "Requires the matching live base, not the shared root. Verify file SHA-256 after LF normalization before applying.",
+  "files": {
+    "src/app/(private)/[instance]/(main)/(chat)/chat-send-message-area.tsx": {
+      "before": "cf302dc86be79d309756b2c8946e191aac3d6bce579d37f376d5daafb71290cc",
+      "after": "7d1ccc1c0d69ea0ddf91ebc0db6a548b1c200e3b9213bfea8f1322874250d156"
+    },
+    "src/app/(private)/[instance]/changelog/changelog-data.ts": {
+      "before": "77e03712390d3f4f3e8100b2ddc9da1e16755df11b5d51e8536a1586d7204512",
+      "after": "39ed45e8064a2041ace2acfd312b9bdc4ba25b82e730006888fc9a4f070f9ff5"
+    }
+  },
+  "checks": [
+    "next build --webpack",
+    "isolated pages and JS hashes",
+    "Chromium with simulated API and WebSocket: inbound on open, 6 replies, 3 quotes, 2 reloads, channel switching and changelog"
+  ]
+}

@@ -1,0 +1,28 @@
+diff --git a/src/app/(private)/[instance]/(main)/(chat)/chat-send-message-area.tsx b/src/app/(private)/[instance]/(main)/(chat)/chat-send-message-area.tsx
+index 9d90e822c..399eac47a 100644
+--- a/src/app/(private)/[instance]/(main)/(chat)/chat-send-message-area.tsx
++++ b/src/app/(private)/[instance]/(main)/(chat)/chat-send-message-area.tsx
+@@ -107,3 +107,4 @@ export default function ChatSendMessageArea() {
+     // caching an automatic fallback would prevent the full history from correcting it.
+-    setSelectedChannel((current) => (current === channel ? current : channel));
++    // Guard before scheduling an update when the HTTP response overlaps a socket transition.
++    if (selectedChannel !== channel) setSelectedChannel(channel);
+   }, [
+@@ -115,2 +116,3 @@ export default function ChatSendMessageArea() {
+     globalChannel,
++    selectedChannel,
+     setSelectedChannel,
+diff --git a/src/app/(private)/[instance]/changelog/changelog-data.ts b/src/app/(private)/[instance]/changelog/changelog-data.ts
+index fb85ce931..c5bb7c518 100644
+--- a/src/app/(private)/[instance]/changelog/changelog-data.ts
++++ b/src/app/(private)/[instance]/changelog/changelog-data.ts
+@@ -14,2 +14,9 @@ export interface ChangelogEntry {
+ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
++  {
++    date: "2026-12-15",
++    category: "correcao",
++    title: "Estabilidade ao responder no WhatsApp",
++    description:
++      "No Atendimento, a conversa permanece aberta quando o envio de uma resposta coincide com a atualização das mensagens. A correção vale para respostas com e sem citação.",
++  },
+   {
