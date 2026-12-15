@@ -1,3 +1,4 @@
+import CustomersPage from "../../src/app/(private)/[instance]/(cruds)/customers/page";
 import { PilotDesignProvider } from "../../src/lib/ui-system";
 import { createRoot } from "react-dom/client";
 import { CssBaseline, ThemeProvider } from "@mui/material";
@@ -15,7 +16,9 @@ createRoot(document.getElementById("root")!).render(
         <button onClick={() => switchAuth("tenant-a", "token-refreshed")}>Renovar sessão</button>
       </div>
       <div style={{ paddingTop: 30 }}>
-        <CustomerCrmManagement customerId={params.has("new") ? undefined : 41} />
+        {params.has("modal") ? <CustomersPage /> : (
+          <CustomerCrmManagement customerId={params.has("new") ? undefined : 41} />
+        )}
       </div>
     </PilotDesignProvider>
   </ThemeProvider>,

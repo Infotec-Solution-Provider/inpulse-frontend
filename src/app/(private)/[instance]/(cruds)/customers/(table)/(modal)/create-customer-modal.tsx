@@ -1,13 +1,27 @@
-import { Button, IconButton, MenuItem, TextField } from "@mui/material";
+import { Alert, Button, IconButton, MenuItem, TextField } from "@mui/material";
 import { toast } from "react-toastify";
-import { CreateCustomerDTO } from "@/lib/sdk-local";
-import { useRef } from "react";
-import { useAppContext } from "@/app/(private)/[instance]/app-context";
+import type { CreateCustomerDTO } from "@/lib/sdk-local";
+import { useEffect, useRef, useState } from "react";
+import { CrmDialog } from "@/lib/ui-system/crm-dialog";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
 import CloseIcon from "@mui/icons-material/Close";
 import { useCustomersContext } from "../../customers-context";
 
-export default function CreateCustomerModal() {
-  const { closeModal } = useAppContext();
+export default function CreateCustomerModal({ onClose, onCreated }: {
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const [locality, setLocality] = useState({ state: "", city: "" });
+  const [problem, setProblem] = useState("");
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const closeModal = () => { if (!pending.current) onClose(); };
   const { createCustomer } = useCustomersContext();
 
   const formRef = useRef<CreateCustomerDTO>({
@@ -16,23 +30,37 @@ export default function CreateCustomerModal() {
   });
 
   const handleSubmit = async () => {
-    if (!formRef.current.RAZAO) {
+    if (pending.current) return;
+    if (!formRef.current.RAZAO.trim()) {
       toast.error("Razão Social é obrigatória!");
       return;
     }
     if (!formRef.current.AREA1 || !/^\d+$/.test(formRef.current.FONE1 ?? "") || `${formRef.current.AREA1}${formRef.current.FONE1}`.length < 10) {
       toast.error("Informe o DDD e o telefone 1 válidos."); return;
     }
-    if (await createCustomer(formRef.current)) closeModal();
-  }
+    const payload = { ...formRef.current };
+    pending.current = true;
+    setSaving(true);
+    try {
+      const error = await validateCustomerLocality(payload.ESTADO, payload.CIDADE);
+      if (!active.current) return;
+      if (error) { setProblem(error); return; }
+      if (await createCustomer(payload) && active.current) onCreated();
+    } finally {
+      pending.current = false;
+      if (active.current) setSaving(false);
+    }
+  };
 
   return (
-    <aside className="flex h-full w-full max-w-4xl flex-col gap-6 rounded-lg bg-white p-6 shadow-xl dark:bg-slate-800">
+    <CrmDialog open fullWidth maxWidth="md" aria-label="Cadastrar Cliente" onClose={closeModal}>
+      <fieldset disabled={saving} className="flex min-w-0 flex-col gap-6 p-6">
       <header className="flex w-full items-center justify-between border-b border-slate-200 pb-4 dark:border-slate-700">
         <h1 className="text-xl font-semibold text-slate-800 dark:text-white">
           Cadastrar Cliente
         </h1>
-        <IconButton 
+        <IconButton aria-label="Fechar cadastro"
+          disabled={saving}
           onClick={closeModal}
           className="text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
         >
@@ -86,7 +114,22 @@ export default function CreateCustomerModal() {
           />
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <CustomerAddressLocality
+            {...locality}
+            disabled={saving}
+            size="medium"
+            cityMaxLength={60}
+            onChange={next => {
+              formRef.current = { ...formRef.current, ESTADO: next.state || null, CIDADE: next.city || null };
+              setLocality(next);
+              setProblem("");
+            }}
+          />
+        </div>
+        {problem && <Alert severity="error">{problem}</Alert>}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <TextField
             label="CPF/CNPJ"
             name="cpf"
@@ -104,25 +147,6 @@ export default function CreateCustomerModal() {
             }}
             onChange={(e) => {
               formRef.current = { ...formRef.current, CPF_CNPJ: e.target.value.trim() };
-            }}
-          />
-          <TextField
-            label="Cidade"
-            name="city"
-            type="text"
-            fullWidth
-            id="city"
-            required
-            variant="outlined"
-            className="bg-white dark:bg-slate-700"
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgb(51 65 85)" : "white",
-              },
-            }}
-            onChange={(e) => {
-              formRef.current = { ...formRef.current, CIDADE: e.target.value };
             }}
           />
           <TextField
@@ -150,6 +174,7 @@ export default function CreateCustomerModal() {
             label="Ativo"
             fullWidth
             select
+            disabled={saving}
             required
             variant="outlined"
             defaultValue="SIM"
@@ -169,6 +194,7 @@ export default function CreateCustomerModal() {
           </TextField>
           <TextField
             select
+            disabled={saving}
             label="Tipo de Pessoa"
             name="Tipo de Pessoa"
             id="personType"
@@ -196,6 +222,7 @@ export default function CreateCustomerModal() {
         <Button 
           variant="outlined" 
           color="error" 
+          disabled={saving}
           onClick={closeModal}
           className="px-6 py-2"
         >
@@ -203,12 +230,14 @@ export default function CreateCustomerModal() {
         </Button>
         <Button 
           variant="contained" 
+          disabled={saving}
           onClick={handleSubmit}
           className="bg-indigo-600 px-6 py-2 hover:bg-indigo-700"
         >
           Cadastrar
         </Button>
       </div>
-    </aside>
+      </fieldset>
+    </CrmDialog>
   );
 }

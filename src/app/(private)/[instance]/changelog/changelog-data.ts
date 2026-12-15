@@ -2,12 +2,21 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 
 export interface ChangelogEntry {
   date: string;
+  homologOnly?: boolean;
   category: ChangelogCategory;
   title: string;
   description: string;
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "11/12/2026",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Cadastro de cliente em janela",
+    description:
+      "Em Clientes, Novo cliente abre uma janela sem sair da lista. Ao informar uma cidade, selecione também o estado. O CRM confere se a cidade pertence ao estado escolhido.",
+  },
   {
     date: "09/12/2026",
     category: "correcao",

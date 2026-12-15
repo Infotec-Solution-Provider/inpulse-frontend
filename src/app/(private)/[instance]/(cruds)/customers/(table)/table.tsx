@@ -24,7 +24,6 @@ import { useCustomersContext } from "../customers-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { toast } from "react-toastify";
 import ContactsModal from "./(modal)/contacts-modal";
-import CreateCustomerModal from "./(modal)/create-customer-modal";
 import EditCustomerModal from "./(modal)/edit-customer-modal";
 import ClientTableHeader from "./table-header";
 import CustomersTableItem from "./table-item";
@@ -45,11 +44,6 @@ export default function CustomersTable() {
 
     if (user?.NIVEL === "ADMIN" && fullRegistration) router.push(`/${instance}/crm-customers/${customer.CODIGO}`);
     else openModal(<EditCustomerModal customer={customer} />);
-  }
-
-  function openCreateCustomerModal() {
-    if (user?.NIVEL === "ADMIN" && fullRegistration) router.push(`/${instance}/crm-customers/new`);
-    else openModal(<CreateCustomerModal />);
   }
 
   function openContactModal(customer: Customer) {
