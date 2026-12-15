@@ -13,6 +13,13 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-15",
+    category: "correcao",
+    title: "Estabilidade ao responder no WhatsApp",
+    description:
+      "No Atendimento, a conversa permanece aberta quando o envio de uma resposta coincide com a atualização das mensagens. A correção vale para respostas com e sem citação.",
+  },
+  {
     date: "2026-11-27",
     category: "melhoria",
     title: "Escolha de telefone e retorno na fila de ligações",

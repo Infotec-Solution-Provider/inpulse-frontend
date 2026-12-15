@@ -105,7 +105,8 @@ export default function ChatSendMessageArea() {
     // History can arrive after opening, or expand beyond the cached messages.
     // Only explicit choices and incoming-channel updates belong in chatsChannels;
     // caching an automatic fallback would prevent the full history from correcting it.
-    setSelectedChannel((current) => (current === channel ? current : channel));
+    // Guard before scheduling an update when the HTTP response overlaps a socket transition.
+    if (selectedChannel !== channel) setSelectedChannel(channel);
   }, [
     currentChat,
     currentChatMessages,
@@ -113,6 +114,7 @@ export default function ChatSendMessageArea() {
     loaded,
     chatsChannels,
     globalChannel,
+    selectedChannel,
     setSelectedChannel,
   ]);
 
