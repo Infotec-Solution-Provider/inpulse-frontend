@@ -10,6 +10,9 @@ import { navigate, usePathname } from "./navigation-doubles";
 import MonitorPage from "../../src/app/(private)/[instance]/monitor/page";
 import MonitorRoute from "../../src/app/(private)/[instance]/monitor/monitor-route";
 import MonitorLayout from "../../src/app/(private)/[instance]/monitor/layout";
+import MonitorCrmPage from "../../src/app/(private)/[instance]/monitor/customers/page";
+import MonitorRepurchasePage from "../../src/app/(private)/[instance]/monitor/customers/repurchase/page";
+import MonitorReceptivePage from "../../src/app/(private)/[instance]/monitor/telephony/receptive/page";
 import CentralRecordingsPage from "../../src/app/(private)/[instance]/telephony-recordings/page";
 import { CentralRecordingAccessProvider } from "../../src/lib/telephony/central-recordings-access";
 import { AuthContext, AppContext, WhatsappContext, socket, state } from "./doubles";
@@ -36,6 +39,7 @@ function Harness() {
         ...whatsapp.parameters,
         feature_telephony_recordings_center_access: String(recordingsPilot),
         feature_sales_reports_enabled: String(reportSales),
+        ...(new URLSearchParams(location.search).has("monitor-crm") ? { feature_crm_customers_enabled: "true" } : {}),
         feature_reports_advanced_enabled: new URLSearchParams(location.search).has(
           "report-navigation",
         )
@@ -96,7 +100,10 @@ function Harness() {
         <PilotDesignProvider>
           <MonitorLayout>
             {pathname.endsWith("/monitor/conversations") ? <MonitorRoute channel="conversations" /> :
-              pathname.endsWith("/monitor/telephony") ? <MonitorRoute channel="telephony" /> : <MonitorPage />}
+              pathname.endsWith("/monitor/telephony") ? <MonitorRoute channel="telephony" /> :
+              pathname.endsWith("/monitor/telephony/receptive") ? <MonitorReceptivePage /> :
+              pathname.endsWith("/monitor/customers/repurchase") ? <MonitorRepurchasePage /> :
+              pathname.endsWith("/monitor/customers") ? <MonitorCrmPage /> : <MonitorPage />}
           </MonitorLayout>
           {appModal}
         </PilotDesignProvider>

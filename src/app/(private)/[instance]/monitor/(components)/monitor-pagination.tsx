@@ -2,10 +2,25 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton, MenuItem, TextField, Tooltip } from "@mui/material";
+import type { Dispatch, SetStateAction } from "react";
 import useMonitorContext from "../context";
 
+interface MonitorPageControlsProps {
+  page: number;
+  setPage: Dispatch<SetStateAction<number>>;
+  pageSize: number;
+  setPageSize: (value: number) => void;
+  totalCount: number;
+  isLoading: boolean;
+}
+
 export default function MonitorPagination() {
-  const { page, setPage, pageSize, setPageSize, totalCount, isLoading } = useMonitorContext();
+  return <MonitorPageControls {...useMonitorContext()} />;
+}
+
+export function MonitorPageControls({
+  page, setPage, pageSize, setPageSize, totalCount, isLoading,
+}: MonitorPageControlsProps) {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   return (

@@ -1,6 +1,8 @@
 "use client";
 
 import { Button, ToggleButton, ToggleButtonGroup, Tooltip } from "@mui/material";
+import Link from "next/link";
+import { useAuthContext } from "@/app/auth-context";
 import { MonitorRefreshActions, UiIcon } from "@/lib/ui-system";
 import type { TelephonyMonitorView } from "../types";
 import type useTelephonyMonitor from "../use-telephony-monitor";
@@ -36,6 +38,7 @@ export default function TelephonyToolbar({
   state,
   now,
 }: TelephonyToolbarProps) {
+  const { instance } = useAuthContext();
   const elapsedMinutes = state.lastUpdatedAt
     ? Math.max(0, Math.floor((now - state.lastUpdatedAt) / 60_000))
     : 0;
@@ -131,6 +134,16 @@ export default function TelephonyToolbar({
             </span>
           </Tooltip>
         </div>
+        <Button
+          component={Link}
+          href={`/${encodeURIComponent(instance)}/monitor/telephony/receptive`}
+          prefetch={false}
+          variant="outlined"
+          size="small"
+          sx={{ minHeight: { xs: 44, sm: 32 }, textTransform: "none" }}
+        >
+          Receptivo
+        </Button>
         <div
           className="ip-telephony-metadata ip-muted flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
           aria-label="Indicadores de telefonia"
