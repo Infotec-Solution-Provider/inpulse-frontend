@@ -16,7 +16,7 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
-    date: null,
+    date: "2026-12-16",
     category: "melhoria",
     homologOnly: true,
     title: "Cadastro de cliente em janela",
@@ -24,7 +24,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Clientes → Cadastro, Novo cliente abre o formulário em uma janela sobre a lista. Depois de salvar, a lista é atualizada. Os campos disponíveis seguem as permissões do seu perfil.",
   },
   {
-    date: null,
+    date: "2026-12-16",
     category: "novidade",
     homologOnly: true,
     title: "Importação de clientes e compras do ERP",
@@ -32,7 +32,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Ferramentas → Importar, administradores podem enviar arquivos de clientes e compras do ERP, conferir a prévia e baixar o relatório de ocorrências. Na importação de clientes, confirme os municípios e estados sinalizados antes de processar o arquivo.",
   },
   {
-    date: null,
+    date: "2026-12-16",
     category: "novidade",
     title: "Agendamento em lote na Monitoria de Telefonia",
     description:
@@ -42,7 +42,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     feature: "schedule-batch",
   },
   {
-    date: null,
+    date: "2026-12-16",
     homologOnly: true,
     category: "correcao",
     title: "Cidade e estado no cadastro e na importação",
@@ -50,7 +50,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Clientes, selecione a UF e procure o município na lista ou deixe os dois campos em branco. Quem importa clientes pelo Mail List pode revisar as sugestões na prévia ou baixar os erros e reenviar o arquivo. Corrija todas as localidades inválidas para liberar a importação.",
   },
   {
-    date: null,
+    date: "2026-12-16",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-window",
@@ -60,7 +60,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Ao agendar uma ligação, confira o horário do CRM e o do cliente. Se o horário estiver indisponível, você pode escolher e confirmar a próxima opção compatível com turnos, agenda e feriados. Em Campanhas, a prévia considera os fusos do lote. Administradores podem revisar os fusos em Estados CRM.",
   },
   {
-    date: null,
+    date: "2026-12-16",
     homologOnly: true,
     category: "melhoria",
     title: "Pausa de ligações nas campanhas",
