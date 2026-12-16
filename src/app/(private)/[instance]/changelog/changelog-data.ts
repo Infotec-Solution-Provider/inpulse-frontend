@@ -14,6 +14,22 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: null,
+    category: "melhoria",
+    homologOnly: true,
+    title: "Cadastro de cliente em janela",
+    description:
+      "Em Clientes → Cadastro, Novo cliente abre o formulário em uma janela sobre a lista. Depois de salvar, a lista é atualizada. Os campos disponíveis seguem as permissões do seu perfil.",
+  },
+  {
+    date: null,
+    category: "novidade",
+    homologOnly: true,
+    title: "Importação de clientes e compras do ERP",
+    description:
+      "Em Importar, administradores podem enviar arquivos de clientes e compras do ERP, conferir a prévia e baixar o relatório de ocorrências. Na importação de clientes, confirme os municípios e estados sinalizados antes de processar o arquivo.",
+  },
+  {
+    date: null,
     category: "novidade",
     title: "Agendamento em lote na Monitoria de Telefonia",
     description:

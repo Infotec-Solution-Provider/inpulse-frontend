@@ -53,6 +53,8 @@ describe("shared navigation authorization", () => {
       "/crm-purchases",
       "/crm-proposals",
       "/crm-imports",
+      "/crm-imports/erp-customers",
+      "/crm-imports/erp-purchases",
       "/crm-email",
       "/user-catalogs/user-groups",
     ])
@@ -240,6 +242,8 @@ describe("integrated CRM lanes", () => {
     "/crm-catalogs/phone-areas",
     "/crm-email",
     "/crm-imports",
+    "/crm-imports/erp-customers",
+    "/crm-imports/erp-purchases",
     "/crm-proposals",
     "/crm-satisfaction",
     "/crm-administration",

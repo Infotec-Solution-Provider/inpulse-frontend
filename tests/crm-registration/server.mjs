@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url),
@@ -5,6 +6,9 @@ const require = createRequire(import.meta.url),
 const { createServer } = await import(pathToFileURL(vitestRequire.resolve("vite")).href);
 const doubles = "/tests/crm-registration/doubles.ts";
 const stubs = {
+  "customers-context": `export { useCustomersContext } from '${doubles}'`,
+  "whatsapp-context": `export { useWhatsappContext } from '${doubles}'`,
+  "customers-table": "export default function CustomersTable(){return null;}",
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/lib/sdk-local/customer-crm.client": `export { FakeCrmClient as default } from '${doubles}'`,
   "@/lib/cache/hybrid-cache": "export const hybridCache={invalidateResource:async()=>{}}",
@@ -13,7 +17,11 @@ const stubs = {
 };
 const server = await createServer({
   configFile: false,
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""), "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://fixture.invalid") },
+  define: {
+    "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://fixture.invalid"),
+    "process.env.NEXT_PUBLIC_INSTANCES_URL": JSON.stringify("http://127.0.0.1:4194"),
+  },
   root: fileURLToPath(new URL("../../", import.meta.url)),
   cacheDir: "node_modules/.vite-crm-registration",
   resolve: { dedupe: ["react", "react-dom"], alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
@@ -23,6 +31,10 @@ const server = await createServer({
       name: "isolated-registration",
       enforce: "pre",
       resolveId(source) {
+        for (const key of ["customers-context", "whatsapp-context"]) {
+          if (source.endsWith("/" + key)) return `\0registration:${key}`;
+        }
+        if (source.endsWith("/(table)/table")) return "\0registration:customers-table";
         if (source in stubs) return `\0registration:${source}`;
         if (source.endsWith("/auth-context")) return "\0registration:@/app/auth-context";
         if (source.endsWith("/customer-crm.client"))
@@ -39,7 +51,10 @@ const server = await createServer({
     port: 4194,
     strictPort: true,
     hmr: false,
-    fs: { allow: [fileURLToPath(new URL("../../../", import.meta.url))] },
+    fs: { allow: [
+      fileURLToPath(new URL("../../", import.meta.url)),
+      realpathSync(fileURLToPath(new URL("../../node_modules", import.meta.url))),
+    ] },
   },
 });
 await server.listen();

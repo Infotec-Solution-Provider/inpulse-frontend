@@ -207,6 +207,7 @@ function CrmFields({
   disabled,
   manualCode,
   original,
+  onLocalityChange,
   groupTabs = false,
   groupExtra,
 }: {
@@ -218,6 +219,7 @@ function CrmFields({
   disabled: boolean;
   manualCode?: boolean;
   original?: CustomerCrmRecord;
+  onLocalityChange?: () => void;
   groupTabs?: boolean;
   groupExtra?: { group: string; content: ReactNode };
 }) {
@@ -381,14 +383,17 @@ function CrmFields({
                     stateError={errors.ESTADO}
                     cityError={errors.CIDADE}
                     disabled={disabled}
-                    onChange={(next) => setDraft({
-                      ...draft,
-                      ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
-                      ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
-                    })}
+                    onChange={next => {
+                      setDraft({
+                        ...draft,
+                        ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
+                        ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
+                      });
+                      onLocalityChange?.();
+                    }}
                   />
                 )}
-                {groupFields.filter((field) => field !== state && field !== city).map(render)}
+                {groupFields.filter(field => field !== state && field !== city).map(render)}
               </Box>
               {groupExtra?.group === group.id && groupExtra.content}
             </Stack>
@@ -439,12 +444,17 @@ export function CustomerCrmEditor({
   userId,
   token,
   customerId,
+  creationDialog,
 }: {
   instance: string;
   userId: number;
   token: string;
   customerId?: number;
+  creationDialog?: { close: () => void; created: () => void };
 }) {
+  const dialog = customerId === undefined ? creationDialog : undefined;
+  const [validating, setValidating] = useState(false);
+  const checking = useRef(false);
   const router = useRouter(),
     api = useMemo(
       () => new CustomerCrmClient(process.env.NEXT_PUBLIC_CUSTOMERS_URL || "http://localhost:8002"),
@@ -491,8 +501,7 @@ export function CustomerCrmEditor({
   const fields = snapshot?.fields ?? options?.customer.fields ?? [],
     parsed = crmFormPayload(fields, draft, snapshot?.record),
     dirty = Boolean(options && parsed.hasChanges && Object.keys(draft).length);
-  const [validatingLocality, setValidatingLocality] = useState(false);
-  const blocked = loading || saving || validatingLocality || Boolean(gate) || reconcile || snapshot?.writable === false;
+  const blocked = validating || loading || saving || Boolean(gate) || reconcile || snapshot?.writable === false;
   const load = async (confer = false) => {
     const sequence = ++request.current,
       context = contextKey;
@@ -554,7 +563,7 @@ export function CustomerCrmEditor({
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [contact, dirty, saving]);
-  useCrmLeaveGuard(dirty || Boolean(contact), saving, Boolean(gate) || reconcile);
+  useCrmLeaveGuard(dirty || Boolean(contact), saving || validating, Boolean(gate) || reconcile);
   const invalidate = () => {
     void hybridCache
       .invalidateResource(createCacheScope(instance, userId), "customer-page")
@@ -592,27 +601,32 @@ export function CustomerCrmEditor({
     }
   };
   const save = async () => {
-    if (blocked) return;
+    if (blocked || checking.current || writing.current) return;
     setErrors(parsed.errors);
     if (!parsed.valid || !parsed.hasChanges) return;
-    if (customerId === undefined || "ESTADO" in parsed.values || "CIDADE" in parsed.values) {
-      const context = contextKey;
-      setValidatingLocality(true);
-      const localityError = await validateCustomerLocality(String(draft.ESTADO ?? ""), String(draft.CIDADE ?? ""));
-      if (alive.current) setValidatingLocality(false);
-      if (!active(context)) return;
-      if (localityError) {
-        setErrors(previous => ({ ...previous, CIDADE: localityError }));
-        setMessage(localityError);
-        return;
-      }
-    }
     if (draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && !snapshot?.hasDeactivationHistory && !deactivationReason.trim()) {
       setErrors({ ...parsed.errors, ATIVO: "Informe o motivo da inativação." });
       setMessage("Informe o motivo da inativação.");
       return;
     }
     const context = contextKey;
+    if (customerId === undefined || "ESTADO" in parsed.values || "CIDADE" in parsed.values) {
+      checking.current = true;
+      setValidating(true);
+      const state = String(draft.ESTADO ?? "");
+      const problem = await validateCustomerLocality(state, String(draft.CIDADE ?? ""));
+      checking.current = false;
+      if (alive.current) setValidating(false);
+      if (!active(context) || readGate(storageKey)) return;
+      if (problem) {
+        const hasState = fields.some(field => field.name === "ESTADO");
+        const hasCity = fields.some(field => field.name === "CIDADE");
+        setErrors({ ...parsed.errors, [hasState && (!state || !hasCity) ? "ESTADO" : "CIDADE"]: problem });
+        setMessage(problem);
+        return;
+      }
+    }
+    let created = false;
     await mutate(async () => {
       const next =
         customerId === undefined
@@ -623,6 +637,7 @@ export function CustomerCrmEditor({
               ...(parsed.values.ATIVO === "NAO" ? { deactivationReason } : {}),
             });
       if (!active(context)) return;
+      if (dialog) { created = true; return; }
       setSnapshot({ ...next, hasDeactivationHistory: next.record.ATIVO === "NAO" || snapshot?.hasDeactivationHistory });
       setDraft({ ...next.record });
       setDeactivationReason("");
@@ -631,6 +646,7 @@ export function CustomerCrmEditor({
       if (customerId === undefined)
         router.replace(`/${instance}/crm-customers/${next.record.CODIGO}`);
     });
+    if (created && active(context)) dialog?.created();
   };
   const saveContact = async () => {
     if (!contact || !customerId || !options) return;
@@ -695,7 +711,10 @@ export function CustomerCrmEditor({
     setDiscardAction(null);
     if (action === "reload") void load(true);
     else if (action === "contact") setContact(null);
-    else if (action === "leave") router.push(`/${instance}/customers`);
+    else if (action === "leave") {
+      if (dialog) dialog.close();
+      else router.push(`/${instance}/customers`);
+    }
     else if (action === "new") {
       storeGate(storageKey, null);
       setGate(null);
@@ -705,38 +724,13 @@ export function CustomerCrmEditor({
       setDraft({});
     }
   };
-  return (
-    <CrmPage
-      title={
-        customerId === undefined
-          ? "Novo cadastro de cliente"
-          : String(snapshot?.record.RAZAO || "Cadastro do cliente")
-      }
-      description={
-        customerId === undefined
-          ? "Preencha os dados de identificação e os vínculos comerciais."
-          : `Código ${customerId}`
-      }
-      breadcrumbs={[
-        { label: "Clientes", href: `/${instance}/customers` },
-        { label: customerId === undefined ? "Novo cadastro" : "Cadastro" },
-      ]}
-      actions={
-        <OperationalIconButton
-          label="Conferir dados"
-          tooltip="Conferir dados"
-          onClick={confer}
-          disabled={
-            saving ||
-            gate?.state === "pending" ||
-            loading ||
-            (customerId === undefined && Boolean(gate))
-          }
-        >
-          <UiIcon name="refresh" scale="toolbar" />
-        </OperationalIconButton>
-      }
-    >
+  const closeDialog = () => {
+    if (checking.current || writing.current) return;
+    if (dirty) setDiscardAction("leave");
+    else dialog?.close();
+  };
+  const content = (
+    <>
       {loading && <LinearProgress sx={{ mb: 2 }} />}
       {success && (
         <Alert severity="success" sx={{ mb: 2 }}>
@@ -757,7 +751,7 @@ export function CustomerCrmEditor({
               : "Confira os dados atuais antes de salvar novamente. Seu rascunho foi preservado."}
           {customerId === undefined && gate?.state !== "pending" && (
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-              <Button onClick={() => router.push(`/${instance}/customers`)}>
+              <Button onClick={dialog ? closeDialog : () => router.push(`/${instance}/customers`)}>
                 Abrir lista de clientes
               </Button>
               <Button onClick={() => setDiscardAction("new")}>Já conferi a lista</Button>
@@ -796,7 +790,13 @@ export function CustomerCrmEditor({
                   draft={draft}
                   setDraft={setDraft}
                   errors={errors}
-                  disabled={saving || validatingLocality || snapshot?.writable === false}
+                  disabled={validating || saving || snapshot?.writable === false}
+                  onLocalityChange={() => {
+                    const next = { ...errors };
+                    delete next.ESTADO;
+                    delete next.CIDADE;
+                    setErrors(next);
+                  }}
                   original={snapshot?.record}
                   groupTabs
                   groupExtra={{
@@ -804,7 +804,7 @@ export function CustomerCrmEditor({
                     content: draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && (
                       snapshot?.hasDeactivationHistory
                         ? <Alert severity="info">Este cliente já possui um motivo registrado no histórico de inativação.</Alert>
-                        : <TextField label="Motivo da inativação" value={deactivationReason} onChange={event => setDeactivationReason(event.target.value)} multiline minRows={2} required disabled={saving} inputProps={{ maxLength: 4000 }} />
+                        : <TextField label="Motivo da inativação" value={deactivationReason} onChange={event => setDeactivationReason(event.target.value)} multiline minRows={2} required disabled={saving || validating} inputProps={{ maxLength: 4000 }} />
                     ),
                   }}
                 />
@@ -1081,6 +1081,50 @@ export function CustomerCrmEditor({
           </Button>
         </DialogActions>
       </Dialog>
+    </>
+  );
+  if (dialog) return (
+    <Dialog open fullWidth maxWidth="lg" onClose={closeDialog} aria-labelledby="customer-create-title">
+      <DialogTitle id="customer-create-title" sx={{ display: "flex", justifyContent: "space-between" }}>
+        Novo cliente
+        <Button aria-label="Fechar cadastro" onClick={closeDialog} disabled={validating || saving}>Fechar</Button>
+      </DialogTitle>
+      <DialogContent dividers>{content}</DialogContent>
+    </Dialog>
+  );
+  return (
+    <CrmPage
+      title={
+        customerId === undefined
+          ? "Novo cadastro de cliente"
+          : String(snapshot?.record.RAZAO || "Cadastro do cliente")
+      }
+      description={
+        customerId === undefined
+          ? "Preencha os dados de identificação e os vínculos comerciais."
+          : `Código ${customerId}`
+      }
+      breadcrumbs={[
+        { label: "Clientes", href: `/${instance}/customers` },
+        { label: customerId === undefined ? "Novo cadastro" : "Cadastro" },
+      ]}
+      actions={
+        <OperationalIconButton
+          label="Conferir dados"
+          tooltip="Conferir dados"
+          onClick={confer}
+          disabled={
+            saving ||
+            gate?.state === "pending" ||
+            loading ||
+            (customerId === undefined && Boolean(gate))
+          }
+        >
+          <UiIcon name="refresh" scale="toolbar" />
+        </OperationalIconButton>
+      }
+    >
+      {content}
     </CrmPage>
   );
 }

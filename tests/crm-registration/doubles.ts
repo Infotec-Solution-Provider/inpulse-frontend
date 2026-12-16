@@ -132,6 +132,12 @@ const contactFields: CustomerCrmField[] = [
     maxLength: 11,
   },
 ];
+if (query.has("modal") && !query.has("missing")) {
+  fields.push(
+    { name: "ESTADO", label: "Estado", group: "address", type: "text", nullable: true, maxLength: 2 },
+    { name: "CIDADE", label: "Cidade", group: "address", type: "text", nullable: true, required: query.has("required"), maxLength: 60 },
+  );
+}
 if (query.has("phones")) {
   for (const index of [1, 2, 3, 4]) {
     const names = index === 4 ? ["AREAFAX", "FAX", "DESCFAX"] : [`AREA${index}`, `FONE${index}`, `DESC_FONE${index}`, `OBS_FONE${index}`];
@@ -148,6 +154,7 @@ const snapshot = (record: CustomerCrmRecord, contact = false): CustomerCrmSnapsh
   manualCode: contact,
 });
 interface State {
+  reloads: number;
   record: Record<string, CustomerCrmSnapshot>;
   contacts: CustomerCrmSnapshot[];
   brands: CustomerCrmBrandLink[];
@@ -164,6 +171,7 @@ declare global {
   }
 }
 window.registrationTest = {
+  reloads: 0,
   record: {
     "tenant-a": snapshot({
       CODIGO: 41,
@@ -340,3 +348,15 @@ export class FakeCrmClient {
     return [];
   }
 }
+
+export const useWhatsappContext = () => ({
+  parameters: { feature_crm_customers_enabled: query.has("basic") ? "false" : "true" },
+});
+export const useCustomersContext = () => ({
+  state: { totalRows: 0, isLoading: false },
+  loadCustomers() { window.registrationTest.reloads++; },
+  async createCustomer(data: CustomerCrmRecord) {
+    window.registrationTest.writes.push({ kind: "basic", tenant: auth.instance, token: auth.token, data: copy(data) });
+    return !window.registrationTest.failure;
+  },
+});
