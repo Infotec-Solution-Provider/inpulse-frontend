@@ -38,6 +38,7 @@ import TelephonyAppliedFilters from "./applied-filters";
 import ScheduleEditDialog from "./schedule-edit-dialog";
 import ScheduleCreateDialog from "./schedule-create-dialog";
 import QueueConsultationsDialog from "./queue-consultations-dialog";
+import TemporaryScheduleReview from "./temporary-schedule-review";
 import ScheduleBatchDialog from "./schedule-batch-dialog";
 import useScheduleBatchOptions from "../use-schedule-batch-options";
 import { storeBatch, storedBatch, type BatchConfirmation, type BatchReceipt } from "../schedule-batch";
@@ -91,13 +92,15 @@ function ScopedTelephonyMonitor() {
   const [pendingBatch, setPendingBatch] = useState<BatchConfirmation | null>(() => storedBatch(batchKey));
   const [batchReceipt, setBatchReceipt] = useState<Extract<BatchReceipt, { status: "applied" }> | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewScheduleId, setReviewScheduleId] = useState<number>();
   const [selection, setSelection] = useState<{ scope: string; ids: Set<number> }>();
   const state = useTelephonyMonitor(mode, {
     enabled: !showDialer,
     modalOpen:
       filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null ||
       scheduleCustomer !== null || correctResultId !== null || listeningTracks !== null ||
-      batchOpen || (queueHistoryOpen && canViewQueueHistory),
+      batchOpen || reviewOpen || (queueHistoryOpen && canViewQueueHistory),
   });
   const historyRecordings = useHistoryRecordings(!showDialer && mode === "calls" ? recordingSession : null,
     state.items.flatMap(item => {
@@ -108,9 +111,15 @@ function ScopedTelephonyMonitor() {
     const tracks = historyRecordings?.byHistoryId.get(historyId);
     if (tracks?.length) setListeningTracks(tracks);
   }
-  const selectionScope = JSON.stringify(state.appliedFilters);
+  const selectionScope = JSON.stringify([instance, mode, state.appliedFilters]);
   const selectedIds = selection?.scope === selectionScope ? selection.ids : new Set<number>();
-  const canBatch = mode === "unscheduled" && admin && batchOptions?.enabled;
+  const scheduled = mode === "schedules";
+  const canBatch = admin && (scheduled ? batchOptions?.temporaryEnabled : mode === "unscheduled" && batchOptions?.enabled);
+  const canReview = scheduled && admin && batchOptions?.temporaryReview;
+  const pendingSchedule = pendingBatch && "scheduleIds" in pendingBatch ? pendingBatch : null;
+  const currentPending = scheduled ? pendingSchedule : mode === "unscheduled" && !pendingSchedule ? pendingBatch : null;
+  const batchFlow = scheduled && pendingSchedule ? ("resolveReview" in pendingSchedule ? "review" : "temporary") :
+    reviewScheduleId !== undefined ? "review" : scheduled ? "temporary" : undefined;
   useEffect(() => { setSelection(undefined); }, [selectionScope]);
   const savePending = (value: BatchConfirmation | null) => {
     storeBatch(batchKey, value);
@@ -120,7 +129,7 @@ function ScopedTelephonyMonitor() {
     setSelection(current => {
       const ids = new Set(current?.scope === selectionScope ? current.ids : []);
       if (ids.has(id)) ids.delete(id);
-      else if (ids.size < 50) ids.add(id);
+      else if (scheduled || ids.size < 50) ids.add(id);
       return { scope: selectionScope, ids };
     });
   };
@@ -235,6 +244,14 @@ function ScopedTelephonyMonitor() {
         <Alert severity="success" onClose={() => setBatchReceipt(null)}>
           {batchReceipt.items.length} {batchReceipt.items.length === 1 ? "ligação agendada" : "ligações agendadas"}.
           Confira em Agendamentos. Comprovante {batchReceipt.operationId}.
+          {batchReceipt.validity?.some(item => item.reason === "SCHEDULE_CHANGED" || item.status === "review") && (
+            <div>
+              {batchReceipt.validity.filter(item => item.reason === "SCHEDULE_CHANGED" || item.status === "review")
+                .map(item => <p key={item.scheduleId}>Ligação #{item.scheduleId}. {item.status === "review"
+                  ? "O destino original está indisponível. Confira em Revisão de validades."
+                  : "Uma alteração posterior foi preservada."}</p>)}
+            </div>
+          )}
         </Alert>
       )}
       <TelephonyFilters
@@ -319,6 +336,8 @@ function ScopedTelephonyMonitor() {
             onListen={openRecording}
             selection={canBatch && !pendingBatch ? {
               ids: selectedIds, toggle: toggleCustomer, disabled: busy || Boolean(state.error),
+              ...(scheduled ? { itemId: (item: TelephonyMonitorItem) =>
+                item.schedule?.concluded ? undefined : item.schedule?.id } : { maxItems: 50 }),
             } : undefined}
             onEditSchedule={(id) => {
               setSavedNotice(null);
@@ -351,28 +370,36 @@ function ScopedTelephonyMonitor() {
           <DialogActions><Button onClick={() => setListeningTracks(null)}>Fechar</Button></DialogActions>
         </Dialog>
       )}
-      {instance && admin && mode === "unscheduled" && (canBatch || pendingBatch) && (
+      {instance && admin && (canBatch || canReview || currentPending) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {pendingBatch ? (
+          {currentPending ? (
             <Button onClick={() => setBatchOpen(true)} variant="outlined">Consultar comprovante do lote</Button>
-          ) : (
+          ) : canBatch && !pendingBatch ? (
             <>
               <Button disabled={!selectedIds.size || busy || Boolean(state.error)} onClick={() => setBatchOpen(true)} variant="contained">
-                Agendar em lote
+                {scheduled ? "Reagendar temporariamente" : "Agendar em lote"}
               </Button>
-              <span role="status">{selectedIds.size} de 50 selecionados</span>
+              <span role="status">{selectedIds.size}{scheduled ? "" : " de 50"} selecionados</span>
               {selectedIds.size > 0 && <Button onClick={() => setSelection(undefined)}>Limpar seleção</Button>}
             </>
-          )}
+          ) : null}
+          {canReview && !pendingBatch && <Button onClick={() => setReviewOpen(true)}>Revisão de validades</Button>}
         </div>
       )}
-      {instance && admin && mode === "unscheduled" && batchOpen && (canBatch || pendingBatch) && (
-        <ScheduleBatchDialog instance={instance} ids={[...selectedIds]}
+      {instance && canReview && reviewOpen && (
+        <TemporaryScheduleReview instance={instance} onClose={() => setReviewOpen(false)}
+          onResolve={id => { setReviewOpen(false); setReviewScheduleId(id); setBatchOpen(true); }} />
+      )}
+      {instance && admin && batchOpen && (canBatch || currentPending || (canReview && reviewScheduleId !== undefined)) && (
+        <ScheduleBatchDialog instance={instance} flow={batchFlow}
+          ids={reviewScheduleId === undefined ? [...selectedIds] : [reviewScheduleId]}
           publicAvailable={batchOptions?.publicAvailable ?? false}
-          pending={pendingBatch} onPending={savePending} onClose={() => setBatchOpen(false)}
+          pending={currentPending} onPending={savePending}
+          onClose={() => { setBatchOpen(false); setReviewScheduleId(undefined); }}
           onSaved={receipt => {
             savePending(null);
             setBatchReceipt(receipt);
+            setReviewScheduleId(undefined);
             setBatchOpen(false);
             setSelection(undefined);
             state.refetch();

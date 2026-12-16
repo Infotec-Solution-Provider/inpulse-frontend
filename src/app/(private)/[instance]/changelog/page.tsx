@@ -79,6 +79,7 @@ export default function ChangelogPage() {
     const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
     if (!isPublished(entry, inHomolog)) return false;
     if (forUserGoals && !userGoalsEnabled(instance)) return false;
+    if (entry.feature === "schedule-temporary" && !batchOptions?.temporaryEnabled) return false;
     if (entry.feature === "schedule-batch" && !batchOptions?.enabled) return false;
     if (entry.feature === "schedule-window" && !process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES
       ?.split(",").some(name => name.trim() === instance)) return false;

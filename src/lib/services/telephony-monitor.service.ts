@@ -1,3 +1,4 @@
+import type { TemporaryReviews } from "@/app/(private)/[instance]/monitor/telephony/schedule-batch";
 import ApiClient from "../sdk-local/api-client";
 import { AxiosHeaders } from "axios";
 import { telephonyApiFilters } from "@/app/(private)/[instance]/monitor/telephony/api-filters";
@@ -21,8 +22,10 @@ const batchConfig = (instance: string, signal: AbortSignal): Partial<AuthRequest
   headers: new AxiosHeaders({ "x-crm-instance": instance }), signal,
 });
 
-function sameIds(items: { customerId: number }[], ids: number[]) {
-  const actual = new Set(items.map(item => item.customerId));
+function sameIds(items: { customerId: number | null; scheduleId?: number }[], selection: BatchSelection) {
+  const bySchedule = "scheduleIds" in selection;
+  const ids = bySchedule ? selection.scheduleIds : selection.customerIds;
+  const actual = new Set(items.map(item => bySchedule ? item.scheduleId : item.customerId));
   return items.length === ids.length && actual.size === ids.length && ids.every(id => actual.has(id));
 }
 
@@ -82,7 +85,16 @@ export class TelephonyMonitorService extends ApiClient {
   }
 
   public async scheduleBatchOptions(instance: string, signal: AbortSignal): Promise<BatchOptions> {
-    const response = await this.ax.get<{ data: BatchOptions }>(`${batchPath}/options`, batchConfig(instance, signal));
+    const response = await this.ax.get<{ data: BatchOptions }>(`${batchPath}/options`, {
+      ...batchConfig(instance, signal), params: { includeTemporary: 1 },
+    });
+    return response.data.data;
+  }
+
+  public async temporaryScheduleReviews(instance: string, after: number, signal: AbortSignal): Promise<TemporaryReviews> {
+    const response = await this.ax.get<{ data: TemporaryReviews }>(
+      `${batchPath}/review`, { ...batchConfig(instance, signal), params: { after } },
+    );
     return response.data.data;
   }
 
@@ -99,7 +111,7 @@ export class TelephonyMonitorService extends ApiClient {
     const { data: { data } } = await this.ax.post<{ data: BatchPreview }>(
       `${batchPath}/preview`, selection, batchConfig(instance, signal),
     );
-    if (!data || !Array.isArray(data.items) || !sameIds(data.items, selection.customerIds) ||
+    if (!data || !Array.isArray(data.items) || !sameIds(data.items, selection) ||
       typeof data.operationId !== "string" ||
       (data.version !== null && !/^[a-f0-9]{64}$/.test(data.version)) ||
       !data.items.every(item => typeof item.name === "string" &&
@@ -114,7 +126,7 @@ export class TelephonyMonitorService extends ApiClient {
     const config: Partial<AuthRequestConfig> = { ...batchConfig(instance, signal), skipAuthRefresh: true };
     const { data: { data } } = await this.ax.post<{ data: BatchReceipt }>(`${batchPath}/confirm`, confirmation, config);
     if (!validBatchReceipt(data, confirmation.operationId) || data.status !== "applied" ||
-      !sameIds(data.items, confirmation.customerIds)) throw new Error("Não foi possível validar o comprovante.");
+      !sameIds(data.items, confirmation)) throw new Error("Não foi possível validar o comprovante.");
     return data;
   }
 

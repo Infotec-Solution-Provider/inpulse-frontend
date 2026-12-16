@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { civilScheduleValue } from "../schedule-edit";
 import { batchErrorCode, batchReason, formatBatchDate, type BatchConfirmation, type BatchDestination,
-  type BatchPreview, type BatchReceipt } from "../schedule-batch";
+  type BatchPreview, type BatchReceipt, type BatchSelection, type TemporaryValidity } from "../schedule-batch";
 import type { TelephonyLookupOption } from "../types";
 import TelephonyLookupDialog from "./lookup-dialog";
 import { dialogPaperSx } from "../../surface";
@@ -14,14 +14,17 @@ interface Props {
   instance: string;
   ids: number[];
   publicAvailable: boolean;
+  flow?: "temporary" | "review";
   pending: BatchConfirmation | null;
   onPending: (value: BatchConfirmation | null) => void;
   onSaved: (receipt: Extract<BatchReceipt, { status: "applied" }>) => void;
   onClose: () => void;
 }
 
-export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pending, onPending, onSaved, onClose }: Props) {
+export default function ScheduleBatchDialog({ instance, ids, publicAvailable, flow, pending, onPending, onSaved, onClose }: Props) {
   const [scheduledAt, setScheduledAt] = useState(() => pending?.scheduledAt ?? "");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [priority, setPriority] = useState<TemporaryValidity["priority"]>("normal");
   const [kind, setKind] = useState<BatchDestination["kind"]>("current");
   const [operator, setOperator] = useState<TelephonyLookupOption>();
   const [lookup, setLookup] = useState(false);
@@ -33,6 +36,18 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
   const civil = civilScheduleValue(scheduledAt);
   const destination: BatchDestination | null = kind === "operator"
     ? operator ? { kind, operatorId: Number(operator.id) } : null : { kind };
+
+  const title = flow === "temporary" ? "Reagendar temporariamente" :
+    flow === "review" ? "Definir agendamento definitivo" : "Agendar em lote";
+  const validDate = civil && (flow !== "temporary" || (expiresOn.length === 10 && expiresOn >= civil.slice(0, 10)));
+
+  function selection(ids: number[]): BatchSelection | null {
+    if (!civil || !validDate || !destination) return null;
+    const base = { scheduledAt: civil, destination };
+    if (flow === "temporary") return { ...base, scheduleIds: ids, temporary: { expiresOn, priority } };
+    if (flow === "review") return { ...base, scheduleIds: ids, resolveReview: true };
+    return { ...base, customerIds: ids };
+  }
 
   useEffect(() => () => request.current?.abort(), []);
   const invalidate = () => { setPreview(undefined); setError(""); };
@@ -55,10 +70,11 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
   }
 
   function loadPreview() {
-    if (!civil || !destination) return;
+    const input = selection(ids);
+    if (!input) return;
     setPreview(undefined);
     void perform(async signal => {
-      const result = await telephonyMonitorService.previewScheduleBatch(instance, { customerIds: ids, scheduledAt: civil, destination }, signal);
+      const result = await telephonyMonitorService.previewScheduleBatch(instance, input, signal);
       if (!signal.aborted) setPreview(result);
     });
   }
@@ -98,7 +114,13 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
     void perform(async signal => {
       const receipt = await telephonyMonitorService.scheduleBatchReceipt(instance, pending.operationId, signal);
       if (signal.aborted) return;
-      if (receipt.status === "applied") onSaved(receipt);
+      if (receipt.status === "applied") {
+        const bySchedule = "scheduleIds" in pending;
+        const ids = bySchedule ? pending.scheduleIds : pending.customerIds;
+        const appliedIds = new Set(receipt.items.map(item => bySchedule ? item.scheduleId : item.customerId));
+        if (receipt.items.length === ids.length && ids.every(id => appliedIds.has(id))) onSaved(receipt);
+        else setError("Não foi possível validar os itens do comprovante.");
+      }
       else setError("A gravação ainda não foi confirmada. Você pode consultar novamente ou repetir esta mesma confirmação.");
     });
   }
@@ -112,7 +134,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
   return (
     <Dialog open fullWidth maxWidth="md" onClose={close} aria-labelledby="schedule-batch-title"
       slotProps={{ paper: { sx: dialogPaperSx } }}>
-      <DialogTitle id="schedule-batch-title">{lookup ? "Selecionar operador" : "Agendar em lote"}</DialogTitle>
+      <DialogTitle id="schedule-batch-title">{lookup ? "Selecionar operador" : title}</DialogTitle>
       {lookup ? (
         <TelephonyLookupDialog embedded title="Operador" multiple={false} allowEmpty={false}
           initialSelection={operator ? [operator] : []}
@@ -126,17 +148,28 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
               <Alert severity="info">Comprovante {pending.operationId}. A consulta recupera o resultado da confirmação.</Alert>
             ) : (
               <>
-                <p>{ids.length} {ids.length === 1 ? "cliente selecionado" : "clientes selecionados"}</p>
+                <p>{ids.length} {flow ? ids.length === 1 ? "ligação selecionada" : "ligações selecionadas" :
+                  ids.length === 1 ? "cliente selecionado" : "clientes selecionados"}</p>
+                {flow === "temporary" && <p>Após o último dia de validade, ligações pendentes e intactas voltam à data, prioridade, ordem e operador originais.</p>}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <TextField required type="datetime-local" label="Data e hora do CRM" value={scheduledAt}
                     slotProps={{ inputLabel: { shrink: true } }} disabled={busy}
                     onChange={event => { setScheduledAt(event.target.value); invalidate(); }} />
                   <TextField select label="Destino" value={kind} disabled={busy}
                     onChange={event => { setKind(event.target.value as BatchDestination["kind"]); invalidate(); }}>
-                    <MenuItem value="current">Operador vinculado ao cliente</MenuItem>
+                    <MenuItem value="current">{flow ? "Manter operador da ligação" : "Operador vinculado ao cliente"}</MenuItem>
                     <MenuItem value="operator">Outro operador</MenuItem>
                     {publicAvailable && <MenuItem value="public">Agenda pública</MenuItem>}
                   </TextField>
+                  {flow === "temporary" && <>
+                    <TextField required type="date" label="Válido até" value={expiresOn} disabled={busy}
+                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: civil?.slice(0, 10) } }}
+                      onChange={event => { setExpiresOn(event.target.value); invalidate(); }} />
+                    <TextField select label="Prioridade" value={priority} disabled={busy}
+                      onChange={event => { setPriority(event.target.value as TemporaryValidity["priority"]); invalidate(); }}>
+                      <MenuItem value="normal">Normal</MenuItem><MenuItem value="supervisor">Supervisor</MenuItem>
+                    </TextField>
+                  </>}
                 </div>
                 {kind === "operator" && (
                   <Button variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
@@ -150,14 +183,18 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
                       <table className="ip-table w-full text-left text-sm">
                         <thead><tr>
                           <th scope="col">Cliente</th><th scope="col">Campanha</th><th scope="col">Destino</th>
-                          <th scope="col">Horário local</th><th scope="col">Situação</th>
+                          <th scope="col">Horário local</th>
+                          {flow === "temporary" && <th scope="col">Retorno ao vencer</th>}<th scope="col">Situação</th>
                         </tr></thead>
                         <tbody>
                           {preview.items.map(item => (
-                            <tr key={item.customerId}>
+                            <tr key={item.scheduleId ?? item.customerId}>
                               <th scope="row">{item.name} <span className="ip-muted">#{item.customerId}</span></th>
                               <td>{item.campaign ?? "—"}</td><td>{item.destination ?? "—"}</td>
                               <td>{item.localAt ? formatBatchDate(item.localAt) : "—"}</td>
+                              {flow === "temporary" && <td>{item.original ?
+                                <>{item.original.operator} · {item.original.scheduledAt ?
+                                  formatBatchDate(item.original.scheduledAt) : "Sem data"} · Prioridade {item.original.agenda ?? "—"} · Ordem {item.original.order ?? "—"}</> : "—"}</td>}
                               <td>{item.reason ? batchReason(item.reason) : "Apto"}</td>
                             </tr>
                           ))}
@@ -179,12 +216,14 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, pe
               </>
             ) : (
               <>
-                <Button disabled={busy || !civil || !destination} onClick={loadPreview}>Gerar prévia</Button>
-                {preview?.version && civil && destination && (
-                  <Button disabled={busy} variant="contained" onClick={() => confirm({
-                    customerIds: eligible.map(item => item.customerId), scheduledAt: civil, destination,
-                    operationId: preview.operationId, version: preview.version!,
-                  })}>Confirmar {eligible.length} {eligible.length === 1 ? "agendamento" : "agendamentos"}</Button>
+                <Button disabled={busy || !validDate || !destination} onClick={loadPreview}>Gerar prévia</Button>
+                {preview?.version && validDate && destination && (
+                  <Button disabled={busy} variant="contained" onClick={() => {
+                    const input = selection(eligible.map(item => flow ? item.scheduleId! : item.customerId!));
+                    if (input) confirm({ ...input, operationId: preview.operationId, version: preview.version! });
+                  }}>Confirmar {eligible.length} {flow
+                    ? eligible.length === 1 ? "reagendamento" : "reagendamentos"
+                    : eligible.length === 1 ? "agendamento" : "agendamentos"}</Button>
                 )}
               </>
             )}
