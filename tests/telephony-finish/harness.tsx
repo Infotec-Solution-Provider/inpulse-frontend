@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import "../telephony/harness.css";
+import FinishChatModal from "../../src/app/(private)/[instance]/(main)/(chat)/(actions)/finish-chat-modal";
 import TelephoneFinishModal from "../../src/app/(private)/[instance]/(main)/(chats-menu)/telephone-finish-modal";
 import { mapTelephonyScheduleToQueueItem } from "../../src/app/(private)/[instance]/(main)/(chats-menu)/telephone-dialer.types";
 const state = { legacy: 0, committed: 0, before: 0 };
@@ -21,7 +22,7 @@ const appointment = mapTelephonyScheduleToQueueItem({
   DT_AGENDAMENTO: "2026-11-13 10:00:00",
 } as any);
 createRoot(document.getElementById("root")!).render(
-  <main
+  new URLSearchParams(location.search).has("whatsapp") ? <FinishChatModal /> : <main
     style={{
       display: "flex",
         justifyContent: "center",

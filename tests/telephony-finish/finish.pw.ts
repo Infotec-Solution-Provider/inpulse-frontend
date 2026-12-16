@@ -140,3 +140,57 @@ test("contact phase can require observation and remains usable on a narrow scree
   await expect.poll(() => commands.length).toBe(1);
   expect(commands[0].phaseContactId).toBe(1);
 });
+
+test("bloqueia fora do horário do cliente e aguarda aceite da próxima janela", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-13T16:00:00.000Z"));
+  const commands = await setup(page);
+  await result(page, "Delegar");
+  await page.getByLabel("Observação do atendimento").fill("Ligar no horário local.");
+  await page.getByLabel("Delegar para").click();
+  await page.getByRole("option", { name: "Ana" }).click();
+  const agenda = page.getByRole("region", { name: "Agenda do operador" });
+  await agenda.getByRole("button", { name: "14 0 ag.", exact: true }).click();
+  await agenda.getByRole("button", { name: "09:00 livre", exact: true }).click();
+  const save = page.getByRole("button", { name: "Finalizar", exact: true });
+  await expect(page.getByText("Fora do horário local de atendimento ao cliente.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(page.getByText(/Próxima opção no CRM/)).toContainText("16/11/2026 às 09:30");
+  await page.getByRole("button", { name: "Usar este horário" }).click();
+  await expect(agenda.getByRole("button", { name: "10:30 livre" })).toHaveAttribute("aria-pressed", "true");
+  await expect(save).toBeEnabled();
+  expect(commands).toHaveLength(0);
+  await save.click();
+  await expect.poll(() => commands.length).toBe(1);
+  expect(commands[0]).toMatchObject({ delegateOperatorId: 8, scheduleDate: "2026-11-16T10:30" });
+});
+
+test.describe("WhatsApp com navegador em outro fuso", () => {
+  test.use({ timezoneId: "America/Rio_Branco" });
+  test("confere o operador do chat e envia o instante correspondente à hora sugerida no CRM", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-13T16:00:00.000Z"));
+    await page.goto("/tests/telephony-finish/index.html?whatsapp");
+    await page.getByRole("combobox", { name: /^Resultado/ }).click();
+    await page.getByRole("option", { name: "Agendar retorno" }).click();
+    await page.getByRole("button", { name: "14 0 ag.", exact: true }).click();
+    await page.getByLabel("Horário exato").fill("09:00");
+    const save = page.getByRole("button", { name: "Finalizar", exact: true });
+    await expect(page.getByText("Fora do horário local de atendimento ao cliente.")).toBeVisible();
+    await expect(save).toBeDisabled();
+    await page.getByRole("button", { name: "Usar este horário" }).click();
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(page.locator("body")).toHaveAttribute("data-instant", "2026-11-16T13:30:00.000Z");
+  });
+});
+
+test("retorno incerto de conversa já fechada encerra a ação sem repetir o comando", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-13T16:00:00.000Z"));
+  await page.goto("/tests/telephony-finish/index.html?whatsapp&lost");
+  await page.getByRole("combobox", { name: /^Resultado/ }).click();
+  await page.getByRole("option", { name: "Agendar retorno" }).click();
+  await page.getByRole("button", { name: "14 0 ag.", exact: true }).click();
+  await page.getByLabel("Horário exato").fill("10:30");
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-closed", "true");
+  await expect(page.locator("body")).toHaveAttribute("data-instant", "2026-11-14T13:30:00.000Z");
+});

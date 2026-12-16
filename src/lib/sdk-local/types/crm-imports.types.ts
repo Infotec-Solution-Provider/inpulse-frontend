@@ -36,7 +36,26 @@ export interface ImportRow {
   before: Record<string, string | number | null> | null;
   customerId: number | null;
 }
+export interface LocalityCorrection {
+  line: number;
+  city: string;
+  uf: string;
+  revision: number;
+}
+export interface ImportLocality {
+  invalid: number;
+  revision: number;
+  issues: { line: number; city: string; uf: string; message: string; suggestion?: string }[];
+  corrections: {
+    line: number;
+    city: string;
+    uf: string;
+    originalCity: string;
+    originalUf: string;
+  }[];
+}
 export interface ImportJob {
+  locality?: ImportLocality;
   id: string;
   mode: "create" | "update";
   expiresAt: number;

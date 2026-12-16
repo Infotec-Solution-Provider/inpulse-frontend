@@ -4,7 +4,9 @@ import { Customer, UpdateCustomerDTO } from "@/lib/sdk-local";
 import { toast } from "react-toastify";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
-import { useRef } from "react";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import { useEffect, useRef, useState } from "react";
 import { useCustomersContext } from "../../customers-context";
 
 export interface EditModalProps {
@@ -33,10 +35,17 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
   const { closeModal } = useAppContext();
   const { updateCustomer } = useCustomersContext();
 
+  const [locality, setLocality] = useState({ state: customer.ESTADO ?? "", city: customer.CIDADE ?? "" });
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const formRef = useRef<UpdateCustomerDTO>({
     ATIVO: customer.ATIVO,
     COD_ERP: customer.COD_ERP,
-    CIDADE: customer.CIDADE,
     CPF_CNPJ: customer.CPF_CNPJ,
     FANTASIA: customer.FANTASIA,
     PESSOA: customer.PESSOA,
@@ -50,10 +59,24 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
       return;
     }
 
-    const isValid = validateForm(formRef.current);
-
-    if (isValid) {
-      if (await updateCustomer(customer?.CODIGO, formRef.current)) closeModal();
+    if (saving) return;
+    const changes = { ...formRef.current };
+    const changed = locality.state !== (customer.ESTADO ?? "") || locality.city !== (customer.CIDADE ?? "");
+    if (changed) {
+      changes.CIDADE = locality.city || null;
+      changes.ESTADO = locality.state || null;
+    }
+    if (!validateForm(changes)) return;
+    setSaving(true);
+    try {
+      if (changed) {
+        const issue = await validateCustomerLocality(locality.state, locality.city);
+        if (!mounted.current) return;
+        if (issue) { toast.error(issue); return; }
+      }
+      if (await updateCustomer(customer.CODIGO, changes)) closeModal();
+    } finally {
+      if (mounted.current) setSaving(false);
     }
   };
 
@@ -159,25 +182,13 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
               formRef.current = { ...formRef.current, CPF_CNPJ: e.target.value.trim() };
             }}
           />
-          <TextField
-            label="Cidade"
-            name="CIDADE"
-            type="text"
-            fullWidth
-            defaultValue={customer.CIDADE}
-            id="CIDADE"
-            required
-            variant="outlined"
-            className="bg-white dark:bg-slate-700"
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgb(51 65 85)" : "white",
-              },
-            }}
-            onChange={(e) => {
-              formRef.current = { ...formRef.current, CIDADE: e.target.value };
-            }}
+          <CustomerAddressLocality
+            state={locality.state}
+            city={locality.city}
+            onChange={setLocality}
+            size="medium"
+            cityMaxLength={60}
+            disabled={saving}
           />
           <TextField
             label="Código ERP"
@@ -265,6 +276,7 @@ export default function EditCustomerModal({ customer }: EditModalProps) {
         </Button>
         <Button 
           variant="contained" 
+          disabled={saving}
           onClick={onClickSave}
           className="bg-indigo-600 px-6 py-2 hover:bg-indigo-700"
         >
