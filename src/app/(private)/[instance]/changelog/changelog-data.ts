@@ -27,6 +27,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: "2026-12-16",
+    category: "novidade",
+    homologOnly: true,
+    requiresActivation: true,
+    title: "Chamadas receptivas, recompra e filtros do CRM na Monitoria",
+    description:
+      "Administradores podem consultar e exportar chamadas em Monitoria → Telefonia → Receptivo. Em Monitoria → Clientes, o Filtro do CRM combina critérios de cadastro e carteira. Em Recompra a expirar, veja quais agendas estão vencidas ou a vencer pelo prazo cadastrado. As telas seguem os módulos habilitados na empresa.",
+  },
+  {
+    date: "2026-12-16",
     category: "melhoria",
     homologOnly: true,
     title: "Cadastro de cliente em janela",
