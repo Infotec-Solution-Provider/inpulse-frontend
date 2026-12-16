@@ -22,6 +22,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     capability: "scheduleBatch",
   },
   {
+    date: "16/12/2026",
+    category: "melhoria",
+    homologOnly: true,
+    title: "Desativação de usuários e agenda",
+    description: "Em Usuários, administradores podem revisar as fidelizações, definir o destino da próxima ligação de cada cliente e acompanhar as demais pendências e o ajuste no ERP.",
+  },
+  {
     date: "09/12/2026",
     category: "correcao",
     title: "Confirmação de mensagens prontas com anexo no WhatsApp",
