@@ -20,6 +20,7 @@ export type BatchItem = {
   campaign: string | null;
   destination: string | null;
   localAt: string | null;
+  fallbackCount?: number;
   reason: string | null;
 };
 export type BatchPreview = { items: BatchItem[]; operationId: string; version: string | null };

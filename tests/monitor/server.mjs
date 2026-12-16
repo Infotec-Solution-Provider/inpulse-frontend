@@ -31,6 +31,7 @@ const server = await createServer({
     "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify(baseUrl),
     "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify(baseUrl),
     "process.env.NEXT_PUBLIC_USERS_URL": JSON.stringify(baseUrl),
+    "process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES": JSON.stringify("tenant-geo"),
     "process.env.NEXT_PUBLIC_USER_MONITOR_ENABLED": JSON.stringify("true"),
     "process.env.NEXT_PUBLIC_USER_MONITOR_TENANTS": JSON.stringify("tenant-operators"),
   },

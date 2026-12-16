@@ -16,6 +16,7 @@ export interface CrmGenerationPreview extends CrmGenerationInput {
     reason: string | null;
     nextAt: string | null;
     offsets: number[];
+    fallbackCount?: number;
   };
   selectedCount?: number;
   withoutDialablePhoneCount?: number;

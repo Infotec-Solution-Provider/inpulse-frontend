@@ -82,6 +82,12 @@ test("explica os fusos e aguarda o aceite, outra prévia e a confirmação do lo
   ]);
 });
 
+test("avisa quantos clientes usam Brasília sem bloquear um lote disponível", async ({ page }) => {
+  const { generate } = await openBatch(page, { ...valid, fallbackCount: 2 });
+  await expect(page.getByText("Usamos o horário de Brasília para 2 clientes sem localização identificada.")).toBeVisible();
+  await expect(generate).toBeEnabled();
+});
+
 test("impede o lote sem fuso e não inventa um próximo horário", async ({ page }) => {
   const { generate, accept } = await openBatch(page, {
     ...valid,
@@ -89,7 +95,7 @@ test("impede o lote sem fuso e não inventa um próximo horário", async ({ page
     reason: "MISSING_TIME_ZONE",
     offsets: [],
   });
-  await expect(page.getByText("Confira a UF do cliente e o fuso em Estados CRM.")).toBeVisible();
+  await expect(page.getByText("Não foi possível calcular a hora local. Confira a cidade e a UF do cliente.")).toBeVisible();
   await expect(generate).toBeDisabled();
   await expect(accept).toHaveCount(0);
 });

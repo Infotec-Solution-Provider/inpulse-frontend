@@ -35,7 +35,8 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
         expect(selection.scheduledAt).toBe("2027-01-02T10:00:00");
         await route.fulfill({ json: { data: { operationId, version, items: selection.customerIds.map(customerId => ({
           customerId, name: `Cliente telefonia ${customerId}`, campaign: "Campanha",
-          destination: "Ana", localAt: "2027-01-02T09:00:00", reason: customerId === 2 ? "PENDING" : null,
+          destination: "Ana", localAt: customerId === 1 ? "2027-01-02T10:00:00" : "2027-01-02T09:00:00",
+          fallbackCount: customerId === 1 ? 1 : undefined, reason: customerId === 2 ? "PENDING" : null,
         })) } } });
       } else if (path.endsWith("/confirm")) {
         confirms.push(request.postDataJSON());
@@ -60,6 +61,8 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   await expect(dialog(page).getByText("2 aptos · 1 impedidos")).toBeVisible();
   await expect(dialog(page).getByText("Já existe uma ligação pendente ou reservada.")).toBeVisible();
   await expect(dialog(page).getByText("02/01/2027 às 09:00").first()).toBeVisible();
+  await expect(dialog(page).getByText("Horário de Brasília aplicado por falta de localização.")).toHaveCount(1);
+  await expect(dialog(page).getByText("Horário de Brasília aplicado por falta de localização.")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Confirmar 2 agendamentos" }).click();
   await expect(dialog(page).getByText(/Não foi possível confirmar a gravação/)).toBeVisible();
   expect(confirms).toEqual([{ operationId, version, customerIds: [1, 21], scheduledAt: "2027-01-02T10:00:00", destination: { kind: "current" } }]);

@@ -53,8 +53,9 @@ export function useScheduleWindow({ value, onChange, customerId, scheduleId, ope
       <Button onClick={refresh} disabled={disabled} size="small">Consultar novamente</Button>
     </Alert>;
     else panel = (
-      <Alert severity={blocked ? "warning" : "info"} role={blocked ? "alert" : "status"}>
+      <Alert severity={blocked || data.fallbackCount ? "warning" : "info"} role={blocked ? "alert" : "status"}>
         <div>CRM · {civilTimeLabel(scheduledAt)}{data.customerAt && <> · Cliente · {civilTimeLabel(data.customerAt)}</>}</div>
+        {data.fallbackCount ? <div>Localização não identificada. Usamos o horário de Brasília.</div> : null}
         {blocked && <>
           <div>{windowReason(data.reason)}</div>
           {data.nextAt ? (
