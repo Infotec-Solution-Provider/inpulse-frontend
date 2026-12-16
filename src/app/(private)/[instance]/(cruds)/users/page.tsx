@@ -4,8 +4,10 @@ import { Button } from "@mui/material";
 import { useAuthContext } from "@/app/auth-context";
 import { useUsersContext } from "./users-context";
 import UsersTable from "./(table)/table";
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
+import Link from "next/link";
 export default function UsersManagementPage() {
-  const { user } = useAuthContext(),
+  const { user, instance } = useAuthContext(),
     { state, openUserModal } = useUsersContext();
   return (
     <CrmPage
@@ -14,13 +16,12 @@ export default function UsersManagementPage() {
       count={state.isLoading ? undefined : state.totalRows}
       actions={
         user?.NIVEL === "ADMIN" ? (
-          <Button
-            variant="contained"
-            startIcon={<UiIcon name="add" scale="toolbar" />}
-            onClick={() => openUserModal()}
-          >
-            Novo usuário
-          </Button>
+          <>
+            {userGoalsEnabled(instance) && <Button component={Link} href={`/${instance}/users/goals`}>Metas</Button>}
+            <Button variant="contained" startIcon={<UiIcon name="add" scale="toolbar" />} onClick={() => openUserModal()}>
+              Novo usuário
+            </Button>
+          </>
         ) : undefined
       }
     >

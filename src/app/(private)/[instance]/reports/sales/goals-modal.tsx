@@ -1,7 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import GoalAssignments from "@/lib/components/goal-assignments";
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { useCallback, useContext, useEffect, useState } from "react";
 import {
 	Alert,
@@ -35,6 +37,22 @@ const MONTHS = [
 ];
 
 export default function GoalsModal() {
+	const { instance } = useParams<{ instance: string }>();
+	const { goalsOpen, setGoalsOpen } = useFinancialContext();
+	if (!userGoalsEnabled(instance)) return <LegacyGoalsModal />;
+	return (
+		<Dialog open={goalsOpen} onClose={() => setGoalsOpen(false)}>
+			<DialogTitle>Metas de usuários e equipes</DialogTitle>
+			<DialogContent>
+				<Button component={Link} href={`/${instance}/users/goals`} onClick={() => setGoalsOpen(false)}>
+					Abrir cadastro de metas
+				</Button>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function LegacyGoalsModal() {
 	const { token, user } = useContext(AuthContext);
 	const { instance } = useParams<{ instance: string }>();
 	const { goalsOpen, setGoalsOpen, loadDashboard } = useFinancialContext();
