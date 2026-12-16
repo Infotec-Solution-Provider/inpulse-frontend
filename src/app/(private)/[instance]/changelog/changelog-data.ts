@@ -5,9 +5,18 @@ export interface ChangelogEntry {
   category: ChangelogCategory;
   title: string;
   description: string;
+  homologOnly?: boolean;
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "16/12/2026",
+    category: "novidade",
+    homologOnly: true,
+    title: "Metas de usuários e equipes",
+    description:
+      "Em Usuários → Metas, supervisores podem criar metas individuais ou coletivas, acompanhar o realizado e consultar o histórico. Quando a meta é visível, participantes acompanham o resultado em Minhas metas.",
+  },
   {
     date: "09/12/2026",
     category: "correcao",
