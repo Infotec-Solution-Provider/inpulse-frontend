@@ -1,0 +1,129 @@
+name: Homolog CI
+
+on:
+  pull_request:
+    branches: [develop]
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.14.0'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+      - name: Review release notes
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-novidades.mjs
+      - name: Test release-notes verifier
+        run: node --test tests/release/check-novidades.test.mjs
+      - run: corepack pnpm test:unit
+      - name: Build homologation frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_INSTANCES_URL: https://homolog.infotecrs.inf.br/_svc/instances
+          NEXT_PUBLIC_USERS_URL: https://homolog.infotecrs.inf.br/_svc/users
+          NEXT_PUBLIC_CUSTOMERS_URL: https://homolog.infotecrs.inf.br/_svc/customers
+          NEXT_PUBLIC_FILES_URL: https://homolog.infotecrs.inf.br/_svc/files
+          NEXT_PUBLIC_SOCKET_URL: https://test.infotecrs.inf.br
+          NEXT_PUBLIC_WHATSAPP_URL: https://homolog.infotecrs.inf.br/_svc/whatsapp
+          NEXT_PUBLIC_REPORTS_URL: https://homolog.infotecrs.inf.br/_svc/reports
+          NEXT_PUBLIC_REPORTS_API_URL: https://homolog.infotecrs.inf.br/_svc/reports
+          NEXT_PUBLIC_MARKETING_URL: https://homolog.infotecrs.inf.br/_svc/marketing
+          NEXT_PUBLIC_AI_URL: https://homolog.infotecrs.inf.br/_svc/ai
+          NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS: 'true'
+          NEXT_PUBLIC_MONTHLY_RULER_ENABLED_INSTANCES: suprimaxxi,infotec
+          NEXT_PUBLIC_USER_MONITOR_ENABLED: 'true'
+          NEXT_PUBLIC_USER_MONITOR_TENANTS: infotec
+          NEXT_PUBLIC_ACTIVE_USERS_BASE_PATH: ''
+          NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES: suprimaxxi
+          NEXT_PUBLIC_USER_GOALS_TENANTS: infotec,suprimaxxi
+          NEXT_PUBLIC_USER_GOALS_HOMOLOG: 'true'
+          API_PROXY_TARGETS: >-
+            instances=http://127.0.0.1:7100,
+            users=http://127.0.0.1:7101,
+            customers=http://127.0.0.1:7102,
+            files=http://127.0.0.1:7103,
+            socket=http://127.0.0.1:7104,
+            whatsapp=http://127.0.0.1:7105,
+            reports=http://127.0.0.1:7106,
+            marketing=http://127.0.0.1:7107,
+            ai=http://127.0.0.1:7108
+        run: corepack pnpm build --webpack
+      - name: Package tested release
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          artifact="$RUNNER_TEMP/homolog-release"
+          runtime="$RUNNER_TEMP/homolog-runtime"
+          mkdir -p "$artifact" "$runtime/lib"
+          cp package.json pnpm-lock.yaml pnpm-workspace.yaml "$runtime/"
+          cp -r lib/sdk-dist "$runtime/lib/"
+          corepack pnpm --dir "$runtime" install --prod --frozen-lockfile --config.package-import-method=copy
+          sdk_directory="$(realpath "$runtime/node_modules/@in.pulse-crm/sdk")"
+          [[ "$sdk_directory" == "$runtime/node_modules/"* ]]
+          # next start needs the locked compiler to load next.config.ts.
+          cp -rL node_modules/typescript "$runtime/node_modules/typescript"
+          test -s .next/BUILD_ID
+          cp next.config.ts frontend-routing.config.ts "$runtime/"
+          mv .next "$runtime/"
+          cp -r public "$runtime/"
+          tar --hard-dereference --exclude-vcs --exclude='.env' --exclude='.env.*' \
+            --exclude='.npmrc' --exclude='.next/cache' --exclude='.next/diagnostics' \
+            -czf "$artifact/release.tar.gz" -C "$runtime" \
+            package.json next.config.ts frontend-routing.config.ts .next public node_modules
+          read -r sha256 _ < <(sha256sum "$artifact/release.tar.gz")
+          node --input-type=module - "$sha256" <<'NODE'
+          import { writeFileSync } from 'node:fs';
+
+          const manifest = {
+            schema: 1,
+            environment: 'homolog',
+            repository: process.env.GITHUB_REPOSITORY,
+            repository_id: Number(process.env.GITHUB_REPOSITORY_ID),
+            sha: process.env.GITHUB_SHA,
+            run_id: Number(process.env.GITHUB_RUN_ID),
+            run_attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
+            sha256: process.argv[2],
+          };
+          writeFileSync(process.env.RUNNER_TEMP + '/homolog-release/manifest.json', JSON.stringify(manifest) + '\n');
+          NODE
+
+      - name: Start the packaged frontend
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          smoke="$RUNNER_TEMP/homolog-smoke"
+          mkdir -p "$smoke"
+          tar -xzf "$RUNNER_TEMP/homolog-release/release.tar.gz" -C "$smoke"
+          cd "$smoke"
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 7130 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+            --retry-max-time 30 --output /dev/null http://127.0.0.1:7130/infotec/login
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: homolog-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/homolog-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
