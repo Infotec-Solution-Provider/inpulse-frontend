@@ -10,6 +10,13 @@ export interface CrmGenerationInput {
   scheduledAt: string;
 }
 export interface CrmGenerationPreview extends CrmGenerationInput {
+  scheduleWindow?: {
+    enabled: true;
+    allowed: boolean;
+    reason: string | null;
+    nextAt: string | null;
+    offsets: number[];
+  };
   selectedCount?: number;
   withoutDialablePhoneCount?: number;
   alreadyLinkedInSelectionCount?: number;

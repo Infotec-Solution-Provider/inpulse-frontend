@@ -2,16 +2,26 @@
 
 import { Alert, Button, TextField } from "@mui/material";
 import { useEffect, useState } from "react";
+import { crmToday } from "./window";
 import { useAuthContext } from "@/app/auth-context";
 import customersService, { ScheduleAvailability } from "@/lib/services/customers.service";
 
 import { availabilityError } from "./availability";
 export { validateScheduleAvailability } from "./availability";
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-export default function SchedulePicker({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+export default function SchedulePicker({ value, onChange, checkLocalTime = false, disabled = false }: { value: string; onChange: (value: string) => void; checkLocalTime?: boolean; disabled?: boolean }) {
   const { token } = useAuthContext();
-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(),1));
-  const [day, setDay] = useState(() => value.slice(0,10) || localDate(new Date()));
+  const today = checkLocalTime ? crmToday() : localDate(new Date());
+  const [month, setMonth] = useState(() => new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1));
+  const [day, setDay] = useState(() => value.slice(0,10) || today);
+  // A suggested slot may fall on a different day or month.
+  useEffect(() => {
+    if (!value) return;
+    const selected = value.slice(0, 10);
+    setDay(selected);
+    setMonth(previous => localDate(previous).slice(0, 7) === selected.slice(0, 7)
+      ? previous : new Date(Number(selected.slice(0, 4)), Number(selected.slice(5, 7)) - 1, 1));
+  }, [value]);
   const [data, setData] = useState<ScheduleAvailability | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -45,7 +55,7 @@ export default function SchedulePicker({ value, onChange, disabled = false }: { 
           const weekday = new Date(month.getFullYear(), month.getMonth(), Number(d.slice(-2))).getDay();
           const weekend = weekday === 0 || weekday === 6;
           const full = data.dailyLimit > 0 && count >= data.dailyLimit;
-          return <button type="button" key={d} aria-pressed={day===d} disabled={disabled || d < localDate(new Date()) || !data.periods.length || (full && data.blockDailyLimit)} onClick={()=>chooseDay(d)} className={`rounded border p-1 text-sm disabled:opacity-40 ${weekend ? `bg-yellow-100 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-200 ${day===d ? "border-blue-500 ring-2 ring-blue-500" : full ? "border-amber-500" : "border-yellow-400"}` : day===d ? "border-blue-500 bg-blue-100 text-slate-900" : full ? "border-amber-500" : "border-slate-300"}`}>
+          return <button type="button" key={d} aria-pressed={day===d} disabled={disabled || d < today || (!checkLocalTime && (!data.periods.length || (full && data.blockDailyLimit)))} onClick={()=>chooseDay(d)} className={`rounded border p-1 text-sm disabled:opacity-40 ${weekend ? `bg-yellow-100 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-200 ${day===d ? "border-blue-500 ring-2 ring-blue-500" : full ? "border-amber-500" : "border-yellow-400"}` : day===d ? "border-blue-500 bg-blue-100 text-slate-900" : full ? "border-amber-500" : "border-slate-300"}`}>
             {Number(d.slice(-2))}<small className="block text-[10px]">{count}{data.dailyLimit>0 ? `/${data.dailyLimit}` : " ag."}</small>
           </button>;
         })}
@@ -55,10 +65,10 @@ export default function SchedulePicker({ value, onChange, disabled = false }: { 
         <div className="grid max-h-36 grid-cols-4 gap-1 overflow-y-auto">
           {times.filter(t=>data.periods.some(p=>t>=p.start && t<p.end)).map(t=>{
             const at=day+"T"+t, busy=occupied.includes(at);
-            return <button key={t} type="button" disabled={disabled || !!availabilityError(data,at)} aria-pressed={value===at} onClick={()=>onChange(at)} className={`rounded border p-1 text-xs disabled:opacity-40 ${value===at ? "bg-blue-600 text-white" : busy ? "border-amber-500 bg-amber-100 text-slate-900" : "border-emerald-500"}`}>{t}{busy ? " ocupado" : " livre"}</button>;
+            return <button key={t} type="button" disabled={disabled || !!availabilityError(data,at,checkLocalTime)} aria-pressed={value===at} onClick={()=>onChange(at)} className={`rounded border p-1 text-xs disabled:opacity-40 ${value===at ? "bg-blue-600 text-white" : busy ? "border-amber-500 bg-amber-100 text-slate-900" : "border-emerald-500"}`}>{t}{busy ? " ocupado" : " livre"}</button>;
           })}
         </div>
-        <TextField type="time" label="Horário exato" value={value.startsWith(day)?value.slice(11):""} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={e=> { const next=day+"T"+e.target.value; if (!availabilityError(data,next)) onChange(next); else onChange(""); }} />
+        <TextField type="time" label="Horário exato" value={value.startsWith(day)?value.slice(11):""} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={e=> { const next=day+"T"+e.target.value; onChange(e.target.value && (checkLocalTime || !availabilityError(data,next)) ? next : ""); }} />
         {value && <p role="status" className="text-sm">Selecionado: {value.replace("T"," às ")}</p>}
       </>}
     </>}

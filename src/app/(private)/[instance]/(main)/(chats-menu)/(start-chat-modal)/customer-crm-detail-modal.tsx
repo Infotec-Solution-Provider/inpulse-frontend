@@ -1,5 +1,7 @@
 "use client";
 
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
 import CustomerFinancialSummary from "@/lib/components/customer-financial-summary";
 import { crmPhonePayload, crmPhoneSlots } from "@/lib/crm-phone-form";
 import { crmErrorDetails } from "@/lib/crm-customer-form";
@@ -113,36 +115,6 @@ const CAMPAIGN_TYPE_LABELS: Record<string, string> = {
   ATIVOS: "Ativos",
 };
 
-const BRAZIL_STATES = [
-  { code: "AC", name: "Acre" },
-  { code: "AL", name: "Alagoas" },
-  { code: "AP", name: "Amapa" },
-  { code: "AM", name: "Amazonas" },
-  { code: "BA", name: "Bahia" },
-  { code: "CE", name: "Ceara" },
-  { code: "DF", name: "Distrito Federal" },
-  { code: "ES", name: "Espirito Santo" },
-  { code: "GO", name: "Goias" },
-  { code: "MA", name: "Maranhao" },
-  { code: "MT", name: "Mato Grosso" },
-  { code: "MS", name: "Mato Grosso do Sul" },
-  { code: "MG", name: "Minas Gerais" },
-  { code: "PA", name: "Para" },
-  { code: "PB", name: "Paraiba" },
-  { code: "PR", name: "Parana" },
-  { code: "PE", name: "Pernambuco" },
-  { code: "PI", name: "Piaui" },
-  { code: "RJ", name: "Rio de Janeiro" },
-  { code: "RN", name: "Rio Grande do Norte" },
-  { code: "RS", name: "Rio Grande do Sul" },
-  { code: "RO", name: "Rondonia" },
-  { code: "RR", name: "Roraima" },
-  { code: "SC", name: "Santa Catarina" },
-  { code: "SP", name: "Sao Paulo" },
-  { code: "SE", name: "Sergipe" },
-  { code: "TO", name: "Tocantins" },
-];
-
 function parseCampaignName(name?: string | null): { base: string; type: string } {
   if (!name) {
     return { base: "", type: "" };
@@ -207,8 +179,6 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const [purchaseItemsFilter, setPurchaseItemsFilter] = useState<"all" | "with-items" | "without-items">("all");
   const [purchasePage, setPurchasePage] = useState(1);
   const [purchasePerPage, setPurchasePerPage] = useState(10);
-  const [stateCities, setStateCities] = useState<string[]>([]);
-  const [loadingCities, setLoadingCities] = useState(false);
 
   const loadDetail = async () => {
     if (!token) return;
@@ -283,52 +253,6 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   useEffect(() => {
     loadDetail();
   }, [customerId, token, instance]);
-
-  useEffect(() => {
-    const stateCode = String(addressDraft.ESTADO ?? "").trim().toUpperCase();
-
-    if (!stateCode || stateCode.length !== 2) {
-      setStateCities([]);
-      return;
-    }
-
-    let cancelled = false;
-
-    const loadCities = async () => {
-      setLoadingCities(true);
-
-      try {
-        const instancesApiUrl = process.env["NEXT_PUBLIC_INSTANCES_URL"] || "http://localhost:8000";
-        const response = await fetch(
-          `${instancesApiUrl}/api/instances/geo/states/${stateCode}/cities`
-        );
-
-        if (!response.ok) {
-          throw new Error(`Unable to fetch cities for state ${stateCode}`);
-        }
-
-        const payload = (await response.json()) as { data: string[] };
-        if (!cancelled) {
-          setStateCities(payload.data.sort((a, b) => a.localeCompare(b)));
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setStateCities([]);
-        }
-        console.error(error);
-      } finally {
-        if (!cancelled) {
-          setLoadingCities(false);
-        }
-      }
-    };
-
-    loadCities();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [addressDraft.ESTADO]);
 
   const isSystemCustomer = isSystemDefaultCustomer(customerId);
   const canEditModal = canEdit && !isSystemCustomer;
@@ -523,7 +447,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const canEditOrigin = canEditModal;
 
   const savePatch = async (payload: Partial<Customer>, successMessage: string) => {
-    if (!token) return;
+    if (!token || saving || detail?.customer.CODIGO !== customerId) return;
     if (isSystemCustomer) {
       toast.info("O cliente padrão do sistema não pode ser editado.");
       return;
@@ -535,8 +459,17 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     if (Object.keys(phoneCheck.errors).length) { toast.error(Object.values(phoneCheck.errors)[0]); return; }
     setSaving(true);
     try {
+      const changes = { ...payload };
+      if ("CIDADE" in phoneChanges || "ESTADO" in phoneChanges) {
+        const issue = await validateCustomerLocality(payload.ESTADO, payload.CIDADE);
+        if (segmentContext.current.instance !== instance || segmentContext.current.customerId !== customerId || segmentContext.current.token !== token) return;
+        if (issue) { toast.error(issue); return; }
+      } else {
+        delete changes.CIDADE;
+        delete changes.ESTADO;
+      }
       customersService.setAuth(token);
-      await customersService.updateCustomer(customerId, { ...payload, ...(payload.ATIVO === "NAO" && detail?.customer.ATIVO !== "NAO" ? { deactivationReason } : {}) });
+      await customersService.updateCustomer(customerId, { ...changes, ...(payload.ATIVO === "NAO" && detail?.customer.ATIVO !== "NAO" ? { deactivationReason } : {}) });
       toast.success(successMessage);
       await loadDetail();
     } catch (error) {
@@ -1182,28 +1115,17 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, END_RUA: e.target.value }))}
           slotProps={{ input: { readOnly: !canEditAddress } }}
         />
-        <Autocomplete
-          options={stateCities}
-          freeSolo
-          loading={loadingCities}
-          value={addressDraft.CIDADE ?? ""}
-          onInputChange={(_, value) => {
-            setAddressDraft((prev) => ({ ...prev, CIDADE: value }));
-          }}
-          onChange={(_, value) => {
-            setAddressDraft((prev) => ({ ...prev, CIDADE: value ?? "" }));
-          }}
-          disabled={!canEditAddress}
-          renderInput={(params) => (
-            <TextField
-              {...params}
-              label="Cidade"
-              InputProps={{
-                ...params.InputProps,
-                readOnly: !canEditAddress,
-              }}
-            />
-          )}
+        <CustomerAddressLocality
+          state={addressDraft.ESTADO ?? ""}
+          city={addressDraft.CIDADE ?? ""}
+          cityMaxLength={60}
+          readOnly={!canEditAddress}
+          disabled={saving}
+          onChange={({ state, city }) => setAddressDraft((prev) => ({
+            ...prev,
+            ...(state !== (prev.ESTADO ?? "") ? { ESTADO: state || null } : {}),
+            ...(city !== (prev.CIDADE ?? "") ? { CIDADE: city || null } : {}),
+          }))}
         />
         <TextField
           label="Bairro"
@@ -1211,19 +1133,6 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, BAIRRO: e.target.value }))}
           slotProps={{ input: { readOnly: !canEditAddress } }}
         />
-        <TextField
-          select
-          label="Estado"
-          value={addressDraft.ESTADO ?? ""}
-          onChange={(e) => setAddressDraft((prev) => ({ ...prev, ESTADO: e.target.value }))}
-          disabled={!canEditAddress}
-        >
-          {BRAZIL_STATES.map((state) => (
-            <MenuItem key={state.code} value={state.code}>
-              {state.name}
-            </MenuItem>
-          ))}
-        </TextField>
         <TextField
           label="CEP"
           value={addressDraft.CEP ?? ""}

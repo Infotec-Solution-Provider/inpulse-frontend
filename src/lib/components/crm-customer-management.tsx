@@ -3,6 +3,8 @@ import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmPage, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useAuthContext } from "@/app/auth-context";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
 import CustomerCrmClient from "@/lib/sdk-local/customer-crm.client";
 import type {
   CustomerCrmBrandLink,
@@ -340,6 +342,8 @@ function CrmFields({
         const selected = groups.some((group) => group.id === activeGroup) ? activeGroup : groups[0]?.id;
         const groupContent = (group: (typeof CRM_FIELD_GROUPS)[number]) => {
           const groupFields = fields.filter((field) => field.group === group.id);
+          const state = groupFields.find((field) => field.name === "ESTADO");
+          const city = groupFields.find((field) => field.name === "CIDADE");
           if (group.id === "phones") {
             const order: readonly string[] = crmPhoneSlots.flat();
             const position = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
@@ -365,7 +369,26 @@ function CrmFields({
                 </Stack>
               )}
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" }, gap: 2 }}>
-                {groupFields.map(render)}
+                {(state || city) && (
+                  <CustomerAddressLocality
+                    state={String(draft.ESTADO ?? "")}
+                    city={String(draft.CIDADE ?? "")}
+                    showState={Boolean(state)}
+                    showCity={Boolean(city)}
+                    stateRequired={state?.required}
+                    cityRequired={city?.required}
+                    cityMaxLength={city?.maxLength}
+                    stateError={errors.ESTADO}
+                    cityError={errors.CIDADE}
+                    disabled={disabled}
+                    onChange={(next) => setDraft({
+                      ...draft,
+                      ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
+                      ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
+                    })}
+                  />
+                )}
+                {groupFields.filter((field) => field !== state && field !== city).map(render)}
               </Box>
               {groupExtra?.group === group.id && groupExtra.content}
             </Stack>
@@ -468,7 +491,8 @@ export function CustomerCrmEditor({
   const fields = snapshot?.fields ?? options?.customer.fields ?? [],
     parsed = crmFormPayload(fields, draft, snapshot?.record),
     dirty = Boolean(options && parsed.hasChanges && Object.keys(draft).length);
-  const blocked = loading || saving || Boolean(gate) || reconcile || snapshot?.writable === false;
+  const [validatingLocality, setValidatingLocality] = useState(false);
+  const blocked = loading || saving || validatingLocality || Boolean(gate) || reconcile || snapshot?.writable === false;
   const load = async (confer = false) => {
     const sequence = ++request.current,
       context = contextKey;
@@ -568,8 +592,21 @@ export function CustomerCrmEditor({
     }
   };
   const save = async () => {
+    if (blocked) return;
     setErrors(parsed.errors);
     if (!parsed.valid || !parsed.hasChanges) return;
+    if (customerId === undefined || "ESTADO" in parsed.values || "CIDADE" in parsed.values) {
+      const context = contextKey;
+      setValidatingLocality(true);
+      const localityError = await validateCustomerLocality(String(draft.ESTADO ?? ""), String(draft.CIDADE ?? ""));
+      if (alive.current) setValidatingLocality(false);
+      if (!active(context)) return;
+      if (localityError) {
+        setErrors(previous => ({ ...previous, CIDADE: localityError }));
+        setMessage(localityError);
+        return;
+      }
+    }
     if (draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && !snapshot?.hasDeactivationHistory && !deactivationReason.trim()) {
       setErrors({ ...parsed.errors, ATIVO: "Informe o motivo da inativação." });
       setMessage("Informe o motivo da inativação.");
@@ -759,7 +796,7 @@ export function CustomerCrmEditor({
                   draft={draft}
                   setDraft={setDraft}
                   errors={errors}
-                  disabled={saving || snapshot?.writable === false}
+                  disabled={saving || validatingLocality || snapshot?.writable === false}
                   original={snapshot?.record}
                   groupTabs
                   groupExtra={{

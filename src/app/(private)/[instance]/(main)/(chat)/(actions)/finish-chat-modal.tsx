@@ -1,4 +1,8 @@
 "use client";
+import { toast } from "react-toastify";
+import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
+import { crmScheduleInstant } from "@/lib/components/schedule-picker/window";
+import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 import SchedulePicker, { validateScheduleAvailability } from "@/lib/components/schedule-picker";
 import CloseIcon from "@mui/icons-material/Close";
 import { Alert, Button, IconButton, MenuItem, TextField } from "@mui/material";
@@ -11,6 +15,7 @@ interface Result {
   id: number;
   name: string;
   COD_ACAO?: number;
+  FIDELIZARCOTACAO?: string | null;
 }
 
 interface FinishChatModalProps {
@@ -31,12 +36,24 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
   const [loadAttempt, setLoadAttempt] = useState(0);
   const submitting = useRef(false);
 
+  const selected = results.find(r => r.id === resultId);
+  const scheduleWindow = useScheduleWindow({
+    value: selected?.COD_ACAO === 2 && selected.FIDELIZARCOTACAO !== "NAO" &&
+      selected.FIDELIZARCOTACAO !== null ? scheduleDate : "",
+    operatorId: currentChat?.chatType === "wpp" ? currentChat.userId ?? undefined : undefined,
+    onChange: setScheduleDate,
+    customerId: currentChat?.chatType === "wpp" && (!chatId || chatId === currentChat.id)
+      ? currentChat.customer?.CODIGO ?? currentChat.contact?.customerId : null,
+    disabled: isSubmitting,
+  });
+
   const handleFinishChat = async () => {
     const targetId = chatId ?? currentChat?.id;
     if (targetId && resultId && !submitting.current && scope.isActive()) {
       const selectedResult = results.find((r) => r.id === resultId);
       const needsScheduleDate = selectedResult?.COD_ACAO === 2;
 
+      if (needsScheduleDate && scheduleWindow.blocked) return;
       if (needsScheduleDate && !scheduleDate) {
         setError("Selecione uma data de agendamento.");
         return;
@@ -46,14 +63,25 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
       setError(null);
       let finalizationStarted = false;
       try {
-        if (needsScheduleDate) await validateScheduleAvailability(scheduleDate);
+        if (needsScheduleDate) await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled, scheduleWindow.otherOperator);
         if (!scope.isActive()) return;
         finalizationStarted = true;
-        await finishChat(targetId, resultId, needsScheduleDate ? new Date(scheduleDate) : null);
+        const instant = needsScheduleDate
+          ? (scheduleWindow.enabled ? crmScheduleInstant(scheduleDate) : new Date(scheduleDate))
+          : null;
+        await finishChat(targetId, resultId, instant);
         if (!scope.isActive()) return;
         closeModal();
         onSuccess?.();
       } catch (error) {
+        if (!scope.isActive()) return;
+        if (getCustomerSegmentsError(error).code === "CHAT_FINISHED_SCHEDULE_UNCONFIRMED") {
+          toast.warning("A conversa foi finalizada. Confira o agendamento na Monitoria.");
+          closeModal();
+          onSuccess?.();
+          return;
+        }
+        if (scheduleWindow.enabled) scheduleWindow.refresh();
         if (scope.isActive())
           setError(
             !finalizationStarted ? (error instanceof Error ? error.message : "Não foi possível consultar a disponibilidade.") : "Não foi possível confirmar a finalização. Confira o estado da conversa antes de tentar novamente.",
@@ -148,8 +176,9 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
 
         {/* Mostrar input de data se COD_ACAO = 2 */}
         {resultId && results.find((r) => r.id === resultId)?.COD_ACAO === 2 && (
-          <SchedulePicker value={scheduleDate} onChange={setScheduleDate} disabled={isSubmitting} />
+          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime} value={scheduleDate} onChange={setScheduleDate} disabled={isSubmitting} />
         )}
+        {scheduleWindow.panel}
 
         <div className="flex items-center justify-end gap-2">
           <Button
@@ -173,7 +202,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
                 !resultId ||
                 (resultId &&
                   results.find((r) => r.id === resultId)?.COD_ACAO === 2 &&
-                  !scheduleDate),
+                  (!scheduleDate || scheduleWindow.blocked)),
             )}
           >
             {isSubmitting ? "Finalizando..." : "Finalizar"}

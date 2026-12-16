@@ -8,7 +8,7 @@ import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { useContext, useEffect, useMemo, useState } from "react";
-import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
+import { CHANGELOG_ENTRIES, ChangelogCategory, isPublished } from "./changelog-data";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
   todos: "Todos",
@@ -39,10 +39,12 @@ export default function ChangelogPage() {
   }, []);
   const entries = useMemo(
     () => CHANGELOG_ENTRIES.filter((entry) => {
+      if (entry.feature === "schedule-window" && !process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES
+        ?.split(",").some(name => name.trim() === instance)) return false;
       const forUserGoals = entry.feature === "user-goals";
       if (forUserGoals && !userGoalsEnabled(instance)) return false;
       const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
-      return (!entry.homologOnly || inHomolog) &&
+      return isPublished(entry, inHomolog) &&
         (selectedCategory === "todos" || entry.category === selectedCategory);
     }),
     [selectedCategory, isHomolog, instance],
@@ -104,6 +106,7 @@ export default function ChangelogPage() {
                     {CATEGORY_LABELS[entry.category]}{entry.homologOnly && " · Em homologação"}
                   </span>
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{entry.title}</h2>
+                  {entry.requiresActivation && <p className="text-sm">Disponível para empresas com o recurso ativado.</p>}
                   <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{entry.description}</p>
                 </div>
               </div>

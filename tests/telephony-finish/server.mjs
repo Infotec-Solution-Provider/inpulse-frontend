@@ -9,7 +9,7 @@ const doubles = "/tests/telephony-finish/doubles.tsx";
 const stubs = {
   "auth-context": `export {AuthContext,useAuthContext} from '${doubles}'`,
   "app-context": `export {AppContext,useAppContext} from '${doubles}'`,
-  "whatsapp-context": `export {useWhatsappContext} from '${doubles}'`,
+  "whatsapp-context": `export {useWhatsappContext,WhatsappContext} from '${doubles}'`,
   "customers.service": `export {customersService as default} from '${doubles}'`,
 };
 const server = await createServer({
@@ -17,6 +17,7 @@ const server = await createServer({
   root,
   cacheDir: "node_modules/.vite-telephony-finish",
   define: {
+    "process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES": JSON.stringify("fixture"),
     "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4186"),
     "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
   },

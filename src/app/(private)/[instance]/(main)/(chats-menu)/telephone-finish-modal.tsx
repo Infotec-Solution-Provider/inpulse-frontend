@@ -1,4 +1,5 @@
 "use client";
+import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 import TelephoneSurveyFields from "@/lib/components/telephone-survey-fields";
 import { completeSurvey, surveyPayload, type SurveyQuestion } from "@/lib/satisfaction";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
@@ -265,10 +266,19 @@ export default function TelephoneFinishModal({
     /^(?:0|[1-9]\d{0,9})(?:[.,]\d{1,2})?$/.test(proposalValue) &&
     Number(proposalValue.replace(",", ".")) > 0;
 
+  const scheduleWindow = useScheduleWindow({
+    value: requiresScheduleDate ? scheduleDate : "",
+    onChange: setScheduleDate,
+    customerId: appointment.customerId,
+    scheduleId: appointment.id,
+    operatorId: selectedResult?.COD_ACAO === 8 ? Number(delegateOperatorId) : undefined,
+    disabled: saving || blocked,
+  });
+
   const handleConfirm = async () => {
     if (!surveyReady || !selectedResult || blocked || submitting.current || !scope.isActive())
       return;
-    if (requiresScheduleDate && !scheduleDate) return;
+    if (requiresScheduleDate && (!scheduleDate || scheduleWindow.blocked)) return;
     if (
       advanced &&
       (!finishApi ||
@@ -295,8 +305,8 @@ export default function TelephoneFinishModal({
     operation.current ??= { id: crypto.randomUUID(), finishedAt: new Date().toISOString() };
 
     try {
-      if (requiresScheduleDate) {
-        try { await validateScheduleAvailability(scheduleDate); }
+      if (requiresScheduleDate && !(scheduleWindow.enabled && selectedResult.COD_ACAO === 8)) {
+        try { await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled); }
         catch (failure) { setError(failure instanceof Error ? failure.message : "N�o foi poss�vel consultar a agenda."); return; }
         if (!scope.isActive()) return;
       }
@@ -362,6 +372,12 @@ export default function TelephoneFinishModal({
     } catch (failure) {
       if (!scope.isActive()) return;
       const detail = getCustomerSegmentsError(failure);
+      if (detail.status === 409 && detail.code === "SCHEDULE_WINDOW_BLOCKED" && detail.outcome !== "UNKNOWN") {
+        operation.current = null;
+        scheduleWindow.refresh();
+        setError("O horário ficou indisponível. Confira a agenda antes de confirmar novamente.");
+        return;
+      }
       if (
         !detail.status ||
         detail.status === 401 ||
@@ -632,8 +648,9 @@ export default function TelephoneFinishModal({
           </>
         )}
         {requiresScheduleDate && (
-          <SchedulePicker value={scheduleDate} onChange={setScheduleDate} disabled={saving || blocked} />
+          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime} value={scheduleDate} onChange={setScheduleDate} disabled={saving || blocked} />
         )}
+        {scheduleWindow.panel}
 
         {requiresProposal && (
           <TextField
@@ -717,7 +734,7 @@ export default function TelephoneFinishModal({
                   (selectedResult?.COD_ACAO === 6 && !confirmInactivation) ||
                   (requiresSale &&
                     (!saleDescription.trim() || !paymentMethod.trim() || !saleValue)))) ||
-              (requiresScheduleDate && !scheduleDate)
+              (requiresScheduleDate && (!scheduleDate || scheduleWindow.blocked))
             }
           >
             {saving ? "Finalizando..." : "Finalizar"}
