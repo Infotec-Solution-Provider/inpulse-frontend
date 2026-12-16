@@ -41,6 +41,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Ao agendar uma ligação, confira o horário do CRM e o do cliente. Se o horário estiver indisponível, você pode escolher e confirmar a próxima opção compatível com turnos, agenda e feriados. Em Campanhas, a prévia considera os fusos do lote. Administradores podem revisar os fusos em Estados CRM.",
   },
   {
+    date: null,
+    homologOnly: true,
+    category: "melhoria",
+    title: "Pausa de ligações nas campanhas",
+    description:
+      "Em Campanhas → Gerenciar → Operação, administradores podem pausar e retomar a campanha e a fila de ligações sem operador separadamente. A pausa preserva os agendamentos e permite concluir as ligações em atendimento.",
+  },
+  {
     date: "16/12/2026",
     category: "novidade",
     homologOnly: true,
