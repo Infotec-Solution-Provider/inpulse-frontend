@@ -8,10 +8,20 @@ export interface ChangelogEntry {
   description: string;
   homologOnly?: boolean;
   requiresActivation?: boolean;
-  feature?: "user-goals" | "schedule-window";
+  feature?: "user-goals" | "schedule-window" | "schedule-batch";
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: null,
+    category: "novidade",
+    title: "Agendamento em lote na Monitoria de Telefonia",
+    description:
+      "Em Monitoria → Telefonia → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
+    homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-batch",
+  },
   {
     date: null,
     homologOnly: true,
