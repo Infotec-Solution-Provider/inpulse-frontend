@@ -7,7 +7,7 @@ import BuildIcon from "@mui/icons-material/Build";
 import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
@@ -33,11 +33,19 @@ export default function ChangelogPage() {
   const { user, instance } = useContext(AuthContext);
   const [selectedCategory, setSelectedCategory] = useState<ChangelogCategory | "todos">("todos");
 
+  const [isHomolog, setIsHomolog] = useState(false);
+  useEffect(() => {
+    setIsHomolog(window.location.hostname === "homolog.infotecrs.inf.br");
+  }, []);
   const entries = useMemo(
-    () => CHANGELOG_ENTRIES.filter((entry) =>
-      (!entry.homologOnly || (process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" && userGoalsEnabled(instance))) &&
-      (selectedCategory === "todos" || entry.category === selectedCategory)),
-    [selectedCategory, instance],
+    () => CHANGELOG_ENTRIES.filter((entry) => {
+      const forUserGoals = entry.feature === "user-goals";
+      if (forUserGoals && !userGoalsEnabled(instance)) return false;
+      const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
+      return (!entry.homologOnly || inHomolog) &&
+        (selectedCategory === "todos" || entry.category === selectedCategory);
+    }),
+    [selectedCategory, isHomolog, instance],
   );
 
   if (!user) {
@@ -93,7 +101,7 @@ export default function ChangelogPage() {
                 <div className="min-w-0 flex-1">
                   <span className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${CATEGORY_STYLES[entry.category]}`}>
                     <CategoryIcon category={entry.category} />
-                    {CATEGORY_LABELS[entry.category]}
+                    {CATEGORY_LABELS[entry.category]}{entry.homologOnly && " · Em homologação"}
                   </span>
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{entry.title}</h2>
                   <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{entry.description}</p>
