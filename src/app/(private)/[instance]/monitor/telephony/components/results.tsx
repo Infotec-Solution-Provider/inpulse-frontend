@@ -18,7 +18,7 @@ interface TelephonyResultsProps {
   onEditSchedule: (scheduleId: number) => void;
   onCreateSchedule: (customer: TelephonyMonitorItem["customer"]) => void;
   onCorrectResult: (scheduleId: number) => void;
-  selection?: { ids: ReadonlySet<number>; toggle: (id: number) => void; disabled: boolean };
+  selection?: { maxItems?: number; itemId?: (item: TelephonyMonitorItem) => number | undefined; ids: ReadonlySet<number>; toggle: (id: number) => void; disabled: boolean };
   recordingHistoryIds?: ReadonlyMap<number, unknown>;
   onListen: (historyId: number) => void;
 }
@@ -160,13 +160,20 @@ export default function TelephonyResults({
   onListen,
   selection,
 }: TelephonyResultsProps) {
-  const select = (item: TelephonyMonitorItem) => selection && (
-    <Checkbox size="small"
-      checked={selection.ids.has(item.customer.id)}
-      disabled={selection.disabled || (selection.ids.size >= 50 && !selection.ids.has(item.customer.id))}
-      onChange={() => selection.toggle(item.customer.id)}
-      slotProps={{ input: { "aria-label": `Selecionar cliente ${item.customer.name || item.customer.id}` } }} />
-  );
+  const select = (item: TelephonyMonitorItem) => {
+    if (!selection) return null;
+    const id = selection.itemId ? selection.itemId(item) : item.customer.id;
+    if (id === undefined) return null;
+    const customer = item.customer.name || item.customer.id;
+    const label = selection.itemId ? `Selecionar ligação ${id} de ${customer}` : `Selecionar cliente ${customer}`;
+    return (
+      <Checkbox size="small"
+        checked={selection.ids.has(id)}
+        disabled={selection.disabled || (selection.maxItems !== undefined && selection.ids.size >= selection.maxItems && !selection.ids.has(id))}
+        onChange={() => selection.toggle(id)}
+        slotProps={{ input: { "aria-label": label } }} />
+    );
+  };
   const eventLabel =
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
   const actions = (item: TelephonyMonitorItem) => {

@@ -2,7 +2,7 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 
 export interface ChangelogEntry {
   date: string | null;
-  feature?: "user-goals" | "schedule-window" | "schedule-batch";
+  feature?: "user-goals" | "schedule-window" | "schedule-batch" | "schedule-temporary";
   dateKind?: "implementation";
   homologOnly?: boolean;
   instances?: readonly string[];
@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 // Registre entregas do produto sem nomes de empresas ou ocorrências específicas.
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: null,
+    category: "novidade",
+    title: "Reagendamento temporário de ligações",
+    description:
+      "Em Monitoria → Telefonia → Agendamentos, administradores podem reagendar ligações com validade. Após o prazo, ligações ainda pendentes e intactas voltam ao horário, à prioridade, à ordem e ao operador originais.",
+    homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-temporary",
+  },
   {
     date: "2026-12-16",
     category: "melhoria",

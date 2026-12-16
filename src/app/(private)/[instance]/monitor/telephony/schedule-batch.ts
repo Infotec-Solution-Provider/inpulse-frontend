@@ -1,11 +1,21 @@
 import axios from "axios";
 
 export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
-export type BatchSelection = { customerIds: number[]; scheduledAt: string; destination: BatchDestination };
+export type TemporaryValidity = { expiresOn: string; priority: "normal" | "supervisor" };
+export type BatchSelection = { scheduledAt: string; destination: BatchDestination } & (
+  { customerIds: number[] } | { scheduleIds: number[]; temporary: TemporaryValidity } |
+  { scheduleIds: number[]; resolveReview: true }
+);
+export type TemporaryReviews = {
+  items: { scheduleId: number; customerName: string; reason: string }[];
+  next: number | null;
+};
 export type BatchConfirmation = BatchSelection & { operationId: string; version: string };
-export type BatchOptions = { enabled: boolean; publicAvailable: boolean };
+export type BatchOptions = { enabled: boolean; publicAvailable: boolean; temporaryEnabled?: boolean; temporaryReview?: boolean };
 export type BatchItem = {
-  customerId: number;
+  customerId: number | null;
+  scheduleId?: number;
+  original?: { operator: string; scheduledAt: string | null; agenda: number | null; order: number | null } | null;
   name: string;
   campaign: string | null;
   destination: string | null;
@@ -15,10 +25,14 @@ export type BatchItem = {
 export type BatchPreview = { items: BatchItem[]; operationId: string; version: string | null };
 export type BatchReceipt =
   | { status: "not_confirmed"; operationId: string }
-  | { status: "applied"; operationId: string; items: { customerId: number; scheduleId: number }[] };
+  | { status: "applied"; operationId: string; items: { customerId: number; scheduleId: number }[];
+      validity?: { scheduleId: number; status: string; reason: string | null; expiresOn: string }[] };
 
 const reasons: Record<string, string> = {
   FORBIDDEN: "Cliente indisponível para este acesso.",
+  SCHEDULE_INVALID_ORIGINAL: "A data original precisa ser corrigida antes do reagendamento temporário.",
+  SCHEDULE_BUSY: "A ligação foi concluída, reservada ou está em atendimento.",
+  SCHEDULE_VALIDITY: "A ligação já tem validade ou mudou de situação.",
   INACTIVE: "Cliente inativo.",
   PENDING: "Já existe uma ligação pendente ou reservada.",
   CAMPAIGN: "Cliente sem campanha disponível.",
@@ -48,7 +62,7 @@ export function batchErrorCode(error: unknown): string | undefined {
 }
 
 export function formatBatchDate(value: string) {
-  const [date, time] = value.split("T");
+  const [date, time] = value.replace(" ", "T").split("T");
   return `${date?.split("-").reverse().join("/")} às ${time?.slice(0, 5)}`;
 }
 
@@ -58,7 +72,8 @@ export function storedBatch(key: string): BatchConfirmation | null {
     if (!text) return null;
     const value = JSON.parse(text) as BatchConfirmation;
     return typeof value.operationId === "string" && typeof value.version === "string" &&
-      typeof value.scheduledAt === "string" && Array.isArray(value.customerIds) && value.destination ? value : null;
+      typeof value.scheduledAt === "string" && value.destination &&
+      ("customerIds" in value ? Array.isArray(value.customerIds) : Array.isArray(value.scheduleIds)) ? value : null;
   } catch {
     return null;
   }

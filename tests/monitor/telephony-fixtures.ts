@@ -82,6 +82,7 @@ export async function setupTelephony(
     options?: (route: Route, query: OptionsQuery) => Promise<boolean>;
     schedules?: (route: Route) => Promise<boolean>;
     batchEnabled?: (instance: string) => boolean;
+    temporaryEnabled?: boolean;
     queueConsultations?: (route: Route) => Promise<void>;
   } = {},
   search = "",
@@ -113,9 +114,10 @@ export async function setupTelephony(
       return;
     }
     if (route.request().url().includes("/schedules/")) {
-      if (route.request().method() === "GET" && route.request().url().endsWith("/schedules/batch/options")) {
+      if (route.request().method() === "GET" && new URL(route.request().url()).pathname.endsWith("/schedules/batch/options")) {
         const instance = route.request().headers()["x-crm-instance"];
-        await route.fulfill({ json: { data: { enabled: handlers.batchEnabled?.(instance) ?? false, publicAvailable: false } } });
+        await route.fulfill({ json: { data: { enabled: handlers.batchEnabled?.(instance) ?? false, publicAvailable: handlers.temporaryEnabled ?? false,
+          temporaryEnabled: handlers.temporaryEnabled, temporaryReview: handlers.temporaryEnabled } } });
         return;
       }
       if (handlers.schedules && (await handlers.schedules(route))) return;
