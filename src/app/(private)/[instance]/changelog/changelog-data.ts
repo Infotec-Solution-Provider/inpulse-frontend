@@ -16,7 +16,7 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
-    date: null,
+    date: "2026-12-16",
     homologOnly: true,
     category: "melhoria",
     title: "Ações em Meus Agendamentos",
@@ -24,7 +24,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Atendimento → Consultar agendamentos, operadores podem ligar pelo discador, abrir o WhatsApp, reagendar o retorno e consultar a ficha do cliente. As ações dependem dos canais habilitados, do vínculo do registro e das permissões do perfil.",
   },
   {
-    date: null,
+    date: "2026-12-16",
     category: "novidade",
     title: "Reagendamento temporário de ligações",
     description:
