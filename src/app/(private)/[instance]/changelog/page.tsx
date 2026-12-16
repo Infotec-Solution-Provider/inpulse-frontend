@@ -6,7 +6,7 @@ import BugReportIcon from "@mui/icons-material/BugReport";
 import BuildIcon from "@mui/icons-material/Build";
 import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
@@ -31,10 +31,18 @@ function CategoryIcon({ category }: { category: ChangelogCategory }) {
 export default function ChangelogPage() {
   const { user } = useContext(AuthContext);
   const [selectedCategory, setSelectedCategory] = useState<ChangelogCategory | "todos">("todos");
+  const [isHomolog, setIsHomolog] = useState(false);
+
+  useEffect(() => {
+    setIsHomolog(window.location.hostname === "homolog.infotecrs.inf.br");
+  }, []);
 
   const entries = useMemo(
-    () => CHANGELOG_ENTRIES.filter((entry) => selectedCategory === "todos" || entry.category === selectedCategory),
-    [selectedCategory],
+    () => CHANGELOG_ENTRIES.filter((entry) =>
+      (!entry.homologOnly || isHomolog) &&
+      (selectedCategory === "todos" || entry.category === selectedCategory),
+    ),
+    [isHomolog, selectedCategory],
   );
 
   if (!user) {
@@ -86,12 +94,19 @@ export default function ChangelogPage() {
           {entries.map((entry) => (
             <article key={`${entry.date}-${entry.title}`} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-                <time className="shrink-0 text-sm font-medium text-slate-500 dark:text-slate-400">{entry.date}</time>
+                <time className="shrink-0 text-sm font-medium text-slate-500 dark:text-slate-400">
+                  {entry.dateKind === "implementation" && "Integrado em "}{entry.date}
+                </time>
                 <div className="min-w-0 flex-1">
                   <span className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${CATEGORY_STYLES[entry.category]}`}>
                     <CategoryIcon category={entry.category} />
                     {CATEGORY_LABELS[entry.category]}
                   </span>
+                  {entry.homologOnly && (
+                    <span className="ml-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Em homologação
+                    </span>
+                  )}
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{entry.title}</h2>
                   <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{entry.description}</p>
                 </div>

@@ -34,6 +34,7 @@ const schemas: Record<string, any[]> = {
     field("MAX_RESPOSTA", "number", 0),
     field("PRIORIDADE", "number", 0, true, { readOnly: true }),
     field("PAUSADA", "enum", null, true, { values: ["SIM", "NAO"] }),
+    field("PAUSAR_AG_PUBLICA", "enum", null, true, { values: ["SIM", "NAO"] }),
     field("SQL_CAMPANHA", "text", null, true, { readOnly: true }),
     field("GERADO_LISTA", "enum", null, true, { readOnly: true, values: ["SIM", "NAO"] }),
   ],
@@ -64,6 +65,7 @@ const makeCampaign = (name: string) => ({
   MAX_RESPOSTA: 0,
   PRIORIDADE: 1,
   PAUSADA: "NAO",
+  PAUSAR_AG_PUBLICA: null,
   SQL_CAMPANHA: "managed-selection",
   GERADO_LISTA: "NAO",
 });

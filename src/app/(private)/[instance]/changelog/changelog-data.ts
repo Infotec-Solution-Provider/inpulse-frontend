@@ -2,12 +2,23 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 
 export interface ChangelogEntry {
   date: string;
+  dateKind?: "implementation";
+  homologOnly?: boolean;
   category: ChangelogCategory;
   title: string;
   description: string;
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "16/12/2026",
+    dateKind: "implementation",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Pausa de ligações nas campanhas",
+    description:
+      "Em Campanhas → Gerenciar → Operação, administradores podem pausar e retomar a campanha e a fila de ligações sem operador separadamente. A pausa preserva os agendamentos e permite concluir as ligações em atendimento.",
+  },
   {
     date: "09/12/2026",
     category: "correcao",

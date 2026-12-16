@@ -7,6 +7,13 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  Divider,
   LinearProgress,
   Paper,
   Stack,
@@ -20,8 +27,29 @@ import { CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
 import { CampaignStatus, campaignRole } from "./campaign-common";
 import CampaignEditor from "./campaign-editor";
 import { ConfigurationPanel } from "./configuration";
-import { workspaceSx } from './workspace-styles';
-import { Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
+import { workspaceSx } from "./workspace-styles";
+
+const pauseOptions = [
+  {
+    field: "PAUSADA",
+    label: "Campanha",
+    description: "Suspende a fila normal da campanha. Algumas ligações prioritárias continuam elegíveis.",
+    pause: "Pausar campanha",
+    resume: "Retomar campanha",
+    pausedMessage: "Campanha pausada.",
+    resumedMessage: "Campanha retomada.",
+  },
+  {
+    field: "PAUSAR_AG_PUBLICA",
+    label: "Ligações sem operador",
+    description: "Suspende a fila compartilhada, inclusive as ligações prioritárias sem operador atribuído.",
+    pause: "Pausar ligações sem operador",
+    resume: "Retomar ligações sem operador",
+    pausedMessage: "Fila sem operador pausada.",
+    resumedMessage: "Fila sem operador retomada.",
+  },
+] as const;
+type PauseField = (typeof pauseOptions)[number]["field"];
 
 export default function CrmCampaignDetailPage({
   campaignId,
@@ -55,7 +83,10 @@ function CampaignDetail({
     [error, setError] = useState(""),
     [editing, setEditing] = useState(false),
     [reload, setReload] = useState(0);
-  const [confirmToggle, setConfirmToggle] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    field: PauseField;
+    original: CrmCampaignContext["campaign"];
+  } | null>(null);
   const current = useRef(client);
   current.current = client;
   useEffect(() => {
@@ -91,43 +122,77 @@ function CampaignDetail({
       : context?.unit
         ? `/${instance}/crm-units/${context.unit.CODIGO}`
         : `/${instance}/crm-campaigns`;
-  async function toggle() {
-    if (!campaign || !context) return;
+  const actions = pauseOptions.map((option) => {
+    const resume = campaign?.[option.field] === "SIM";
     const capability =
-      campaign.PAUSADA === "SIM" ? context.capabilities.resume : context.capabilities.pause;
-    if (!capability.allowed) return;
-    setConfirmToggle(false);
+      option.field === "PAUSADA"
+        ? context?.capabilities[resume ? "resume" : "pause"]
+        : context?.capabilities.edit;
+    const available = Boolean(campaign && Object.hasOwn(campaign, option.field));
+    return {
+      ...option,
+      resume,
+      capability,
+      available,
+      title: resume ? option.resume : option.pause,
+    };
+  });
+  const selected = actions.find((action) => action.field === confirmation?.field);
+  const locked = loading || Boolean(error) || mutation.busy || mutation.gate;
+  const canConfirm = Boolean(
+    confirmation &&
+      campaign === confirmation.original &&
+      selected?.available &&
+      selected.capability?.allowed &&
+      !locked,
+  );
+  async function toggle() {
+    if (!canConfirm || !confirmation || !selected) return;
+    const { original, field } = confirmation;
+    setConfirmation(null);
     const result = await mutation.write(async () => {
       const schema = await client.schema("campaigns");
-      return client.patch("campaigns", campaign.CODIGO, {
-        changes: { PAUSADA: campaign.PAUSADA === "SIM" ? "NAO" : "SIM" },
-        expected: crmExpected(schema.fields, campaign),
+      return client.patch("campaigns", original.CODIGO, {
+        changes: { [field]: selected.resume ? "NAO" : "SIM" },
+        expected: crmExpected(schema.fields, original),
       });
     });
     if (result) {
-      setReload((r) => r + 1);
-      mutation.setSuccess(
-        result.value.PAUSADA === "SIM" ? "Campanha pausada." : "Campanha retomada.",
+      setContext((previous) =>
+        previous && { ...previous, campaign: { ...previous.campaign, ...result.value } },
       );
+      setReload((r) => r + 1);
+      mutation.setSuccess(selected.resume ? selected.resumedMessage : selected.pausedMessage);
     }
   }
-  const pauseAction =
-    context && campaign
-      ? campaign.PAUSADA === "SIM"
-        ? context.capabilities.resume
-        : context.capabilities.pause
-      : null;
   return (
     <Stack gap={3} sx={workspaceSx}>
-      <Dialog open={confirmToggle} onClose={() => setConfirmToggle(false)} fullWidth maxWidth="xs" aria-labelledby="campaign-operation-title" aria-describedby="campaign-operation-description">
-        <DialogTitle id="campaign-operation-title">{campaign?.PAUSADA === 'SIM' ? 'Retomar campanha?' : 'Pausar campanha?'}</DialogTitle>
+      <Dialog
+        open={Boolean(selected)}
+        onClose={() => setConfirmation(null)}
+        fullWidth
+        maxWidth="xs"
+        aria-labelledby="campaign-operation-title"
+        aria-describedby="campaign-operation-description"
+      >
+        <DialogTitle id="campaign-operation-title">{selected?.title}?</DialogTitle>
         <DialogContent>
-          <Typography fontWeight={600} sx={{ mb: 1, overflowWrap: 'anywhere' }}>{String(campaign?.NOME ?? '')}</Typography>
-          <DialogContentText id="campaign-operation-description">Os agendamentos existentes serão preservados. Esta ação não gera novos agendamentos.</DialogContentText>
+          <Typography fontWeight={600} sx={{ mb: 1, overflowWrap: "anywhere" }}>
+            {String(confirmation?.original.NOME ?? "")}
+          </Typography>
+          <DialogContentText id="campaign-operation-description">
+            Os agendamentos e as ligações em atendimento serão preservados.
+            {selected?.field === "PAUSAR_AG_PUBLICA" &&
+              selected.resume &&
+              campaign?.PAUSADA === "SIM" &&
+              " A pausa da campanha continua ativa."}
+          </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button autoFocus onClick={() => setConfirmToggle(false)}>Cancelar</Button>
-          <Button variant="contained" disabled={loading || mutation.busy || mutation.gate || !pauseAction?.allowed} onClick={() => void toggle()}>{campaign?.PAUSADA === 'SIM' ? 'Retomar campanha' : 'Pausar campanha'}</Button>
+          <Button autoFocus onClick={() => setConfirmation(null)}>Cancelar</Button>
+          <Button variant="contained" disabled={!canConfirm} onClick={() => void toggle()}>
+            {selected?.title}
+          </Button>
         </DialogActions>
       </Dialog>
       <Button
@@ -250,8 +315,8 @@ function CampaignDetail({
                     },
                     {
                       name: "Operação",
-                      body: "Prepare um lote, revise a quantidade e escolha o responsável pelos novos agendamentos.",
-                      action: "Preparar lote",
+                      body: "Gerencie a pausa das ligações e prepare lotes de agendamentos.",
+                      action: "Abrir operação",
                       tab: 3,
                     },
                   ].map((item) => (
@@ -271,6 +336,66 @@ function CampaignDetail({
                 </Typography>
               </Stack>
             </Box>
+            {section === 3 && (
+              <Paper
+                component="section"
+                aria-labelledby="campaign-pause-title"
+                variant="outlined"
+                sx={{ p: { xs: 2, md: 3 }, mb: 2 }}
+              >
+                <Stack gap={2}>
+                  <Typography variant="h6" component="h2" id="campaign-pause-title">
+                    Pausa de ligações
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Cada pausa pode ser ativada e retomada separadamente.
+                  </Typography>
+                  {actions.map((action) => (
+                    <Stack key={action.field} gap={1.5}>
+                      <Divider />
+                      <Stack
+                        direction={{ xs: "column", sm: "row" }}
+                        alignItems={{ xs: "flex-start", sm: "center" }}
+                        justifyContent="space-between"
+                        gap={1.5}
+                      >
+                        <Stack gap={0.5}>
+                          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+                            <Typography component="h3" fontWeight={700}>{action.label}</Typography>
+                            {action.available && (action.field === "PAUSADA" ? (
+                              <CampaignStatus value={campaign.PAUSADA} />
+                            ) : (
+                              <Chip
+                                size="small"
+                                label={action.resume ? "Pausa ativa" : "Pausa desativada"}
+                                color={action.resume ? "warning" : "default"}
+                              />
+                            ))}
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary">
+                            {action.available ? action.description : "Pausa indisponível para esta campanha."}
+                          </Typography>
+                        </Stack>
+                        {action.available && (
+                          <Button
+                            startIcon={action.resume ? <PlayArrow /> : <Pause />}
+                            disabled={locked || !action.capability?.allowed}
+                            onClick={() => setConfirmation({ field: action.field, original: campaign })}
+                            variant="outlined"
+                            sx={{ flexShrink: 0 }}
+                          >
+                            {action.title}
+                          </Button>
+                        )}
+                      </Stack>
+                      {action.capability?.reasons.map((reason) => (
+                        <Alert key={reason.code} severity="info">{reason.message}</Alert>
+                      ))}
+                    </Stack>
+                  ))}
+                </Stack>
+              </Paper>
+            )}
             <Box hidden={section === 0}>
               <ConfigurationPanel
                 onChanged={() => setReload((value) => value + 1)}
@@ -279,31 +404,6 @@ function CampaignDetail({
                 hideTabs
               />
             </Box>
-            {section === 3 && (
-              <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
-                <Stack gap={1.5}>
-                  <Typography variant="h6">Situação da campanha</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Pausar ou retomar preserva os agendamentos existentes. A geração de novos
-                    agendamentos é uma operação separada.
-                  </Typography>
-                  {pauseAction?.reasons.map((reason) => (
-                    <Alert key={reason.code} severity="info">
-                      {reason.message}
-                    </Alert>
-                  ))}
-                  <Button
-                    startIcon={campaign.PAUSADA === "SIM" ? <PlayArrow /> : <Pause />}
-                    disabled={loading || mutation.busy || mutation.gate || !pauseAction?.allowed}
-                    onClick={() => setConfirmToggle(true)}
-                    variant="outlined"
-                    sx={{ alignSelf: "flex-start" }}
-                  >
-                    {campaign.PAUSADA === "SIM" ? "Retomar campanha" : "Pausar campanha"}
-                  </Button>
-                </Stack>
-              </Paper>
-            )}
           </Box>
         </>
       )}

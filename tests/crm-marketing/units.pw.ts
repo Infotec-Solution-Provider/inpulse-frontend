@@ -88,3 +88,33 @@ test("tenant changes clear the unit edit and non-admin access has no actions", a
   await page.evaluate(() => (window as any).crmHarness.setRole("ATIVO"));
   await expect(page.getByText("Acesso restrito a administradores.", { exact: true })).toBeVisible();
 });
+
+test("campaign and unassigned-call pauses can be applied and resumed independently", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base);
+  await page.getByRole("tab", { name: "Todas as campanhas" }).click();
+  await page.getByRole("link", { name: "Abrir Campanha A", exact: true }).click();
+  await page.getByRole("tab", { name: "Operação", exact: true }).click();
+  const section = page.getByRole("region", { name: "Pausa de ligações", exact: true });
+  const update = async (action: string) => {
+    await section.getByRole("button", { name: action, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `${action}?` });
+    await expect(dialog.getByText(/agendamentos e as ligações em atendimento/)).toBeVisible();
+    await dialog.getByRole("button", { name: action, exact: true }).click();
+  };
+  await update("Pausar ligações sem operador");
+  await expect(section.getByRole("button", { name: "Retomar ligações sem operador" })).toBeEnabled();
+  await update("Pausar campanha");
+  await expect(section.getByRole("button", { name: "Retomar campanha", exact: true })).toBeEnabled();
+  await update("Retomar ligações sem operador");
+  await expect(section.getByRole("button", { name: "Pausar ligações sem operador" })).toBeEnabled();
+  await expect(section.getByRole("button", { name: "Retomar campanha", exact: true })).toBeEnabled();
+  const calls = await page.evaluate(() => (window as any).crmHarness.calls());
+  expect(calls.map((call: any) => call.payload.changes)).toEqual([
+    { PAUSAR_AG_PUBLICA: "SIM" },
+    { PAUSADA: "SIM" },
+    { PAUSAR_AG_PUBLICA: "NAO" },
+  ]);
+  expect(calls[2].payload.expected).toMatchObject({ PAUSADA: "SIM", PAUSAR_AG_PUBLICA: "SIM" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
