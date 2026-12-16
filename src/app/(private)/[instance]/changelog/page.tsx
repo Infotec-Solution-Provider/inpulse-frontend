@@ -6,6 +6,7 @@ import BugReportIcon from "@mui/icons-material/BugReport";
 import BuildIcon from "@mui/icons-material/Build";
 import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
 
@@ -29,7 +30,7 @@ function CategoryIcon({ category }: { category: ChangelogCategory }) {
 }
 
 export default function ChangelogPage() {
-  const { user } = useContext(AuthContext);
+  const { user, instance } = useContext(AuthContext);
   const [selectedCategory, setSelectedCategory] = useState<ChangelogCategory | "todos">("todos");
 
   const [isHomolog, setIsHomolog] = useState(false);
@@ -37,9 +38,14 @@ export default function ChangelogPage() {
     setIsHomolog(window.location.hostname === "homolog.infotecrs.inf.br");
   }, []);
   const entries = useMemo(
-    () => CHANGELOG_ENTRIES.filter(entry => (!entry.homologOnly || isHomolog) &&
-      (selectedCategory === "todos" || entry.category === selectedCategory)),
-    [selectedCategory, isHomolog],
+    () => CHANGELOG_ENTRIES.filter((entry) => {
+      const forUserGoals = entry.feature === "user-goals";
+      if (forUserGoals && !userGoalsEnabled(instance)) return false;
+      const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
+      return (!entry.homologOnly || inHomolog) &&
+        (selectedCategory === "todos" || entry.category === selectedCategory);
+    }),
+    [selectedCategory, isHomolog, instance],
   );
 
   if (!user) {

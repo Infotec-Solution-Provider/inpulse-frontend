@@ -7,6 +7,7 @@ import LazyNotificationsDropdown from "@/lib/components/lazy-notifications-dropd
 import ThemeToggleButton from "@/lib/components/theme-toggle-button";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { aiRoutes, crudsRoutes, reportsRoutes } from "@/lib/ui-system/navigation";
 import { UserRole } from "@/lib/sdk-local";
 import AppRegistrationIcon from "@mui/icons-material/AppRegistration";
@@ -123,6 +124,7 @@ const MobileMenu = ({
           </ListItem>
 
           {/* Monitoria */}
+          {userGoalsEnabled(instance) && !isExternalOperator(userRole) && renderMenuItems([{ title: "Minhas metas", href: "/my-goals" }])}
           {showSessionMonitoring && (
             <ListItem>
               <Link href={`/${instance}/channels`} className="w-full">
@@ -281,6 +283,11 @@ export default function Header() {
                 <HeaderNavItem title="Área de Atendimento" href="/">
                   <HeadsetMicIcon className="text-gray-900 dark:text-slate-200" />
                 </HeaderNavItem>
+                {userGoalsEnabled(instance) && !isExternal && (
+                  <HeaderNavItem title="Minhas metas" href="/my-goals">
+                    <BarChartIcon className="text-gray-900 dark:text-slate-200" />
+                  </HeaderNavItem>
+                )}
                 {isUserAdmin && (
                   <HeaderNavItem title="Monitoria" href="/monitor">
                     <MonitorIcon className="text-gray-900 dark:text-slate-200" />
