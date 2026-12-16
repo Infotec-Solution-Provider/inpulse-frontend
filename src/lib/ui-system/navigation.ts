@@ -144,7 +144,11 @@ export function getNavigationItems(
     );
   }
   if (isAdmin) {
-    items.push(group("imports", "Importar", [link("crm-imports", "Mail List", "/crm-imports")]));
+    items.push(group("imports", "Importar", [
+      link("crm-imports", "Mail List", "/crm-imports"),
+      link("crm-erp-customers", "Clientes do ERP", "/crm-imports/erp-customers"),
+      link("crm-erp-purchases", "Compras do ERP", "/crm-imports/erp-purchases"),
+    ]));
     items.push(
       group(
         "users",
