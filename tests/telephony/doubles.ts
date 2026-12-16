@@ -27,6 +27,7 @@ export const harness = {
   emptyQueuePreview: query.has("empty-queue-preview"),
   queueOrderingUnavailable: query.has("queue-ordering-unavailable"),
   queueCandidate: { CODIGO: 44, FONE1: "5133334455" } as null | { CODIGO: number; FONE1?: string | null },
+  personalSchedules: [] as { CODIGO: number; FONE1?: string | null }[],
   queueReservation: null as null | {
     reservationId: string; schedule: { CODIGO: number }; resumed: boolean; branch: string;
     number: string | null; dialedNumber: string | null;
@@ -141,11 +142,12 @@ window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
  if(path==="/telephony/queue/reservations" && method==="POST"){
   harness.reservationRequests.push(body);
   if(harness.queueReservation)return reply({...harness.queueReservation,resumed:true});
-  if(!harness.queueCandidate || (body.mode==="automatic" && harness.nextEmpty))return reply(null);
-  const digits=harness.queueCandidate.FONE1?.replace(/\D/g,"") ?? "";
+  const candidate=body.mode==="schedule" ? harness.personalSchedules.find(item=>item.CODIGO===body.scheduleId) : harness.queueCandidate;
+  if(!candidate || (body.mode==="automatic" && harness.nextEmpty))return reply(null);
+  const digits=candidate.FONE1?.replace(/\D/g,"") ?? "";
   const number=/^\d{10,12}$/.test(digits) ? digits : null;
-  harness.queueReservation={reservationId:"reservation-" + harness.queueCandidate.CODIGO,
-   schedule:harness.queueCandidate,resumed:false,branch:"scheduled",number,
+  harness.queueReservation={reservationId:"reservation-" + candidate.CODIGO,
+   schedule:candidate,resumed:false,branch:body.mode==="schedule" ? "agenda" : "scheduled",number,
    dialedNumber:query.has("invalid-dialing-target") ? null : body.mode==="automatic" && number ? "033334455" : number,
    ...(query.has("invalid-dialing-target") ? { dialingProblem: "Confira o DDD do telefone reservado." } : {}),
    delaySeconds:body.mode==="automatic" ? harness.nextDelay : query.has("manual-delay") ? 2 : 0,

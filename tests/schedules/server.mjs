@@ -12,6 +12,7 @@ const server = await createServer({
   define: {
     "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify("http://127.0.0.1:4193"),
     "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4193"),
+    "process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES": JSON.stringify(""),
   },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
   plugins: [
@@ -24,13 +25,16 @@ const server = await createServer({
           .split("/")
           .at(-1)
           ?.replace(/\.tsx?$/, "");
-        if (name === "auth-context" || name === "whatsapp-context") return `\0schedules:${name}`;
+        if (name === "auth-context" || name === "whatsapp-context" || name === "customer-crm-detail-modal")
+          return `\0schedules:${name}`;
       },
       load(id) {
         if (id === "\0schedules:auth-context")
           return "export {AuthContext,useAuthContext} from '/tests/schedules/doubles.ts'";
         if (id === "\0schedules:whatsapp-context")
           return "export {WhatsappContext,useWhatsappContext} from '/tests/schedules/doubles.ts'";
+        if (id === "\0schedules:customer-crm-detail-modal")
+          return "export default function CustomerDetail({customerId}) { return 'Ficha do cliente #' + customerId; }";
       },
     },
   ],

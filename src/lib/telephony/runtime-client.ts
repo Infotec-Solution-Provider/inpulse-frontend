@@ -40,6 +40,7 @@ export interface QueueReservation extends QueuePreview, ScheduledCallReservation
 
 type ReserveQueueInput =
   | { operationId: string; mode: "manual" }
+  | { operationId: string; mode: "schedule"; scheduleId: number }
   | { operationId: string; mode: "automatic"; finishedId: number };
 
 export interface InterruptedQueueCall {

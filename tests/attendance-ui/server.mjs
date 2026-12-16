@@ -54,11 +54,12 @@ const server = await createServer({
     {
       name: "isolated-attendance-ui",
       enforce: "pre",
-      resolveId(source) {
+      resolveId(source, importer) {
         if (source === "next/navigation") return "\0attendance:next-navigation";
         if (source === "next/link") return "\0attendance:next-link";
         if (source === "next/image") return "\0attendance:next-image";
-        if (source === "next/dynamic") return "\0attendance:dynamic";
+        if (source === "next/dynamic")
+          return importer?.endsWith("/chats-menu-filters.tsx") ? "\0attendance:dynamic-filters" : "\0attendance:dynamic";
         const name = source
           .replaceAll("\\", "/")
           .split("/")
@@ -75,6 +76,10 @@ const server = await createServer({
           return `export {TestImage as default} from '/tests/monitor/navigation-doubles.tsx'`;
         if (id === "\0attendance:dynamic")
           return `export default function dynamic(){return ()=>null}`;
+        if (id === "\0attendance:dynamic-filters")
+          return `import {createElement,lazy,Suspense} from 'react';export default function dynamic(load){
+            if(!new URLSearchParams(location.search).has('agenda-dial'))return ()=>null;
+            const Loaded=lazy(load);return props=>createElement(Suspense,null,createElement(Loaded,props));}`;
         if (id.startsWith("\0attendance:")) return stubs[id.slice("\0attendance:".length)];
       },
       configureServer(server) {

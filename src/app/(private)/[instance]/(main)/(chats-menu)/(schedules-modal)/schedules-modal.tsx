@@ -1,6 +1,11 @@
 "use client";
 
 import { useAuthContext } from "@/app/auth-context";
+import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
+import { canOpenRecord } from "@/lib/components/record-link";
+import { isExternalOperator } from "@/lib/permissions/operator-access";
+import { recordId } from "@/lib/record-links";
+import type { UnifiedSchedule } from "@/lib/sdk-local";
 import {
   Alert,
   Box,
@@ -17,7 +22,7 @@ import {
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CrmDialog } from "@/lib/ui-system/crm-dialog";
 import {
@@ -29,6 +34,9 @@ import { useCrmQueryState } from "@/lib/ui-system/query-state";
 import { useWhatsappContext } from "../../../whatsapp-context";
 import { ScheduleFilterFields, type CampaignOption } from "./schedule-filters";
 import { ScheduleItem } from "./schedule-item";
+import type { DialAgendaSchedule } from "./schedule-actions";
+import { normalizeWhatsappPhone } from "../telephone-attendance-format";
+import WhatsappRescheduleDialog from "./whatsapp-reschedule-dialog";
 import {
   emptyScheduleFilters,
   initialScheduleQuery,
@@ -42,16 +50,106 @@ import { useSchedulesQuery } from "./use-schedules-query";
 import { CUSTOMER_FILTER_LABELS } from "@/lib/components/customer-basic-filters";
 import { createEmptyCustomerBusinessFilters } from "@/lib/types/customer-business-filters";
 
-export default function SchedulesModal({ onClose }: { onClose: () => void }) {
+const CustomerCrmDetailModal = lazy(() => import("../(start-chat-modal)/customer-crm-detail-modal"));
+const ScheduleEditDialog = lazy(() => import("../../../monitor/telephony/components/schedule-edit-dialog"));
+
+interface SchedulesModalProps {
+  onClose: () => void;
+  onDialSchedule?: DialAgendaSchedule;
+}
+
+interface WhatsappCandidate {
+  id: number;
+  name: string;
+  phone: string;
+}
+
+export default function SchedulesModal({ onClose, onDialSchedule }: SchedulesModalProps) {
   const { instance, user } = useAuthContext();
   const environment = process.env.NEXT_PUBLIC_WHATSAPP_URL || "same-origin";
   const scope = `${environment}:${instance}:${user?.CODIGO ?? "anonymous"}`;
-  return <SchedulesDialog key={scope} scope={scope} onClose={onClose} />;
+  return <SchedulesDialog key={scope} scope={scope} onClose={onClose} onDialSchedule={onDialSchedule} />;
 }
 
-function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => void }) {
-  const { wppApi } = useWhatsappContext();
-  const { token } = useAuthContext();
+function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps & { scope: string }) {
+  const { wppApi, chats, parameters, whatsappSectorId, openChat, startChatByContactId } = useWhatsappContext();
+  const { instance, user, token, impersonating } = useAuthContext();
+  const [customerId, setCustomerId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<UnifiedSchedule | null>(null);
+  const [whatsappChoices, setWhatsappChoices] = useState<WhatsappCandidate[] | null>(null);
+  const [actionPending, setActionPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const action = useRef<AbortController | null>(null);
+  const currentChats = useRef(chats);
+  currentChats.current = chats;
+  const disabledReason = !user || !token || impersonating || isExternalOperator(user.NIVEL)
+    ? "Esta sessão permite somente a consulta dos agendamentos." : undefined;
+
+  useEffect(() => () => action.current?.abort(), []);
+
+  function close() {
+    if (!action.current) onClose();
+  }
+
+  async function runAction(execute: (signal: AbortSignal) => Promise<void>) {
+    if (action.current || disabledReason) return;
+    const controller = new AbortController();
+    action.current = controller;
+    setActionPending(true);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await execute(controller.signal);
+    } catch (failure) {
+      if (!controller.signal.aborted) setActionError(sanitizeErrorMessage(failure));
+    } finally {
+      action.current = null;
+      if (!controller.signal.aborted) setActionPending(false);
+    }
+  }
+
+  async function answerWhatsapp(contactId: number, signal: AbortSignal) {
+    if (signal.aborted) return;
+    const existing = currentChats.current?.find((chat) => chat.contactId === contactId &&
+      chat.instance === instance && !chat.isFinished && (
+        chat.userId === user?.CODIGO ||
+        (user?.NIVEL === "ADMIN" && parameters?.["start_chats_as_admin"] === "true" &&
+          chat.userId === -1 && whatsappSectorId != null && chat.sectorId === whatsappSectorId)
+      ));
+    if (existing) openChat(existing);
+    else await startChatByContactId(contactId);
+    if (!signal.aborted) onClose();
+  }
+
+  async function findWhatsappContact(schedule: UnifiedSchedule, signal: AbortSignal) {
+    const linked = recordId(schedule.meta.wppContactId);
+    if (linked !== null) {
+      await answerWhatsapp(linked, signal);
+      return;
+    }
+    const crmCustomer = recordId(schedule.customerId);
+    const phone = normalizeWhatsappPhone(schedule.contactPhone);
+    if (!token || (crmCustomer === null && !phone))
+      throw new Error("Este agendamento não tem um contato de WhatsApp identificado.");
+
+    const api = wppApi.current;
+    api.setAuth(token);
+    const contacts = crmCustomer !== null
+      ? await api.getCustomerContacts(crmCustomer, signal)
+      : (await api.getContactsWithCustomer({ phone, page: 1, perPage: 50 }, signal)).data;
+    if (signal.aborted) return;
+    const eligible = contacts.filter((contact) =>
+      recordId(contact.id) !== null && contact.instance === instance && !contact.isBlocked &&
+      (user?.NIVEL === "ADMIN" || !contact.isOnlyAdmin) &&
+      (crmCustomer === null ? normalizeWhatsappPhone(contact.phone) === phone : contact.customerId === crmCustomer),
+    );
+    if (!eligible.length) throw new Error("Nenhum contato de WhatsApp disponível para este agendamento.");
+
+    const exact = phone ? eligible.filter((contact) => normalizeWhatsappPhone(contact.phone) === phone) : [];
+    if (exact.length === 1) await answerWhatsapp(exact[0].id, signal);
+    else setWhatsappChoices(exact.length > 1 ? exact : eligible);
+  }
   const [query, setQuery] = useCrmQueryState(scheduleQueryKey(scope), initialScheduleQuery);
   const [draft, setDraft] = useState(query.filters);
   const [validation, setValidation] = useState<string | null>(null);
@@ -63,6 +161,11 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
   });
   const result = useSchedulesQuery({ client: wppApi, token, scope, query });
   const data = result.data;
+  const scheduleSaved = () => {
+    setEditing(null);
+    setNotice("Agendamento atualizado.");
+    result.refetch();
+  };
   useEffect(() => {
     if (!data) return;
     if (data.capabilities) setCapabilities(data.capabilities);
@@ -175,7 +278,7 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
     <CrmDialog
       open
       onClose={(_, reason) => {
-        if (reason !== "backdropClick") onClose();
+        if (reason !== "backdropClick") close();
       }}
       fullWidth
       maxWidth="md"
@@ -218,7 +321,7 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
         >
           <RefreshIcon />
         </IconButton>
-        <IconButton aria-label="Fechar agendamentos" onClick={onClose}>
+        <IconButton aria-label="Fechar agendamentos" onClick={close} disabled={actionPending}>
           <CloseIcon />
         </IconButton>
       </DialogTitle>
@@ -244,6 +347,11 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
           )}
         </Box>
         <FilterChipBar items={chips} maxVisible={chips.length} onShowAll={() => {}} />
+        {notice && <Alert severity="success" sx={{ my: 1 }}>{notice}</Alert>}
+        {actionError && !whatsappChoices && <Alert severity="error" sx={{ my: 1 }}>{actionError}</Alert>}
+        {actionPending && !whatsappChoices && <Typography role="status" variant="body2">
+          Abrindo atendimento…
+        </Typography>}
         {result.error && (
           <Alert
             severity="error"
@@ -285,13 +393,26 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
                 {result.loading ? " · Atualizando…" : ""}
               </Typography>
               <Box component="ul" sx={{ display: "grid", gap: 1.25, p: 0, m: 0 }}>
-                {data.data.map((schedule) => (
-                  <ScheduleItem
+                {data.data.map((schedule) => {
+                  const linkedCustomer = recordId(schedule.customerId);
+                  const canReadHistory = !disabledReason && linkedCustomer !== null &&
+                    Boolean(schedule.customerName || schedule.customerFantasyName) &&
+                    canOpenRecord("customer", user?.NIVEL, parameters ?? {});
+                  return <ScheduleItem
                     key={schedule.id}
                     schedule={schedule}
                     referenceAt={data.referenceAt}
-                  />
-                ))}
+                    busy={actionPending || result.loading}
+                    disabledReason={disabledReason}
+                    onCustomer={canReadHistory ? () => setCustomerId(linkedCustomer) : undefined}
+                    onDial={onDialSchedule ? () => void runAction(async (signal) => {
+                      await onDialSchedule(schedule);
+                      if (!signal.aborted) onClose();
+                    }) : undefined}
+                    onWhatsapp={() => void runAction((signal) => findWhatsappContact(schedule, signal))}
+                    onReschedule={() => { setActionError(null); setNotice(null); setEditing(schedule); }}
+                  />;
+                })}
               </Box>
             </>
           ) : !result.error && data ? (
@@ -359,6 +480,45 @@ function SchedulesDialog({ scope, onClose }: { scope: string; onClose: () => voi
           />
         </Box>
       </DialogActions>
+      {customerId !== null && <CrmDialog
+        open fullWidth maxWidth="lg" aria-labelledby="agenda-customer-title" onClose={() => setCustomerId(null)}
+      >
+        <DialogTitle id="agenda-customer-heading" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <span id="agenda-customer-title">Histórico do cliente</span>
+          <IconButton aria-label="Fechar histórico do cliente" onClick={() => setCustomerId(null)}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Suspense fallback={<Typography role="status">Carregando ficha do cliente…</Typography>}>
+            <CustomerCrmDetailModal customerId={customerId} presentation="panel" initialTab="observations"
+              canEdit={false} onClose={() => setCustomerId(null)} />
+          </Suspense>
+        </DialogContent>
+      </CrmDialog>}
+      {editing?.channel === "TELEFONIA" && <Suspense fallback={null}>
+        <ScheduleEditDialog key={editing.id} scheduleId={editing.scheduleId} scope="personal"
+          onClose={() => setEditing(null)} onSaved={scheduleSaved} />
+      </Suspense>}
+      {editing?.channel === "WHATSAPP" && <WhatsappRescheduleDialog key={editing.id} schedule={editing}
+        onClose={() => setEditing(null)} onSaved={scheduleSaved}
+        onRefresh={() => { setEditing(null); result.refetch(); }} />}
+      {whatsappChoices && <CrmDialog open fullWidth maxWidth="xs" aria-labelledby="agenda-whatsapp-contacts"
+        onClose={() => { if (!action.current) setWhatsappChoices(null); }}>
+        <DialogTitle id="agenda-whatsapp-contacts">Escolha o contato de WhatsApp</DialogTitle>
+        <DialogContent dividers>
+          {actionError && <Alert severity="error" sx={{ mb: 1 }}>{actionError}</Alert>}
+          <Box sx={{ display: "grid", gap: 1 }}>
+            {whatsappChoices.map((contact) => <Button key={contact.id} variant="outlined" disabled={actionPending}
+              onClick={() => void runAction((signal) => answerWhatsapp(contact.id, signal))}>
+              {contact.name} · {contact.phone}
+            </Button>)}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={actionPending} onClick={() => { setWhatsappChoices(null); setActionError(null); }}>Voltar</Button>
+        </DialogActions>
+      </CrmDialog>}
     </CrmDialog>
   );
 }
