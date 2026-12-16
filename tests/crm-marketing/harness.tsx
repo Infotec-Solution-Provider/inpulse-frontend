@@ -47,6 +47,8 @@ createRoot(document.getElementById("root")!).render(
           <CrmOrderingPage />
         ) : panel === "configuration" ? (
           <CrmConfigurationPage campaignId={10} />
+        ) : panel === "repair" ? (
+          <CrmCampaignsPage />
         ) : (
           <CrmCatalogPage catalog={panel === "results" ? "results" : "campaigns"} />
         )}

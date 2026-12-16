@@ -242,6 +242,8 @@ test("Generated reports load metadata before execution and validate required fil
 
 test("Chat export submits one file request and filters searchable history", async ({ page }) => {
   const requests: unknown[] = [];
+  const historyRequests: URLSearchParams[] = [];
+  const downloadAuthorizations: string[] = [];
   const completed = {
     id: 81,
     userId: "77",
@@ -273,20 +275,29 @@ test("Chat export submits one file request and filters searchable history", asyn
   await page.route("http://fixture-reports/**", async (route) => {
     const method = route.request().method();
     if (method === "OPTIONS") return json(route, null);
+    if (new URL(route.request().url()).pathname === "/api/reports/chats/81/download") {
+      downloadAuthorizations.push(route.request().headers()["authorization"]);
+      return route.fulfill({ headers, contentType: "application/zip", body: "zip fixture" });
+    }
     if (method === "POST") {
       requests.push(route.request().postDataJSON());
       return json(route, pending);
     }
-    return json(route, requests.length ? [pending, completed] : [completed]);
+    const params = new URL(route.request().url()).searchParams;
+    historyRequests.push(params);
+    const status = params.get("status");
+    const items =
+      status === "completed" ? [completed] : requests.length ? [pending, completed] : [completed];
+    return json(route, { items, hasNext: false });
   });
   await page.goto(base);
   await page.getByRole("button", { name: "Exportação", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Histórico de arquivos" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Lígia Teste" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Baixar", exact: true })).toHaveAttribute(
-    "href",
-    "http://fixture-files/api/files/89",
-  );
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar", exact: true }).click();
+  expect((await downloading).suggestedFilename()).toBe("conversas-81.zip");
+  expect(downloadAuthorizations).toEqual(["Bearer tenant-a"]);
   expect(requests).toHaveLength(0);
   await page.getByLabel("Data inicial").fill("2026-11-01");
   await page.getByLabel("Data final").fill("2026-11-03");
@@ -297,7 +308,13 @@ test("Chat export submits one file request and filters searchable history", asyn
   expect(requests).toEqual([
     { startDate: "2026-11-01", endDate: "2026-11-03", userId: "*", format: "txt" },
   ]);
-  await page.getByRole("textbox", { name: "Pesquisar nos resultados" }).fill("txt");
+  await page.getByRole("textbox", { name: "Buscar nesta página" }).fill("txt");
   await expect(page.getByRole("cell", { name: "TXT", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Baixar", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar", exact: true })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Buscar nesta página" }).clear();
+  await page.getByRole("combobox", { name: "Situação do arquivo" }).click();
+  await page.getByRole("option", { name: "Finalizado" }).click();
+  await expect(page.getByRole("button", { name: "Baixar", exact: true })).toBeVisible();
+  expect(historyRequests.at(-1)?.get("page")).toBe("1");
+  expect(historyRequests.at(-1)?.get("status")).toBe("completed");
 });

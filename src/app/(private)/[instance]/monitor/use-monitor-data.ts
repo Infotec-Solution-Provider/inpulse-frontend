@@ -5,6 +5,7 @@ import type SocketClient from "@/lib/sdk-local/socket.client";
 import { SocketEventType } from "@/lib/sdk-local/types/socket-events.types";
 import { MonitorRequestGate } from "./request-gate";
 import type { MonitorFiltersState, MonitorItem, MonitorSummary } from "./types";
+import type { WppChatPriority } from "@/lib/sdk-local/types/whatsapp.types";
 
 const AUTO_THROTTLE_MS = 5_000;
 const FALLBACK_MS = 60_000;
@@ -250,8 +251,15 @@ export function useMonitorData(options: Options) {
   }, [options.autoRefresh, options.modalOpen, schedule]);
 
   const refetch = useCallback(() => schedule("manual"), [schedule]);
+  const confirmChatPriority = useCallback((chatId: number, priority: WppChatPriority) => {
+    setChats((previous) => previous.map((chat) =>
+      "chatType" in chat && chat.chatType === "wpp" && chat.id === chatId ? { ...chat, priority } : chat,
+    ));
+    refetch();
+  }, [refetch]);
   return {
     chats,
+    confirmChatPriority,
     totalCount,
     summary,
     error,

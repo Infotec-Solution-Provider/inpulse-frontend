@@ -11,7 +11,7 @@ for (const [name, width, height] of [["desktop", 1280, 900], ["mobile", 390, 844
     await expect(page.getByText("Cadastro salvo.")).toBeVisible();
     expect(await page.evaluate(() => window.registrationTest.writes[0].data)).toMatchObject({ changes: { AREA1: 21, FONE1: "44444444", DESC_FONE1: "Segundo", OBS_FONE1: "Observação dois", AREA2: 31, FONE2: "55555555", DESC_FONE2: "Quarto", OBS_FONE2: null, FAX: null } });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await page.screenshot({ path: `test-results-crm-registration/phones-${name}.png`, fullPage: true });
+    await page.screenshot({ path: test.info().outputPath(`phones-${name}.png`), fullPage: true });
   });
 }
 test("refuses DDD-only pairs and deletion of the last phone without sending a request", async ({ page }) => {
@@ -21,7 +21,7 @@ test("refuses DDD-only pairs and deletion of the last phone without sending a re
   await page.getByRole("button", { name: "Salvar cadastro", exact: true }).click();
   await expect(page.getByText("Informe o DDD e o telefone 2 completos e válidos.")).toBeVisible();
   expect(await page.evaluate(() => window.registrationTest.writes)).toHaveLength(0);
-  await page.getByLabel("DDD do telefone 2", { exact: true }).fill("");
+  await page.getByRole("button", { name: "Remover telefone 2", exact: true }).click();
   await page.getByRole("button", { name: "Remover telefone 1", exact: true }).click();
   await page.getByRole("button", { name: "Remover telefone 4", exact: true }).click();
   await page.getByRole("button", { name: "Salvar cadastro", exact: true }).click();

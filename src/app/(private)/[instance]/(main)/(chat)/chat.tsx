@@ -1,5 +1,8 @@
 "use client";
-import { useContext, type ReactNode } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { useAppContext } from "../../app-context";
+import { LockKeyhole } from "lucide-react";
+import { UiIcon } from "@/lib/ui-system/icons";
 import ChatAttachmentPreview from "./chat-attachment-preview";
 import { ChatContext } from "./chat-context";
 import ChatHeader, { ChatContactInfoProps } from "./chat-header";
@@ -13,7 +16,6 @@ export default function Chat({
   customerName,
   phone,
   codErp,
-  cpfCnpj,
   customerId,
   startDate,
   onClose,
@@ -24,6 +26,8 @@ export default function Chat({
   customerPanel,
 }: ChatContactInfoProps & { attendanceHistory?: AttendanceHistory; callBar?: ReactNode }) {
   const { state, dispatch, isReadOnlyMode } = useContext(ChatContext);
+  const { modal } = useAppContext();
+  const messagesRef = useRef<HTMLDivElement>(null);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -38,19 +42,32 @@ export default function Chat({
     e.preventDefault();
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (isReadOnlyMode) return;
-    const items = e.clipboardData.items;
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file) {
-          dispatch({ type: "attach-file", file });
-        }
+  useEffect(() => {
+    if (isReadOnlyMode || modal) return;
+
+    const handlePaste = (event: ClipboardEvent) => {
+      const target = event.target;
+      if (event.defaultPrevented || !(target instanceof HTMLElement)) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+
+      const inComposer = target.closest("[data-chat-composer]") !== null;
+      if (!inComposer && (target.isContentEditable || target.closest("input, textarea, select"))) {
+        return;
       }
-    }
-  };
+
+      const acceptsFiles = inComposer || messagesRef.current?.contains(target);
+      const file = Array.from(event.clipboardData?.files ?? []).findLast(
+        (candidate) => acceptsFiles || candidate.type.startsWith("image/"),
+      );
+      if (!file) return;
+
+      event.preventDefault();
+      dispatch({ type: "attach-file", file });
+    };
+
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, [dispatch, isReadOnlyMode, modal]);
 
   return (
     <section
@@ -65,7 +82,6 @@ export default function Chat({
             customerName={customerName}
             phone={phone}
             codErp={codErp}
-            cpfCnpj={cpfCnpj}
             customerId={customerId}
             startDate={startDate}
             onClose={onClose}
@@ -75,6 +91,7 @@ export default function Chat({
           />
           {isReadOnlyMode && (
             <div className="ip-attendance-readonly" role="status">
+              <UiIcon icon={LockKeyhole} scale="metadata" />
               Somente leitura. Esta conversa está aberta para consulta.
             </div>
           )}
@@ -84,9 +101,9 @@ export default function Chat({
 
       <div
         className="min-h-0 flex-1 overflow-hidden"
+        ref={messagesRef}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
-        onPaste={handlePaste}
       >
         <ChatMessagesList attendanceHistory={attendanceHistory} />
       </div>

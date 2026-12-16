@@ -2,15 +2,22 @@
 
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
 import { useAuthContext } from "@/app/auth-context";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
+import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
+import type { CallRecording } from "@/lib/telephony/call-recording-api";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
-import { Alert, Button, Skeleton } from "@mui/material";
+import { supervisorAssistantHref } from "@/lib/utils/supervisor-actions";
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
+import { useWhatsappContext } from "../../../whatsapp-context";
 import useTelephonyMonitor from "../use-telephony-monitor";
 import { telephonyViewStorageKey } from "../filter-state";
 import type {
   TelephonyLookupKind,
   TelephonyLookupOption,
+  TelephonyMonitorItem,
   TelephonyMonitorMode,
   TelephonyMonitorView,
 } from "../types";
@@ -23,11 +30,14 @@ import {
   selectedLookupIds,
 } from "./lookup-fields";
 import TelephonyPagination from "./pagination";
-import TelephonyResults from "./results";
-import TelephonyToolbar from "./toolbar";
+import TelephonyResults, { monitorCallHistoryId } from "./results";
+import TelephonyToolbar, { type TelephonyMonitorSelection } from "./toolbar";
+import DialerMonitor from "./dialer-monitor";
 import { telephonyModes } from "./presentation";
 import TelephonyAppliedFilters from "./applied-filters";
 import ScheduleEditDialog from "./schedule-edit-dialog";
+import ScheduleCreateDialog from "./schedule-create-dialog";
+import QueueConsultationsDialog from "./queue-consultations-dialog";
 import ScheduleBatchDialog from "./schedule-batch-dialog";
 import useScheduleBatchOptions from "../use-schedule-batch-options";
 import { storeBatch, storedBatch, type BatchConfirmation, type BatchReceipt } from "../schedule-batch";
@@ -35,9 +45,17 @@ import { MonitorEmptyState, OperationalPanel } from "@/lib/ui-system";
 import "./customer-detail-panel.css";
 
 function ScopedTelephonyMonitor() {
-  const { instance, user } = useAuthContext();
+  const { instance, user, token } = useAuthContext();
+  const { parameters } = useWhatsappContext();
+  const canOpenAssistant = Boolean(instance && token && user?.NIVEL === "ADMIN") &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.ai) &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.aiSupervisor) &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.aiSupervisorActions);
+  const recordingSession = useRecordingAdminSession();
   const viewKey = instance && user ? telephonyViewStorageKey(instance, user.CODIGO) : null;
   const [mode, setMode] = useState<TelephonyMonitorMode>("schedules");
+  const [showDialer, setShowDialer] = useState(false);
+  const [listeningTracks, setListeningTracks] = useState<CallRecording[] | null>(null);
   // The table stays the default; storage is optional (private mode, quota).
   const [view, setView] = useState<TelephonyMonitorView>(() => {
     try {
@@ -58,8 +76,11 @@ function ScopedTelephonyMonitor() {
   const [previewCustomerId, setPreviewCustomerId] = useState<number | null>(null);
   const [correctResultId, setCorrectResultId] = useState<number | null>(null);
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [scheduleCustomer, setScheduleCustomer] = useState<TelephonyMonitorItem["customer"] | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [queueHistoryOpen, setQueueHistoryOpen] = useState(false);
+  const canViewQueueHistory = Boolean(instance && token && user?.NIVEL === "ADMIN");
   const [knownOptions, setKnownOptions] = useState<
     Partial<Record<TelephonyLookupKind, TelephonyLookupOption[]>>
   >({});
@@ -72,9 +93,21 @@ function ScopedTelephonyMonitor() {
   const [batchOpen, setBatchOpen] = useState(false);
   const [selection, setSelection] = useState<{ scope: string; ids: Set<number> }>();
   const state = useTelephonyMonitor(mode, {
+    enabled: !showDialer,
     modalOpen:
-      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null || correctResultId !== null || batchOpen,
+      filtersOpen || activeLookup !== null || previewCustomerId !== null || editScheduleId !== null ||
+      scheduleCustomer !== null || correctResultId !== null || listeningTracks !== null ||
+      batchOpen || (queueHistoryOpen && canViewQueueHistory),
   });
+  const historyRecordings = useHistoryRecordings(!showDialer && mode === "calls" ? recordingSession : null,
+    state.items.flatMap(item => {
+      const id = monitorCallHistoryId(item);
+      return id === null ? [] : [id];
+    }));
+  function openRecording(historyId: number) {
+    const tracks = historyRecordings?.byHistoryId.get(historyId);
+    if (tracks?.length) setListeningTracks(tracks);
+  }
   const selectionScope = JSON.stringify(state.appliedFilters);
   const selectedIds = selection?.scope === selectionScope ? selection.ids : new Set<number>();
   const canBatch = mode === "unscheduled" && admin && batchOptions?.enabled;
@@ -89,6 +122,14 @@ function ScopedTelephonyMonitor() {
       if (ids.has(id)) ids.delete(id);
       else if (ids.size < 50) ids.add(id);
       return { scope: selectionScope, ids };
+    });
+  };
+  const removeFromBatch = (customerId: number) => {
+    setSelection(current => {
+      if (!current?.ids.has(customerId)) return current;
+      const ids = new Set(current.ids);
+      ids.delete(customerId);
+      return { ...current, ids };
     });
   };
   const statesKey = JSON.stringify(state.filters.states);
@@ -150,6 +191,22 @@ function ScopedTelephonyMonitor() {
     : 0;
   const busy = state.isLoading || state.isRefreshing;
 
+  function changeMode(next: TelephonyMonitorSelection) {
+    setEditScheduleId(null);
+    setListeningTracks(null);
+    setQueueHistoryOpen(false);
+    setScheduleCustomer(null);
+    setSavedNotice(null);
+    setSelection(undefined);
+    setBatchOpen(false);
+    setShowDialer(next === "dialer");
+    if (next !== "dialer") setMode(next);
+  }
+
+  if (showDialer && instance && token) {
+    return <DialerMonitor instance={instance} token={token} onModeChange={changeMode} now={now} />;
+  }
+
   return (
     <section
       className="ip-page flex min-h-0 w-full min-w-0 flex-col gap-4 lg:h-full lg:overflow-hidden"
@@ -157,21 +214,21 @@ function ScopedTelephonyMonitor() {
     >
       <TelephonyToolbar
         mode={mode}
-        onModeChange={(next) => {
-          setEditScheduleId(null);
-          setSavedNotice(false);
-          setSelection(undefined);
-          setBatchOpen(false);
-          setMode(next);
-        }}
+        onModeChange={changeMode}
         view={view}
         onViewChange={setView}
+        overdueFilter={{
+          active: state.appliedFilters.overdueOnly,
+          onToggle: state.toggleOverdueOnly,
+        }}
+        onOpenQueueConsultations={canViewQueueHistory ? () => setQueueHistoryOpen(true) : undefined}
         state={state}
         now={now}
       />
+      {recordingSession && <div><CallRecordingAction kind="unlinked" session={recordingSession} /></div>}
       {savedNotice && (
-        <Alert severity="success" onClose={() => setSavedNotice(false)}>
-          Agendamento atualizado.
+        <Alert severity="success" onClose={() => setSavedNotice(null)}>
+          {savedNotice}
         </Alert>
       )}
       {batchReceipt && (
@@ -258,12 +315,18 @@ function ScopedTelephonyMonitor() {
             referenceMonth={state.appliedFilters.referenceMonth}
             onPreview={setPreviewCustomerId}
             onCorrectResult={setCorrectResultId}
+            recordingHistoryIds={historyRecordings?.byHistoryId}
+            onListen={openRecording}
             selection={canBatch && !pendingBatch ? {
               ids: selectedIds, toggle: toggleCustomer, disabled: busy || Boolean(state.error),
             } : undefined}
             onEditSchedule={(id) => {
-              setSavedNotice(false);
+              setSavedNotice(null);
               setEditScheduleId(id);
+            }}
+            onCreateSchedule={(customer) => {
+              setSavedNotice(null);
+              setScheduleCustomer(customer);
             }}
           />
         ) : !state.error ? (
@@ -276,6 +339,18 @@ function ScopedTelephonyMonitor() {
         ) : null}
       </div>
       <TelephonyPagination state={state} />
+      {mode === "schedules" && queueHistoryOpen && canViewQueueHistory && instance && (
+        <QueueConsultationsDialog instance={instance} onClose={() => setQueueHistoryOpen(false)} />
+      )}
+      {listeningTracks && user?.NIVEL === "ADMIN" && instance && token && (
+        <Dialog open fullWidth maxWidth="xs" onClose={() => setListeningTracks(null)} aria-labelledby="monitor-recording-title">
+          <DialogTitle id="monitor-recording-title">Gravação da ligação</DialogTitle>
+          <DialogContent dividers>
+            <HistoryRecordingPlayer session={{ instance, token }} recordings={listeningTracks} />
+          </DialogContent>
+          <DialogActions><Button onClick={() => setListeningTracks(null)}>Fechar</Button></DialogActions>
+        </Dialog>
+      )}
       {instance && admin && mode === "unscheduled" && (canBatch || pendingBatch) && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {pendingBatch ? (
@@ -311,7 +386,27 @@ function ScopedTelephonyMonitor() {
           onClose={() => setEditScheduleId(null)}
           onSaved={() => {
             setEditScheduleId(null);
-            setSavedNotice(true);
+            setSavedNotice("Agendamento atualizado.");
+            state.refetch();
+          }}
+        />
+      )}
+      {mode === "unscheduled" && instance && scheduleCustomer && (
+        <ScheduleCreateDialog
+          key={scheduleCustomer.id}
+          instance={instance}
+          customer={scheduleCustomer}
+          onClose={(refresh) => {
+            setScheduleCustomer(null);
+            if (refresh) {
+              removeFromBatch(scheduleCustomer.id);
+              state.refetch();
+            }
+          }}
+          onSaved={() => {
+            setScheduleCustomer(null);
+            removeFromBatch(scheduleCustomer.id);
+            setSavedNotice("Agendamento criado.");
             state.refetch();
           }}
         />
@@ -323,10 +418,16 @@ function ScopedTelephonyMonitor() {
           description={`Cliente #${previewCustomerId} · Somente leitura`}
           width={720}
           onClose={() => setPreviewCustomerId(null)}
+          footer={canOpenAssistant && Number.isSafeInteger(previewCustomerId) && previewCustomerId > 0 ? (
+            <Button component={Link} href={supervisorAssistantHref(instance, { customerId: previewCustomerId })} prefetch={false}>
+              Abrir no Assistente
+            </Button>
+          ) : undefined}
         >
           <CustomerCrmDetailModal
             customerId={previewCustomerId}
             canEdit={false}
+            canEditRegistration={false}
             presentation="panel"
             onClose={() => setPreviewCustomerId(null)}
           />

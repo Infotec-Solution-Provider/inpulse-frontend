@@ -25,7 +25,7 @@ const BRL = new Intl.NumberFormat("pt-BR", {
 function exportCsv(rows: ReturnType<typeof useRows>) {
   downloadReportCsv(
     "vendas-por-operador.csv",
-    ["Operador", "Vendas", "Faturamento", "Ticket Médio", "Prop. Convertidas", "% Conversão"],
+    ["Operador", "Vendas", "Faturamento", "Ticket Médio", "Vendas de propostas", "% de vendas de propostas"],
     rows.map((row) => [
       row.operadorNome ?? row.operadorId ?? "Sem operador",
       row.totalCompras,
@@ -120,7 +120,7 @@ export default function ByOperatorTable() {
                 <th className="pb-3 pr-4 text-right">Faturamento</th>
                 <th className="pb-3 pr-4 text-right">Ticket Médio</th>
                 <th className="pb-3 pr-4 text-right">Prop.</th>
-                <th className="pb-3 pr-4 text-right">% Conv.</th>
+                <th className="pb-3 pr-4 text-right">% das vendas</th>
                 <th className="pb-3">Meta (Fat.)</th>
                 <th className="pb-3"></th>
               </tr>

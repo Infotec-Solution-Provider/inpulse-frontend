@@ -25,11 +25,15 @@ import type {
   CrmSelectionPreview,
   CrmOrdering,
   CrmOrderingSnapshot,
+  LocalityOrdering,
+  LocalityOrderingCommand,
   CrmOrderCriterion,
   CrmMarketingValue,
   CrmCampaignMember,
   CrmCampaignMemberOption,
   CrmCampaignMemberExpected,
+  CampaignRepairPreview,
+  CampaignRepairRoutine,
 } from "./types/crm-marketing.types";
 /** Administrative writes deliberately have no authentication retry interceptor. */
 export default class CrmMarketingClient {
@@ -61,6 +65,11 @@ export default class CrmMarketingClient {
     return (
       await this.ax.get<{ data: { fields: CrmMarketingField[] } }>(`${this.root}/${catalog}/schema`)
     ).data.data;
+  }
+  async repairCampaign(routine: CampaignRepairRoutine, customerId: number, revision?: string) {
+    return (await this.ax.post<{ data: CampaignRepairPreview }>(
+      `${this.root}/campaign-repair`, { routine, customerId, revision }, this.pinned(),
+    )).data.data;
   }
   async units(): Promise<CrmUnitList> {
     return (await this.ax.get<CrmUnitList>(`${this.root}/units`, this.pinned())).data;
@@ -273,6 +282,12 @@ export default class CrmMarketingClient {
   }
   async ordering() {
     return (await this.ax.get<CrmOrdering>(`${this.root}/ordering`)).data;
+  }
+  async localityOrdering(command?: LocalityOrderingCommand) {
+    const path = `${this.root}/ordering/localities`;
+    return (command
+      ? await this.ax.post<LocalityOrdering>(path, command)
+      : await this.ax.get<LocalityOrdering>(path)).data;
   }
   async saveOrdering(
     criteria: CrmOrderCriterion[],

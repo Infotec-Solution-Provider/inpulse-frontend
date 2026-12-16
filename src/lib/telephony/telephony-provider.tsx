@@ -1,5 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { recordReturnPath } from "@/lib/record-links";
+
 import {
   createContext,
   useCallback,
@@ -24,9 +27,9 @@ import {
   type AudioPreferences,
 } from "./audio-preferences";
 import { startPhoneTone, resumePhoneTone } from "./phone-tone";
-import type { BrowserPhone } from "./browser-phone";
+import type { AutomaticNext, BrowserPhone, ScheduledCallReservation } from "./browser-phone";
 import { acquirePhoneTabLock } from "./phone-tab-lock";
-import { initialPhoneState, isCallBusy, type PhoneState } from "./types";
+import { initialPhoneState, isCallBusy, minimumConversationRemaining, type PhoneState } from "./types";
 import { TelephonyPanel } from "./telephony-panel";
 import type { OperatorDashboardMetrics } from "./operator-dashboard";
 
@@ -47,11 +50,12 @@ interface TelephonyContextValue {
   hostPanel: () => () => void;
   state: PhoneState;
   busy: boolean;
+  releaseWaitSeconds: number;
   audioBlocked: boolean;
   syncError: string | null;
   connect: () => Promise<void>;
   disconnect: () => void;
-  dial: (number: string, scheduleId?: number) => Promise<void>;
+  dial: (number: string, scheduleId?: number, automaticNext?: AutomaticNext, reservation?: ScheduledCallReservation) => Promise<void>;
   answer: () => Promise<void>;
   hangup: () => void;
   toggleMute: () => void;
@@ -61,6 +65,14 @@ interface TelephonyContextValue {
   waitForSync: () => Promise<void>;
 }
 const TelephonyContext = createContext<TelephonyContextValue | null>(null);
+
+function phoneSessionId(token: string | null) {
+  try {
+    const payload = token?.split(".")[1];
+    const sid = payload && JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))).sid;
+    return typeof sid === "string" ? sid : null;
+  } catch { return null; }
+}
 export function useOptionalTelephony() {
   return useContext(TelephonyContext);
 }
@@ -71,7 +83,8 @@ export function useTelephony() {
 }
 
 export function TelephonyProvider({ children }: { children: ReactNode }) {
-  const { token, instance, user } = useAuthContext();
+  const pathname = usePathname();
+  const { token, instance, user, status, impersonating } = useAuthContext();
   const { parameters } = useWhatsappContext();
   const canAccessOperatorRuntime = !!token && !!instance && !!user;
   const enabled = !!token && isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyDialer);
@@ -83,6 +96,7 @@ export function TelephonyProvider({ children }: { children: ReactNode }) {
       token={token}
       enabled={enabled}
       canAccessOperatorRuntime={canAccessOperatorRuntime}
+      canAutoConnect={status === "authenticated" && !impersonating && canAccessOperatorRuntime && !recordReturnPath(pathname, instance)}
     >
       {children}
     </PhoneSession>
@@ -95,12 +109,14 @@ function PhoneSession({
   token,
   enabled,
   canAccessOperatorRuntime,
+  canAutoConnect,
 }: {
   children: ReactNode;
   identity: string;
   token: string | null;
   enabled: boolean;
   canAccessOperatorRuntime: boolean;
+  canAutoConnect: boolean;
 }) {
   const [state, setState] = useState<PhoneState>({ ...initialPhoneState });
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -122,6 +138,7 @@ function PhoneSession({
   tokenRef.current = token;
   const releaseRef = useRef<(() => void) | null>(null);
   const connectingRef = useRef(false);
+  const autoConnectAttempted = useRef(false);
   const epochRef = useRef(0);
   const mountedRef = useRef(true);
   const runtimeRef = useRef<ReturnType<typeof createTelephonyRuntimeClient> | null>(null);
@@ -254,6 +271,14 @@ function PhoneSession({
   }, []);
 
   const busy = isCallBusy(state.phase);
+  const [, updateReleaseClock] = useState(0);
+  const releaseWaitSeconds = minimumConversationRemaining(state);
+  const waitingToRelease = releaseWaitSeconds > 0;
+  useEffect(() => {
+    if (!waitingToRelease) return;
+    const timer = window.setInterval(() => updateReleaseClock((value) => value + 1), 250);
+    return () => window.clearInterval(timer);
+  }, [waitingToRelease]);
   useEffect(() => {
     if (!busy) return;
     const handler = (event: BeforeUnloadEvent) => {
@@ -375,6 +400,28 @@ function PhoneSession({
     }
   }
 
+  useEffect(() => {
+    if (!enabled || !canAutoConnect || autoConnectAttempted.current || !tokenRef.current) return;
+    const sessionId = phoneSessionId(tokenRef.current);
+    try {
+      if (sessionId && sessionStorage.getItem(`inpulse:phone-disconnected:${identity}`) === sessionId) return;
+    } catch { /* The current session can still be disconnected in memory. */ }
+    let cancelled = false;
+    const epoch = epochRef.current;
+    const authToken = tokenRef.current;
+    void usersService.getAutomaticPhoneConnection(authToken).then(automatic => {
+      if (cancelled || epoch !== epochRef.current || autoConnectAttempted.current) return;
+      autoConnectAttempted.current = true;
+      if (automatic) void connect();
+    }).catch(() => {
+      if (cancelled || epoch !== epochRef.current) return;
+      autoConnectAttempted.current = true;
+    });
+    return () => { cancelled = true; };
+    // One automatic registration per authenticated phone session, with manual recovery.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, canAutoConnect]);
+
   const value: TelephonyContextValue = {
     runtime: runtimeRef.current!,
     operatorState,
@@ -385,10 +432,17 @@ function PhoneSession({
     hostPanel,
     state,
     busy,
+    releaseWaitSeconds,
     audioBlocked,
     syncError,
     connect,
-    disconnect,
+    disconnect: () => {
+      autoConnectAttempted.current = true;
+      const sessionId = phoneSessionId(tokenRef.current);
+      try { if (sessionId) sessionStorage.setItem(`inpulse:phone-disconnected:${identity}`, sessionId); }
+      catch { /* Keep the in-memory preference when storage is unavailable. */ }
+      disconnect();
+    },
     playAudio,
     audioPreferences,
     allowAutoAnswer,
@@ -396,9 +450,9 @@ function PhoneSession({
     testAudio,
     transfer: (extension) => phoneRef.current?.transfer(extension),
     waitForSync: () => runtimeRef.current!.waitForSync(),
-    dial: async (number, scheduleId) => {
+    dial: async (number, scheduleId, automaticNext, reservation) => {
       if (!phoneRef.current) throw new Error("Conecte a telefonia antes de ligar.");
-      await phoneRef.current.dial(number, scheduleId);
+      await phoneRef.current.dial(number, scheduleId, automaticNext, reservation);
     },
     answer: async () => {
       if (operatorStateRef.current?.enabled && operatorStateRef.current.state === "paused")

@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
+	Alert,
+	Button,
 	CircularProgress,
 	Dialog,
 	DialogContent,
 	DialogTitle,
 	IconButton,
-	Skeleton,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { AuthContext } from "@/app/auth-context";
 import financialService, { OperatorSaleDetail } from "@/lib/services/financial.service";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
-import { toast } from "react-toastify";
 import { useFinancialContext } from "./financial-context";
 
 const BRL = new Intl.NumberFormat("pt-BR", {
@@ -33,40 +33,40 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 	const { appliedFilters } = useFinancialContext();
 	const filters = appliedFilters!;
 	const [rows, setRows] = useState<OperatorSaleDetail[]>([]);
-	const [loading, setLoading] = useState(false);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState("");
+	const [truncated, setTruncated] = useState<boolean | undefined>();
+	const [retry, setRetry] = useState(0);
 
-	const open = true;
-
-	const load = useCallback(async () => {
-		if (!token) return;
-		setLoading(true);
-		try {
-			const data = await financialService.getOperatorSales(token, {
-				startDate: filters.startDate,
-				endDate: filters.endDate,
-				operadorId,
-				...(filters.situacao !== undefined && { situacao: filters.situacao }),
-			});
-			setRows(data);
-		} catch (err) {
-			toast.error(sanitizeErrorMessage(err));
-		} finally {
-			setLoading(false);
-		}
-	}, [token, operadorId, filters.startDate, filters.endDate, filters.situacao]);
-
+	const { startDate, endDate, situacao } = filters;
 	useEffect(() => {
-		if (open) {
-			setRows([]);
-			void load();
-		}
-	}, [open, load]);
+		if (!token) return;
+		const request = new AbortController();
+		const { signal } = request;
+		setLoading(true);
+		setError("");
+		setRows([]);
+		setTruncated(undefined);
+		financialService.getOperatorSales(token, { startDate, endDate, operadorId, situacao }, signal)
+			.then((result) => {
+				if (signal.aborted) return;
+				setRows(result.rows);
+				setTruncated(result.truncated);
+			})
+			.catch((err) => {
+				if (!signal.aborted) setError(sanitizeErrorMessage(err) || "Verifique a conexão e tente novamente.");
+			})
+			.finally(() => {
+				if (!signal.aborted) setLoading(false);
+			});
+		return () => request.abort();
+	}, [token, operadorId, startDate, endDate, situacao, retry]);
 
 	const totalFat = rows.reduce((sum, r) => sum + r.valor, 0);
 
 	return (
-		<Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
-			<DialogTitle className="flex items-center justify-between pr-2">
+		<Dialog open onClose={onClose} aria-labelledby="operator-sales-title" maxWidth="lg" fullWidth>
+			<DialogTitle id="operator-sales-title" className="flex items-center justify-between pr-2">
 				<span>
 					Vendas de{" "}
 					<span className="font-bold">{operadorNome ?? (operadorId !== null ? `#${operadorId}` : "Outros")}</span>
@@ -74,7 +74,7 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 						{filters.startDate} → {filters.endDate}
 					</span>
 				</span>
-				<IconButton size="small" onClick={onClose}>
+				<IconButton size="small" aria-label="Fechar detalhes de vendas" onClick={onClose}>
 					<CloseIcon fontSize="small" />
 				</IconButton>
 			</DialogTitle>
@@ -82,10 +82,19 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 			<DialogContent dividers className="p-0">
 				{loading ? (
 					<div className="flex items-center justify-center py-16">
-						<CircularProgress size={32} />
+						<CircularProgress size={32} aria-label="Carregando vendas" />
 					</div>
+				) : error ? (
+					<Alert severity="error" action={<Button onClick={() => setRetry((value) => value + 1)}>Tentar novamente</Button>}>
+						Não foi possível carregar as vendas. {error}
+					</Alert>
 				) : (
 					<div className="overflow-x-auto">
+						{(truncated || (truncated === undefined && rows.length === 500)) && (
+							<Alert severity="info">
+								Exibindo as 500 vendas mais recentes. Reduza o período para consultar outras vendas.
+							</Alert>
+						)}
 						<table className="w-full text-sm">
 							<thead>
 								<tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold uppercase text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
@@ -99,17 +108,7 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 								</tr>
 							</thead>
 							<tbody>
-								{loading
-									? Array.from({ length: 8 }).map((_, i) => (
-											<tr key={i} className="border-b border-slate-100 dark:border-slate-700/50">
-												{Array.from({ length: 7 }).map((__, j) => (
-													<td key={j} className="px-4 py-3">
-														<Skeleton variant="text" />
-													</td>
-												))}
-											</tr>
-										))
-									: rows.map((row) => (
+								{rows.map((row) => (
 											<tr
 												key={row.codigo}
 												className="border-b border-slate-100 transition-colors hover:bg-slate-50 dark:border-slate-700/50 dark:hover:bg-slate-700/30"
@@ -136,7 +135,7 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 											</tr>
 										))}
 
-								{!loading && rows.length === 0 && (
+								{rows.length === 0 && (
 									<tr>
 										<td
 											colSpan={7}
@@ -154,7 +153,7 @@ export default function OperatorDetailModal({ operadorId, operadorNome, onClose 
 											colSpan={6}
 											className="px-4 py-3 text-right text-sm font-semibold text-slate-700 dark:text-slate-300"
 										>
-											Total ({rows.length} vendas)
+											Subtotal das {rows.length} vendas exibidas
 										</td>
 										<td className="px-4 py-3 text-right text-sm font-bold text-emerald-700 dark:text-emerald-400">
 											{BRL.format(totalFat)}

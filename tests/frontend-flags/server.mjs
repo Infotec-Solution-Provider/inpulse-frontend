@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url), vr = createRequire(require.resol
 const { createServer } = await import(pathToFileURL(vr.resolve("vite")).href);
 const doubles = "/tests/frontend-flags/doubles.ts";
 const stubs = {
+  "@/app/(private)/[instance]/internal-context": "export default function useInternalChatContext() { return { users: JSON.parse(sessionStorage.getItem('@test/operators') || '[]') }; }",
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/app/(private)/[instance]/whatsapp-context": `export { useWhatsappContext } from '${doubles}'`,
   "next/navigation": `export const useRouter = () => ({push: url => location.assign(url), replace: url => location.replace(url)}); export const useSearchParams = () => new URLSearchParams(location.search); export { usePathname } from '${doubles}'`,
@@ -13,6 +14,7 @@ const server = await createServer({
   define: {
     "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": '(window.location.pathname.startsWith("/nova/") ? "/nova" : "")',
     "process.env.NEXT_PUBLIC_NEW_FRONTEND_ENABLED": JSON.stringify("true"),
+    "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify("http://127.0.0.1:4206"),
   },
   cacheDir: "node_modules/.vite-frontend-flags",
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },

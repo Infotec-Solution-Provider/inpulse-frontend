@@ -171,9 +171,22 @@ test("mobile mostra o canal sem etiqueta e mantém rodapé do seletor acessível
       .getByText(/^Canal: Canal 1/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Filtros", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "Filtros da monitoria", exact: true });
+  const dialogHandle = await filters.elementHandle();
+  await filters.getByLabel("Agendado para o dia: até", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(filters.getByRole("button", { name: "Aplicar filtros" })).toBeInViewport();
+  expect(await filters.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth + 1)).toBe(true);
   await page.getByRole("button", { name: /^Canal da última mensagem:/ }).click();
-  await expect(page.getByRole("button", { name: "Usar canal" })).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Voltar aos filtros" })).toBeInViewport();
+  const picker = page.getByRole("dialog", { name: "Canal da última mensagem", exact: true });
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  expect(await picker.evaluate((dialog, filtersDialog) => dialog === filtersDialog, dialogHandle)).toBe(true);
+  expect(await picker.evaluate((dialog) => {
+    const box = dialog.getBoundingClientRect();
+    return box.width < innerWidth && Math.abs(box.left - (innerWidth - box.right)) <= 2 &&
+      Math.abs(box.top - (innerHeight - box.bottom)) <= 2;
+  })).toBe(true);
+  await expect(picker.getByRole("button", { name: "Usar canal" })).toBeInViewport();
+  await expect(picker.getByRole("button", { name: "Voltar aos filtros" })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Voltar aos filtros" }).click();
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();

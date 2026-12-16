@@ -1,8 +1,7 @@
 import type { AudioPreferences } from "./audio-preferences";
 const toneContexts = new WeakMap<HTMLAudioElement, AudioContext>();
 export async function resumePhoneTone(output: HTMLAudioElement) {
-  await toneContexts.get(output)?.resume();
-  await output.play();
+  await Promise.all([toneContexts.get(output)?.resume(), output.play()]);
 }
 
 /** Local tone only. The remote conversation always has its own audio element. */
@@ -14,9 +13,23 @@ export function startPhoneTone(output: HTMLAudioElement, preferences: AudioPrefe
   gain.gain.value = 0.08;
   oscillator.connect(gain).connect(destination); oscillator.start();
   output.srcObject = destination.stream; output.volume = preferences.outputVolume;
-  const sink = "setSinkId" in output ? output.setSinkId(ring ? preferences.ringOutputId : preferences.outputId) : Promise.resolve();
-  void sink.then(() => context.resume()).then(() => output.play()).catch(blocked);
+  let stopped = false;
+  const sinkId = ring ? preferences.ringOutputId : preferences.outputId;
+  const sink = typeof output.setSinkId === "function"
+    ? output.setSinkId(sinkId).catch(() => undefined)
+    : Promise.resolve();
+  void sink.then(() => stopped ? undefined : resumePhoneTone(output)).catch(() => {
+    if (!stopped) blocked();
+  });
   let audible = true;
   const timer = setInterval(() => { audible = !audible; gain.gain.value = audible ? 0.08 : 0; }, ring ? 1000 : 800);
-  return () => { clearInterval(timer); oscillator.stop(); output.pause(); output.srcObject = null; toneContexts.delete(output); void context.close(); };
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    oscillator.stop();
+    output.pause();
+    output.srcObject = null;
+    toneContexts.delete(output);
+    void context.close().catch(() => undefined);
+  };
 }

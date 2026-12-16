@@ -10,6 +10,41 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("CRM mutation identity", () => {
+  it("pins customer lookup and creation to the contact editor session", async () => {
+    authSession.configure({ instance: "tenant-b", refresh: vi.fn(), onInvalid: vi.fn() });
+    authSession.setAccessToken("different-session");
+    const client = new CustomersClient("http://localhost:8002");
+    const customer = { CODIGO: 42, RAZAO: "Aurora Industrial", FANTASIA: "Casa Aurora" };
+    const signal = new AbortController().signal;
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+      config,
+      data: { data: config.method === "post" ? customer : [customer] },
+      headers: {},
+      status: config.method === "post" ? 201 : 200,
+      statusText: "OK",
+    }));
+    client.ax.defaults.adapter = adapter;
+
+    const found = await client.getCustomers({ FANTASIA: "Casa Aurora" }, { context, signal });
+    const created = await client.createCustomer(
+      { RAZAO: customer.RAZAO, FANTASIA: customer.FANTASIA, ATIVO: "SIM" },
+      context,
+    );
+
+    expect(found.data).toEqual([customer]);
+    expect(created.data).toEqual(customer);
+    expect(adapter.mock.calls[0][0]).toMatchObject({
+      url: "/api/customers?FANTASIA=Casa+Aurora",
+      signal,
+    });
+    expect(adapter.mock.calls[1][0].url).toBe("/api/customers");
+    for (const [request] of adapter.mock.calls) {
+      expect(request.headers.get("Authorization")).toBe("Bearer original-tenant-a-token");
+      expect(request.headers.get("x-crm-instance")).toBe("tenant-a");
+      expect(request).toMatchObject({ skipAuthInjection: true, skipAuthRefresh: true });
+    }
+  });
+
   it("pins telephony finalization and its readonly receipt to the original form context", async () => {
     const client = customersService;
     authSession.configure({ instance: "tenant-b", refresh: vi.fn(), onInvalid: vi.fn() });

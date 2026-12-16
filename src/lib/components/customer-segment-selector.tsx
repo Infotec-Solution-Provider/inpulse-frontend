@@ -23,6 +23,7 @@ interface Props {
   segmentId: number | null;
   segmentName: string | null;
   canEdit: boolean;
+  namesOnly?: boolean;
   reloadRequired?: boolean;
   onRequireReload?: () => void;
   onSaved: (assignment: CustomerSegmentAssignment) => void;
@@ -43,6 +44,7 @@ export default function CustomerSegmentSelector({
   segmentId,
   segmentName,
   canEdit,
+  namesOnly = false,
   reloadRequired = false,
   onRequireReload,
   onSaved,
@@ -182,7 +184,7 @@ export default function CustomerSegmentSelector({
     return (
       <TextField
         label="Segmento"
-        value={segmentName ?? (segmentId === null ? "—" : `Código ${segmentId}`)}
+        value={namesOnly ? segmentName?.trim() || "Nenhum" : segmentName ?? (segmentId === null ? "—" : `Código ${segmentId}`)}
         slotProps={{ input: { readOnly: true } }}
       />
     );
@@ -198,7 +200,7 @@ export default function CustomerSegmentSelector({
         loading={loading}
         disableClearable={selected !== null}
         disabled={saving || reloading || needsReload}
-        getOptionLabel={(option) => `${option.NOME ?? "Sem nome"} (${option.CODIGO})`}
+        getOptionLabel={(option) => namesOnly ? option.NOME?.trim() || "Nenhum" : `${option.NOME ?? "Sem nome"} (${option.CODIGO})`}
         isOptionEqualToValue={(option, value) => option.CODIGO === value.CODIGO}
         getOptionDisabled={(option) =>
           option.CODIGO <= 0 || !options.some((current) => current.CODIGO === option.CODIGO)
@@ -208,6 +210,8 @@ export default function CustomerSegmentSelector({
           <TextField
             {...params}
             label="Segmento"
+            placeholder={namesOnly ? "Nenhum" : undefined}
+            InputLabelProps={namesOnly ? { ...params.InputLabelProps, shrink: true } : params.InputLabelProps}
             helperText={loading ? "Carregando segmentos…" : undefined}
             slotProps={{
               input: {

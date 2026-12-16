@@ -1,11 +1,13 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmPage, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useAuthContext } from "@/app/auth-context";
-import CustomerAddressLocality from "@/lib/components/customer-address-locality";
-import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import CustomerChangeHistoryAction from "@/app/(private)/[instance]/(cruds)/operational-log/customer-change-history-action";
+import CustomerReleaseLink from "@/lib/components/customer-release-link";
 import CustomerCrmClient from "@/lib/sdk-local/customer-crm.client";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
 import type {
   CustomerCrmBrandLink,
   CustomerCrmField,
@@ -22,16 +24,30 @@ import {
   type CustomerCrmDraft,
 } from "@/lib/crm-customer-form";
 import { hybridCache } from "@/lib/cache/hybrid-cache";
-import { crmPhoneSlots } from "@/lib/crm-phone-form";
+import {
+  contactPhoneFields,
+  contactPhonePayload,
+  formatContactPhoneInput,
+  parseContactPhone,
+  storedContactPhone,
+  type ContactPhoneDraft,
+  type ContactPhoneField,
+} from "@/lib/crm-contact-phone";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import CustomerDocumentInput from "@/lib/components/customer-document-input";
+import CustomerPhoneFields, { customerPhoneKeys } from "@/lib/components/customer-phone-fields";
+import CustomerWhatsappContacts from "@/lib/components/customer-whatsapp-contacts";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import {
   Add,
   ArrowBack,
+  Close,
   DeleteOutline,
   EditOutlined,
   ExpandMore,
   Refresh,
   SaveOutlined,
+  VisibilityOutlined,
 } from "@mui/icons-material";
 import {
   Accordion,
@@ -62,8 +78,9 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import { UserRound, UserRoundPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 interface LookupOption extends CustomerCrmLookupOption {
   historical?: boolean;
@@ -75,9 +92,8 @@ const lookupKinds = {
   medias: "medias",
   brands: "brands",
   units: "units",
-  states: "states",
 } as const;
-function CrmLookup({
+export function CrmLookup({
   api,
   kind,
   label,
@@ -85,6 +101,8 @@ function CrmLookup({
   onChange,
   disabled,
   error,
+  size = "medium",
+  namesOnly = false,
 }: {
   api: CustomerCrmClient;
   kind: string;
@@ -93,6 +111,8 @@ function CrmLookup({
   onChange: (value: CustomerCrmValue) => void;
   disabled: boolean;
   error?: string;
+  size?: "small" | "medium";
+  namesOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [search, setSearch] = useState(""),
@@ -100,6 +120,36 @@ function CrmLookup({
     [loading, setLoading] = useState(false),
     [failed, setFailed] = useState(false),
     [hasMore, setHasMore] = useState(false);
+  const selectedId = value == null || value === "" || (namesOnly && Number(value) <= 0) ? "" : String(value);
+  const [resolved, setResolved] = useState<{ api: CustomerCrmClient; kind: string; id: string; label: string | null; failed?: boolean }>();
+  const [picked, setPicked] = useState<LookupOption | null>(null);
+  const selectedFromList = options.find((row) => row.id === selectedId) ?? (picked?.id === selectedId ? picked : undefined);
+  const currentLabel = resolved?.api === api && resolved.kind === kind && resolved.id === selectedId ? resolved : undefined;
+  useEffect(() => {
+    if (!namesOnly || !selectedId || selectedFromList || currentLabel) return;
+    let active = true;
+    const resolve = async () => {
+      const catalog = lookupKinds[kind as keyof typeof lookupKinds];
+      if (catalog) {
+        for (let page = 1; active; page++) {
+          const result = await api.registrationLookup(catalog, selectedId, page);
+          const row = result.data.find((item) => item.id === selectedId);
+          if (row || !result.page.hasNext) return row?.label ?? null;
+        }
+        return null;
+      }
+      const rows = kind === "segments" ? await api.getSegments() : kind === "operators"
+        ? await api.getOperators() : await api.getCampaigns();
+      return rows.find((row) => String(row.CODIGO) === selectedId)?.NOME ?? null;
+    };
+    resolve().then((label) => {
+      if (active) setResolved({ api, kind, id: selectedId, label });
+    }).catch(() => {
+      if (active) setResolved({ api, kind, id: selectedId, label: null, failed: true });
+    });
+    return () => { active = false; };
+  }, [api, currentLabel, kind, namesOnly, selectedFromList, selectedId]);
+
   const sequence = useRef(0);
   useEffect(() => {
     const request = ++sequence.current;
@@ -135,7 +185,7 @@ function CrmLookup({
           more = filtered.length > 100;
         }
         if (request !== sequence.current) return;
-        setOptions(rows.filter((row) => kind === "states" || Number(row.id) > 0));
+        setOptions(rows.filter((row) => Number(row.id) > 0 && (!namesOnly || Boolean(row.label?.trim()))));
         setHasMore(more);
       } catch {
         if (request === sequence.current) {
@@ -150,18 +200,20 @@ function CrmLookup({
       clearTimeout(timer);
       sequence.current += 1;
     };
-  }, [api, disabled, kind, open, search]);
-  const selected =
-    value === undefined || value === null || value === ""
-      ? null
-      : (options.find((item) => item.id === String(value)) ?? {
-          id: String(value),
-          label: `Código ${value} (atual)`,
-          historical: true,
-        });
+  }, [api, disabled, kind, namesOnly, open, search]);
+  const selected = selectedId
+    ? selectedFromList ?? {
+        id: selectedId,
+        label: namesOnly
+          ? currentLabel?.label?.trim() || (currentLabel?.failed ? "Nome indisponível" : currentLabel ? "Nenhum" : "Carregando…")
+          : `Código ${selectedId} (atual)`,
+        historical: true,
+      }
+    : null;
   return (
     <Autocomplete<LookupOption>
       fullWidth
+      size={size}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -170,20 +222,23 @@ function CrmLookup({
       disabled={disabled}
       loading={loading}
       filterOptions={(rows) => rows}
-      getOptionLabel={(option) => option.label ?? `Código ${option.id}`}
+      getOptionLabel={(option) => option.label ?? (namesOnly ? "Nenhum" : `Código ${option.id}`)}
       getOptionDisabled={(option) => Boolean(option.historical)}
       isOptionEqualToValue={(option, item) => option.id === item.id}
       onInputChange={(_, text, reason) => {
         if (reason === "input") setSearch(text);
       }}
-      onChange={(_, option) =>
-        onChange(option ? (kind === "states" ? option.id : Number(option.id)) : null)
-      }
+      onChange={(_, option) => {
+        setPicked(option);
+        onChange(option ? Number(option.id) : null);
+      }}
       noOptionsText={failed ? "Não foi possível buscar as opções" : "Nenhum cadastro encontrado"}
       renderInput={(params) => (
         <TextField
           {...params}
           label={label}
+          placeholder={namesOnly ? "Nenhum" : undefined}
+          InputLabelProps={namesOnly ? { ...params.InputLabelProps, shrink: true } : params.InputLabelProps}
           error={Boolean(error)}
           helperText={
             error ||
@@ -198,6 +253,55 @@ function CrmLookup({
     />
   );
 }
+function ContactPhoneInput({ field, input, original, disabled, error, onChange }: {
+  field: ContactPhoneField;
+  input?: string;
+  original?: CustomerCrmRecord;
+  disabled: boolean;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const [blurred, setBlurred] = useState(false);
+  const saved = storedContactPhone(original, field);
+  const message = error || (blurred && input !== undefined && input !== saved
+    ? parseContactPhone(input, field).error
+    : undefined);
+  return (
+    <TextField
+      label={field.number.label}
+      placeholder={field.number.name === "CELULAR" ? "(51) 99999-9999" : "(51) 3333-3333"}
+      type="tel"
+      size="small"
+      fullWidth
+      required={field.number.required || field.area.required}
+      disabled={disabled}
+      value={input ?? saved}
+      error={Boolean(message)}
+      helperText={message}
+      slotProps={{ htmlInput: { inputMode: "tel" } }}
+      onChange={(event) => {
+        const target = event.target as HTMLInputElement;
+        // Keep the caret in place while the user edits in the middle of the number.
+        onChange(target.selectionStart === target.value.length
+          ? formatContactPhoneInput(target.value)
+          : target.value);
+      }}
+      onBlur={() => {
+        setBlurred(true);
+        if (input === undefined || input === saved) return;
+        const formatted = formatContactPhoneInput(input);
+        if (formatted !== input) onChange(formatted);
+      }}
+    />
+  );
+}
+
+const contactFieldOrder = new Map(
+  ["NOME", "CARGO", "ANIVERSARIO", "EMAIL", "CELULAR", "FONE_DIRETO", "FONE_RESIDENCIAL"]
+    .map((name, index) => [name, index]),
+);
+const contactFieldRank = (name: string) => contactFieldOrder.get(name) ?? contactFieldOrder.size;
+
 function CrmFields({
   api,
   fields,
@@ -205,11 +309,13 @@ function CrmFields({
   setDraft,
   errors,
   disabled,
-  manualCode,
   original,
-  onLocalityChange,
+  contactPhones,
   groupTabs = false,
+  phoneEditorVersion,
   groupExtra,
+  onCepPending,
+  customerTabLabels = false,
 }: {
   api: CustomerCrmClient;
   fields: CustomerCrmField[];
@@ -217,12 +323,18 @@ function CrmFields({
   setDraft: (draft: CustomerCrmDraft) => void;
   errors: Record<string, string>;
   disabled: boolean;
-  manualCode?: boolean;
   original?: CustomerCrmRecord;
-  onLocalityChange?: () => void;
+  contactPhones?: { draft: ContactPhoneDraft; setValue: (name: string, value: string) => void };
   groupTabs?: boolean;
+  phoneEditorVersion?: string;
   groupExtra?: { group: string; content: ReactNode };
+  onCepPending?: (pending: boolean) => void;
+  customerTabLabels?: boolean;
 }) {
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  const cepRequest = useRef(0);
+  useEffect(() => () => { cepRequest.current += 1; }, []);
   const [activeGroup, setActiveGroup] = useState<string>("identification");
   const [expanded, setExpanded] = useState<string[]>([
     ...new Set([
@@ -240,20 +352,54 @@ function CrmFields({
     }
   }, [errors, fields, groupTabs]);
   const change = (name: string, value: CustomerCrmValue) => setDraft({ ...draft, [name]: value });
+  const combinedPhones = contactPhones ? contactPhoneFields(fields) : [];
+  const fieldSize = contactPhones ? "small" : "medium";
   const render = (field: CustomerCrmField) => {
+    if (combinedPhones.some((slot) => slot.area.name === field.name)) return null;
+    const phone = combinedPhones.find((slot) => slot.number.name === field.name);
+    if (phone && contactPhones) return (
+      <ContactPhoneInput
+        key={field.name}
+        field={phone}
+        input={contactPhones.draft[field.name]}
+        original={original}
+        disabled={disabled}
+        error={errors[field.name] || errors[phone.area.name]}
+        onChange={(value) => contactPhones.setValue(field.name, value)}
+      />
+    );
     const value = draft[field.name],
       label = `${field.label}${field.required ? " *" : ""}`;
-    if (field.lookup || field.name === "ESTADO")
+    if (field.name === "CPF_CNPJ" || field.name === "IE_RG")
+      return (
+        <CustomerDocumentInput
+          key={field.name}
+          kind={field.name}
+          label={field.name === "CPF_CNPJ" ? "CPF/CNPJ" : "RG / Inscrição estadual"}
+          required={field.required}
+          value={value == null ? null : String(value)}
+          person={String(draft.PESSOA ?? "")}
+          state={String(draft.ESTADO ?? "")}
+          maxLength={field.maxLength}
+          onChange={(next) => change(field.name, next === "" && field.nullable ? null : next)}
+          disabled={disabled}
+          error={errors[field.name]}
+          size={fieldSize}
+        />
+      );
+    if (field.lookup)
       return (
         <CrmLookup
           key={field.name}
           api={api}
-          kind={field.lookup ?? "states"}
+          kind={field.lookup}
+          namesOnly={field.group === "origin"}
           label={label}
           value={value}
           onChange={(next) => change(field.name, next)}
           disabled={disabled}
           error={errors[field.name]}
+          size={fieldSize}
         />
       );
     if (field.type === "enum")
@@ -262,6 +408,7 @@ function CrmFields({
           key={field.name}
           select
           label={label}
+          size={fieldSize}
           fullWidth
           value={value === undefined ? "__DEFAULT__" : value === null ? "__EMPTY__" : value}
           disabled={disabled}
@@ -292,14 +439,23 @@ function CrmFields({
         </TextField>
       );
     const multiline = field.name.startsWith("OBS_");
+    const contactName = Boolean(contactPhones) && field.name === "NOME";
+    const contactEmail = Boolean(contactPhones) && field.name === "EMAIL";
+    let inputType = "text";
+    if (contactEmail) inputType = "email";
+    if (field.type === "integer") inputType = "number";
+    if (field.type === "date") inputType = "date";
     return (
       <TextField
         key={field.name}
         label={label}
+        size={fieldSize}
         fullWidth
         disabled={disabled}
         value={value ?? ""}
-        type={field.type === "integer" ? "number" : field.type === "date" ? "date" : "text"}
+        type={inputType}
+        autoFocus={contactName}
+        autoComplete={contactName ? "name" : contactEmail ? "email" : undefined}
         multiline={multiline}
         minRows={multiline ? 3 : undefined}
         onChange={(event) => {
@@ -308,6 +464,28 @@ function CrmFields({
             field.name,
             text === "" && field.nullable ? null : field.type === "integer" ? Number(text) : text,
           );
+        }}
+        onBlur={field.name !== "CEP" ? undefined : async () => {
+          if (!onCepPending) return;
+          const initial = latestDraft.current;
+          const cep = String(initial.CEP ?? "").replace(/\D/g, "");
+          if (cep.length !== 8) return;
+          const request = ++cepRequest.current;
+          onCepPending?.(true);
+          try {
+            const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(8000) });
+            if (!response.ok) throw new Error("CEP indisponível");
+            const result = await response.json() as { erro?: boolean; logradouro?: string; bairro?: string; localidade?: string; uf?: string };
+            if (request !== cepRequest.current || result.erro || String(latestDraft.current.CEP ?? "").replace(/\D/g, "") !== cep) return;
+            const current = latestDraft.current;
+            setDraft({ ...current,
+              ...(result.logradouro && current.END_RUA === initial.END_RUA ? { END_RUA: result.logradouro } : {}),
+              ...(result.bairro && current.BAIRRO === initial.BAIRRO ? { BAIRRO: result.bairro } : {}),
+              ...(result.localidade && current.CIDADE === initial.CIDADE && current.ESTADO === initial.ESTADO ? { CIDADE: result.localidade } : {}),
+              ...(result.uf && current.CIDADE === initial.CIDADE && current.ESTADO === initial.ESTADO ? { ESTADO: result.uf } : {}),
+            });
+          } catch { /* O endereço pode ser preenchido manualmente. */ }
+          finally { if (request === cepRequest.current) onCepPending?.(false); }
         }}
         error={Boolean(errors[field.name])}
         helperText={
@@ -327,18 +505,7 @@ function CrmFields({
     );
   };
   return (
-    <Stack spacing={1}>
-      {manualCode && !original && (
-        <TextField
-          label="Código do contato *"
-          type="number"
-          value={draft.CODIGO ?? ""}
-          onChange={(event) => setDraft({ ...draft, CODIGO: Number(event.target.value) })}
-          disabled={disabled}
-          error={Boolean(errors.CODIGO)}
-          helperText={errors.CODIGO || "Use um código positivo ainda não utilizado."}
-        />
-      )}
+    <Stack spacing={contactPhones ? 0 : 1}>
       {(() => {
         const groups = CRM_FIELD_GROUPS.filter((group) => fields.some((field) => field.group === group.id));
         const selected = groups.some((group) => group.id === activeGroup) ? activeGroup : groups[0]?.id;
@@ -346,29 +513,18 @@ function CrmFields({
           const groupFields = fields.filter((field) => field.group === group.id);
           const state = groupFields.find((field) => field.name === "ESTADO");
           const city = groupFields.find((field) => field.name === "CIDADE");
-          if (group.id === "phones") {
-            const order: readonly string[] = crmPhoneSlots.flat();
-            const position = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
-            groupFields.sort((left, right) => position(left.name) - position(right.name));
-          }
+          const hasPhones = group.id === "phones" && groupFields.some((field) => field.name === "FONE1");
           return (
             <Stack spacing={2}>
-              {group.id === "phones" && fields.some(field => field.name === "FONE1") && (
-                <Stack spacing={1}>
-                  <Typography variant="body2">Informe DDD e número juntos. Ao salvar, os telefones seguintes ocupam as posições removidas, com suas descrições e observações.</Typography>
-                  <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-                    {crmPhoneSlots.map((slot, index) => fields.some(field => field.name === slot[1]) && (
-                      <Button key={slot[1]} size="small" disabled={disabled || !draft[slot[1]]} onClick={() => {
-                        const cleared = { ...draft };
-                        for (const name of slot) {
-                          const field = fields.find(field => field.name === name);
-                          if (field) cleared[name] = field.nullable ? null : field.type === "integer" ? 0 : "";
-                        }
-                        setDraft(cleared);
-                      }}>Remover telefone {index + 1}</Button>
-                    ))}
-                  </Stack>
-                </Stack>
+              {hasPhones && (
+                <CustomerPhoneFields
+                  key={phoneEditorVersion}
+                  fields={groupFields}
+                  draft={draft}
+                  onChange={(patch) => setDraft({ ...draft, ...patch })}
+                  errors={errors}
+                  disabled={disabled}
+                />
               )}
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" }, gap: 2 }}>
                 {(state || city) && (
@@ -383,26 +539,71 @@ function CrmFields({
                     stateError={errors.ESTADO}
                     cityError={errors.CIDADE}
                     disabled={disabled}
-                    onChange={next => {
-                      setDraft({
-                        ...draft,
-                        ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
-                        ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
-                      });
-                      onLocalityChange?.();
-                    }}
+                    size={fieldSize}
+                    onChange={(next) => setDraft({
+                      ...draft,
+                      ...(state && next.state !== String(draft.ESTADO ?? "") ? { ESTADO: next.state || (state.nullable ? null : "") } : {}),
+                      ...(city && next.city !== String(draft.CIDADE ?? "") ? { CIDADE: next.city || (city.nullable ? null : "") } : {}),
+                    })}
                   />
                 )}
-                {groupFields.filter(field => field !== state && field !== city).map(render)}
+                {groupFields.filter((field) => field !== state && field !== city && !(hasPhones && customerPhoneKeys.has(field.name))).map(render)}
               </Box>
               {groupExtra?.group === group.id && groupExtra.content}
             </Stack>
           );
         };
+        if (contactPhones) return groups.map((group) => {
+          const groupFields = fields.filter((field) => group.id === field.group);
+          groupFields.sort((left, right) => contactFieldRank(left.name) - contactFieldRank(right.name));
+
+          return (
+            <Box
+              key={group.id}
+              component="section"
+              aria-label={group.label}
+              sx={{
+                py: { xs: 2, sm: 2.5 },
+                "& + &": { borderTop: "1px solid var(--ip-border)" },
+              }}
+            >
+              <Typography component="h3" variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+                {group.label}
+              </Typography>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: {
+                    xs: "minmax(0, 1fr)",
+                    sm: "repeat(2, minmax(0, 1fr))",
+                    md: group.id === "identification" ? "repeat(4, minmax(0, 1fr))" : "repeat(3, minmax(0, 1fr))",
+                  },
+                  alignItems: "start",
+                  gap: 1.5,
+                }}
+              >
+                {groupFields.map((field) => {
+                  const input = render(field);
+                  if (!input) return null;
+                  const wide = field.name === "NOME";
+                  const full = field.name === "EMAIL" || field.name.startsWith("OBS_");
+                  return (
+                    <Box key={field.name} sx={{ minWidth: 0, gridColumn: full ? "1 / -1" : { sm: wide ? "span 2" : "auto" } }}>
+                      {input}
+                    </Box>
+                  );
+                })}
+              </Box>
+            </Box>
+          );
+        });
         if (groupTabs) return (
           <Box>
             <Tabs value={selected ?? false} onChange={(_, value: string) => setActiveGroup(value)} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Seções do cadastro" sx={{ mb: 2 }}>
-              {groups.map((group) => <Tab key={group.id} value={group.id} id={`customer-group-tab-${group.id}`} aria-controls={`customer-group-panel-${group.id}`} label={fields.some(field => field.group === group.id && errors[field.name]) ? `${group.label} •` : group.label} />)}
+              {groups.map((group) => {
+                const label = customerTabLabels && group.id === "identification" ? "Cliente" : customerTabLabels && group.id === "phones" ? "Telefones" : group.label;
+                return <Tab key={group.id} value={group.id} id={`customer-group-tab-${group.id}`} aria-controls={`customer-group-panel-${group.id}`} label={fields.some(field => field.group === group.id && errors[field.name]) ? `${label} •` : label} />;
+              })}
             </Tabs>
             {groups.filter(group => group.id === selected).map(group => (
               <Box key={group.id} role="tabpanel" id={`customer-group-panel-${group.id}`} aria-labelledby={`customer-group-tab-${group.id}`}>{groupContent(group)}</Box>
@@ -444,17 +645,23 @@ export function CustomerCrmEditor({
   userId,
   token,
   customerId,
-  creationDialog,
+  embedded,
 }: {
   instance: string;
   userId: number;
   token: string;
   customerId?: number;
-  creationDialog?: { close: () => void; created: () => void };
+  embedded?: {
+    canEdit: boolean;
+    onChange: () => void;
+    onClose?: () => void;
+    closeRequestRef?: Ref<() => void>;
+    refreshVersion: number;
+    active: boolean;
+    supplement?: boolean;
+    onCreated?: () => void;
+  };
 }) {
-  const dialog = customerId === undefined ? creationDialog : undefined;
-  const [validating, setValidating] = useState(false);
-  const checking = useRef(false);
   const router = useRouter(),
     api = useMemo(
       () => new CustomerCrmClient(process.env.NEXT_PUBLIC_CUSTOMERS_URL || "http://localhost:8002"),
@@ -464,7 +671,9 @@ export function CustomerCrmEditor({
   const [gate, setGate] = useState<Gate>(() => readGate(storageKey)),
     [reconcile, setReconcile] = useState(false),
     [loading, setLoading] = useState(true),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [validatingLocality, setValidatingLocality] = useState(false),
+    [cepPending, setCepPending] = useState(false);
   const [options, setOptions] = useState<CustomerCrmFormOptions | null>(null),
     [snapshot, setSnapshot] = useState<CustomerCrmSnapshot | null>(null),
     [draft, setDraft] = useState<CustomerCrmDraft>({}),
@@ -478,6 +687,8 @@ export function CustomerCrmEditor({
   const [contact, setContact] = useState<{
       original?: CustomerCrmSnapshot;
       draft: CustomerCrmDraft;
+      phones: ContactPhoneDraft;
+      viewOnly?: boolean;
     } | null>(null),
     [contactErrors, setContactErrors] = useState<Record<string, string>>({}),
     [brand, setBrand] = useState<CustomerCrmValue | undefined>(null),
@@ -491,17 +702,30 @@ export function CustomerCrmEditor({
   const current = useRef({ token, customerId, instance }),
     alive = useRef(true),
     request = useRef(0),
-    writing = useRef(false);
+    checking = useRef(false),
+    writing = useRef(false),
+    refreshedVersion = useRef(embedded?.refreshVersion);
   current.current = { token, customerId, instance };
   const contextKey = `${instance}:${customerId ?? "new"}:${token}`;
   const active = (key: string) =>
     alive.current &&
     key ===
       `${current.current.instance}:${current.current.customerId ?? "new"}:${current.current.token}`;
-  const fields = snapshot?.fields ?? options?.customer.fields ?? [],
+  const allFields = snapshot?.fields ?? options?.customer.fields ?? [];
+  const fields = embedded?.supplement
+    ? allFields.filter(field => ["GRUPO", "ORIGEM", "COD_MIDIA", "COD_UNIDADE", "OPERADOR", "PERIODO_RECOMPRA", "STATUS_CAD", "BLOCK_COMPRAS"].includes(field.name))
+    : allFields;
+  const
     parsed = crmFormPayload(fields, draft, snapshot?.record),
-    dirty = Boolean(options && parsed.hasChanges && Object.keys(draft).length);
-  const blocked = validating || loading || saving || Boolean(gate) || reconcile || snapshot?.writable === false;
+    dirty = embedded
+      ? fields.some((field) => draft[field.name] !== snapshot?.record[field.name])
+      : Boolean(options && parsed.hasChanges && Object.keys(draft).length);
+  const editable = embedded?.canEdit !== false && snapshot?.writable !== false;
+  const editingContact = Boolean(contact && !contact.viewOnly);
+  const contactEditable = editable && editingContact;
+  const fieldsDisabled = saving || validatingLocality || Boolean(embedded && loading);
+  const showWriteActions = !embedded || editable;
+  const blocked = loading || saving || validatingLocality || cepPending || Boolean(gate) || reconcile || !editable;
   const load = async (confer = false) => {
     const sequence = ++request.current,
       context = contextKey;
@@ -546,11 +770,21 @@ export function CustomerCrmEditor({
     };
   }, []);
   useEffect(() => {
-    if (writing.current || dirty || contact) {
+    if (writing.current || dirty || editingContact) {
       setReconcile(true);
       setMessage("Sua sessão mudou. O rascunho foi preservado; confira os dados para continuar.");
     } else void load();
   }, [token]); // A session renewal must never replace an unsaved draft or replay an in-flight write.
+  const refreshVersion = embedded?.refreshVersion;
+  const visible = embedded?.active;
+  useEffect(() => {
+    if (
+      !visible || refreshedVersion.current === refreshVersion || loading || saving ||
+      writing.current || gate || reconcile || dirty || contact || deleteTarget
+    ) return;
+    refreshedVersion.current = refreshVersion;
+    void load();
+  }, [visible, refreshVersion, loading, saving, gate, reconcile, dirty, contact, deleteTarget]);
   useEffect(() => {
     const refresh = () => setGate(readGate(storageKey));
     window.addEventListener("crm-registration-gate", refresh);
@@ -558,18 +792,24 @@ export function CustomerCrmEditor({
   }, [storageKey]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
-      if (dirty || saving || contact) event.preventDefault();
+      if (dirty || saving || editingContact) event.preventDefault();
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [contact, dirty, saving]);
-  useCrmLeaveGuard(dirty || Boolean(contact), saving || validating, Boolean(gate) || reconcile);
+  }, [editingContact, dirty, saving]);
+  useCrmLeaveGuard(dirty || editingContact, saving || validatingLocality, Boolean(gate) || reconcile);
+  const requestClose = () => {
+    if (saving || writing.current || checking.current || gate?.state === "pending") return;
+    if (dirty || editingContact) setDiscardAction("leave");
+    else embedded?.onClose?.();
+  };
+  useImperativeHandle(embedded?.closeRequestRef, () => requestClose);
   const invalidate = () => {
     void hybridCache
       .invalidateResource(createCacheScope(instance, userId), "customer-page")
       .catch(() => {});
   };
-  const mutate = async (work: () => Promise<void>) => {
+  const mutate = async (work: () => Promise<void>, refresh?: () => Promise<void>) => {
     if (blocked || writing.current) return;
     const context = contextKey;
     api.setRegistrationContext(instance, token);
@@ -579,17 +819,28 @@ export function CustomerCrmEditor({
     setSuccess("");
     storeGate(storageKey, { state: "pending", at: Date.now() });
     try {
-      await work();
+      try {
+        await work();
+      } catch (error) {
+        const detail = crmErrorDetails(error),
+          unknown =
+            detail.outcome === "UNKNOWN" || detail.status === undefined || detail.status >= 500;
+        storeGate(storageKey, unknown ? { state: "unknown", at: Date.now() } : null);
+        if (active(context)) {
+          setMessage(detail.message);
+          if (unknown || detail.code?.endsWith("_CHANGED")) setReconcile(true);
+        }
+        return;
+      }
       storeGate(storageKey, null);
       invalidate();
-    } catch (error) {
-      const detail = crmErrorDetails(error),
-        unknown =
-          detail.outcome === "UNKNOWN" || detail.status === undefined || detail.status >= 500;
-      storeGate(storageKey, unknown ? { state: "unknown", at: Date.now() } : null);
       if (active(context)) {
-        setMessage(detail.message);
-        if (unknown || detail.code?.endsWith("_CHANGED")) setReconcile(true);
+        try {
+          embedded?.onChange();
+          await refresh?.();
+        } catch {
+          if (active(context)) setMessage("A alteração foi salva. Use Conferir dados para atualizar a lista.");
+        }
       }
     } finally {
       writing.current = false;
@@ -604,28 +855,32 @@ export function CustomerCrmEditor({
     if (blocked || checking.current || writing.current) return;
     setErrors(parsed.errors);
     if (!parsed.valid || !parsed.hasChanges) return;
+    if (customerId === undefined || Object.hasOwn(parsed.values, "ESTADO") || Object.hasOwn(parsed.values, "CIDADE")) {
+      const context = contextKey;
+      checking.current = true;
+      setValidatingLocality(true);
+      try {
+        const state = String(draft.ESTADO ?? "");
+        const localityError = await validateCustomerLocality(state, String(draft.CIDADE ?? ""));
+        if (!active(context) || readGate(storageKey)) return;
+        if (localityError) {
+          const hasState = fields.some(field => field.name === "ESTADO");
+          const hasCity = fields.some(field => field.name === "CIDADE");
+          setErrors({ ...parsed.errors, [hasState && (!state || !hasCity) ? "ESTADO" : "CIDADE"]: localityError });
+          setMessage(localityError);
+          return;
+        }
+      } finally {
+        checking.current = false;
+        if (alive.current) setValidatingLocality(false);
+      }
+    }
     if (draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && !snapshot?.hasDeactivationHistory && !deactivationReason.trim()) {
       setErrors({ ...parsed.errors, ATIVO: "Informe o motivo da inativação." });
       setMessage("Informe o motivo da inativação.");
       return;
     }
     const context = contextKey;
-    if (customerId === undefined || "ESTADO" in parsed.values || "CIDADE" in parsed.values) {
-      checking.current = true;
-      setValidating(true);
-      const state = String(draft.ESTADO ?? "");
-      const problem = await validateCustomerLocality(state, String(draft.CIDADE ?? ""));
-      checking.current = false;
-      if (alive.current) setValidating(false);
-      if (!active(context) || readGate(storageKey)) return;
-      if (problem) {
-        const hasState = fields.some(field => field.name === "ESTADO");
-        const hasCity = fields.some(field => field.name === "CIDADE");
-        setErrors({ ...parsed.errors, [hasState && (!state || !hasCity) ? "ESTADO" : "CIDADE"]: problem });
-        setMessage(problem);
-        return;
-      }
-    }
     let created = false;
     await mutate(async () => {
       const next =
@@ -637,85 +892,96 @@ export function CustomerCrmEditor({
               ...(parsed.values.ATIVO === "NAO" ? { deactivationReason } : {}),
             });
       if (!active(context)) return;
-      if (dialog) { created = true; return; }
       setSnapshot({ ...next, hasDeactivationHistory: next.record.ATIVO === "NAO" || snapshot?.hasDeactivationHistory });
       setDraft({ ...next.record });
       setDeactivationReason("");
       setErrors({});
       setSuccess("Cadastro salvo.");
-      if (customerId === undefined)
+      created = customerId === undefined;
+      if (created && !embedded?.onCreated)
         router.replace(`/${instance}/crm-customers/${next.record.CODIGO}`);
     });
-    if (created && active(context)) dialog?.created();
+    if (created && active(context)) embedded?.onCreated?.();
   };
   const saveContact = async () => {
-    if (!contact || !customerId || !options) return;
+    if (!contact || !contactEditable || blocked || !customerId || !options) return;
+    const fields = contact.original?.fields ?? options.contact.fields;
+    const phones = contactPhonePayload(fields, contact.phones, contact.original?.record);
     const result = crmFormPayload(
-      contact.original?.fields ?? options.contact.fields,
-      contact.draft,
+      fields,
+      { ...contact.draft, ...phones.values },
       contact.original?.record,
-      options.contact.manualCode,
     );
-    setContactErrors(result.errors);
-    if (!result.valid || !result.hasChanges) return;
+    setContactErrors({ ...result.errors, ...phones.errors });
+    if (!result.valid || Object.keys(phones.errors).length || !result.hasChanges) return;
     const context = contextKey;
     await mutate(async () => {
-      if (contact.original)
-        await api.updateRegistrationContact(customerId, Number(contact.original.record.CODIGO), {
-          changes: result.values,
-          version: contact.original.version,
-        });
-      else await api.createRegistrationContact(customerId, result.values);
-      const next = await api.listRegistrationContacts(customerId);
+      const saved = contact.original
+        ? await api.updateRegistrationContact(customerId, Number(contact.original.record.CODIGO), {
+            changes: result.values,
+            version: contact.original.version,
+          })
+        : await api.createRegistrationContact(customerId, result.values);
       if (active(context)) {
-        setContacts(next);
+        setContacts((items) => contact.original
+          ? items.map((item) => item.record.CODIGO === saved.record.CODIGO ? saved : item)
+          : [...items, saved]);
         setContact(null);
         setContactErrors({});
         setSuccess("Contato salvo.");
       }
+    }, async () => {
+      const next = await api.listRegistrationContacts(customerId);
+      if (active(context)) setContacts(next);
     });
   };
   const remove = async () => {
-    if (!deleteTarget || !customerId) return;
+    if (!deleteTarget || blocked || !customerId) return;
     const context = contextKey;
+    const id = Number(deleteTarget.record.record.CODIGO);
+    const { version } = deleteTarget.record;
     await mutate(async () => {
       if (deleteTarget.kind === "contact") {
-        await api.deleteRegistrationContact(
-          customerId,
-          Number(deleteTarget.record.record.CODIGO),
-          deleteTarget.record.version,
-        );
-        const next = await api.listRegistrationContacts(customerId);
-        if (active(context)) setContacts(next);
+        await api.deleteRegistrationContact(customerId, id, version);
+        if (active(context)) setContacts((items) => items.filter((item) => Number(item.record.CODIGO) !== id));
       } else {
-        await api.deleteRegistrationBrand(
-          customerId,
-          Number(deleteTarget.record.record.CODIGO),
-          deleteTarget.record.version,
-        );
-        const next = await api.listRegistrationBrands(customerId);
-        if (active(context)) setBrands(next);
+        await api.deleteRegistrationBrand(customerId, id, version);
+        if (active(context)) setBrands((items) => items.filter((item) => Number(item.record.CODIGO) !== id));
       }
       if (active(context)) {
         setDeleteTarget(null);
         setSuccess("Vínculo removido.");
       }
+    }, async () => {
+      if (deleteTarget.kind === "contact") {
+        const next = await api.listRegistrationContacts(customerId);
+        if (active(context)) setContacts(next);
+      } else {
+        const next = await api.listRegistrationBrands(customerId);
+        if (active(context)) setBrands(next);
+      }
     });
   };
   const confer = () => {
-    if (dirty || contact) setDiscardAction("reload");
+    if (checking.current || writing.current) return;
+    if (dirty || editingContact) setDiscardAction("reload");
     else void load(true);
   };
+  const closeContact = () => {
+    if (saving) return;
+    if (editingContact) setDiscardAction("contact");
+    else setContact(null);
+  };
   const confirmDiscard = () => {
+    if (saving || writing.current || checking.current || gate?.state === "pending") return;
     const action = discardAction;
     setDiscardAction(null);
     if (action === "reload") void load(true);
     else if (action === "contact") setContact(null);
     else if (action === "leave") {
-      if (dialog) dialog.close();
+      if (embedded) embedded.onClose?.();
       else router.push(`/${instance}/customers`);
-    }
-    else if (action === "new") {
+    } else if (action === "new") {
       storeGate(storageKey, null);
       setGate(null);
       setReconcile(false);
@@ -724,11 +990,16 @@ export function CustomerCrmEditor({
       setDraft({});
     }
   };
-  const closeDialog = () => {
-    if (checking.current || writing.current) return;
-    if (dirty) setDiscardAction("leave");
-    else dialog?.close();
-  };
+  const refreshAction = (
+    <OperationalIconButton
+      label="Conferir dados"
+      tooltip="Conferir dados"
+      onClick={confer}
+      disabled={saving || validatingLocality || gate?.state === "pending" || loading || (customerId === undefined && Boolean(gate))}
+    >
+      <UiIcon name="refresh" scale="toolbar" />
+    </OperationalIconButton>
+  );
   const content = (
     <>
       {loading && <LinearProgress sx={{ mb: 2 }} />}
@@ -751,7 +1022,7 @@ export function CustomerCrmEditor({
               : "Confira os dados atuais antes de salvar novamente. Seu rascunho foi preservado."}
           {customerId === undefined && gate?.state !== "pending" && (
             <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1 }}>
-              <Button onClick={dialog ? closeDialog : () => router.push(`/${instance}/customers`)}>
+              <Button onClick={embedded?.onCreated ? requestClose : () => router.push(`/${instance}/customers`)}>
                 Abrir lista de clientes
               </Button>
               <Button onClick={() => setDiscardAction("new")}>Já conferi a lista</Button>
@@ -769,7 +1040,7 @@ export function CustomerCrmEditor({
       ) : (
         options && (
           <>
-            {customerId !== undefined && customerId > 0 && (
+            {!embedded?.supplement && customerId !== undefined && customerId > 0 && (
               <Tabs
                 value={tab}
                 onChange={(_, next) => setTab(next)}
@@ -777,55 +1048,69 @@ export function CustomerCrmEditor({
                 scrollButtons="auto"
                 sx={{ mb: 2 }}
               >
-                <Tab label="Cadastro" />
+                <Tab label={embedded ? "Dados cadastrais" : "Cadastro"} />
                 <Tab label={`Contatos (${contacts.length})`} />
                 <Tab label={`Marcas (${brands.length})`} />
               </Tabs>
             )}
-            {tab === 0 && (
+            {(embedded?.supplement || tab === 0) && (
               <Stack gap={2}>
                 <CrmFields
                   api={api}
                   fields={fields}
                   draft={draft}
-                  setDraft={setDraft}
-                  errors={errors}
-                  disabled={validating || saving || snapshot?.writable === false}
-                  onLocalityChange={() => {
-                    const next = { ...errors };
-                    delete next.ESTADO;
-                    delete next.CIDADE;
-                    setErrors(next);
+                  setDraft={(next) => {
+                    setDraft(next);
+                    if ((next.ESTADO !== draft.ESTADO || next.CIDADE !== draft.CIDADE) && (errors.ESTADO || errors.CIDADE)) {
+                      const remaining = { ...errors };
+                      delete remaining.ESTADO;
+                      delete remaining.CIDADE;
+                      setErrors(remaining);
+                      if (message === errors.ESTADO || message === errors.CIDADE) setMessage("");
+                    }
                   }}
+                  errors={errors}
+                  disabled={fieldsDisabled || !editable}
                   original={snapshot?.record}
                   groupTabs
+                  phoneEditorVersion={snapshot?.version}
+                  onCepPending={customerId === undefined ? setCepPending : undefined}
+                  customerTabLabels={Boolean(embedded?.onCreated)}
                   groupExtra={{
                     group: fields.find(field => field.name === "ATIVO")?.group ?? "administration",
-                    content: draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && (
+                    content: editable && draft.ATIVO === "NAO" && (!snapshot || snapshot.record.ATIVO !== "NAO") && (
                       snapshot?.hasDeactivationHistory
                         ? <Alert severity="info">Este cliente já possui um motivo registrado no histórico de inativação.</Alert>
-                        : <TextField label="Motivo da inativação" value={deactivationReason} onChange={event => setDeactivationReason(event.target.value)} multiline minRows={2} required disabled={saving || validating} inputProps={{ maxLength: 4000 }} />
+                        : <TextField label="Motivo da inativação" value={deactivationReason} onChange={event => setDeactivationReason(event.target.value)} multiline minRows={2} required disabled={fieldsDisabled} inputProps={{ maxLength: 4000 }} />
                     ),
                   }}
                 />
               </Stack>
             )}
-            {tab === 1 && (
+            {!embedded?.supplement && tab === 1 && (
               <Stack spacing={2}>
-                <Box>
-                  <Button
-                    variant="contained"
-                    startIcon={<Add />}
-                    disabled={blocked}
-                    onClick={() => {
-                      setContact({ draft: {} });
-                      setContactErrors({});
-                      setMessage("");
-                    }}
-                  >
-                    Adicionar contato
-                  </Button>
-                </Box>
+                {!embedded && customerId !== undefined && customerId > 0 && Number(snapshot?.record.CODIGO) === customerId && (
+                  <>
+                    <CustomerWhatsappContacts customerId={customerId} allowEdit={!blocked} />
+                    <Typography component="h3" fontWeight={700}>Contatos do CRM</Typography>
+                  </>
+                )}
+                {showWriteActions && (
+                  <Box>
+                    <Button
+                      variant="contained"
+                      startIcon={<Add />}
+                      disabled={blocked}
+                      onClick={() => {
+                        setContact({ draft: {}, phones: {} });
+                        setContactErrors({});
+                        setMessage("");
+                      }}
+                    >
+                      Adicionar contato
+                    </Button>
+                  </Box>
+                )}
                 <TableContainer className="ip-crud-table" sx={{ maxWidth: "100%" }}>
                   <Table size="small">
                     <TableHead>
@@ -837,45 +1122,57 @@ export function CustomerCrmEditor({
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {contacts.map((item) => (
-                        <TableRow key={String(item.record.CODIGO)}>
-                          <TableCell data-label="Nome">{item.record.NOME}</TableCell>
-                          <TableCell data-label="E-mail" sx={{ overflowWrap: "anywhere" }}>
-                            {item.record.EMAIL || "—"}
-                          </TableCell>
-                          <TableCell data-label="Telefone">
-                            {item.record.CELULAR || item.record.FONE_DIRETO || "—"}
-                          </TableCell>
-                          <TableCell data-label="Ações" align="right">
-                            <Tooltip title="Editar contato">
-                              <span>
-                                <IconButton
-                                  aria-label={`Editar contato ${item.record.NOME}`}
-                                  disabled={blocked || !item.writable}
-                                  onClick={() => {
-                                    setContact({ original: item, draft: { ...item.record } });
-                                    setContactErrors({});
-                                    setMessage("");
-                                  }}
-                                >
-                                  <UiIcon name="edit" scale="row" />
-                                </IconButton>
-                              </span>
-                            </Tooltip>
-                            <Tooltip title="Excluir contato">
-                              <span>
-                                <IconButton
-                                  aria-label={`Excluir contato ${item.record.NOME}`}
-                                  disabled={blocked || !item.writable}
-                                  onClick={() => setDeleteTarget({ kind: "contact", record: item })}
-                                >
-                                  <UiIcon name="delete" scale="row" />
-                                </IconButton>
-                              </span>
-                            </Tooltip>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {contacts.map((item) => {
+                        const viewOnly = Boolean(embedded && (!editable || !item.writable));
+                        const openContact = () => {
+                          setContact({ original: item, draft: { ...item.record }, phones: {}, viewOnly });
+                          setContactErrors({});
+                          setMessage("");
+                        };
+                        return (
+                          <TableRow key={String(item.record.CODIGO)}>
+                            <TableCell data-label="Nome">
+                              {embedded ? item.record.NOME : (
+                                <RecordLink reference={{ kind: "customer-contact", id: item.record.CODIGO, customerId: customerId }}>
+                                  {item.record.NOME}
+                                </RecordLink>
+                              )}
+                            </TableCell>
+                            <TableCell data-label="E-mail" sx={{ overflowWrap: "anywhere" }}>
+                              {item.record.EMAIL || "—"}
+                            </TableCell>
+                            <TableCell data-label="Telefone">
+                              {item.record.CELULAR || item.record.FONE_DIRETO || "—"}
+                            </TableCell>
+                            <TableCell data-label="Ações" align="right">
+                              <Tooltip title={viewOnly ? "Ver contato" : "Editar contato"}>
+                                <span>
+                                  <IconButton
+                                    aria-label={`${viewOnly ? "Ver" : "Editar"} contato ${item.record.NOME}`}
+                                    disabled={viewOnly ? loading : blocked || !item.writable}
+                                    onClick={openContact}
+                                  >
+                                    {viewOnly ? <VisibilityOutlined fontSize="small" /> : <UiIcon name="edit" scale="row" />}
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                              {!viewOnly && (
+                                <Tooltip title="Excluir contato">
+                                  <span>
+                                    <IconButton
+                                      aria-label={`Excluir contato ${item.record.NOME}`}
+                                      disabled={blocked || !item.writable}
+                                      onClick={() => setDeleteTarget({ kind: "contact", record: item })}
+                                    >
+                                      <UiIcon name="delete" scale="row" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                       {!contacts.length && (
                         <TableRow>
                           <TableCell colSpan={4}>Nenhum contato cadastrado.</TableCell>
@@ -886,13 +1183,14 @@ export function CustomerCrmEditor({
                 </TableContainer>
               </Stack>
             )}
-            {tab === 2 && (
+            {(embedded?.supplement || tab === 2) && (
               <Stack spacing={2}>
+                {embedded?.supplement && <Typography component="h3" fontWeight={700} sx={{ mt: 2 }}>Marcas</Typography>}
                 <Alert severity="info">
                   Vínculos com histórico de compra são preservados. Cada vínculo é exibido
                   separadamente.
                 </Alert>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                {showWriteActions && <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                   <Box sx={{ flex: 1 }}>
                     <CrmLookup
                       api={api}
@@ -910,26 +1208,30 @@ export function CustomerCrmEditor({
                       if (!customerId || typeof brand !== "number") return;
                       const context = contextKey;
                       void mutate(async () => {
-                        await api.createRegistrationBrand(customerId, brand);
-                        const next = await api.listRegistrationBrands(customerId);
+                        const saved = await api.createRegistrationBrand(customerId, brand);
                         if (active(context)) {
-                          setBrands(next);
+                          setBrands((items) => items.some((item) => item.record.CODIGO === saved.record.CODIGO)
+                            ? items.map((item) => item.record.CODIGO === saved.record.CODIGO ? saved : item)
+                            : [...items, saved]);
                           setBrand(null);
                           setSuccess("Marca vinculada.");
                         }
+                      }, async () => {
+                        const next = await api.listRegistrationBrands(customerId);
+                        if (active(context)) setBrands(next);
                       });
                     }}
                   >
                     Vincular marca
                   </Button>
-                </Stack>
+                </Stack>}
                 <TableContainer className="ip-crud-table">
                   <Table size="small">
                     <TableHead>
                       <TableRow>
                         <TableCell>Marca</TableCell>
                         <TableCell>Última compra</TableCell>
-                        <TableCell align="right">Ações</TableCell>
+                        {showWriteActions && <TableCell align="right">Ações</TableCell>}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -944,7 +1246,7 @@ export function CustomerCrmEditor({
                               ? String(item.record.DATA_ULTIMA_COMPRA)
                               : "Sem compra registrada"}
                           </TableCell>
-                          <TableCell data-label="Ações" align="right">
+                          {showWriteActions && <TableCell data-label="Ações" align="right">
                             <Button
                               size="small"
                               startIcon={<UiIcon name="delete" scale="row" />}
@@ -953,12 +1255,12 @@ export function CustomerCrmEditor({
                             >
                               {item.removable ? "Remover" : "Histórico preservado"}
                             </Button>
-                          </TableCell>
+                          </TableCell>}
                         </TableRow>
                       ))}
                       {!brands.length && (
                         <TableRow>
-                          <TableCell colSpan={3}>Nenhuma marca vinculada.</TableCell>
+                          <TableCell colSpan={showWriteActions ? 3 : 2}>Nenhuma marca vinculada.</TableCell>
                         </TableRow>
                       )}
                     </TableBody>
@@ -972,52 +1274,138 @@ export function CustomerCrmEditor({
       <Dialog
         open={Boolean(contact)}
         fullWidth
-        maxWidth="md"
-        onClose={() => {
-          if (!saving) setDiscardAction("contact");
+        maxWidth={false}
+        aria-labelledby="customer-contact-dialog-title"
+        onClose={closeContact}
+        slotProps={{
+          paper: {
+            sx: {
+              width: "min(860px, calc(100% - 24px))",
+              maxWidth: "none",
+              maxHeight: "calc(100dvh - 24px)",
+              m: 1.5,
+              borderRadius: 3,
+            },
+          },
         }}
       >
-        <DialogTitle>{contact?.original ? "Editar contato" : "Adicionar contato"}</DialogTitle>
-        <DialogContent>
-          {message && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {message}
-            </Alert>
-          )}
-          {(gate || reconcile) && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              Confira os dados atuais antes de salvar novamente. O rascunho foi preservado.
-            </Alert>
-          )}
-          {contact && options && (
-            <CrmFields
-              api={api}
-              fields={contact.original?.fields ?? options.contact.fields}
-              draft={contact.draft}
-              setDraft={(next) => setContact({ ...contact, draft: next })}
-              errors={contactErrors}
-              disabled={saving}
-              manualCode={options.contact.manualCode}
-              original={contact.original?.record}
-            />
-          )}
-        </DialogContent>
-        <DialogActions>
-          {(gate || reconcile) && (
-            <Button onClick={confer} disabled={saving || gate?.state === "pending"}>
-              Conferir dados
+        <Box
+          component="form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (contactEditable && !blocked) void saveContact();
+          }}
+          sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}
+        >
+          <Box
+            component="header"
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: { xs: 1.5, sm: 2 },
+              display: "flex",
+              alignItems: "center",
+              gap: 1.5,
+              borderBottom: "1px solid var(--ip-border)",
+              flexShrink: 0,
+            }}
+          >
+            <Box
+              aria-hidden="true"
+              sx={{
+                display: "grid",
+                placeItems: "center",
+                width: 44,
+                height: 44,
+                flexShrink: 0,
+                bgcolor: "var(--ip-accent-soft)",
+                color: "var(--ip-accent)",
+                borderRadius: 2,
+              }}
+            >
+              {contact?.original ? <UserRound size={22} /> : <UserRoundPlus size={22} />}
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <DialogTitle id="customer-contact-dialog-title" sx={{ p: 0, fontSize: 20, fontWeight: 700 }}>
+                {contact?.original ? (contactEditable ? "Editar contato" : "Dados do contato") : "Adicionar contato"}
+              </DialogTitle>
+              {snapshot?.record.RAZAO && (
+                <Typography variant="body2" color="text.secondary" noWrap title={String(snapshot.record.RAZAO)}>
+                  {snapshot.record.RAZAO}
+                </Typography>
+              )}
+            </Box>
+            <IconButton aria-label="Fechar" disabled={saving} onClick={closeContact}>
+              <Close fontSize="small" />
+            </IconButton>
+          </Box>
+          <DialogContent sx={{ px: { xs: 2, sm: 3 }, py: 0 }}>
+            {message && (
+              <Alert severity="error" sx={{ mt: 2 }}>
+                {message}
+              </Alert>
+            )}
+            {(gate || reconcile) && (
+              <Alert severity="warning" sx={{ mt: 2 }}>
+                Confira os dados atuais antes de salvar novamente. O rascunho foi preservado.
+              </Alert>
+            )}
+            {contact && options && (
+              <CrmFields
+                api={api}
+                fields={contact.original?.fields ?? options.contact.fields}
+                draft={contact.draft}
+                setDraft={(next) => setContact({ ...contact, draft: next })}
+                errors={contactErrors}
+                disabled={fieldsDisabled || !contactEditable}
+                original={contact.original?.record}
+                contactPhones={{
+                  draft: contact.phones,
+                  setValue: (name, value) => {
+                    setContact((current) => current && { ...current, phones: { ...current.phones, [name]: value } });
+                    setContactErrors((current) => {
+                      if (!current[name]) return current;
+                      const next = { ...current };
+                      delete next[name];
+                      return next;
+                    });
+                  },
+                }}
+              />
+            )}
+          </DialogContent>
+          <DialogActions
+            sx={{
+              px: { xs: 2, sm: 3 },
+              py: 1.5,
+              flexShrink: 0,
+              flexWrap: "wrap",
+              gap: 1,
+              "& > :not(style) ~ :not(style)": { ml: 0 },
+            }}
+          >
+            {(gate || reconcile) && (
+              <Button onClick={confer} disabled={saving || gate?.state === "pending"}>
+                Conferir dados
+              </Button>
+            )}
+            <Button variant="outlined" disabled={saving} onClick={closeContact}>
+              {contactEditable ? "Cancelar" : "Fechar"}
             </Button>
-          )}
-          <Button disabled={saving} onClick={() => setDiscardAction("contact")}>
-            Cancelar
-          </Button>
-          <Button variant="contained" disabled={blocked} onClick={() => void saveContact()}>
-            Salvar contato
-          </Button>
-        </DialogActions>
+            {contactEditable && <Button
+              type="submit"
+              variant="contained"
+              startIcon={<SaveOutlined />}
+              loading={saving}
+              disabled={blocked}
+            >
+              Salvar contato
+            </Button>}
+          </DialogActions>
+        </Box>
       </Dialog>
       <Dialog
-        open={Boolean(deleteTarget)}
+        open={Boolean(deleteTarget && editable)}
         onClose={() => {
           if (!saving) setDeleteTarget(null);
         }}
@@ -1051,7 +1439,7 @@ export function CustomerCrmEditor({
           </Button>
         </DialogActions>
       </Dialog>
-      {tab === 0 && (
+      {tab === 0 && showWriteActions && (
         <footer className="ip-crud-save-footer">
           <Button
             variant="contained"
@@ -1059,7 +1447,7 @@ export function CustomerCrmEditor({
             onClick={() => void save()}
             disabled={blocked || loading || !parsed.hasChanges}
           >
-            {saving ? "Salvando…" : "Salvar cadastro"}
+            {saving ? "Salvando…" : embedded?.supplement ? "Salvar classificação" : "Salvar cadastro"}
           </Button>
         </footer>
       )}
@@ -1083,45 +1471,32 @@ export function CustomerCrmEditor({
       </Dialog>
     </>
   );
-  if (dialog) return (
-    <Dialog open fullWidth maxWidth="lg" onClose={closeDialog} aria-labelledby="customer-create-title">
-      <DialogTitle id="customer-create-title" sx={{ display: "flex", justifyContent: "space-between" }}>
-        Novo cliente
-        <Button aria-label="Fechar cadastro" onClick={closeDialog} disabled={validating || saving}>Fechar</Button>
-      </DialogTitle>
-      <DialogContent dividers>{content}</DialogContent>
-    </Dialog>
+  if (embedded) return (
+    <>
+      <Stack direction="row" justifyContent="flex-end" sx={{ mb: 1 }}>
+        {refreshAction}
+      </Stack>
+      {content}
+    </>
   );
   return (
     <CrmPage
-      title={
-        customerId === undefined
-          ? "Novo cadastro de cliente"
-          : String(snapshot?.record.RAZAO || "Cadastro do cliente")
-      }
-      description={
-        customerId === undefined
-          ? "Preencha os dados de identificação e os vínculos comerciais."
-          : `Código ${customerId}`
-      }
+      title={customerId === undefined ? "Novo cadastro de cliente" : String(snapshot?.record.RAZAO || "Cadastro do cliente")}
+      description={customerId === undefined ? "Preencha os dados de identificação e os vínculos comerciais." : `Código ${customerId}`}
       breadcrumbs={[
         { label: "Clientes", href: `/${instance}/customers` },
         { label: customerId === undefined ? "Novo cadastro" : "Cadastro" },
       ]}
       actions={
-        <OperationalIconButton
-          label="Conferir dados"
-          tooltip="Conferir dados"
-          onClick={confer}
-          disabled={
-            saving ||
-            gate?.state === "pending" ||
-            loading ||
-            (customerId === undefined && Boolean(gate))
-          }
-        >
-          <UiIcon name="refresh" scale="toolbar" />
-        </OperationalIconButton>
+        <>
+          {customerId !== undefined && snapshot?.record.CODIGO === customerId && (
+            <>
+              <CustomerChangeHistoryAction customerId={customerId} customerName={String(snapshot.record.RAZAO || "")} />
+              <CustomerReleaseLink customerId={customerId} />
+            </>
+          )}
+          {refreshAction}
+        </>
       }
     >
       {content}

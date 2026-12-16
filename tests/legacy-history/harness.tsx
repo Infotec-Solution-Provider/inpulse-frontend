@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
+import "../../src/app/globals.css";
 import LegacyChatHistoryModal from "../../src/lib/components/legacy-chat-history-modal";
 import ContactsTableItem from "../../src/app/(private)/[instance]/(cruds)/contacts/(table)/table-item";
 import { useHistoryChatId } from "./doubles";

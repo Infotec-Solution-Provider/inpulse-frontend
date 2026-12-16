@@ -4,7 +4,7 @@ import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getTables, createMetric } from "@/lib/reports/api";
-import { TableMeta } from "@/types/reports";
+import { type TableMeta, type AggregationType, type VisualizationType } from "@/types/reports";
 import { Alert, Autocomplete } from "@mui/material";
 import Button from "@mui/material/Button";
 import Step from "@mui/material/Step";
@@ -17,8 +17,8 @@ import CircularProgress from "@mui/material/CircularProgress";
 
 const STEPS = ["Nome", "Fonte de dados", "Agregação", "Visualização", "Revisão"];
 
-const AGGREGATIONS = ["count", "sum", "avg", "min", "max", "count_distinct"];
-const VIZ_TYPES = [
+const AGGREGATIONS: AggregationType[] = ["count", "sum", "avg", "min", "max", "count_distinct"];
+const VIZ_TYPES: { value: VisualizationType; label: string }[] = [
   { value: "bar", label: "Gráfico de Barras" },
   { value: "line", label: "Gráfico de Linha" },
   { value: "pie", label: "Gráfico de Pizza" },
@@ -41,9 +41,9 @@ export default function NewMetricPage() {
   const [description, setDescription] = useState("");
   const [tableName, setTableName] = useState("");
   const [column, setColumn] = useState("");
-  const [aggregation, setAggregation] = useState("count");
+  const [aggregation, setAggregation] = useState<AggregationType>("count");
   const [groupBy, setGroupBy] = useState("");
-  const [vizType, setVizType] = useState("bar");
+  const [vizType, setVizType] = useState<VisualizationType>("bar");
 
   useEffect(() => {
     getTables()
@@ -55,34 +55,47 @@ export default function NewMetricPage() {
   }, []);
 
   const selectedTable = tables.find((t) => t.name === tableName);
-  const numericCols = selectedTable?.columns.filter((c) => c.numeric) ?? [];
   const allCols = selectedTable?.columns ?? [];
-  const aggregateColumns =
-    aggregation === "count" || aggregation === "count_distinct" || !numericCols.length
-      ? allCols
-      : numericCols;
+  const selectedColumn = allCols.find((item) => item.name === column);
+  const allowedAggregations = AGGREGATIONS.filter(
+    (item) => selectedColumn?.numeric || (item !== "sum" && item !== "avg"),
+  );
 
   const canNext = () => {
     if (step === 0) return name.trim().length > 0;
     if (step === 1) return !!tableName && !!column;
-    if (step === 2) return !!aggregation;
-    if (step === 3) return !!vizType;
+    if (step === 2) return allowedAggregations.includes(aggregation);
+    if (step === 3) return vizType !== "card" || !groupBy;
     return true;
   };
 
   const handleFinish = async () => {
+    if (
+      saving ||
+      !name.trim() ||
+      !selectedColumn ||
+      !allowedAggregations.includes(aggregation) ||
+      (vizType === "card" && groupBy)
+    )
+      return;
     setSaving(true);
-    await createMetric({
-      name: name.trim(),
-      description: description.trim() || undefined,
-      tableName,
-      column,
-      aggregation: aggregation as never,
-      groupBy: groupBy || undefined,
-      visualizationType: vizType as never,
-    });
-    setSaving(false);
-    router.push(`/${instance}/reports/metrics`);
+    setError(null);
+    try {
+      await createMetric({
+        name: name.trim(),
+        description: description.trim() || undefined,
+        tableName,
+        column,
+        aggregation,
+        groupBy: groupBy || undefined,
+        visualizationType: vizType,
+      });
+      router.push(`/${instance}/reports/metrics`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Falha ao salvar a métrica.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -150,10 +163,14 @@ export default function NewMetricPage() {
             />
             {tableName && (
               <Autocomplete
-                options={aggregateColumns}
-                value={aggregateColumns.find((item) => item.name === column) ?? null}
+                options={allCols}
+                value={selectedColumn ?? null}
                 getOptionLabel={(item) => item.name + (item.numeric ? " (numérico)" : "")}
-                onChange={(_, item) => setColumn(item?.name ?? "")}
+                onChange={(_, item) => {
+                  setColumn(item?.name ?? "");
+                  if (!item?.numeric && (aggregation === "sum" || aggregation === "avg"))
+                    setAggregation("count");
+                }}
                 renderInput={(params) => <TextField {...params} label="Pesquisar coluna" />}
               />
             )}
@@ -166,10 +183,10 @@ export default function NewMetricPage() {
               select
               label="Agregação"
               value={aggregation}
-              onChange={(e) => setAggregation(e.target.value)}
+              onChange={(e) => setAggregation(e.target.value as AggregationType)}
               fullWidth
             >
-              {AGGREGATIONS.map((a) => (
+              {allowedAggregations.map((a) => (
                 <MenuItem key={a} value={a}>
                   {a.toUpperCase()}
                 </MenuItem>
@@ -189,12 +206,15 @@ export default function NewMetricPage() {
           <TextField
             select
             label="Tipo de visualização"
+            helperText={
+              groupBy ? "Indicadores de valor único exigem uma métrica sem agrupamento." : undefined
+            }
             value={vizType}
-            onChange={(e) => setVizType(e.target.value)}
+            onChange={(e) => setVizType(e.target.value as VisualizationType)}
             fullWidth
           >
             {VIZ_TYPES.map((v) => (
-              <MenuItem key={v.value} value={v.value}>
+              <MenuItem key={v.value} value={v.value} disabled={v.value === "card" && !!groupBy}>
                 {v.label}
               </MenuItem>
             ))}

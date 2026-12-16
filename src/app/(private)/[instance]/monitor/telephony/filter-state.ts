@@ -23,7 +23,10 @@ export function createTelephonyFilters(
   return {
     mode,
     searchText: "",
+    customerName: "",
+    erpCode: "",
     scheduledAt: { from: null, to: null },
+    overdueOnly: false,
     // Without a period the CRM must assemble every call ever made (tens of seconds on
     // large tenants, repeated by auto-refresh), so the calls view starts on this month.
     calledAt:
@@ -107,6 +110,7 @@ export function restoreTelephonyPreferences(
     input.customerOperatorId <= 2147483647
   )
     filters.customerOperatorId = input.customerOperatorId;
+  filters.overdueOnly = mode === "schedules" && input.overdueOnly === true;
   if (typeof input.neverWorked === "boolean") filters.neverWorked = input.neverWorked;
   if (input.monthlyActivity === "contacts_lt2" || input.monthlyActivity === "calls_lt2")
     filters.monthlyActivity = input.monthlyActivity;
@@ -153,6 +157,8 @@ export function serializeTelephonyPreferences(preferences: TelephonyMonitorPrefe
     filters: {
       ...preferences.filters,
       searchText: "",
+      customerName: "",
+      erpCode: "",
       customerId: null,
       cities: [],
       neighborhoods: [],

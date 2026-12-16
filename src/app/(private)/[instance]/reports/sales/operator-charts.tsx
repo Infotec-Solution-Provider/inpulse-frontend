@@ -112,7 +112,7 @@ export default function OperatorCharts() {
 			name: op.operadorNome ?? (op.operadorId !== null ? `#${op.operadorId}` : "Outros"),
 			Faturamento: op.totalFaturamento,
 			Meta: op.operadorId !== null ? (goalMap.get(op.operadorId) ?? 0) : 0,
-			Propostas: op.propostasConvertidas,
+			vendasDePropostas: op.propostasConvertidas,
 		}));
 	}, [data]);
 
@@ -166,7 +166,7 @@ export default function OperatorCharts() {
 			{/* Faturamento vs Meta por Operador */}
 			<div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
 				<h2 className="mb-4 text-base font-semibold text-slate-800 dark:text-white">
-					Faturamento vs Meta por Operador
+					Faturamento e metas · até 12 operadores por receita
 				</h2>
 				{isLoading ? (
 					<Skeleton variant="rectangular" height={280} className="rounded-lg" />
@@ -206,13 +206,13 @@ export default function OperatorCharts() {
 							/>
 							<Tooltip
 								formatter={(v, name) =>
-									name === "Propostas" ? [`${v} proposta(s)`, name] : [BRL.format(v as number), name]
+									name === "Vendas de propostas" ? [String(v), name] : [BRL.format(v as number), name]
 								}
 							/>
 							<Legend />
 							<Bar xAxisId="money" dataKey="Faturamento" fill="#10b981" radius={[0, 3, 3, 0]} />
 							<Bar xAxisId="money" dataKey="Meta" fill="#94a3b8" radius={[0, 3, 3, 0]} />
-							<Bar xAxisId="count" dataKey="Propostas" fill="#6366f1" radius={[0, 3, 3, 0]} />
+							<Bar xAxisId="count" dataKey="vendasDePropostas" name="Vendas de propostas" fill="#6366f1" radius={[0, 3, 3, 0]} />
 						</BarChart>
 					</ResponsiveContainer>
 				)}
@@ -221,7 +221,7 @@ export default function OperatorCharts() {
 			{/* Evolução de faturamento por operador */}
 			<div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
 				<h2 className="mb-4 text-base font-semibold text-slate-800 dark:text-white">
-					Faturamento Acumulado por Operador
+					Faturamento acumulado · até {MAX_OPERATORS} operadores por receita
 				</h2>
 				{isLoading ? (
 					<Skeleton variant="rectangular" height={280} className="rounded-lg" />

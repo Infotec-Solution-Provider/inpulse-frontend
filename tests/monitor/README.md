@@ -61,3 +61,5 @@ mesmo painel ou editor, preservando um único diálogo e o foco ao retornar.
 `density.pw.ts` usa nomes fictícios longos para conferir registros completos no
 desktop e no celular, ações somente com ícone e alvos de toque, tooltips por mouse
 e teclado, retorno de foco e preferências desktop ao ocultar alternadores no mobile.
+
+`navigation-pages.pw.ts` verifica acesso direto, menu desktop e móvel, retorno pelo histórico, recarga e isolamento das consultas entre páginas. O endereço antigo restaura a última opção disponível.

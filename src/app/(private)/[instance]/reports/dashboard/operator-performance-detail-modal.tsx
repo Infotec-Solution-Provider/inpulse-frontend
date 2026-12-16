@@ -20,6 +20,7 @@ import axios from "axios";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { useAuthContext } from "@/app/auth-context";
 import { WPP_BASE_URL } from "@/app/(private)/[instance]/whatsapp-context";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import type { DashboardFilters, OperatorPerformanceRow } from "./dashboard-context";
 
 type DetailTab = "firstResponses" | "pendingReturns";
@@ -91,7 +92,11 @@ function MessagePreview({ text }: { text: string | null | undefined }) {
     return <span className="text-slate-400">-</span>;
   }
 
-  return <span className="line-clamp-3 whitespace-pre-wrap text-slate-700 dark:text-slate-200">{text}</span>;
+  return (
+    <span className="line-clamp-3 whitespace-pre-wrap text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">
+      <WhatsAppMessageText text={text} compact />
+    </span>
+  );
 }
 
 function EmptyState({ message }: { message: string }) {

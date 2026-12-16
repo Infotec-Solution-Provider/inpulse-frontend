@@ -1,11 +1,9 @@
 "use client";
 
-import HorizontalLogo from "@/assets/img/hlogodark.png";
-import darkTheme from "@/lib/themes/dark";
-import { Button, TextField, ThemeProvider } from "@mui/material";
-import Image from "next/image";
+import { ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import styles from "./access.module.css";
 
 const LAST_TENANT_STORAGE_KEY = "@inpulse/last-tenant";
 
@@ -15,19 +13,24 @@ function normalizeTenantName(value: string) {
 
 export default function TenantEntryPage() {
   const router = useRouter();
-  const [tenant, setTenant] = useState("");
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const savedTenant = normalizeTenantName(localStorage.getItem(LAST_TENANT_STORAGE_KEY) ?? "");
-    if (savedTenant) {
-      router.replace(`/${savedTenant}/login`);
+    if (new URLSearchParams(window.location.search).get("trocar") !== "1") {
+      const savedTenant = normalizeTenantName(localStorage.getItem(LAST_TENANT_STORAGE_KEY) ?? "");
+      if (savedTenant) {
+        router.replace(`/${savedTenant}/login`);
+        return;
+      }
     }
+    setReady(true);
   }, [router]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const normalizedTenant = normalizeTenantName(tenant);
+    const data = new FormData(event.currentTarget);
+    const normalizedTenant = normalizeTenantName(String(data.get("tenant") ?? ""));
     if (!normalizedTenant) {
       return;
     }
@@ -37,27 +40,26 @@ export default function TenantEntryPage() {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center">
-      <ThemeProvider theme={darkTheme}>
-        <form
-          className="mx-auto box-border flex w-80 flex-col gap-4 rounded-md bg-indigo-500/5 px-8 py-8 pt-14"
-          onSubmit={handleSubmit}
-        >
-          <Image src={HorizontalLogo} alt="Logo" height={64} className="mb-12" />
-          <TextField
-            title="Tenant"
+    <>
+      <h1>Selecionar empresa</h1>
+      <form className={styles.form} onSubmit={handleSubmit}>
+        <div className={styles.field}>
+          <label htmlFor="tenant">Empresa</label>
+          <input
+            id="tenant"
             name="tenant"
             placeholder="Digite o nome da empresa"
-            value={tenant}
-            onChange={(event) => setTenant(event.target.value)}
             required
             autoComplete="organization"
+            autoCapitalize="none"
+            enterKeyHint="go"
+            spellCheck={false}
           />
-          <Button fullWidth sx={{ paddingTop: 1.5, paddingBottom: 1.5, marginTop: 0.5 }} variant="contained" type="submit">
-            Continuar
-          </Button>
-        </form>
-      </ThemeProvider>
-    </div>
+        </div>
+        <button className={styles.submit} type="submit" disabled={!ready}>
+          Continuar <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      </form>
+    </>
   );
 }

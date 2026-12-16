@@ -24,7 +24,8 @@ const wppApi = { current: { ax: { post: mutate, put: mutate, patch: mutate, dele
     const older = config.params.beforeId !== undefined;
     const common = { id: older ? 99 : 100, body: older ? "Mensagem anterior" : "<img src=x onerror=alert(1)>\n  Texto com espaços", occurredAt: "2026-11-09T12:30:00Z" };
     const entry = url.includes("/contacts/") ? {
-      ...common, contactId: state.invalidContact ? 999 : 149, chatId: null, clientId: 27, userId: -5000, agentId: null,
+      ...common, body: older ? "*Mensagem anterior* https://example.com/arquivo_a" : common.body,
+      contactId: state.invalidContact ? 999 : 149, chatId: null, clientId: 27, userId: -5000, agentId: null,
       from: "origem sintética", to: "destino sintético", type: "document", sentAt: null, timestamp: "legacy timestamp", status: "READ", statusTimestamp: null,
       fileId: older ? null : 88, fileName: "arquivo <antigo>.pdf", fileType: "application/pdf", fileSize: "42",
       wabaId: null, wwebjsId: null, wwebjsIdStanza: null, gupshupId: null, gupshupRequestId: null, quotedId: null,

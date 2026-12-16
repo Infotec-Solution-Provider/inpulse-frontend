@@ -6,10 +6,17 @@ import { crmToday } from "./window";
 import { useAuthContext } from "@/app/auth-context";
 import customersService, { ScheduleAvailability } from "@/lib/services/customers.service";
 
-import { availabilityError } from "./availability";
-export { validateScheduleAvailability } from "./availability";
+import { availabilityError, holidayBlockedMessage, scheduleHolidayLabel } from "./availability";
+export { isHolidayBlocked, scheduleHolidayLabel, validateScheduleAvailability } from "./availability";
 const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-export default function SchedulePicker({ value, onChange, checkLocalTime = false, disabled = false }: { value: string; onChange: (value: string) => void; checkLocalTime?: boolean; disabled?: boolean }) {
+export default function SchedulePicker({
+  value, onChange, checkLocalTime = false, disabled = false, availabilityRevision = 0,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  checkLocalTime?: boolean; disabled?: boolean;
+  availabilityRevision?: number;
+}) {
   const { token } = useAuthContext();
   const today = checkLocalTime ? crmToday() : localDate(new Date());
   const [month, setMonth] = useState(() => new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 1));
@@ -32,8 +39,9 @@ export default function SchedulePicker({ value, onChange, checkLocalTime = false
     if (token) customersService.setAuth(token);
     customersService.scheduleAvailability(from,to).then(result => { if (active) setData(result); }).catch(() => { if (active) setError("Não foi possível consultar a agenda e os turnos."); });
     return () => { active = false; };
-  }, [from,to,token,attempt]);
+  }, [from, to, token, attempt, availabilityRevision]);
   const days = Array.from({ length: Number(to.slice(-2)) }, (_,i) => `${from.slice(0,8)}${String(i+1).padStart(2,"0")}`);
+  const selectedHoliday = data?.holidays?.find((holiday) => holiday.date === day);
   const occupied = data?.appointments.filter(a => a.startsWith(day+"T")) || [];
   const times = Array.from({ length: 96 }, (_,i) => `${String(Math.floor(i/4)).padStart(2,"0")}:${String(i%4*15).padStart(2,"0")}`);
   const chooseDay = (next: string) => { setDay(next); onChange(""); };
@@ -55,12 +63,41 @@ export default function SchedulePicker({ value, onChange, checkLocalTime = false
           const weekday = new Date(month.getFullYear(), month.getMonth(), Number(d.slice(-2))).getDay();
           const weekend = weekday === 0 || weekday === 6;
           const full = data.dailyLimit > 0 && count >= data.dailyLimit;
-          return <button type="button" key={d} aria-pressed={day===d} disabled={disabled || d < today || (!checkLocalTime && (!data.periods.length || (full && data.blockDailyLimit)))} onClick={()=>chooseDay(d)} className={`rounded border p-1 text-sm disabled:opacity-40 ${weekend ? `bg-yellow-100 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-200 ${day===d ? "border-blue-500 ring-2 ring-blue-500" : full ? "border-amber-500" : "border-yellow-400"}` : day===d ? "border-blue-500 bg-blue-100 text-slate-900" : full ? "border-amber-500" : "border-slate-300"}`}>
-            {Number(d.slice(-2))}<small className="block text-[10px]">{count}{data.dailyLimit>0 ? `/${data.dailyLimit}` : " ag."}</small>
-          </button>;
+          const holiday = data.holidays?.find((entry) => entry.date === d);
+          const selected = day === d;
+          const tone = holiday
+            ? "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200"
+            : weekend
+              ? "bg-yellow-100 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-200"
+              : selected ? "bg-blue-100 text-slate-900" : "";
+          const border = selected ? "border-blue-500 ring-2 ring-blue-500"
+            : holiday ? "border-rose-400" : full ? "border-amber-500" : weekend ? "border-yellow-400" : "border-slate-300";
+          const holidayLabel = holiday && scheduleHolidayLabel(holiday.description);
+          return (
+            <button
+              type="button"
+              key={d}
+              aria-label={holidayLabel ? d.split("-").reverse().join("/") + ", " + holidayLabel : undefined}
+              aria-pressed={selected}
+              disabled={disabled || d < today || (!checkLocalTime && !holiday && (!data.periods.length || (full && data.blockDailyLimit)))}
+              onClick={() => chooseDay(d)}
+              className={`rounded border p-1 text-sm disabled:opacity-40 ${tone} ${border}`}
+            >
+              {Number(d.slice(-2))}
+              <small className="block text-[10px]">
+                {holiday ? "Feriado" : `${count}${data.dailyLimit > 0 ? `/${data.dailyLimit}` : " ag."}`}
+              </small>
+            </button>
+          );
         })}
       </div>
       {day >= from && day <= to && <>
+        {selectedHoliday && (
+          <Alert severity="warning">
+            <strong>{scheduleHolidayLabel(selectedHoliday.description)}</strong>
+            <div>{data.blockHolidays ? holidayBlockedMessage : "A empresa permite agendamentos nesta data."}</div>
+          </Alert>
+        )}
         <p className="text-sm">{day.split("-").reverse().join("/")} · Expediente: {data.periods.map(p=>`${p.start}–${p.end}`).join(", ") || "não configurado"}</p>
         <div className="grid max-h-36 grid-cols-4 gap-1 overflow-y-auto">
           {times.filter(t=>data.periods.some(p=>t>=p.start && t<p.end)).map(t=>{
@@ -68,7 +105,7 @@ export default function SchedulePicker({ value, onChange, checkLocalTime = false
             return <button key={t} type="button" disabled={disabled || !!availabilityError(data,at,checkLocalTime)} aria-pressed={value===at} onClick={()=>onChange(at)} className={`rounded border p-1 text-xs disabled:opacity-40 ${value===at ? "bg-blue-600 text-white" : busy ? "border-amber-500 bg-amber-100 text-slate-900" : "border-emerald-500"}`}>{t}{busy ? " ocupado" : " livre"}</button>;
           })}
         </div>
-        <TextField type="time" label="Horário exato" value={value.startsWith(day)?value.slice(11):""} disabled={disabled} slotProps={{inputLabel:{shrink:true}}} onChange={e=> { const next=day+"T"+e.target.value; onChange(e.target.value && (checkLocalTime || !availabilityError(data,next)) ? next : ""); }} />
+        <TextField type="time" label="Horário exato" value={value.startsWith(day)?value.slice(11):""} disabled={disabled || (!checkLocalTime && Boolean(selectedHoliday) && data.blockHolidays)} slotProps={{inputLabel:{shrink:true}}} onChange={e=> { const next=day+"T"+e.target.value; onChange(e.target.value && (checkLocalTime || !availabilityError(data,next)) ? next : ""); }} />
         {value && <p role="status" className="text-sm">Selecionado: {value.replace("T"," às ")}</p>}
       </>}
     </>}

@@ -34,14 +34,22 @@ const snapshots: Record<ParameterSource, ParameterSettingsSnapshot> = {
     ),
   },
 };
+const namedCalendar = new URLSearchParams(location.search).has("named-calendar");
 const state = {
   calls: [] as { source: ParameterSource; changes: ParameterChange[]; target?: ParameterTarget }[],
   refreshes: 0,
   failLoad: new URLSearchParams(location.search).has("load-error"),
   failSave: false,
+  failNames: false,
+  closedDates: namedCalendar ? ["2026-12-24"] : [],
+  holidayNames: (namedCalendar ? { "2026-12-24": "Véspera de Natal" } : {}) as Record<string, string | null>,
+  holidayWrites: [] as { date: string; name?: string | null }[],
   delays: {} as Record<string, number>,
   completedReads: [] as string[],
+  unavailableWallet: false,
 };
+const handoffKey = "chat_reassign_on_inbound";
+const effectiveFrom = "2026-12-03T15:00:00.000Z";
 const scopeValues: Record<string, Record<string, string | null>> = {};
 const sectorOptions = [
   { id: 11, name: "Comercial" },
@@ -54,11 +62,17 @@ const userOptions = [
 const identity = (target: ParameterTarget) =>
   `${target.scope}:${target.sectorId ?? target.userId ?? ""}`;
 function getWhatsapp(target: ParameterTarget): ParameterSettingsSnapshot {
-  if (target.scope === "INSTANCE") return structuredClone(snapshots.whatsapp);
+  if (target.scope === "INSTANCE") {
+    const snapshot = structuredClone(snapshots.whatsapp);
+    snapshot.catalog = snapshot.catalog.filter((setting) => setting.key !== handoffKey);
+    delete snapshot.values[handoffKey];
+    return snapshot;
+  }
   const catalog = whatsappParameterSettings.filter(
     (setting) =>
       !setting.key.startsWith("require_supervisor_approval_") &&
       setting.key !== "feature_internal_group_whatsapp_sync_enabled" &&
+      (target.scope === "USER" || setting.key !== handoffKey) &&
       (target.scope !== "USER" || setting.key !== "customer_linking_bot_enabled"),
   );
   const own = scopeValues[identity(target)] ?? {};
@@ -103,6 +117,7 @@ window.parameterTest = state;
 export function useAuthContext() {
   return {
     instance: "test",
+    token: "calendar-test-token",
     user: {
       CODIGO: 7,
       NIVEL: new URLSearchParams(location.search).has("operator") ? "USER" : "ADMIN",
@@ -117,6 +132,32 @@ export function useWhatsappContext() {
   };
 }
 export const parameterSettingsService = {
+  async getClosedDates() {
+    const migrated = new URLSearchParams(location.search).has("crm-calendar");
+    return {
+      data: [...state.closedDates],
+      enabled: true,
+      ...(migrated ? { calendarSource: "crm" as const } : {}),
+      ...(namedCalendar ? {
+        namedDates: state.closedDates.map((date) => ({ date, name: state.holidayNames[date] ?? null })),
+      } : {}),
+    };
+  },
+  async addClosedDate(date: string, _context: unknown, name?: string | null) {
+    if (state.failSave) throw new Error("Falha ao salvar a data");
+    if (state.failNames && name !== undefined)
+      throw Object.assign(new Error("Nomes temporariamente indisponíveis"), {
+        status: 503,
+        code: "G02_LEGACY_CALENDAR_NAMES_UNAVAILABLE",
+      });
+    state.holidayWrites.push(name === undefined ? { date } : { date, name });
+    state.closedDates = [...new Set([...state.closedDates, date])].sort();
+    if (name !== undefined) state.holidayNames[date] = name;
+  },
+  async removeClosedDate(date: string) {
+    state.closedDates = state.closedDates.filter((item) => item !== date);
+    delete state.holidayNames[date];
+  },
   async getTargets(scope: "SECTOR" | "USER", search: string) {
     return {
       sectors: sectorOptions,
@@ -127,6 +168,27 @@ export const parameterSettingsService = {
             )
           : [],
       hasMoreUsers: false,
+    };
+  },
+  async getHandoffDestinations(
+    userId: number,
+    type: "wallet" | "user",
+    search: string,
+    selectedId?: number,
+  ) {
+    const choices =
+      type === "wallet"
+        ? [{ id: 24, name: "Vendas", available: !state.unavailableWallet }]
+        : userOptions
+            .filter((user) => user.id !== userId && user.active)
+            .map(({ id, name }) => ({ id, name, available: true }));
+    return {
+      options: choices.filter(
+        ({ id, name, available }) =>
+          available && `${name} ${id}`.toLowerCase().includes(search.toLowerCase()),
+      ),
+      hasMore: false,
+      selected: choices.find(({ id }) => id === selectedId) ?? null,
     };
   },
   async get(
@@ -158,9 +220,11 @@ export const parameterSettingsService = {
         : snapshots[source].values;
     for (const change of changes) {
       values[change.key] =
-        change.value === null && source === "crm"
-          ? snapshots[source].catalog.find((setting) => setting.key === change.key)!.defaultValue
-          : change.value;
+        change.key === handoffKey && change.value !== null
+          ? JSON.stringify({ ...JSON.parse(change.value), effectiveFrom })
+          : change.value === null && source === "crm"
+            ? snapshots[source].catalog.find((setting) => setting.key === change.key)!.defaultValue
+            : change.value;
     }
     return source === "whatsapp" ? getWhatsapp(target) : structuredClone(snapshots.crm);
   },

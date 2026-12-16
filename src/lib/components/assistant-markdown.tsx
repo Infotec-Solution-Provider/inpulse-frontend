@@ -3,13 +3,17 @@ import remarkGfm from "remark-gfm";
 
 interface AssistantMarkdownProps {
 	content: string;
+	safeSources?: boolean;
 }
 
-export default function AssistantMarkdown({ content }: AssistantMarkdownProps) {
+export default function AssistantMarkdown({ content, safeSources = false }: AssistantMarkdownProps) {
 	return (
 		<div className="min-w-0 text-sm leading-7 text-slate-700 dark:text-slate-200">
 			<ReactMarkdown
 				remarkPlugins={[remarkGfm]}
+				disallowedElements={safeSources ? ["a", "img"] : undefined}
+				unwrapDisallowed={safeSources}
+				skipHtml={safeSources}
 				components={{
 					h1: ({ children }) => <h1 className="mb-3 text-lg font-semibold text-slate-900 dark:text-slate-50">{children}</h1>,
 					h2: ({ children }) => <h2 className="mb-3 text-base font-semibold text-slate-900 dark:text-slate-50">{children}</h2>,

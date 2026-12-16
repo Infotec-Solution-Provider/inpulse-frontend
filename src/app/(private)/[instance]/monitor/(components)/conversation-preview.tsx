@@ -3,10 +3,11 @@
 import { Alert, Button, CircularProgress } from "@mui/material";
 import { MessageSquareReply } from "lucide-react";
 import { OperationalPanel, UiIcon } from "@/lib/ui-system";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InternalMessage, WppMessage } from "@/lib/sdk-local";
 import { AuthContext } from "@/app/auth-context";
 import { readRequestLimitMessage } from "@/lib/utils/read-request-limit";
+import toDateString from "@/lib/utils/date-string";
 import { AppContext } from "../../app-context";
 import useInternalChatContext, { type DetailedInternalChat } from "../../internal-context";
 import { useWhatsappContext, type DetailedChat } from "../../whatsapp-context";
@@ -20,14 +21,21 @@ import { mergeMonitorHistoryMessages } from "../history-state";
 import { MonitorRequestGate } from "../request-gate";
 import type { MonitorOperational } from "../types";
 import { lastMessageChannelLabel } from "../channel-label";
+import { AttendanceActionTimeline } from "@/lib/components/attendance-action-timeline";
+import { parseAttendanceTransferNotice } from "@/lib/components/attendance-transfer-notice";
+import { ChatPriorityMark, chatPriorityHighlight } from "@/lib/components/chat-priority";
+import ConversationActionsMenu from "./conversation-actions-menu";
+import type { WppChatPriority } from "@/lib/sdk-local/types/whatsapp.types";
 
 export default function MonitorConversationPreview({
   chat,
+  onPriorityChange,
 }: {
   chat: (DetailedChat | DetailedInternalChat) & { operational?: MonitorOperational };
+  onPriorityChange?: (priority: WppChatPriority) => Promise<void>;
 }) {
   const { closeModal } = useContext(AppContext);
-  const { instance, user, token } = useContext(AuthContext);
+  const { instance, user, token, impersonating } = useContext(AuthContext);
   const { openChat, isReadOnlyMode } = useWhatsappContext();
   const { openInternalChat, users } = useInternalChatContext();
   const [messages, setMessages] = useState<(WppMessage | InternalMessage)[]>([]);
@@ -36,16 +44,21 @@ export default function MonitorConversationPreview({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [replying, setReplying] = useState(false);
+  const [actionsVisible, setActionsVisible] = useState(false);
+  const [priority, setPriority] = useState(chat.chatType === "wpp" ? chat.priority : undefined);
+  const priorityColor = chat.chatType === "wpp" ? chatPriorityHighlight(priority) : undefined;
   const [attempt, setAttempt] = useState(0);
   const [requestedCursor, setRequestedCursor] = useState<number | null>(null);
   const [retryUntil, setRetryUntil] = useState(0);
   const [now, setNow] = useState(Date.now);
   const requestGate = useRef(new MonitorRequestGate());
-  const [scope] = useState(() => JSON.stringify([instance, user?.CODIGO]));
-  const sameScope = scope === JSON.stringify([instance, user?.CODIGO]) && !!token;
+  const currentScope = JSON.stringify([instance, user?.CODIGO, user?.NIVEL, user?.SETOR, user?.ATIVO, impersonating]);
+  const [scope] = useState(currentScope);
+  const sameScope = scope === currentScope && Boolean(token);
   const onClose = useRef(closeModal);
   onClose.current = closeModal;
   const container = useRef<HTMLDivElement>(null);
+  const scrollToLatest = useRef(false);
   const requestKey = JSON.stringify([
     instance,
     user?.CODIGO,
@@ -80,6 +93,7 @@ export default function MonitorConversationPreview({
     void loadMonitorHistory(chat.chatType, chat.id, requestedCursor, controller.signal)
       .then((result) => {
         if (!isCurrent()) return;
+        if (!requestedCursor) scrollToLatest.current = true;
         setMessages((previous) =>
           mergeMonitorHistoryMessages(requestedCursor ? previous : [], result.messages),
         );
@@ -89,11 +103,6 @@ export default function MonitorConversationPreview({
             ? [...previous, ...(result.quotedMessages ?? [])]
             : (result.quotedMessages ?? []),
         );
-        if (!requestedCursor)
-          requestAnimationFrame(() => {
-            if (isCurrent() && container.current)
-              container.current.scrollTop = container.current.scrollHeight;
-          });
       })
       .catch((failure) => {
         if (isCurrent()) {
@@ -111,6 +120,12 @@ export default function MonitorConversationPreview({
     return () => controller.abort();
   }, [requestKey, sameScope]);
 
+  useLayoutEffect(() => {
+    if (actionsVisible || !scrollToLatest.current || !container.current) return;
+    container.current.scrollTop = container.current.scrollHeight;
+    scrollToLatest.current = false;
+  }, [actionsVisible, messages]);
+
   if (!sameScope) return null;
   const retrySeconds = Math.max(0, Math.ceil((retryUntil - now) / 1_000));
   const quoteById = new Map(
@@ -123,23 +138,15 @@ export default function MonitorConversationPreview({
       : chat.groupName ||
         participants.map((participant) => participant.NOME).join(" e ") ||
         "Conversa interna";
-  const lastMessageDate = chat.operational?.lastMessageAt
-    ? new Date(chat.operational.lastMessageAt)
+  const lastMessageAt = chat.operational?.lastMessageAt;
+  const waitingSince = chat.chatType === "wpp" && chat.operational?.status === "waiting_agent"
+    ? chat.operational.waitingSince
     : null;
-  const lastMessageAt =
-    lastMessageDate && Number.isFinite(lastMessageDate.getTime())
-      ? lastMessageDate.toLocaleString("pt-BR", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : null;
   const contextItems = [
     {
       label: "Cliente",
       value: chat.chatType === "wpp" ? chat.customer?.RAZAO : null,
+      color: priorityColor,
     },
     {
       label: "CPF/CNPJ",
@@ -156,8 +163,13 @@ export default function MonitorConversationPreview({
     { label: "Tipo de conexão", value: chat.operational?.channel },
     {
       label: "Última mensagem",
-      value: lastMessageAt,
-      dateTime: chat.operational?.lastMessageAt,
+      value: lastMessageAt && Number.isFinite(Date.parse(lastMessageAt)) ? toDateString(lastMessageAt) : null,
+      dateTime: lastMessageAt,
+    },
+    {
+      label: "Aguardando resposta desde",
+      value: waitingSince && Number.isFinite(Date.parse(waitingSince)) ? toDateString(waitingSince) : null,
+      dateTime: waitingSince,
     },
     {
       label: "Descrição do grupo",
@@ -166,10 +178,19 @@ export default function MonitorConversationPreview({
     },
   ].filter((item) => item.value);
   const enableReply = () => {
-    if (chat.chatType === "wpp") openChat(chat, messages as WppMessage[], false);
+    if (chat.chatType === "wpp") openChat({ ...chat, priority: priority ?? chat.priority }, messages as WppMessage[], false);
     else openInternalChat(chat, false, messages as InternalMessage[]);
     setReplying(true);
   };
+  const isWhatsapp = chat.chatType === "wpp";
+  const changePriority = isWhatsapp && !chat.isFinished && onPriorityChange
+    ? async (next: WppChatPriority) => {
+        await onPriorityChange(next);
+        setPriority(next);
+      }
+    : undefined;
+  const canRefreshMessages = !replying && !actionsVisible;
+  const description = replying ? "Intervenção na conversa" : "Visualização de supervisão · sem marcar mensagens como lidas";
 
   return (
     <OperationalPanel
@@ -177,26 +198,31 @@ export default function MonitorConversationPreview({
       embedded
       width={720}
       title={title}
-      description={
-        replying
-          ? "Intervenção na conversa"
-          : "Visualização de supervisão · sem marcar mensagens como lidas"
-      }
+      titleColor={priorityColor}
+      titleAdornment={isWhatsapp && <ChatPriorityMark value={priority} variant="badge" />}
+      description={description}
       onClose={closeModal}
       closeLabel="Fechar conversa"
       headerAction={
-        !replying && (
-          <Button
-            size="small"
-            startIcon={<UiIcon name="refresh" scale="row" />}
-            disabled={loading || retrySeconds > 0}
-            onClick={() => {
-              setRequestedCursor(null);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            Atualizar histórico
-          </Button>
+        (canRefreshMessages || changePriority) && (
+          <div className="flex flex-wrap items-center gap-1">
+            {canRefreshMessages && (
+              <Button
+                size="small"
+                startIcon={<UiIcon name="refresh" scale="row" />}
+                disabled={loading || retrySeconds > 0}
+                onClick={() => {
+                  setRequestedCursor(null);
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                Atualizar histórico
+              </Button>
+            )}
+            {changePriority && (
+              <ConversationActionsMenu inline title={title} priority={priority} onPriorityChange={changePriority} />
+            )}
+          </div>
         )
       }
       footer={
@@ -204,7 +230,7 @@ export default function MonitorConversationPreview({
           <div className="w-full">
             <ChatSendMessageArea />
           </div>
-        ) : !chat.isFinished && !isReadOnlyMode ? (
+        ) : !actionsVisible && !chat.isFinished && !isReadOnlyMode ? (
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <p className="ip-muted max-w-80 text-[13px]">
               A leitura do histórico não interfere no atendimento. Para intervir, ative a resposta.
@@ -221,7 +247,7 @@ export default function MonitorConversationPreview({
         ) : undefined
       }
     >
-      {error && (
+      {!actionsVisible && error && (
         <Alert
           severity="error"
           action={
@@ -246,7 +272,7 @@ export default function MonitorConversationPreview({
                 className={item.wide ? "ip-conversation-context-wide" : undefined}
               >
                 <dt>{item.label}</dt>
-                <dd>
+                <dd style={{ color: item.color }}>
                   {item.dateTime ? <time dateTime={item.dateTime}>{item.value}</time> : item.value}
                 </dd>
               </div>
@@ -254,10 +280,35 @@ export default function MonitorConversationPreview({
           </dl>
         </section>
       )}
+      {isWhatsapp && (
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Histórico do atendimento">
+          <Button
+            size="small"
+            variant={actionsVisible ? "text" : "outlined"}
+            aria-pressed={!actionsVisible}
+            onClick={() => setActionsVisible(false)}
+          >
+            Mensagens
+          </Button>
+          <Button
+            size="small"
+            variant={actionsVisible ? "outlined" : "text"}
+            aria-pressed={actionsVisible}
+            onClick={() => setActionsVisible(true)}
+          >
+            Ações
+          </Button>
+        </div>
+      )}
+      {isWhatsapp && actionsVisible && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <AttendanceActionTimeline key={priority} chatId={chat.id} scope="monitor" />
+        </div>
+      )}
       {replying ? (
         <>
-          <div className="min-h-0 flex-1">
-            <ChatMessagesList />
+          <div className="min-h-0 flex-1" hidden={actionsVisible}>
+            <ChatMessagesList showAttendanceActions={false} />
           </div>
         </>
       ) : (
@@ -266,6 +317,7 @@ export default function MonitorConversationPreview({
             ref={container}
             className="scrollbar-whatsapp min-h-0 flex-1 overflow-y-auto rounded-lg p-3"
             style={{ background: "var(--ip-surface-muted)" }}
+            hidden={actionsVisible}
           >
             {nextCursor && (
               <div className="mb-3 text-center">
@@ -333,6 +385,7 @@ export default function MonitorConversationPreview({
                       key={message.id}
                       {...props}
                       style={system ? "system" : authorId === user?.CODIGO ? "sent" : "received"}
+                      format={chat.wppGroupId ? "whatsapp" : undefined}
                       groupFirst
                       sentBy={
                         users.find((item) => item.CODIGO === authorId)?.NOME || "Participante"
@@ -346,6 +399,8 @@ export default function MonitorConversationPreview({
                     key={message.id}
                     {...props}
                     channelId={message.clientId}
+                    attendanceTransfer={parseAttendanceTransferNotice(message)}
+                    format="whatsapp"
                     style={system ? "system" : sent ? "sent" : "received"}
                   />
                 );

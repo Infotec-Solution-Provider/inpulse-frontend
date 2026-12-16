@@ -1,29 +1,53 @@
-import { createTheme } from "@mui/material/styles";
-import { uiFontFamily, uiMetrics, uiPalette, uiShadows, type UiMode } from "./tokens";
+import { createTheme, type PaletteOptions } from "@mui/material/styles";
+import { DEFAULT_UI_FONT, getUiFontFamily, type AppearanceTypography } from "./appearance-typography";
+import type { CustomPalette } from "./custom-palette";
+import {
+  getUiPalette,
+  getUiAppearance,
+  uiFontFamily,
+  type UiColors,
+  type UiMode,
+  type UiThemeProfile,
+  type UiDensity,
+  type UiVisualStyle,
+} from "./tokens";
 
-export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | null) {
-  const colors = uiPalette[mode];
+export function getMuiPalette(mode: UiMode, colors: UiColors): PaletteOptions {
+  return {
+    mode,
+    primary: { main: colors.accent, contrastText: colors.onAccent },
+    background: { default: colors.bg, paper: colors.surface },
+    text: { primary: colors.text, secondary: colors.muted },
+    divider: colors.border,
+    error: { main: colors.danger },
+    warning: { main: colors.warning },
+    success: { main: colors.success },
+    action: { hover: colors.surfaceMuted, selected: colors.accentSoft, focus: colors.accentSoft },
+  };
+}
+
+export function createPilotTheme(
+  mode: UiMode,
+  container?: () => HTMLElement | null,
+  profile?: UiThemeProfile,
+  style: UiVisualStyle = "current",
+  density: UiDensity = "comfortable",
+  customPalette?: CustomPalette,
+  typography?: AppearanceTypography,
+) {
+  const colors = getUiPalette(mode, profile, customPalette, typography?.textColor);
+  const appearance = getUiAppearance(mode, style, density);
   return createTheme({
-    palette: {
-      mode,
-      primary: { main: colors.accent, contrastText: colors.onAccent },
-      background: { default: colors.bg, paper: colors.surface },
-      text: { primary: colors.text, secondary: colors.muted },
-      divider: colors.border,
-      error: { main: colors.danger },
-      warning: { main: colors.warning },
-      success: { main: colors.success },
-      action: { hover: colors.surfaceMuted, selected: colors.accentSoft, focus: colors.accentSoft },
-    },
+    palette: getMuiPalette(mode, colors),
     typography: {
-      fontFamily: uiFontFamily,
+      fontFamily: getUiFontFamily(typography?.font ?? DEFAULT_UI_FONT, uiFontFamily),
       fontSize: 14,
       h1: { fontSize: "1.5rem", fontWeight: 600, letterSpacing: "-0.035em" },
       h2: { fontSize: "1.125rem", fontWeight: 600, letterSpacing: "-0.02em" },
       h6: { fontSize: "1rem", fontWeight: 600 },
       button: { textTransform: "none", fontWeight: 600, letterSpacing: 0 },
     },
-    shape: { borderRadius: uiMetrics.controlRadius },
+    shape: { borderRadius: appearance.controlRadius },
     transitions: {
       duration: {
         shortest: 100,
@@ -40,7 +64,7 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
         styleOverrides: {
           root: {
             minHeight: 36,
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             paddingInline: 12,
             fontSize: 13,
             transition: "background-color 120ms ease, color 120ms ease, border-color 120ms ease",
@@ -66,7 +90,7 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
       MuiIconButton: {
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             padding: 8,
             transition: "background-color 120ms ease, color 120ms ease",
             "&:active": { backgroundColor: colors.pressed },
@@ -79,11 +103,11 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
         defaultProps: { container },
         styleOverrides: {
           paper: {
-            borderRadius: 12,
+            borderRadius: appearance.panelRadius,
             backgroundColor: colors.surfaceRaised,
             backgroundImage: "none",
             border: `1px solid ${colors.border}`,
-            boxShadow: uiShadows[mode].overlay,
+            boxShadow: appearance.shadowOverlay,
             "@media (max-width: 599px)": {
               margin: 12,
               width: "calc(100% - 24px)",
@@ -113,9 +137,9 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
           root: { zIndex: 1400 },
           paper: {
             border: "1px solid " + colors.border,
-            borderRadius: 8,
+            borderRadius: appearance.controlRadius,
             backgroundColor: colors.surfaceRaised,
-            boxShadow: uiShadows[mode].menu,
+            boxShadow: appearance.shadowMenu,
           },
         },
       },
@@ -123,7 +147,7 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
       MuiMenuItem: {
         styleOverrides: {
           root: {
-            minHeight: 36,
+            minHeight: appearance.navRowHeight,
             fontSize: 14,
             gap: 8,
             "&:active": { backgroundColor: colors.pressed },
@@ -137,7 +161,7 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
       },
       MuiOutlinedInput: {
         styleOverrides: {
-          root: { borderRadius: 8, fontSize: 14, backgroundColor: colors.surface },
+          root: { borderRadius: appearance.controlRadius, fontSize: 14, backgroundColor: colors.surface },
           input: { "@media (max-width: 767px)": { fontSize: 16 } },
         },
       },
@@ -149,7 +173,7 @@ export function createPilotTheme(mode: UiMode, container?: () => HTMLElement | n
         },
       },
       MuiAlert: {
-        styleOverrides: { root: { borderRadius: 8, fontSize: 13 }, message: { minWidth: 0 } },
+        styleOverrides: { root: { borderRadius: appearance.controlRadius, fontSize: 13 }, message: { minWidth: 0 } },
       },
       MuiTabs: {
         styleOverrides: { root: { minHeight: 40 }, indicator: { height: 2, borderRadius: 2 } },

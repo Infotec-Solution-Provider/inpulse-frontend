@@ -1,4 +1,6 @@
 "use client";
+
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import aiService from "@/lib/services/ai.service";
 import { useAuthContext } from "@/app/auth-context";
 import type { AiAgentActionLog } from "@/lib/sdk-local";
@@ -134,7 +136,9 @@ export default function AgentAuditDrawer({ chatId, onClose }: Props) {
                     </div>
                   )}
                   {replyText && (
-                    <p className="mt-1 line-clamp-3 text-xs text-gray-600 dark:text-gray-300">{replyText}</p>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs text-gray-600 dark:text-gray-300">
+                      <WhatsAppMessageText text={replyText} compact />
+                    </p>
                   )}
                 </li>
               );

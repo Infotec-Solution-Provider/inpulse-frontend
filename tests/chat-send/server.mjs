@@ -12,7 +12,16 @@ const doubles = "/tests/chat-send/doubles.ts";
 const stubs = {
   "auth-context": `export { AuthContext, useAuthContext } from '${doubles}'`,
   "whatsapp-context": `export { WhatsappContext, useWhatsappContext } from '${doubles}'`,
-  "internal-context": `export { InternalChatContext } from '${doubles}'`,
+  "internal-context": `export { InternalChatContext, useInternalChatContext as default } from '${doubles}'`,
+  "contacts-context": 'export const useContactsContext = () => ({ state: { contacts: [] } })',
+  "customers-context": `export { useCustomersContext } from '${doubles}'`,
+  "ready-messages-context": 'export const useReadyMessagesContext = () => ({ readyMessages: [], fetchReadyMessages: () => {}, replaceVariables: ({ message }) => message })',
+  "use-customer-business-filter-options": 'export default () => ({ loading: false, options: { campaigns: [], segments: [], operators: [] } })',
+  "customer-crm-detail-modal": 'export default () => null',
+  "files.service": 'export default { getFileDownloadUrl: (id) => "/chat-fixture-files/" + id }',
+  "wallets.service": `export default {
+    getMyWallets: () => Promise.resolve(location.search.includes("destinos=1") ? [{ id: 11, name: "Comercial" }] : [])
+  }`,
   "react-toastify": `export { toast } from '${doubles}'`,
   "message": `export { default } from '/tests/chat-send/scroll-message.tsx'`,
   "group-message": `export { default } from '/tests/chat-send/scroll-message.tsx'`,

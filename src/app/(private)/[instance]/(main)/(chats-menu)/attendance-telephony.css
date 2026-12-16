@@ -164,7 +164,8 @@
   font-weight: 500;
   line-height: 18px;
 }
-.ip-ui .attendance-next-call-summary > span {
+.ip-ui .attendance-next-call-summary > span,
+.ip-ui .attendance-next-call-summary > div > span {
   color: var(--ip-muted);
   font-size: 12px;
   line-height: 18px;

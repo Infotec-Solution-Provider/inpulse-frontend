@@ -36,3 +36,9 @@ export function getHistoryResultLabel(item: CustomerCallHistoryDetail) {
 export function normalizePhone(phone?: string | null) {
   return phone?.replace(/\D/g, "") || "";
 }
+
+export function normalizeWhatsappPhone(phone?: string | null) {
+  if (!phone || /@(?:lid|g\.us)$/i.test(phone)) return "";
+  const digits = normalizePhone(phone.split("@")[0]);
+  return /^55\d{10,11}$/.test(digits) ? digits.slice(2) : digits;
+}

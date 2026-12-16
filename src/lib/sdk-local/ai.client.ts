@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import ApiClient from "./api-client";
 import type { DataResponse, FlexiblePaginatedResponse, PaginatedResponse } from "./types/response.types";
 import type {
@@ -138,6 +139,24 @@ export default class AiClient extends ApiClient {
 			{ headers: this.authHeader(token) },
 		);
 		return res.data;
+	}
+
+	async getSupervisorAction(sessionId: number, actionId: number, token: string): Promise<SupervisorAiAction> {
+		try {
+			const { data: res } = await this.ax.get<DataResponse<SupervisorAiAction>>(
+				`/api/ai/supervisor-chat/sessions/${sessionId}/actions/${actionId}`,
+				{ headers: this.authHeader(token) },
+			);
+			return res.data;
+		} catch (error) {
+			// O serviço anterior expõe as ações no detalhe da sessão.
+			const cause = error instanceof Error && error.cause ? error.cause : error;
+			if (!isAxiosError(cause) || cause.response?.status !== 404) throw error;
+			const session = await this.getSupervisorSession(sessionId, token);
+			const stored = session.actions?.find((entry) => entry.id === actionId);
+			if (!stored) throw error;
+			return stored;
+		}
 	}
 
 	async getTenantConfig(instance: string, token: string): Promise<AiTenantConfig> {

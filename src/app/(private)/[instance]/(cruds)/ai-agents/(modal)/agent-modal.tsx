@@ -3,6 +3,7 @@ import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 
 
 import { useAuthContext } from "@/app/auth-context";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { AI_MODEL_CATALOG, AI_MODEL_TIERS, findCatalogModel, modelSupportsTemperature } from "@/lib/ai-model-catalog";
 import filesService from "@/lib/services/files.service";
 import type {
@@ -31,6 +32,16 @@ import {
   AGENT_PRIORITY_HINT,
   AUTO_REPLY_PRECEDENCE_HINT,
 } from "@/lib/utils/ai-agent-labels";
+import {
+  type ActivationRuleDraft,
+  buildReceptiveSettings,
+  convertLegacyActivationRules,
+  getActivationConditionError,
+  TIME_PATTERN,
+  TIMEZONE_OPTIONS,
+  toActivationRuleDrafts,
+  WEEKDAY_OPTIONS,
+} from "@/lib/utils/ai-agent-activation-rules";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { type MessageTemplate, useWhatsappContext } from "../../../whatsapp-context";
 import { Add as AddIcon } from "@/lib/ui-system/crm-icons";
@@ -71,6 +82,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import { useAiAgentsContext } from "../ai-agents-context";
 import FilePicker from "../../ready-messages/(modal)/file-picker";
+import ActivationRulesEditor from "./activation-rules-editor";
 
 const ALL_ACTIONS: { value: AiAgentActionType; label: string; description: string }[] = [
   { value: "REPLY", label: "Responder", description: "Permite que o agente responda mensagens diretamente." },
@@ -141,33 +153,11 @@ const ENTRY_MESSAGE_MODE_OPTIONS: { value: AiAgentProactiveEntryMessageMode; lab
   },
 ];
 
-const WEEKDAY_OPTIONS = [
-  { value: 0, label: "Dom" },
-  { value: 1, label: "Seg" },
-  { value: 2, label: "Ter" },
-  { value: 3, label: "Qua" },
-  { value: 4, label: "Qui" },
-  { value: 5, label: "Sex" },
-  { value: 6, label: "Sáb" },
-];
-
-const TIMEZONE_OPTIONS = [
-  "America/Sao_Paulo",
-  "America/Fortaleza",
-  "America/Recife",
-  "America/Manaus",
-  "America/Cuiaba",
-  "America/Belem",
-  "America/Porto_Velho",
-];
-
 const DEFAULT_MESSAGE_DURING_HOURS_TRIGGER_CONFIG = {
   startTime: "09:00",
   endTime: "18:00",
   timezone: "America/Sao_Paulo",
 };
-
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const MODEL_OPTIONS = AI_MODEL_CATALOG.map((model) => model.value);
 
@@ -548,7 +538,14 @@ export default function AgentModal({ agent, onClose }: Props) {
       config: trigger.config as AiAgentTriggerInput["config"],
     })) ?? [],
   );
-  const [receptiveEnabled, setReceptiveEnabled] = useState<boolean>(() => (agent?.triggers.length ?? 0) > 0);
+  const [receptiveEnabled, setReceptiveEnabled] = useState(
+    () => (agent?.activationRules?.length ?? agent?.triggers.length ?? 0) > 0,
+  );
+  const [combinedMode, setCombinedMode] = useState(() => agent?.activationRules != null);
+  const [ruleDraft, setRuleDraft] = useState<ActivationRuleDraft[] | null>(() =>
+    agent?.activationRules ? toActivationRuleDrafts(agent.activationRules) : null,
+  );
+  const [confirmedRemoveAlways, setConfirmedRemoveAlways] = useState(false);
   const [proactive, setProactive] = useState<ProactiveFormState>(() => getProactiveFormState(agent));
   const [audience, setAudience] = useState<AudienceFormState>(() => getAudienceFormState(agent));
   const [newKnowledge, setNewKnowledge] = useState({ title: "", content: "" });
@@ -687,8 +684,13 @@ export default function AgentModal({ agent, onClose }: Props) {
 
     return errors;
   }, [normalizedTriggers]);
-  const reactiveMissingTriggers = receptiveEnabled && normalizedTriggers.length === 0;
-  const hasInvalidTriggerConfig = receptiveEnabled && Object.keys(triggerErrors).length > 0;
+  const ruleCount = ruleDraft?.length ?? 0;
+  const reactiveMissingTriggers = receptiveEnabled && (combinedMode ? ruleCount === 0 : normalizedTriggers.length === 0);
+  const hasInvalidRule = ruleDraft?.some((rule) =>
+    !rule.conditions.length || rule.conditions.some((condition) => !!getActivationConditionError(condition)),
+  );
+  const hasInvalidTriggerConfig =
+    receptiveEnabled && (combinedMode ? !!hasInvalidRule : Object.keys(triggerErrors).length > 0);
   const hasAnyModeEnabled = receptiveEnabled || proactive.enabled;
   const proactiveHasTimeError = proactive.enabled && !TIME_PATTERN.test(proactive.startTime);
   const proactiveHasBatchSizeError =
@@ -699,13 +701,20 @@ export default function AgentModal({ agent, onClose }: Props) {
   const proactiveHasTemplateError = proactiveNeedsTemplate && form.templateName.trim().length === 0;
   const hasEscalationTargetError = form.allowedActions.includes("ESCALATE") && form.escalateToUserIds.length === 0;
   const temperatureSupported = modelSupportsTemperature(form.model);
-  const alwaysTriggerSelected = receptiveEnabled && triggers.some((trigger) => trigger.type === "ALWAYS");
+  const hasAlwaysTrigger = triggers.some((trigger) => trigger.type === "ALWAYS");
+  const alwaysTriggerSelected = receptiveEnabled && !combinedMode && hasAlwaysTrigger;
+  const confirmRemoveAlways = receptiveEnabled && combinedMode
+    && (hasAlwaysTrigger || agent?.triggers.some((trigger) => trigger.type === "ALWAYS"));
   const duringHoursTriggerSelected =
-    receptiveEnabled && triggers.some((trigger) => trigger.type === "MESSAGE_DURING_HOURS");
+    receptiveEnabled && !combinedMode && triggers.some((trigger) => trigger.type === "MESSAGE_DURING_HOURS");
   const hasEmptyAudience = !hasAnyAudienceFilter && !hasManualInclusions(currentAgent);
   const receptiveSummary = useMemo(() => {
     if (!receptiveEnabled) {
       return ["Desligado"];
+    }
+
+    if (combinedMode) {
+      return [ruleCount === 0 ? "Configure as regras" : `${ruleCount} ${ruleCount === 1 ? "regra" : "regras"}`];
     }
 
     if (normalizedTriggers.length === 0) {
@@ -715,7 +724,7 @@ export default function AgentModal({ agent, onClose }: Props) {
     return normalizedTriggers.map(
       (trigger) => ALL_TRIGGERS.find((option) => option.value === trigger.type)?.label ?? trigger.type,
     );
-  }, [normalizedTriggers, receptiveEnabled]);
+  }, [combinedMode, normalizedTriggers, receptiveEnabled, ruleCount]);
   const proactiveSummary = useMemo(() => {
     if (!proactive.enabled) {
       return ["Desligado"];
@@ -736,6 +745,7 @@ export default function AgentModal({ agent, onClose }: Props) {
     hasAnyModeEnabled &&
     !reactiveMissingTriggers &&
     !hasInvalidTriggerConfig &&
+    (!confirmRemoveAlways || confirmedRemoveAlways) &&
     !proactiveHasTimeError &&
     !proactiveHasBatchSizeError &&
     !proactiveHasCustomDaysError &&
@@ -918,7 +928,13 @@ export default function AgentModal({ agent, onClose }: Props) {
         maxTokens: form.maxTokens,
         maxTurnsPerChat: form.maxTurnsPerChat,
         allowedActions: form.allowedActions,
-        triggers: receptiveEnabled ? normalizedTriggers : [],
+        ...buildReceptiveSettings({
+          enabled: receptiveEnabled,
+          combined: combinedMode,
+          rules: ruleDraft ?? [],
+          triggers: normalizedTriggers,
+          originalRules: agent?.activationRules,
+        }),
         proactiveConfig,
         ...(form.templateName.trim() && { templateName: form.templateName.trim() }),
         ...(form.templateName.trim() && form.templateLanguage.trim() && { templateLanguage: form.templateLanguage.trim() }),
@@ -1241,13 +1257,17 @@ export default function AgentModal({ agent, onClose }: Props) {
 
             {reactiveMissingTriggers && (
               <Alert severity="warning" sx={{ borderRadius: 3 }}>
-                O modo receptivo precisa de pelo menos um gatilho selecionado.
+                {combinedMode
+                  ? "Adicione pelo menos uma regra para ativar o modo receptivo."
+                  : "O modo receptivo precisa de pelo menos um gatilho selecionado."}
               </Alert>
             )}
 
             {hasInvalidTriggerConfig && (
               <Alert severity="warning" sx={{ borderRadius: 3 }}>
-                Alguns gatilhos do modo receptivo ainda precisam de configuração antes de salvar.
+                {combinedMode
+                  ? "Preencha as condições de cada regra antes de salvar."
+                  : "Alguns gatilhos do modo receptivo ainda precisam de configuração antes de salvar."}
               </Alert>
             )}
 
@@ -1386,7 +1406,40 @@ export default function AgentModal({ agent, onClose }: Props) {
                 </Alert>
               )}
 
-              <Box
+              <TextField
+                select
+                label="Configuração dos gatilhos"
+                disabled={!receptiveEnabled}
+                value={combinedMode ? "combined" : "simple"}
+                onChange={(event) => {
+                  const nextIsCombined = event.target.value === "combined";
+                  if (nextIsCombined && ruleDraft === null) setRuleDraft(convertLegacyActivationRules(normalizedTriggers));
+                  setCombinedMode(nextIsCombined);
+                  setConfirmedRemoveAlways(false);
+                }}
+                helperText="Ao salvar, o modo selecionado substitui os gatilhos do outro modo."
+                sx={{ mb: 2, width: { xs: "100%", sm: 340 } }}
+              >
+                <MenuItem value="simple">Gatilhos simples</MenuItem>
+                <MenuItem value="combined">Regras combinadas</MenuItem>
+              </TextField>
+
+              {combinedMode && receptiveEnabled && (
+                <Stack spacing={2}>
+                  {confirmRemoveAlways && (
+                    <Alert severity="warning">
+                      O gatilho “Sempre” será removido ao salvar. O agente só poderá iniciar atendimentos que correspondam às regras combinadas.
+                      <FormControlLabel
+                        sx={{ display: "flex", mt: 0.5 }}
+                        control={<Checkbox checked={confirmedRemoveAlways} onChange={(event) => setConfirmedRemoveAlways(event.target.checked)} />}
+                        label="Confirmo a remoção do gatilho Sempre"
+                      />
+                    </Alert>
+                  )}
+                  <ActivationRulesEditor rules={ruleDraft ?? []} onChange={setRuleDraft} />
+                </Stack>
+              )}
+              {!combinedMode && <Box
                 sx={{
                   display: "grid",
                   gap: 1.5,
@@ -1569,7 +1622,7 @@ export default function AgentModal({ agent, onClose }: Props) {
                     </Box>
                   );
                 })}
-              </Box>
+              </Box>}
 
               <Stack spacing={1.5} sx={{ mt: 2 }}>
                 {alwaysTriggerSelected && hasEmptyAudience && (
@@ -1578,7 +1631,7 @@ export default function AgentModal({ agent, onClose }: Props) {
                   </Alert>
                 )}
 
-                {(alwaysTriggerSelected || duringHoursTriggerSelected) && (
+                {(alwaysTriggerSelected || duringHoursTriggerSelected || (receptiveEnabled && combinedMode)) && (
                   <Alert severity="info" sx={{ borderRadius: 3 }}>
                     {AUTO_REPLY_PRECEDENCE_HINT}
                   </Alert>
@@ -1886,11 +1939,9 @@ export default function AgentModal({ agent, onClose }: Props) {
                     <Typography variant="caption" sx={{ display: "block", fontWeight: 600, mb: 1, color: "text.secondary" }}>
                       Prévia do template {selectedTemplate.language ? `• ${selectedTemplate.language}` : ""}
                     </Typography>
-                    {selectedTemplatePreview.split("\n").map((line, index) => (
-                      <Typography key={`${selectedTemplate.id}-${index}`} variant="body2" color="text.secondary">
-                        {line}
-                      </Typography>
-                    ))}
+                    <Box sx={{ color: "text.secondary" }}>
+                      <WhatsAppMessageText text={selectedTemplatePreview} />
+                    </Box>
                   </Box>
                 )}
               </Box>

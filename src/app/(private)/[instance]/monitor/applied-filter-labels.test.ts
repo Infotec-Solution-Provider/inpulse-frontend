@@ -34,4 +34,18 @@ describe("applied monitor filter labels", () => {
       { key: "categories", label: "Categorias: nenhuma" },
     ]);
   });
+
+  it("labels the queue filters as separate conditions", () => {
+    const filters = {
+      ...createInitialFilters(),
+      sectorId: 11,
+      unassignedOnly: true,
+      criticalWaitOnly: true,
+    };
+    expect(appliedFilterLabels(filters, String, undefined, () => "Financeiro")).toEqual([
+      { key: "sectorId", label: "Setor: Financeiro" },
+      { key: "unassignedOnly", label: "Sem atendente" },
+      { key: "criticalWaitOnly", label: "Espera crítica" },
+    ]);
+  });
 });

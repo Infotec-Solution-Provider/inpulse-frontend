@@ -47,6 +47,9 @@ export interface MonitorFiltersState {
     showSchedules: boolean;
   };
   user: number | "all";
+  sectorId: number | null;
+  unassignedOnly: boolean;
+  criticalWaitOnly: boolean;
   lastMessageChannelId: number | "all";
   showBots: boolean;
   showOngoing: boolean;

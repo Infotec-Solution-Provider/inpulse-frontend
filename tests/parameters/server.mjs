@@ -10,9 +10,13 @@ const stubs = {
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/lib/sdk-local": `export const UserRole = { ADMIN: 'ADMIN' }`,
   "@/lib/services/parameter-settings.service": `export { parameterSettingsService as default } from '${doubles}'`,
+  "@/lib/services/chat-closure-dates.service": `export { parameterSettingsService as default } from '${doubles}'`,
 };
 const server = await createServer({
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify("") },
+  define: {
+    "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4187"),
+  },
   configFile: false,
   root,
   cacheDir: "node_modules/.vite-parameters",
@@ -28,6 +32,8 @@ const server = await createServer({
         if (source.endsWith("/sdk-local")) return "\0parameters:@/lib/sdk-local";
         if (source.endsWith("/parameter-settings.service"))
           return "\0parameters:@/lib/services/parameter-settings.service";
+        if (source.endsWith("/chat-closure-dates.service"))
+          return "\0parameters:@/lib/services/chat-closure-dates.service";
         if (source.endsWith("/whatsapp-context")) return "\0parameters:whatsapp";
       },
       load(id) {

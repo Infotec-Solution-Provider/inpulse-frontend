@@ -7,6 +7,8 @@ import {
   AppNotification,
   AutomaticResponseRule,
   AutomaticResponseRuleDTO,
+  ChatAvatarRefresh,
+  ChatTransferTarget,
   ContactActionOutcome,
   ContactActionRequestStatus,
   ContactActionRequestType,
@@ -20,12 +22,14 @@ import {
   PaginatedNotificationsResponse,
   SendFileMessageData,
   SendMessageData,
+  StartChatDestination,
   UnifiedSchedule,
   UnifiedScheduleFilters,
   MyScheduleFilters,
   UnifiedSchedulesResponse,
   WhatsappGroup,
   WppChatsAndMessages,
+  WppChatPriority,
   WppChatWithDetailsAndMessages,
   WppContact,
   WppMessage,
@@ -49,6 +53,18 @@ interface FetchMessagesFilters {
 }
 
 export default class WhatsappClient extends ApiClient {
+  public async updateChatPriority(chatId: number, priority: WppChatPriority, signal?: AbortSignal) {
+    const { data: response } = await this.ax.patch<DataResponse<{ id: number; priority: WppChatPriority }>>(
+      `/api/whatsapp/chats/${chatId}/priority`,
+      { priority },
+      { signal },
+    );
+    if (response?.data?.id !== chatId || response.data.priority !== priority) {
+      throw new Error("O servidor não confirmou a urgência desta conversa.");
+    }
+    return response.data.priority;
+  }
+
   public async updateChatPreference(
     type: "wpp" | "internal",
     chatId: number,
@@ -108,6 +124,27 @@ export default class WhatsappClient extends ApiClient {
   public async getChatById(id: number) {
     const { data: res } = await this.ax.get<GetChatResponse>(`/api/whatsapp/chats/${id}`);
     return res.data;
+  }
+
+  public async refreshChatAvatar(id: number, signal: AbortSignal) {
+    const { data: res } = await this.ax.post<DataResponse<ChatAvatarRefresh>>(
+      `/api/whatsapp/chats/${id}/avatar/refresh`,
+      undefined,
+      { signal, timeout: 5_000 },
+    );
+    return res.data;
+  }
+
+  public async getChatAvatarOriginal(id: number, signal: AbortSignal): Promise<Blob | null> {
+    const { data, status } = await this.ax.get<Blob>(`/api/whatsapp/chats/${id}/avatar/original`, {
+      headers: { Accept: "image/jpeg,image/png,image/webp" },
+      responseType: "blob",
+      signal,
+      timeout: 0,
+      validateStatus: (status) => status === 200 || status === 404,
+    });
+    return status === 200 && data instanceof Blob && data.size > 0 &&
+      ["image/jpeg", "image/png", "image/webp"].includes(data.type) ? data : null;
   }
 
   public async getMessageById(id: string) {
@@ -232,21 +269,22 @@ export default class WhatsappClient extends ApiClient {
     return response.data;
   }
 
-  public async finishChatById(id: number, resultId: number, scheduleDate?: Date | null) {
+  public async finishChatById(id: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) {
     const url = `/api/whatsapp/chats/${id}/finish`;
     const body = { resultId, scheduleDate };
-    await this.ax.post<MessageResponse>(url, body);
+    await this.ax.post<MessageResponse>(url, body, { signal });
   }
 
-  public async startChatByContactId(contactId: number, template?: any) {
+  public async startChatByContactId(contactId: number, template?: any, destination?: StartChatDestination, monitor = false) {
     const url = `/api/whatsapp/chats`;
-    const body = { contactId, template };
-    await this.ax.post<DataResponse<WppChatWithDetailsAndMessages>>(url, body);
+    const body = { contactId, template, destination, ...(monitor ? { monitor: true } : {}) };
+    const { data: response } = await this.ax.post<DataResponse<{ id: number }>>(url, body);
+    return response.data;
   }
 
-  public async getResults() {
+  public async getResults(signal?: AbortSignal) {
     const url = `/api/whatsapp/results`;
-    const { data: res } = await this.ax.get<DataResponse<{ id: number; name: string }[]>>(url);
+    const { data: res } = await this.ax.get<DataResponse<{ id: number; name: string; COD_ACAO?: number }[]>>(url, { signal });
     return res.data;
   }
 
@@ -254,6 +292,50 @@ export default class WhatsappClient extends ApiClient {
     const url = `/api/whatsapp/customer/${customerId}/contacts`;
     const { data: res } = await this.ax.get<DataResponse<WppContact[]>>(url);
     return res.data;
+  }
+
+  public async getCustomerProfileContacts(customerId: number, signal?: AbortSignal, monitor = false) {
+    const { data } = await this.ax.get<DataResponse<WppContact[]> & { canManage: boolean }>(
+      `/api/whatsapp/customer/${customerId}/contacts`,
+      { params: { profile: true, ...(monitor ? { monitor: true } : {}) }, signal },
+    );
+    return data;
+  }
+
+  public async createCustomerContact(
+    customerId: number,
+    name: string,
+    phone: string,
+    signal?: AbortSignal,
+    monitor = false,
+  ) {
+    const config = { signal, skipAuthRefresh: true };
+    const { data } = await this.ax.post<DataResponse<WppContact>>(
+      `/api/whatsapp/customer/${customerId}/contacts`,
+      { name, phone, ...(monitor ? { monitor: true } : {}) },
+      config,
+    );
+    return data.data;
+  }
+
+  public async updateCustomerContact(
+    customerId: number,
+    contactId: number,
+    name: string,
+    signal?: AbortSignal,
+  ) {
+    const config = { signal, skipAuthRefresh: true };
+    const { data } = await this.ax.put<DataResponse<WppContact>>(
+      `/api/whatsapp/customer/${customerId}/contacts/${contactId}`,
+      { name },
+      config,
+    );
+    return data.data;
+  }
+
+  public async removeCustomerContact(customerId: number, contactId: number, signal?: AbortSignal) {
+    const config = { signal, skipAuthRefresh: true };
+    await this.ax.delete(`/api/whatsapp/customer/${customerId}/contacts/${contactId}`, config);
   }
 
   public async getCustomerProfileSummary(customerId: number) {
@@ -309,6 +391,8 @@ export default class WhatsappClient extends ApiClient {
   }
 
   public async getContactsWithCustomer(filters?: {
+    id?: number;
+    monitor?: boolean;
     name?: string;
     phone?: string;
     customerId?: number;
@@ -316,6 +400,8 @@ export default class WhatsappClient extends ApiClient {
     customerCnpj?: string;
     customerName?: string;
     hasCustomer?: boolean;
+    mineOnly?: boolean;
+    salesStage?: "repurchase" | "inactive_90d" | "first_purchase";
     purchaseStatus?: "with_purchases" | "without_purchases";
     purchaseFrom?: string;
     purchaseTo?: string;
@@ -326,10 +412,12 @@ export default class WhatsappClient extends ApiClient {
     loyaltyOperatorIds?: number[];
     page?: number;
     perPage?: number;
-  }) {
+  }, signal?: AbortSignal) {
     let url = `/api/whatsapp/contacts/customer`;
     if (filters) {
       const params = new URLSearchParams();
+      if (filters.id !== undefined) params.append("id", String(filters.id));
+      if (filters.monitor) params.append("monitor", "true");
       if (filters.name) params.append("name", filters.name);
       if (filters.phone) params.append("phone", filters.phone);
       if (filters.customerId !== undefined) params.append("customerId", String(filters.customerId));
@@ -338,6 +426,8 @@ export default class WhatsappClient extends ApiClient {
       if (filters.customerName) params.append("customerName", filters.customerName);
       if (filters.hasCustomer !== undefined)
         params.append("hasCustomer", String(filters.hasCustomer));
+      if (filters.mineOnly) params.append("mineOnly", "true");
+      if (filters.salesStage) params.append("salesStage", filters.salesStage);
       if (filters.purchaseStatus) params.append("purchaseStatus", filters.purchaseStatus);
       if (filters.purchaseFrom) params.append("purchaseFrom", filters.purchaseFrom);
       if (filters.purchaseTo) params.append("purchaseTo", filters.purchaseTo);
@@ -352,7 +442,7 @@ export default class WhatsappClient extends ApiClient {
       const queryString = params.toString();
       if (queryString) url += `?${queryString}`;
     }
-    const res = await this.ax.get<PaginatedContactsResponse>(url);
+    const res = await this.ax.get<PaginatedContactsResponse>(url, { signal });
     return res.data;
   }
 
@@ -483,10 +573,19 @@ export default class WhatsappClient extends ApiClient {
     return this.normalizeChatsPayload(response);
   }
 
-  public async transferAttendance(id: number, userId: number) {
+  public async transferAttendance(id: number, target: ChatTransferTarget, signal?: AbortSignal, reason?: string) {
     const url = `/api/whatsapp/chats/${id}/transfer`;
-    const body = { userId };
-    await this.ax.post<MessageResponse>(url, body);
+    const body = typeof target === "number" ? { userId: target } : target;
+    await this.ax.post<MessageResponse>(url, { ...body, ...(reason !== undefined ? { reason } : {}) }, { signal });
+  }
+  public async transferSectors(id: number, signal: AbortSignal) {
+    const { data } = await this.ax.get<{ data: { id: number; name: string }[] }>(
+      `/api/whatsapp/chats/${id}/transfer-sectors`, { signal },
+    );
+    return data.data;
+  }
+  public async transferToSector(id: number, sectorId: number, reason?: string) {
+    await this.ax.post(`/api/whatsapp/chats/${id}/transfer-sector`, { sectorId, ...(reason !== undefined ? { reason } : {}) });
   }
   /**
    * Busca as notificações do usuário de forma paginada.
@@ -536,6 +635,7 @@ export default class WhatsappClient extends ApiClient {
     userId?: string,
     sectorId?: string,
     filters?: RequestFilters<WppSchedule>,
+    signal?: AbortSignal,
   ) {
     let baseUrl = `/api/whatsapp/schedules`;
     const params = new URLSearchParams(filters);
@@ -558,7 +658,7 @@ export default class WhatsappClient extends ApiClient {
         baseUrl += `?sectorId=${sectorId}`;
       }
     }
-    const response = await this.ax.get(baseUrl);
+    const response = await this.ax.get<{ data: WppSchedule[]; message: string }>(baseUrl, { signal });
     return response.data;
   }
 

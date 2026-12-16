@@ -1,4 +1,7 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
+
+import { downloadReportCsv } from "@/lib/reports/filters";
 
 import { useMemo, useState } from "react";
 import { DashboardHelpTooltip, DashboardLabelWithTooltip } from "./dashboard-help-tooltip";
@@ -116,31 +119,6 @@ function formatDateRange(summary: OperatorPerformanceSummary | null) {
   }
 
   return `${startDay}/${startMonth}/${startYear} a ${endDay}/${endMonth}/${endYear}`;
-}
-
-function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
-  if (!rows.length) return;
-
-  const headers = Object.keys(rows[0]);
-  const escape = (value: unknown) => {
-    const stringValue = value == null ? "" : String(value);
-    return `"${stringValue.replace(/"/g, '""')}"`;
-  };
-
-  const csv = [
-    headers.join(";"),
-    ...rows.map((row) => headers.map((header) => escape(row[header])).join(";")),
-  ].join("\n");
-
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
 }
 
 function EmptyState({ message = "Sem dados para este relatório." }: { message?: string }) {
@@ -582,7 +560,10 @@ export default function GeneralPerformanceReport({
             <button
               type="button"
               disabled={exportDisabled}
-              onClick={() => exportToCsv("performance-geral.csv", exportRows)}
+              onClick={() => {
+                const columns = Object.keys(exportRows[0] ?? {});
+                downloadReportCsv("performance-geral.csv", columns, exportRows.map(Object.values));
+              }}
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Exportar CSV
@@ -820,7 +801,7 @@ export default function GeneralPerformanceReport({
                     >
                       <div>
                         <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                          {row.userName}
+                          <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {row.userSector || "Sem setor"}
@@ -867,7 +848,7 @@ export default function GeneralPerformanceReport({
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                              {row.userName}
+                              <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>
                             </div>
                             <div className="text-[11px] text-slate-500">
                               {row.userSector || "Sem setor"}

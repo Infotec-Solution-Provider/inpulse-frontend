@@ -1,0 +1,252 @@
+.ip-attendance-action-timeline {
+  --ip-action-surface: var(--ip-surface, light-dark(#f8f7f9, #232429));
+  --ip-action-card: var(--ip-surface-raised, light-dark(#fff, #2c2d34));
+  --ip-action-border: var(--ip-border-subtle, light-dark(#e5e3e9, #3b3c45));
+  --ip-action-text: var(--ip-text, light-dark(#292731, #dedde3));
+  --ip-action-muted: var(--ip-muted, light-dark(#615d6c, #b2afbd));
+  --ip-action-accent: var(--ip-accent, light-dark(#68488d, #b4a0cf));
+  --ip-action-transfer-bg: var(--ip-tertiary-soft, light-dark(#e8f3f1, #223d3a));
+  --ip-action-transfer-ink: var(--ip-on-tertiary-soft, light-dark(#214b43, #d5f2ed));
+  container: attendance-actions / inline-size;
+  min-inline-size: 0;
+  padding: 12px clamp(12px, 2.4vw, 32px);
+  background: var(--ip-action-surface);
+  color: var(--ip-action-text);
+  font-size: 13px;
+}
+
+.ip-attendance-action-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 12px;
+  color: var(--ip-action-muted);
+  font-weight: 600;
+}
+
+.ip-attendance-action-filter select {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--ip-action-border);
+  border-radius: 7px;
+  background: var(--ip-action-card);
+  color: var(--ip-action-text);
+  font: inherit;
+}
+
+.ip-attendance-action-filter select:focus-visible {
+  outline: 2px solid var(--ip-action-accent);
+  outline-offset: 2px;
+}
+
+.ip-attendance-action-results > ol {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ip-attendance-action-results > p {
+  margin-block: 8px;
+  color: var(--ip-action-muted);
+}
+
+.ip-attendance-action-results > button {
+  margin-block: 12px 0;
+}
+
+.ip-attendance-action-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 7px;
+  color: var(--ip-action-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ip-attendance-action-results > ol > li + li .ip-attendance-action-day {
+  padding-block-start: 5px;
+}
+
+.ip-attendance-action-day::after {
+  content: "";
+  flex: 1;
+  block-size: 1px;
+  background: var(--ip-action-border);
+}
+
+.ip-attendance-action {
+  padding: 8px 10px;
+  border: 1px solid var(--ip-action-border);
+  border-radius: 9px;
+  background: var(--ip-action-card);
+  overflow-wrap: anywhere;
+}
+
+.ip-attendance-action-heading {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 7px;
+}
+
+.ip-attendance-action-heading strong,
+.ip-attendance-action-heading time {
+  padding-block-start: 3px;
+}
+
+.ip-attendance-action-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 6px;
+  background: var(--ip-accent-soft, light-dark(#ebe5f2, #373042));
+  color: var(--ip-action-accent);
+}
+
+.ip-attendance-action[data-action="TRANSFERRED"] .ip-attendance-action-icon {
+  background: var(--ip-action-transfer-bg);
+  color: var(--ip-action-transfer-ink);
+}
+
+.ip-attendance-action[data-action="PRIORITY_CHANGED"] .ip-attendance-action-icon {
+  background: var(--ip-warning-soft, light-dark(#fffbeb, #3e3427));
+  color: var(--ip-warning, light-dark(#92400e, #e1c180));
+}
+
+.ip-attendance-action[data-action="FINISHED"] .ip-attendance-action-icon {
+  background: var(--ip-success-soft, light-dark(#ecfdf5, #283b34));
+  color: var(--ip-success, light-dark(#047857, #97cdb1));
+}
+
+.ip-attendance-action-heading time,
+.ip-attendance-action-meta,
+.ip-attendance-transfer-details,
+.ip-attendance-action-legacy {
+  color: var(--ip-action-muted);
+  font-size: 12px;
+}
+
+.ip-attendance-action-heading time {
+  font-variant-numeric: tabular-nums;
+}
+
+.ip-attendance-action-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 2px 0 0;
+  padding-inline-start: 31px;
+}
+
+.ip-attendance-action-meta > div {
+  min-inline-size: 0;
+}
+
+.ip-attendance-action-meta > div + div::before {
+  content: "·";
+  margin-inline-end: 7px;
+}
+
+.ip-attendance-action-meta dt,
+.ip-attendance-action-meta dd {
+  display: inline;
+}
+
+.ip-attendance-action-meta dt {
+  margin-inline-end: 4px;
+}
+
+.ip-attendance-action dd {
+  margin: 0;
+}
+
+.ip-attendance-action-route {
+  display: flex;
+  gap: 28px;
+  margin: 7px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--ip-action-transfer-bg);
+  color: var(--ip-action-transfer-ink);
+}
+
+.ip-attendance-action-route > div {
+  position: relative;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.ip-attendance-action-route dt {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ip-attendance-action-route dd > * {
+  display: block;
+}
+
+.ip-attendance-action-route dd > span {
+  font-size: 12px;
+}
+
+.ip-attendance-action-route-arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: -22px;
+  transform: translateY(-50%);
+}
+
+.ip-attendance-transfer-details {
+  margin-block-start: 5px;
+}
+
+.ip-attendance-transfer-details summary {
+  width: fit-content;
+  color: var(--ip-action-accent);
+  cursor: pointer;
+}
+
+.ip-attendance-transfer-details summary:focus-visible {
+  outline: 2px solid var(--ip-action-accent);
+  outline-offset: 2px;
+}
+
+.ip-attendance-transfer-details p,
+.ip-attendance-action-legacy {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
+
+@container attendance-actions (max-width: 360px) {
+  .ip-attendance-action-meta {
+    padding-inline-start: 0;
+  }
+
+  .ip-attendance-action-route {
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .ip-attendance-action-route-arrow {
+    inset-block-start: -20px;
+    inset-inline-start: 0;
+    transform: rotate(90deg);
+  }
+}
+
+@media (pointer: coarse) {
+  .ip-attendance-action-filter select {
+    min-height: 44px;
+  }
+
+  .ip-attendance-transfer-details summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}

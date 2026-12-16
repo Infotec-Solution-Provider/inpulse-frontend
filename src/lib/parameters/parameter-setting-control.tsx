@@ -2,6 +2,8 @@
 
 import { Button, Chip, MenuItem, Switch, TextField, Typography } from "@mui/material";
 import RestoreIcon from "@mui/icons-material/Restore";
+import { transferReasonOptions } from "@/lib/components/transfer-reason";
+import { HandoffDestinationControl } from "./handoff-destination-control";
 import type {
   ParameterSetting,
   ParameterSource,
@@ -17,8 +19,9 @@ interface Props {
   disabled: boolean;
   error?: string;
   scoped?: boolean;
+  sourceUserId?: number;
   inherited?: NonNullable<ParameterSettingsSnapshot["inherited"]>[string];
-  onChange: (value: string) => void;
+  onChange: (value: string | null) => void;
   onReset: () => void;
 }
 
@@ -31,10 +34,12 @@ export function ParameterSettingControl({
   disabled,
   error,
   scoped = false,
+  sourceUserId,
   inherited,
   onChange,
   onReset,
 }: Props) {
+  const isHandoff = setting.type === "handoff-destination";
   const effectiveValue =
     resetting || (source === "whatsapp" && value === null)
       ? (inherited?.value ?? setting.defaultValue)
@@ -65,17 +70,19 @@ export function ParameterSettingControl({
           <Typography component="h3" variant="body2" fontWeight={600}>
             {setting.label}
           </Typography>
-          <Chip
-            label={stateLabel}
-            size="small"
-            color={changed ? "primary" : "default"}
-            variant="outlined"
-          />
+          {(!isHandoff || changed) && (
+            <Chip
+              label={stateLabel}
+              size="small"
+              color={changed ? "primary" : "default"}
+              variant="outlined"
+            />
+          )}
         </div>
         <Typography variant="body2" color="text.secondary">
           {setting.description}
         </Typography>
-        {scoped && inherited && (
+        {scoped && inherited && !isHandoff && (
           <Typography variant="caption" color="text.secondary" display="block">
             Valor herdado{" "}
             {inherited.source === "SECTOR"
@@ -105,8 +112,31 @@ export function ParameterSettingControl({
             </Typography>
           )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 md:justify-end">
-        {setting.type === "boolean" && source === "whatsapp" && setting.defaultValue === null ? (
+      <div
+        className={
+          isHandoff
+            ? "w-full shrink-0 md:w-[min(26rem,48%)]"
+            : "flex shrink-0 flex-wrap items-center justify-between gap-3 md:justify-end"
+        }
+      >
+        {isHandoff ? (
+          sourceUserId !== undefined && (
+            <HandoffDestinationControl
+              sourceUserId={sourceUserId}
+              value={value}
+              disabled={disabled}
+              error={error}
+              onChange={onChange}
+            />
+          )
+        ) : setting.type === "transfer-reason" ? (
+          <TextField select size="small" label="Motivo da transferência" value={effectiveValue ?? "disabled"}
+            disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+            {transferReasonOptions.map((option) => (
+              <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+            ))}
+          </TextField>
+        ) : setting.type === "boolean" && source === "whatsapp" && setting.defaultValue === null ? (
           <TextField
             select
             label="Sincronização"
@@ -163,26 +193,27 @@ export function ParameterSettingControl({
             }
           />
         )}
-        {scoped && isDefault && !resetting && effectiveValue !== null ? (
-          <Button
-            size="small"
-            disabled={disabled}
-            onClick={() => onChange(effectiveValue)}
-            aria-label={`Personalizar: ${setting.label}`}
-          >
-            Personalizar
-          </Button>
-        ) : (
-          <Button
-            size="small"
-            startIcon={<RestoreIcon />}
-            onClick={onReset}
-            disabled={disabled || resetting || isDefault || setting.canReset === false}
-            aria-label={`${scoped ? "Usar valor herdado" : "Usar padrão"}: ${setting.label}`}
-          >
-            {scoped ? "Usar valor herdado" : "Usar padrão"}
-          </Button>
-        )}
+        {!isHandoff &&
+          (scoped && isDefault && !resetting && effectiveValue !== null ? (
+            <Button
+              size="small"
+              disabled={disabled}
+              onClick={() => onChange(effectiveValue)}
+              aria-label={`Personalizar: ${setting.label}`}
+            >
+              Personalizar
+            </Button>
+          ) : (
+            <Button
+              size="small"
+              startIcon={<RestoreIcon />}
+              onClick={onReset}
+              disabled={disabled || resetting || isDefault || setting.canReset === false}
+              aria-label={`${scoped ? "Usar valor herdado" : "Usar padrão"}: ${setting.label}`}
+            >
+              {scoped ? "Usar valor herdado" : "Usar padrão"}
+            </Button>
+          ))}
       </div>
     </div>
   );

@@ -14,6 +14,12 @@ import TelephoneFinishModal from "../../src/app/(private)/[instance]/(main)/(cha
 import FinishChatModal from "../../src/app/(private)/[instance]/(main)/(chat)/(actions)/finish-chat-modal";
 import type { TelephoneQueueItem } from "../../src/app/(private)/[instance]/(main)/(chats-menu)/telephone-dialer.types";
 const params = new URLSearchParams(location.search);
+if (params.has("finish")) {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = "/tests/telephony/harness.css";
+  document.head.append(stylesheet);
+}
 function Harness() {
   const auth = useAuthContext();
   const { instance, user } = auth;

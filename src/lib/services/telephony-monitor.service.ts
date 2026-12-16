@@ -6,6 +6,7 @@ import type { AuthRequestConfig } from "@/lib/auth-session";
 import type {
   TelephonyMonitorFilters,
   TelephonyMonitorResult,
+  TelephonyConsultationPage,
   TelephonyLookupParams,
   TelephonyLookupResult,
   TelephonyScheduleDetail,
@@ -63,6 +64,23 @@ function scheduleDetail(value: TelephonyScheduleDetail): TelephonyScheduleDetail
 }
 
 export class TelephonyMonitorService extends ApiClient {
+  public async createSchedule(
+    instance: string,
+    customerId: number,
+    schedule: { campaignId: number; operatorId: number; scheduledAt: string },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const config: Partial<AuthRequestConfig> = { signal, skipAuthRefresh: true };
+    const response = await this.ax.post<{ data: { scheduleId: number } }>(
+      `/api/customers/monitor/telephony/schedules/customers/${customerId}`,
+      schedule,
+      { ...config, headers: { "x-crm-instance": instance } },
+    );
+    const id = response.data?.data?.scheduleId;
+    if (!Number.isSafeInteger(id) || id <= 0)
+      throw new Error("Não foi possível confirmar o agendamento.");
+  }
+
   public async scheduleBatchOptions(instance: string, signal: AbortSignal): Promise<BatchOptions> {
     const response = await this.ax.get<{ data: BatchOptions }>(`${batchPath}/options`, batchConfig(instance, signal));
     return response.data.data;
@@ -213,12 +231,59 @@ export class TelephonyMonitorService extends ApiClient {
     return result;
   }
 
-  public async options(
+  public options(params: TelephonyLookupParams, signal: AbortSignal): Promise<TelephonyLookupResult> {
+    return this.loadOptions("/api/customers/monitor/telephony/options", params, signal);
+  }
+
+  public async queueConsultations(
+    instance: string,
+    before: string | null,
+    signal: AbortSignal,
+  ): Promise<TelephonyConsultationPage> {
+    const response = await this.ax.get<{ data: TelephonyConsultationPage }>(
+      "/api/customers/monitor/telephony/queue-consultations",
+      {
+        params: before === null ? undefined : { before },
+        headers: { "x-crm-instance": instance },
+        signal,
+      },
+    );
+    const page = response.data.data;
+    if (
+      !page ||
+      !Array.isArray(page.items) ||
+      !page.items.every((item) =>
+        typeof item?.id === "string" &&
+        typeof item.at === "string" &&
+        Number.isFinite(Date.parse(item.at)) &&
+        ["monitor", "attendance", "next-dial"].includes(item.source) &&
+        Number.isSafeInteger(item.actorId) &&
+        Number.isSafeInteger(item.resultCount) &&
+        item.resultCount >= 0 &&
+        Array.isArray(item.filterKinds) &&
+        item.filterKinds.every((kind) => typeof kind === "string"),
+      ) ||
+      (page.next !== null && (typeof page.next !== "string" || !page.next))
+    )
+      throw new Error("Resposta inválida do histórico de consultas.");
+    return page;
+  }
+
+  public scheduleCreationOptions(
+    kind: "campaigns" | "operators",
+    params: { search: string; page: number; pageSize: number },
+    signal: AbortSignal,
+  ): Promise<TelephonyLookupResult> {
+    return this.loadOptions("/api/customers/monitor/telephony/schedules/create-options", { ...params, kind }, signal);
+  }
+
+  private async loadOptions(
+    path: string,
     params: TelephonyLookupParams,
     signal: AbortSignal,
   ): Promise<TelephonyLookupResult> {
     const response = await this.ax.post<{ data: TelephonyLookupResult }>(
-      "/api/customers/monitor/telephony/options",
+      path,
       params,
       { signal },
     );

@@ -7,6 +7,7 @@ import { Dispatch, SetStateAction } from "react";
 
 interface HandleChatStartedCallbackProps {
   chatId: number;
+  pushUserId?: number;
 }
 
 export default function ChatStartedHandler(
@@ -21,10 +22,11 @@ export default function ChatStartedHandler(
     title: string;
     body: string;
     isChatFocused: boolean;
+    pushUserId?: number;
   }) => void,
   shouldApply: (chatId: number) => boolean = () => true,
 ) {
-  return async ({ chatId }: HandleChatStartedCallbackProps) => {
+  return async ({ chatId, pushUserId }: HandleChatStartedCallbackProps) => {
     try {
       const response = await api.getChatById(chatId);
       if (!shouldApply(chatId)) return;
@@ -43,6 +45,7 @@ export default function ChatStartedHandler(
         title: "Novo atendimento!",
         body: `Contato: ${chat.contact?.name || "Contato excluído"}`,
         isChatFocused: false,
+        pushUserId,
       });
 
       if (chat.contactId) {

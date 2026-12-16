@@ -10,6 +10,7 @@ export function CrmPage({
   count,
   breadcrumbs = [],
   actions,
+  fillHeight,
   children,
 }: {
   title: string;
@@ -17,10 +18,11 @@ export function CrmPage({
   count?: number;
   breadcrumbs?: { label: string; href?: string }[];
   actions?: ReactNode;
+  fillHeight?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="ip-crud-page">
+    <section className={fillHeight ? "ip-crud-page ip-crud-page-fill" : "ip-crud-page"}>
       {breadcrumbs.length > 0 && (
         <Breadcrumbs aria-label="Navegação">
           {breadcrumbs.map((item, i) =>

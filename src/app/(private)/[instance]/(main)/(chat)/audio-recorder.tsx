@@ -1,6 +1,5 @@
-import { Mic, Square } from "lucide-react";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
-import { UiIcon } from "@/lib/ui-system/icons";
 import { useEffect, useRef, useState } from "react";
 
 interface AudioRecorderProps {
@@ -86,16 +85,17 @@ export default function AudioRecorder({ onAudioRecorded }: AudioRecorderProps) {
   return (
     <div className="ip-composer-recorder">
       {!isRecording ? (
-        <OperationalIconButton label="Gravar áudio" onClick={startRecording}>
-          <UiIcon icon={Mic} scale="toolbar" />
+        <OperationalIconButton label="Gravar áudio" tone="edit" onClick={startRecording}>
+          <ActionIcon name="microphone" scale="toolbar" />
         </OperationalIconButton>
       ) : (
         <OperationalIconButton
           label="Parar gravação"
+          tone="danger"
           className="ip-composer-recording-stop"
           onClick={stopRecording}
         >
-          <UiIcon icon={Square} scale="toolbar" />
+          <ActionIcon name="stop-circle" scale="toolbar" />
         </OperationalIconButton>
       )}
 

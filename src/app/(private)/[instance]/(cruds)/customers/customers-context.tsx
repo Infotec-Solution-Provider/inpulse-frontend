@@ -18,17 +18,16 @@ import {
   Customer,
   CustomersClient,
   RequestFilters,
-  UpdateCustomerDTO,
 } from "@/lib/sdk-local";
 import { Logger, sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { toast } from "react-toastify";
-import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
+import { isExternalOperator } from "@/lib/permissions/operator-access";
 import customersReducer, {
   ChangeCustomersStateAction,
-  CustomerListFilters,
   CustomersContextState,
   MultipleActions,
 } from "./(table)/customers-reducer";
+import { canCustomizeRegisteredCustomers, COMPACT_CUSTOMER_COLUMNS, CUSTOMER_COLUMNS, DEFAULT_CUSTOMER_COLUMNS, validColumns } from "./_views/model";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import { hybridCache } from "@/lib/cache/hybrid-cache";
 
@@ -36,12 +35,21 @@ interface ICustomersProviderProps {
   children: ReactNode;
 }
 
+export type ContactCustomerSearchField = "RAZAO" | "FANTASIA" | "CPF_CNPJ" | "CODIGO" | "COD_ERP";
+
 interface ICustomersContext {
   state: CustomersContextState;
   dispatch: ActionDispatch<[action: ChangeCustomersStateAction | MultipleActions]>;
-  updateCustomer: (id: number, data: UpdateCustomerDTO) => Promise<boolean>;
   createCustomer: (data: CreateCustomerDTO) => Promise<boolean>;
+  canCreateCustomer: boolean;
+  createCustomerForContact: (data: CreateCustomerDTO) => Promise<Customer>;
+  searchContactCustomers: (
+    term: string,
+    field: ContactCustomerSearchField,
+    signal?: AbortSignal,
+  ) => Promise<Customer[]>;
   loadCustomers: () => void;
+  loadCustomer: (id: number) => Promise<Customer>;
   searchCustomers: (
     term: string,
     filterBy?: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ",
@@ -64,6 +72,10 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
   const api = useRef(new CustomersClient(CUSTOMERS_BASE_URL));
   const { token, user, instance } = useAuthContext();
   const scope = `${instance}:${user?.CODIGO ?? "anonymous"}`;
+  const contactSession = token && user ? scope : null;
+  const contactSessionRef = useRef(contactSession);
+  contactSessionRef.current = contactSession;
+  const canCreateCustomer = Boolean(contactSession && instance && !isExternalOperator(user?.NIVEL));
   const cacheScope = useMemo(
     () => (user ? createCacheScope(instance, user.CODIGO) : null),
     [instance, user?.CODIGO],
@@ -72,13 +84,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     // Retire pages persisted by older versions; search controls and rows stay in memory.
     if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
   }, [cacheScope]);
-  const currentContext = `${scope}:${token ?? ""}`;
-  const contextRef = useRef(currentContext);
-  contextRef.current = currentContext;
-  const sequence = useRef(0);
-
   const [state, dispatch] = useReducer(customersReducer, {
-    scope,
     customers: [],
     totalRows: 0,
     filters: {
@@ -88,10 +94,23 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     isLoading: false,
   });
 
+  const defaultColumns =
+    canCustomizeRegisteredCustomers(instance, user?.NIVEL)
+      ? DEFAULT_CUSTOMER_COLUMNS
+      : COMPACT_CUSTOMER_COLUMNS;
+  const columns = state.columns ?? defaultColumns;
+  const storageKey = `customer-list-columns:${scope}`;
+  const queryColumns = [...columns].sort();
+  const currentContext = JSON.stringify([scope, token, state.filters, queryColumns]);
+  const contextRef = useRef(currentContext);
+  contextRef.current = currentContext;
+  const sequence = useRef(0);
+
   const createCustomer = useCallback(
     async (data: CreateCustomerDTO) => {
       try {
         if (token) {
+          api.current.setAuth(token);
           await api.current.createCustomer(data);
           if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
           toast.success("Cliente cadastrado com sucesso!");
@@ -107,29 +126,23 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     [cacheScope, token],
   );
 
-  const updateCustomer = useCallback(
-    async (id: number, data: UpdateCustomerDTO) => {
-      if (isSystemDefaultCustomer(id)) {
-        toast.info("O cliente padrão do sistema não pode ser editado.");
-        return false;
+  const createCustomerForContact = useCallback(
+    async (data: CreateCustomerDTO) => {
+      if (!canCreateCustomer || !token || contactSessionRef.current !== contactSession) {
+        throw new Error("Cadastro de cliente indisponível nesta sessão.");
       }
-
-      try {
-        if (token) {
-          await api.current.updateCustomer(id, data);
-          if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
-          dispatch({ type: "update-customer", id, data });
-          toast.success("Cliente atualizado com sucesso!");
-          return true;
-        }
-        return false;
-      } catch (err) {
-        Logger.error("Error updating customer", err as Error);
-        toast.error(`Falha ao atualizar cliente: ${sanitizeErrorMessage(err)}`);
-        return false;
+      const { data: customer } = await api.current.createCustomer(data, { instance, token });
+      if (cacheScope) void hybridCache.invalidateResource(cacheScope, "customer-page");
+      if (contactSessionRef.current !== contactSession) {
+        throw new Error("Sua sessão mudou. Confira o cadastro do cliente antes de continuar.");
       }
+      const id = Number(customer?.CODIGO);
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Não foi possível confirmar o código. Busque o cliente antes de cadastrar novamente.");
+      }
+      return { ...customer, CODIGO: id };
     },
-    [cacheScope, token],
+    [cacheScope, canCreateCustomer, contactSession, instance, token],
   );
 
   const loadCustomers = useCallback(async () => {
@@ -144,7 +157,7 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       if (!token) {
         return dispatch({ type: "change-loading", isLoading: false });
       }
-      const res = await api.current.getCustomers(state.filters as unknown as CustomerListFilters);
+      const res = await api.current.getCustomerList(state.filters, queryColumns);
       if (!active()) return;
       dispatch({
         type: "multiple",
@@ -156,17 +169,24 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       });
     } catch (err) {
       if (!active()) return;
-      dispatch({ type: "change-loading", isLoading: false });
+      dispatch({ type: "load-error" });
       Logger.error("Error loading customers", err as Error);
       toast.error("Falha ao carregar clientes!");
     }
-  }, [cacheScope, JSON.stringify(state.filters), token, scope, state.scope]);
+  }, [currentContext, token, scope, state.scope]);
+
+  const loadCustomer = useCallback(async (id: number) => {
+    api.current.setAuth(token ?? "");
+    const response = await api.current.getCustomerFullDetail(id);
+    return response.data.customer;
+  }, [token]);
 
   const searchCustomers = useCallback(
     async (term: string, filterBy: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ" = "RAZAO") => {
       if (!token) return [];
 
       try {
+        api.current.setAuth(token);
         const filters: RequestFilters<Customer> = {
           perPage: "20",
           page: "1",
@@ -196,18 +216,61 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
     [token],
   );
 
+  const searchContactCustomers = useCallback(
+    async (term: string, field: ContactCustomerSearchField, signal?: AbortSignal) => {
+      const query = term.trim();
+      if (!query || !token || !contactSession || contactSessionRef.current !== contactSession) {
+        return [];
+      }
+      const value = field === "CPF_CNPJ" ? query.replace(/[.\/\-\s]/g, "") : query;
+      if (field === "CPF_CNPJ" && !/^\d{11}(?:\d{3})?$/.test(value)) return [];
+      if (field === "CODIGO" && !/^\d+$/.test(value)) return [];
+
+      const response = await api.current.getCustomers(
+        { page: "1", perPage: "20", [field]: value },
+        { context: { instance, token }, signal },
+      );
+      if (contactSessionRef.current !== contactSession) return [];
+      const selectableCustomers = new Map<number, Customer>();
+      for (const customer of response.data) {
+        const id = Number(customer.CODIGO);
+        if (Number.isSafeInteger(id) && id > 0) {
+          selectableCustomers.set(id, { ...customer, CODIGO: id });
+        }
+      }
+      return [...selectableCustomers.values()];
+    },
+    [contactSession, instance, token],
+  );
+
   useEffect(() => {
-    if (state.scope !== scope) dispatch({ type: "reset-context", scope });
-  }, [scope, state.scope]);
+    if (state.scope === scope) return;
+    let savedColumns: unknown;
+    try {
+      savedColumns = JSON.parse(window.sessionStorage.getItem(storageKey) ?? "null");
+    } catch {
+      // The table still works when session storage is unavailable.
+    }
+    dispatch({
+      type: "reset-context",
+      scope,
+      ...(Array.isArray(savedColumns) && { columns: validColumns(savedColumns, CUSTOMER_COLUMNS, defaultColumns) }),
+    });
+  }, [scope, state.scope, storageKey, defaultColumns]);
+  useEffect(() => {
+    if (!user || state.scope !== scope || !state.columns) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(state.columns));
+    } catch {
+      // Keep the in-memory selection when session storage is unavailable.
+    }
+  }, [scope, state.scope, state.columns, storageKey, user]);
   useEffect(
     () => () => {
       sequence.current++;
     },
     [],
   );
-  useEffect(() => {
-    if (token && state.scope === scope) void loadCustomers();
-  }, [token, scope, state.scope, JSON.stringify(state.filters)]);
   const visibleState =
     state.scope === scope
       ? state
@@ -224,9 +287,12 @@ export default function CustomersProvider({ children }: ICustomersProviderProps)
       value={{
         state: visibleState,
         dispatch,
-        updateCustomer,
         createCustomer,
+        canCreateCustomer,
+        createCustomerForContact,
+        searchContactCustomers,
         loadCustomers,
+        loadCustomer,
         searchCustomers,
       }}
     >

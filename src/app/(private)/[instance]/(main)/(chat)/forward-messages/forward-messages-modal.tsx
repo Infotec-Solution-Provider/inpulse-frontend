@@ -1,6 +1,7 @@
 "use client";
 
 import { InternalMessage, WppMessage } from "@/lib/sdk-local";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import CloseIcon from "@mui/icons-material/Close";
 import GroupIcon from "@mui/icons-material/Group";
 import PersonIcon from "@mui/icons-material/Person";
@@ -90,21 +91,26 @@ export default function ForwardMessagesModal({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="xs"
+      fullWidth
+      slotProps={{ paper: { sx: { m: { xs: 1.5, sm: 4 }, width: { xs: "calc(100% - 24px)", sm: "calc(100% - 64px)" } } } }}
+    >
+      <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, p: { xs: 1.5, sm: 3 } }}>
         Encaminhar para... ({selectedTargets.size}/{FORWARD_LIMIT})
         <IconButton
-          aria-label="fechar"
+          aria-label="Fechar encaminhamento"
           onClick={onClose}
-          sx={{ position: "absolute", right: 8, top: 8 }}
+          sx={{ flexShrink: 0 }}
         >
           <CloseIcon />
         </IconButton>
       </DialogTitle>
-      <Box px={3} pt={1} pb={1}>
+      <Box px={{ xs: 1.5, sm: 3 }} py={1}>
         <TextField
           fullWidth
-          autoFocus
           variant="outlined"
           size="small"
           placeholder="Pesquisar..."
@@ -124,7 +130,7 @@ export default function ForwardMessagesModal({
                   disabled={isDisabled}
                 >
                   <ListItemAvatar>{getIconForType(target.type)}</ListItemAvatar>
-                  <ListItemText primary={target.name} secondary={target.secondaryText} />
+                  <ListItemText primary={target.name} secondary={target.secondaryText} sx={{ overflowWrap: "anywhere" }} />
                   <Checkbox edge="end" checked={isSelected} disabled={isDisabled} />
                 </ListItemButton>
               </ListItem>
@@ -137,6 +143,9 @@ export default function ForwardMessagesModal({
         <Button
           onClick={() => onConfirm(selectedTargets)}
           variant="contained"
+            className="ip-action-solid"
+            data-action-tone="transfer"
+            startIcon={<ActionIcon name="arrow-bend-up-right" />}
           disabled={selectedTargets.size === 0}
         >
           Encaminhar

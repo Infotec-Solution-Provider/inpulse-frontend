@@ -73,7 +73,7 @@ export function scheduleOutcomeUnknown(failure: unknown): boolean {
   const status = scheduleFailureStatus(failure);
   if (
     status === 503 &&
-    ["SCHEDULE_EDIT_UNAVAILABLE", "SCHEDULE_EDIT_NOT_COMMITTED"].includes(
+    ["SCHEDULE_EDIT_UNAVAILABLE", "SCHEDULE_EDIT_NOT_COMMITTED", "SCHEDULE_CREATE_NOT_COMMITTED"].includes(
       scheduleFailureCode(failure) ?? "",
     )
   )

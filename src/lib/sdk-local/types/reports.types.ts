@@ -1,17 +1,19 @@
 export type ReportType = "chats";
 export type ChatsReportFormat = "txt" | "csv" | "pdf";
-export type ChatsReportStatus = "pending" | "completed" | "failed";
+export type ChatsReportStatus = "pending" | "processing" | "completed" | "failed";
 
 export interface ChatsReport {
     id: number;
-    userId: string;
-    fileId: number;
+    userId: string | null;
+    fileId: number | null;
     instance: string;
-    startDate: string;
-    endDate: string;
+    chatId: number | null;
+    contactId: number | null;
+    startDate: string | null;
+    endDate: string | null;
     exportDate: string;
-    chats: number;
-    messages: number;
+    chats: number | null;
+    messages: number | null;
     format: ChatsReportFormat;
     status: ChatsReportStatus;
 }
@@ -46,5 +48,5 @@ export interface ExecuteSqlReportOptions {
 }
 
 export interface ExportSqlReportOptions extends ExecuteSqlReportOptions {
-	format: ChatsReportFormat;
+	format: "pdf" | "csv";
 }

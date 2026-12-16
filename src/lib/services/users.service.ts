@@ -5,6 +5,25 @@ import type { WebrtcConfig } from "../telephony/types";
 
 const USERS_URL = process.env.NEXT_PUBLIC_USERS_URL || "http://localhost:8001";
 
+export interface DialingPolicy {
+  available: boolean;
+  delphiDialing: boolean;
+  outsidePrefix: string;
+  ninthDigit: boolean;
+  autoConnect: boolean;
+  autoNext: boolean;
+}
+
+export interface DialingParameters {
+  localDdd: string | null;
+  carrier: string | null;
+  intervalSeconds: number | null;
+}
+
+function authorization(token: string) {
+  return { Authorization: /^Bearer\s/i.test(token) ? token : `Bearer ${token}` };
+}
+
 /** "direct": browser -> WebRTC-capable PBX. "gateway": browser -> in.pulse gateway -> SIP PBX without WebRTC. */
 export type WebrtcConnectionMode = "direct" | "gateway";
 
@@ -120,6 +139,33 @@ export class FrontendUsersService extends UsersClient {
 		return response.data.data;
 	}
 
+	public async getAutomaticPhoneConnection(token: string) {
+		const response = await this.ax.get<{ data: { autoConnect: boolean } }>("/api/telephony/automatic-connection", {
+			headers: authorization(token),
+		});
+		return response.data.data.autoConnect === true;
+	}
+
+	public async getDialingPolicy(token: string) {
+		const response = await this.ax.get<{ data: DialingPolicy }>("/api/telephony/dialing-policy", { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async saveDialingPolicy(token: string, policy: Omit<DialingPolicy, "available">) {
+		const response = await this.ax.put<{ data: DialingPolicy }>("/api/telephony/dialing-policy", policy, { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async getDialingParameters(token: string) {
+		const response = await this.ax.get<{ data: DialingParameters }>("/api/telephony/dialing-parameters", { headers: authorization(token) });
+		return response.data.data;
+	}
+
+	public async saveDialingParameters(token: string, parameters: DialingParameters, previous: DialingParameters) {
+		const response = await this.ax.put<{ data: DialingParameters }>("/api/telephony/dialing-parameters", { ...parameters, previous }, { headers: authorization(token) });
+		return response.data.data;
+	}
+
 	public async getUserNotificationPreferences(userId: number) {
 		const response = await this.ax.get<{ message: string; data: UserNotificationPreferences }>(
 			`/api/users/${userId}/notification-preferences`,
@@ -140,16 +186,25 @@ export class FrontendUsersService extends UsersClient {
 		return response.data.data;
 	}
 
-	public async getPushVapidPublicKey() {
+	public async getPushVapidPublicKey(context: CrmRequestContext) {
 		const response = await this.ax.get<{ data: { publicKey: string | null } }>(
 			"/api/users/push/vapid-public-key",
+			{ ...crmMutationConfig(context), timeout: 5000 },
 		);
 
 		return response.data.data.publicKey;
 	}
 
-	public async upsertPushSubscription(userId: number, payload: PushSubscriptionPayload) {
-		await this.ax.post(`/api/users/${userId}/push-subscriptions`, payload);
+	public async upsertPushSubscription(userId: number, payload: PushSubscriptionPayload, context: CrmRequestContext) {
+		await this.ax.post(`/api/users/${userId}/push-subscriptions`, payload, {
+			...crmMutationConfig(context), timeout: 5000,
+		});
+	}
+
+	public async removePushSubscription(userId: number, endpoint: string, context: CrmRequestContext) {
+		await this.ax.delete(`/api/users/${userId}/push-subscriptions`, {
+			...crmMutationConfig(context), data: { endpoint }, timeout: 3000,
+		});
 	}
 
 	public async getSipConfigs(filters?: Record<string, string>) {

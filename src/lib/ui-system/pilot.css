@@ -12,14 +12,7 @@
   height: 100%;
   color: var(--ip-text);
   background: var(--ip-bg);
-  font-family:
-    "Inter",
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--ip-font-family, "Inter", ui-sans-serif, system-ui, sans-serif);
   font-size: 14px;
   line-height: 1.5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -115,6 +108,114 @@
 }
 .ip-ui .ip-icon-action.Mui-disabled {
   opacity: 0.45;
+}
+.ip-ui {
+  --ip-outline-blue: #2656a0;
+  --ip-outline-green: #0a7754;
+  --ip-outline-red: #ad3337;
+}
+.ip-ui[data-ui-theme="dark"] {
+  --ip-outline-blue: #9bbdf4;
+  --ip-outline-green: #a0deb5;
+  --ip-outline-red: #ffa6ab;
+}
+.ip-ui [data-action-tone] {
+  --ip-action-ink: var(--ip-action-light);
+  --ip-action-on-ink: #fff;
+  --ip-outline-ink: var(--ip-outline-blue);
+}
+.ip-ui[data-ui-theme="dark"] [data-action-tone] {
+  --ip-action-ink: var(--ip-action-dark);
+  --ip-action-on-ink: #191a1f;
+}
+.ip-ui [data-action-tone="info"] {
+  --ip-action-light: #1d4ed8;
+  --ip-action-dark: #93c5fd;
+}
+.ip-ui [data-action-tone="edit"] {
+  --ip-action-light: #7e22ce;
+  --ip-action-dark: #d8b4fe;
+}
+.ip-ui [data-action-tone="schedule"] {
+  --ip-action-light: #9d174d;
+  --ip-action-dark: #f9a8d4;
+}
+.ip-ui [data-action-tone="transfer"] {
+  --ip-action-light: #115e59;
+  --ip-action-dark: #5eead4;
+}
+.ip-ui [data-action-tone="success"] {
+  --ip-action-light: var(--ip-success);
+  --ip-action-dark: var(--ip-success);
+  --ip-outline-ink: var(--ip-outline-green);
+}
+.ip-ui [data-action-tone="danger"] {
+  --ip-action-light: var(--ip-danger);
+  --ip-action-dark: var(--ip-danger);
+  --ip-outline-ink: var(--ip-outline-red);
+}
+.ip-ui .ip-icon-action.MuiIconButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)) {
+  color: var(--ip-action-ink);
+  background-color: color-mix(in srgb, var(--ip-action-ink) 10%, var(--ip-surface));
+}
+.ip-ui .ip-icon-action.MuiIconButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)):is(
+  :hover, :focus-visible, :active, [aria-pressed="true"], [aria-expanded="true"]
+) {
+  background-color: color-mix(in srgb, var(--ip-action-ink) 18%, var(--ip-surface));
+}
+.ip-ui .ip-action-menu-item[data-action-tone] :is(.ip-icon, .ip-action-menu-icon):not(.ip-action-glyph, .ip-action-brand) {
+  color: var(--ip-action-ink);
+}
+.ip-ui .ip-action-solid.MuiButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)) {
+  color: var(--ip-action-on-ink);
+  background-color: var(--ip-action-ink);
+}
+.ip-ui .ip-action-solid.MuiButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)):is(:hover, :active) {
+  background-color: color-mix(in srgb, var(--ip-action-ink) 94%, var(--ip-action-on-ink));
+}
+.ip-ui .ip-action-secondary.MuiButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)) {
+  color: var(--ip-action-ink);
+}
+.ip-ui .ip-action-secondary.MuiButton-outlined[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)) {
+  border-color: color-mix(in srgb, var(--ip-action-ink) 55%, transparent);
+}
+.ip-ui .ip-action-secondary.MuiButton-root[data-action-tone]:not(.Mui-disabled, :has(.ip-action-glyph, .ip-action-brand)):is(
+  :hover, :focus-visible, :active, [aria-pressed="true"]
+) {
+  background-color: color-mix(in srgb, var(--ip-action-ink) 12%, var(--ip-surface));
+}
+.ip-action-glyph {
+  color: var(--ip-outline-ink, var(--ip-outline-blue, #2656a0));
+}
+.ip-ui .ip-action-brand { color: #087f5b; }
+.ip-ui[data-ui-theme="dark"] .ip-action-brand { color: #79e7a5; }
+.ip-ui :is(.MuiButton-root, .MuiIconButton-root):has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled) {
+  color: var(--ip-text);
+  background-color: transparent;
+}
+.ip-ui .MuiButton-contained:has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled) {
+  background-color: var(--ip-surface-muted);
+  box-shadow: inset 0 0 0 1px var(--ip-border);
+}
+.ip-ui .MuiButton-outlined:has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled) {
+  border-color: var(--ip-border);
+}
+.ip-ui :is(.MuiButton-root, .MuiIconButton-root):has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled):is(:hover, :focus-visible) {
+  background-color: var(--ip-surface-muted);
+}
+.ip-ui .MuiButton-contained:has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled):is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--ip-surface-muted) 92%, var(--ip-text));
+}
+.ip-ui :is(.MuiButton-root, .MuiIconButton-root):has(.ip-action-glyph, .ip-action-brand):not(.Mui-disabled):is(:active, [aria-pressed="true"], [aria-expanded="true"]) {
+  background-color: var(--ip-pressed);
+}
+.ip-ui .Mui-disabled :is(.ip-action-glyph, .ip-action-brand) {
+  color: inherit;
+}
+@media (forced-colors: active) {
+  .ip-ui .ip-action-glyph {
+    color: inherit;
+  }
 }
 .ip-ui .ip-icon-action-count {
   position: absolute;
@@ -349,6 +450,21 @@
   padding: 12px 24px max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--ip-border);
   background: var(--ip-surface-raised);
+}
+.ip-ui .ip-panel-compact {
+  height: auto;
+}
+.ip-ui .ip-panel-compact .ip-panel-header {
+  align-items: center;
+  padding: 12px 16px;
+}
+.ip-ui .ip-panel-compact .ip-panel-body {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 16px;
+}
+.ip-ui .ip-panel-compact .ip-panel-footer {
+  padding-inline: 16px;
 }
 .ip-ui .ip-panel-section {
   display: flex;

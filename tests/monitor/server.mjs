@@ -4,6 +4,8 @@ const require = createRequire(import.meta.url);
 const vitestRequire = createRequire(require.resolve("vitest/package.json"));
 const { createServer } = await import(pathToFileURL(vitestRequire.resolve("vite")).href);
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const port = Number(process.env.MONITOR_TEST_PORT || 4185);
+const baseUrl = "http://127.0.0.1:" + port;
 process.chdir(root);
 const doubles = "/tests/monitor/doubles.ts";
 const stubs = {
@@ -11,7 +13,7 @@ const stubs = {
   "whatsapp-context": `export { WhatsappContext, useWhatsappContext } from '${doubles}'`,
   "internal-context": `export { InternalChatContext, useInternalChatContext as default } from '${doubles}'`,
   "socket-context": `export { SocketContext } from '${doubles}'`,
-  "app-context": `export { AppContext } from '${doubles}'`,
+  "app-context": `export { AppContext, useAppContext } from '${doubles}'`,
   "files.service": "export default {getFileDownloadUrl: () => ''}",
   message: `export { TestMessage as default } from '${doubles}'`,
   "group-message": `export { TestMessage as default } from '${doubles}'`,
@@ -26,8 +28,11 @@ const server = await createServer({
   root,
   cacheDir: "node_modules/.vite-monitor",
   define: { "process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS": JSON.stringify("true"), "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
-    "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify("http://127.0.0.1:4185"),
-    "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4185"),
+    "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify(baseUrl),
+    "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify(baseUrl),
+    "process.env.NEXT_PUBLIC_USERS_URL": JSON.stringify(baseUrl),
+    "process.env.NEXT_PUBLIC_USER_MONITOR_ENABLED": JSON.stringify("true"),
+    "process.env.NEXT_PUBLIC_USER_MONITOR_TENANTS": JSON.stringify("tenant-operators"),
   },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
   plugins: [
@@ -47,7 +52,7 @@ const server = await createServer({
       },
       load(id) {
         if (id === "\0monitor:navigation")
-          return "export { usePathname, useSearchParams } from '/tests/monitor/navigation-doubles.tsx'";
+          return "export { usePathname, useSearchParams, useRouter } from '/tests/monitor/navigation-doubles.tsx'";
         if (id === "\0monitor:next-link")
           return "export { TestLink as default } from '/tests/monitor/navigation-doubles.tsx'";
         if (id === "\0monitor:next-image")
@@ -56,6 +61,6 @@ const server = await createServer({
       },
     },
   ],
-  server: { host: "127.0.0.1", port: 4185, strictPort: true, hmr: false },
+  server: { host: "127.0.0.1", port, strictPort: true, hmr: false },
 });
 await server.listen();

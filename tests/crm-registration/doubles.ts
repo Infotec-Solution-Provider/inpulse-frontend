@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
 import type {
   CustomerCrmField,
   CustomerCrmRecord,
@@ -13,6 +13,7 @@ let auth = {
   },
   authSnapshot = JSON.stringify(auth);
 const listeners = new Set<() => void>();
+export const AuthContext = createContext(auth);
 export function switchAuth(tenant: string, token: string) {
   auth = { ...auth, instance: tenant, token };
   authSnapshot = JSON.stringify(auth);
@@ -93,8 +94,11 @@ const fields: CustomerCrmField[] = [
 ];
 if (query.has("polish")) {
   fields.push(
+    { name: "CPF_CNPJ", label: "CPF ou CNPJ", group: "identification", type: "text", nullable: true, maxLength: 14 },
+    { name: "IE_RG", label: "Inscrição estadual ou RG", group: "identification", type: "text", nullable: true, maxLength: 20 },
     { name: "ESTADO", label: "Estado", group: "address", type: "text", nullable: true, maxLength: 2 },
     { name: "CIDADE", label: "Cidade", group: "address", type: "text", nullable: true, maxLength: 60 },
+    { name: "ORIGEM", label: "Origem", group: "origin", type: "integer", nullable: true, lookup: "origins" },
   );
 }
 const contactFields: CustomerCrmField[] = [
@@ -123,6 +127,11 @@ const contactFields: CustomerCrmField[] = [
     nullable: true,
   },
   { name: "EMAIL", label: "E-mail", group: "phones", type: "text", nullable: true, maxLength: 150 },
+  { name: "AREA_CEL", label: "DDD celular", group: "phones", type: "text", nullable: true, maxLength: 5 },
+  { name: "AREA_DIRETO", label: "DDD direto", group: "phones", type: "text", nullable: false, maxLength: 5 },
+  { name: "FONE_DIRETO", label: "Telefone direto", group: "phones", type: "text", nullable: false, maxLength: 10 },
+  { name: "AREA_RESI", label: "DDD residencial", group: "phones", type: "text", nullable: true, maxLength: 5 },
+  { name: "FONE_RESIDENCIAL", label: "Telefone residencial", group: "phones", type: "text", nullable: true, maxLength: 10 },
   {
     name: "CELULAR",
     label: "Celular",
@@ -179,9 +188,9 @@ window.registrationTest = {
       FANTASIA: "Nome anterior",
       ATIVO: "SIM",
       END_RUA: "Rua anterior",
-      ...(query.has("polish") ? { ESTADO: "RS", CIDADE: "Cidade legada" } : {}),
       EMAIL: "a@teste.com",
       GRUPO: 0,
+      ...(query.has("polish") ? { ORIGEM: 1, ESTADO: "RS", CIDADE: "Cidade legada" } : {}),
       OBS_ADMIN: null,
       ...(query.has("phones") ? { AREA1: 11, FONE1: "33333333", DESC_FONE1: "Primeiro", OBS_FONE1: "Observação um", AREA2: 21, FONE2: "44444444", DESC_FONE2: "Segundo", OBS_FONE2: "Observação dois", AREA3: null, FONE3: null, DESC_FONE3: null, OBS_FONE3: null, AREAFAX: 31, FAX: "55555555", DESCFAX: "Quarto" } : {}),
     }),
@@ -196,7 +205,10 @@ window.registrationTest = {
       OBS_ADMIN: null,
     }),
   },
-  contacts: [],
+  contacts: query.has("legacy-contact") ? [snapshot({
+    CODIGO: 12, CLIENTE: 41, NOME: "Contato legado", AREA_CEL: null, CELULAR: "99999-1234",
+    AREA_RESI: null, FONE_RESIDENCIAL: "0000-0000",
+  }, true)] : [],
   brands: [
     {
       record: { CODIGO: 1, CLIENTE: 41, MARCA: 1, DATA_ULTIMA_COMPRA: "2026-10-01", OPERADOR: 1 },
@@ -283,7 +295,8 @@ export class FakeCrmClient {
   }
   async createRegistrationContact(id: number, data: CustomerCrmRecord) {
     await this.write("contact.create", data);
-    const next = snapshot({ ...data, CLIENTE: id }, true);
+    const code = Math.max(0, ...window.registrationTest.contacts.map((row) => Number(row.record.CODIGO))) + 1;
+    const next = snapshot({ ...data, CODIGO: code, CLIENTE: id }, true);
     window.registrationTest.contacts.push(next);
     return copy(next);
   }
@@ -326,13 +339,14 @@ export class FakeCrmClient {
       (item) => item.record.CODIGO !== linkId,
     );
   }
-  async registrationLookup(kind: string) {
+  async registrationLookup(kind: string, search = "") {
+    window.registrationTest.reads.push(`lookup:${kind}:${search}`);
     return {
       data: [
         {
           id: "1",
           label:
-            kind === "brands" ? "Marca real" : kind === "positions" ? "Cargo real" : "Grupo real",
+            kind === "brands" ? "Marca real" : kind === "positions" ? "Cargo real" : kind === "origins" ? "Indicação" : "Grupo real",
         },
       ],
       page: { current: 1, hasNext: false },
@@ -349,14 +363,12 @@ export class FakeCrmClient {
   }
 }
 
-export const useWhatsappContext = () => ({
-  parameters: { feature_crm_customers_enabled: query.has("basic") ? "false" : "true" },
-});
 export const useCustomersContext = () => ({
   state: { totalRows: 0, isLoading: false },
   loadCustomers() { window.registrationTest.reloads++; },
   async createCustomer(data: CustomerCrmRecord) {
     window.registrationTest.writes.push({ kind: "basic", tenant: auth.instance, token: auth.token, data: copy(data) });
+    await wait(window.registrationTest.delay);
     return !window.registrationTest.failure;
   },
 });

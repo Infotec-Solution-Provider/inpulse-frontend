@@ -1,5 +1,12 @@
 import { Customer } from "./customers.types";
 
+export type StartChatDestination =
+  | { type: "self" }
+  | { type: "supervision" }
+  | { type: "wallet"; walletId: number };
+
+export type ChatTransferTarget = number | { walletId: number };
+
 export interface WhatsappGroup {
   id: string;
   name: string;
@@ -27,6 +34,7 @@ export interface WppContactWithCustomer {
   id: number;
   name: string;
   phone: string;
+  whatsappId?: string | null;
   customerId: number | null;
   avatarUrl: string | null;
   instance: string;
@@ -38,11 +46,14 @@ export interface WppContactWithCustomer {
   conversationExpiration: string | null;
   customer: Customer | null;
   chatingWith: string | null;
+  hasActiveChat?: boolean;
+  activeChatId?: number | null;
   lastOutOfHoursReplySentAt: Date | null;
   sectorIds: number[];
 }
 
 export interface PaginatedContactsResponse {
+  canTransfer?: boolean;
   data: WppContactWithCustomer[];
   pagination: {
     page: number;
@@ -261,6 +272,13 @@ export interface ForwardMessagesData {
   internalTargets?: Array<{ id: number }>;
 }
 
+export interface ChatAvatarRefresh {
+  avatarUrl: string | null;
+  avatarOriginalAvailable?: boolean;
+  status: "available" | "pending" | "unavailable" | "unsupported";
+  retryAfterMs?: number;
+}
+
 export interface WppChat {
   id: number;
   instance: string;
@@ -274,7 +292,9 @@ export interface WppChat {
   sectorId?: number;
   type: WppChatType;
   priority: WppChatPriority;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
+  avatarEligible?: boolean;
+  avatarOriginalAvailable?: boolean;
   isFinished: boolean;
   startedAt: Date;
   finishedAt?: Date | null;
@@ -293,13 +313,7 @@ export interface WppSector {
   receiveChats: boolean;
 }
 
-export interface WppWallet {
-  instance: string;
-  id: number;
-  name: string;
-  userIds: number[];
-  version?: string;
-}
+export type WppWallet = import("./wallet.types").Wallet;
 
 // Enums
 export type WppMessageStatus =

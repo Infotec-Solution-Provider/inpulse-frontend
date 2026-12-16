@@ -1,11 +1,13 @@
 import { MessageMentionEntity, MessageReaction, WppMessageStatus } from "@/lib/sdk-local";
 import MessageMentionText from "@/lib/components/message-mention-text";
+import { AttendanceTransferNoticeText, type AttendanceTransferNotice } from "@/lib/components/attendance-transfer-notice";
 import { Checkbox, ListItemIcon, ListItemText, Menu, MenuItem, Tooltip } from "@mui/material";
 import React, { ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWhatsappSession } from "../../whatsapp-session-context";
 import MessageFile from "./message-file";
 import VCardMessage from "./vcard-message";
 import MessageReactions from "./message-reactions";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import {
@@ -15,13 +17,11 @@ import {
   CircleAlert,
   Download,
   Trash2,
-  Copy,
-  CornerUpLeft,
   Forward,
-  Pencil,
   Square,
   Bot,
 } from "lucide-react";
+import "./system-notice.css";
 
 export interface QuotedMessageProps {
   mentionEntities?: MessageMentionEntity[];
@@ -36,10 +36,12 @@ export interface QuotedMessageProps {
 
 export interface MessageProps {
   mentionEntities?: MessageMentionEntity[];
+  format?: "whatsapp";
   id: number | string;
   style: "received" | "sent" | "system" | "thirdparty";
   text: string;
   type: string;
+  attendanceTransfer?: AttendanceTransferNotice | null;
   date: Date;
   status?: WppMessageStatus | null;
   sendError?: string | null;
@@ -71,7 +73,7 @@ export interface MessageProps {
 export const msgStyleVariants = {
   received: "bg-slate-50 text-slate-800 dark:bg-slate-800 dark:text-slate-200 rounded-bl-none",
   sent: "bg-green-200 text-slate-800 dark:bg-green-800 dark:text-slate-200 rounded-br-none",
-  system: "bg-yellow-200 text-slate-800 dark:bg-yellow-800 dark:text-white",
+  system: "ip-system-notice",
   thirdparty: "bg-red-50 text-slate-900 dark:bg-red-900 dark:text-slate-100 border-red-500 border",
   agent: "bg-violet-100 text-slate-800 dark:bg-violet-900 dark:text-slate-100 rounded-br-none",
 };
@@ -95,13 +97,15 @@ export const statusComponents: Record<WppMessageStatus, ReactNode> = {
     </Tooltip>
   ),
   UNKNOWN: (
-    <Tooltip title="Ainda sem confirmação de envio">
-      <UiIcon
-        icon={Clock3}
-        scale="metadata"
-        aria-label="Ainda sem confirmação de envio"
-        style={{ color: "var(--ip-warning)" }}
-      />
+    <Tooltip title="Ainda sem confirmação de envio" describeChild>
+      <span className="ip-delivery-feedback ip-delivery-feedback--warning inline-flex">
+        <UiIcon
+          icon={Clock3}
+          scale="metadata"
+          aria-label="Ainda sem confirmação de envio"
+          style={{ color: "var(--ip-warning)" }}
+        />
+      </span>
     </Tooltip>
   ),
   SENT: <UiIcon icon={Check} scale="metadata" aria-label="Enviada" />,
@@ -123,13 +127,15 @@ export const statusComponents: Record<WppMessageStatus, ReactNode> = {
     />
   ),
   ERROR: (
-    <Tooltip title="Falha no envio">
-      <UiIcon
-        icon={CircleAlert}
-        scale="metadata"
-        aria-label="Falha no envio"
-        style={{ color: "var(--ip-danger)" }}
-      />
+    <Tooltip title="Falha no envio" describeChild>
+      <span className="ip-delivery-feedback ip-delivery-feedback--danger inline-flex">
+        <UiIcon
+          icon={CircleAlert}
+          scale="metadata"
+          aria-label="Falha no envio"
+          style={{ color: "var(--ip-danger)" }}
+        />
+      </span>
     </Tooltip>
   ),
   REVOKED: <UiIcon icon={Trash2} scale="metadata" aria-label="Removida" />,
@@ -140,7 +146,9 @@ function Message({
   style,
   type,
   text,
+  attendanceTransfer,
   mentionEntities,
+  format,
   date,
   status,
   sendError,
@@ -286,6 +294,7 @@ function Message({
               <MessageMentionText
                 text={quotedMessage.text}
                 mentionEntities={quotedMessage.mentionEntities}
+                format={format}
               />
             </div>
             {quotedMessage.fileId && (
@@ -318,10 +327,12 @@ function Message({
             />
           )}
           <div className="ip-message-text w-full text-slate-900 dark:text-slate-200">
-            {type === "vcard" ? (
+            {attendanceTransfer ? (
+              <AttendanceTransferNoticeText {...attendanceTransfer} />
+            ) : type === "vcard" ? (
               <VCardMessage vCardString={text} />
             ) : (
-              <MessageMentionText text={text} mentionEntities={mentionEntities} />
+              <MessageMentionText text={text} mentionEntities={mentionEntities} format={format} />
             )}
           </div>
           <MessageReactions
@@ -338,7 +349,12 @@ function Message({
                 (status &&
                   (sendError && (status === "ERROR" || status === "UNKNOWN") ? (
                     <Tooltip title={sendError} arrow>
-                      <span tabIndex={0} role="img" aria-label={sendError} className="inline-flex">
+                      <span
+                        tabIndex={0}
+                        role="img"
+                        aria-label={sendError}
+                        className={`ip-delivery-feedback ip-delivery-feedback--${status === "ERROR" ? "danger" : "warning"} inline-flex`}
+                      >
                         {status === "ERROR" ? (
                           <UiIcon
                             icon={CircleAlert}
@@ -390,33 +406,33 @@ function Message({
               </MenuItem>
             )}
             {onQuote && (
-              <MenuItem onClick={handleQuote}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="info" onClick={handleQuote}>
                 <ListItemIcon>
-                  <UiIcon icon={CornerUpLeft} />
+                  <ActionIcon name="arrow-bend-up-left" />
                 </ListItemIcon>
                 <ListItemText>Responder</ListItemText>
               </MenuItem>
             )}
             {!isOfficial && onForward && (
-              <MenuItem onClick={handleForward}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="transfer" onClick={handleForward}>
                 <ListItemIcon>
-                  <UiIcon icon={Forward} />
+                  <ActionIcon name="arrow-bend-up-right" />
                 </ListItemIcon>
                 <ListItemText>Encaminhar</ListItemText>
               </MenuItem>
             )}
             {!isOfficial && onEdit && (
-              <MenuItem onClick={handleEdit}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="edit" onClick={handleEdit}>
                 <ListItemIcon>
-                  <UiIcon icon={Pencil} />
+                  <ActionIcon name="note-pencil" />
                 </ListItemIcon>
                 <ListItemText>Editar</ListItemText>
               </MenuItem>
             )}
             {onCopy && (
-              <MenuItem onClick={handleCopy}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="info" onClick={handleCopy}>
                 <ListItemIcon>
-                  <UiIcon icon={Copy} />
+                  <ActionIcon name="copy" />
                 </ListItemIcon>
                 <ListItemText>Copiar texto original</ListItemText>
               </MenuItem>
@@ -433,6 +449,7 @@ function areMessagePropsEqual(previous: MessageProps, next: MessageProps) {
     previous.id === next.id &&
     previous.style === next.style &&
     previous.text === next.text &&
+    previous.format === next.format &&
     previous.type === next.type &&
     previous.date.getTime() === next.date.getTime() &&
     previous.status === next.status &&

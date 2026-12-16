@@ -4,25 +4,28 @@ import { createContext, useContext, useMemo } from "react";
 import { Tooltip } from "@mui/material";
 import type { MessageMentionEntity } from "@/lib/sdk-local";
 import { EMPTY_MENTION_DIRECTORY, resolveMessageMentions } from "../utils/message-mentions";
+import WhatsAppMessageText from "./whatsapp-message-text";
 
 export const MentionDirectoryContext = createContext(EMPTY_MENTION_DIRECTORY);
 
 export default function MessageMentionText({
   text,
   mentionEntities,
+  format,
+  clickableLinks = true,
+  compact = false,
 }: {
   text: string;
   mentionEntities?: MessageMentionEntity[];
+  format?: "whatsapp";
+  clickableLinks?: boolean;
+  compact?: boolean;
 }) {
   const directory = useContext(MentionDirectoryContext);
-  const segments = useMemo(
-    () => resolveMessageMentions(text || "", mentionEntities, directory),
-    [text, mentionEntities, directory],
-  );
-  return (
-    <p className="max-w-full whitespace-pre-wrap break-words text-sm">
-      {segments.map((segment, index) =>
-        segment.kind === "text" ? (
+  return useMemo(() => {
+    const renderText = (value: string) =>
+      resolveMessageMentions(value, mentionEntities, directory).map((segment, index) =>
+        segment.kind === "text" || compact ? (
           segment.text
         ) : (
           <Tooltip
@@ -38,7 +41,20 @@ export default function MessageMentionText({
             </span>
           </Tooltip>
         ),
-      )}
-    </p>
-  );
+      );
+    if (format === "whatsapp" && text) {
+      return (
+        <WhatsAppMessageText
+          text={text}
+          renderText={renderText}
+          clickableLinks={clickableLinks}
+          compact={compact}
+        />
+      );
+    }
+    if (compact) return <>{renderText(text || "")}</>;
+    return (
+      <p className="max-w-full whitespace-pre-wrap break-words text-sm">{renderText(text || "")}</p>
+    );
+  }, [text, mentionEntities, directory, format, clickableLinks, compact]);
 }

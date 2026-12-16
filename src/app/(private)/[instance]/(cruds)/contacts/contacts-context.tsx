@@ -94,6 +94,7 @@ export default function ContactsProvider({ children }: IContactsProviderProps) {
   const { openModal, closeModal } = useAppContext();
   const { wppApi } = useWhatsappContext();
   const loadSequence = useRef(0);
+  const [listRevision, refreshList] = useReducer((revision: number) => revision + 1, 0);
 
   const phoneNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -149,8 +150,9 @@ export default function ContactsProvider({ children }: IContactsProviderProps) {
         if (token) {
           await wppApi.current.updateContact(id, name, customerId, sectorIds);
           dispatch({ type: "update-contact", id, name });
+          refreshList();
           closeModal();
-          toast.success("Cliente atualizado com sucesso!");
+          toast.success("Contato atualizado com sucesso!");
         }
       } catch (err) {
         Logger.error("Error updating contact", err as Error);
@@ -328,7 +330,7 @@ export default function ContactsProvider({ children }: IContactsProviderProps) {
     return () => {
       loadSequence.current++;
     };
-  }, [token, pathname, state.filters.page, state.filters.perPage, loadContacts]);
+  }, [token, pathname, listRevision, loadContacts]);
 
   return (
     <ContactsContext.Provider

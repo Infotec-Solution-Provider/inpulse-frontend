@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, MenuItem, TextField } from "@mui/material";
 import { useAuthContext } from "@/app/auth-context";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import usersService, { type TransferOption } from "../services/users.service";
 import { useTelephony } from "./telephony-provider";
 
@@ -20,6 +21,22 @@ export function TransferControls() {
     {error && <Alert severity="warning">{error}</Alert>}
     {options.length > 0 && <TextField select size="small" fullWidth label="Operador ou outro ramal" value={options.some(item => item.extension === target) ? target : ""} disabled={phone.state.transferPending} onChange={event => setTarget(event.target.value)}><MenuItem value="">Selecionar</MenuItem>{options.map(item => <MenuItem key={item.key} value={item.extension}>{item.name} · {item.extension}</MenuItem>)}</TextField>}
     <TextField fullWidth size="small" label="Ou digite o ramal interno" value={target} disabled={phone.state.transferPending} slotProps={{ htmlInput: { inputMode: "numeric", maxLength: 16 } }} onChange={event => setTarget(event.target.value)} />
-    <Button variant="outlined" disabled={phone.state.transferPending || !/^[0-9]{1,16}$/.test(target)} onClick={() => { setError(null); try { phone.transfer(target); } catch (err) { setError(err instanceof Error ? err.message : "Não foi possível transferir."); } }}>{phone.state.transferPending ? "Transferindo…" : "Transferir"}</Button>
+    <Button
+      variant="outlined"
+      className="ip-action-secondary"
+      data-action-tone="transfer"
+      startIcon={<ActionIcon name="phone-transfer" />}
+      disabled={phone.state.transferPending || !/^[0-9]{1,16}$/.test(target)}
+      onClick={() => {
+        setError(null);
+        try {
+          phone.transfer(target);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Não foi possível transferir.");
+        }
+      }}
+    >
+      {phone.state.transferPending ? "Transferindo…" : "Transferir"}
+    </Button>
   </div></details>;
 }

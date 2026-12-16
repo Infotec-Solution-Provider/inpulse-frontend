@@ -56,6 +56,8 @@ function activeFilterCount(filters: TelephonyMonitorFilters): number {
     [modeRange, filters.repurchaseAt, filters.lastPurchaseAt, filters.lastContactAt].filter(
       (range) => range?.from || range?.to,
     ).length +
+    Number(Boolean(filters.erpCode.trim())) +
+    Number(Boolean(filters.customerName.trim())) +
     Number(filters.neverWorked) +
     Number(filters.monthlyActivity !== "all") +
     Number(filters.customerOperatorId !== null)
@@ -119,6 +121,7 @@ export default function TelephonyFilters({
   };
   const sectionTitle = "mb-4 text-sm font-semibold";
   const grid = "grid min-w-0 gap-4";
+  const isSchedules = filters.mode === "schedules";
 
   return (
     <>
@@ -339,6 +342,40 @@ export default function TelephonyFilters({
                 Cliente
               </h3>
               <div className={grid}>
+                {isSchedules && (
+                  <>
+                    <div className="grid min-w-0 grid-cols-2 gap-2">
+                      <TextField
+                        size="small"
+                        label="Código CRM"
+                        value={filters.customerId ?? ""}
+                        slotProps={{ htmlInput: { inputMode: "numeric" } }}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          const id = Number(value);
+                          if (!value) update("customerId", null);
+                          else if (/^[0-9]+$/.test(value) && id > 0 && id <= 2147483647)
+                            update("customerId", id);
+                        }}
+                      />
+                      <TextField
+                        size="small"
+                        label="Código ERP"
+                        value={filters.erpCode}
+                        slotProps={{ htmlInput: { maxLength: 200 } }}
+                        onChange={(event) => update("erpCode", event.target.value)}
+                      />
+                    </div>
+                    <TextField
+                      size="small"
+                      label="Razão social"
+                      placeholder="Nome ou parte do nome"
+                      value={filters.customerName}
+                      slotProps={{ htmlInput: { maxLength: 200 } }}
+                      onChange={(event) => update("customerName", event.target.value)}
+                    />
+                  </>
+                )}
                 {customerKinds
                   .filter((kind) => !["states", "cities", "neighborhoods"].includes(kind))
                   .map(renderLookup)}

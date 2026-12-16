@@ -1,0 +1,15 @@
+.ip-system-notice {
+  --ip-system-notice-background: var(--ip-tertiary-soft, #e8f3f1);
+  --ip-system-notice-foreground: var(--ip-on-tertiary-soft, #214b43);
+  background: var(--ip-system-notice-background);
+  color: var(--ip-system-notice-foreground);
+}
+
+.dark .ip-system-notice {
+  --ip-system-notice-background: var(--ip-tertiary-soft, #223d3a);
+  --ip-system-notice-foreground: var(--ip-on-tertiary-soft, #d5f2ed);
+}
+
+.ip-message-row .ip-message-bubble.ip-system-notice :is(.ip-message-text, .ip-message-metadata) {
+  color: inherit;
+}

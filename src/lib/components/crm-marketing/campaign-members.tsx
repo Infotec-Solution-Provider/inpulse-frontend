@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmToolbar, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
@@ -354,10 +355,10 @@ export default function CampaignMembers({ campaignId }: { campaignId: number }) 
                 <TableRow key={item.CODIGO}>
                   <TableCell data-label="Código do vínculo">{item.CODIGO}</TableCell>
                   <TableCell data-label="Usuário">
-                    {item.OPERADOR_NOME ??
+                    <RecordLink reference={{ kind: "user", id: item.OPERADOR }}>{item.OPERADOR_NOME ??
                       (item.OPERADOR == null
                         ? "Sem usuário (histórico)"
-                        : `Usuário #${item.OPERADOR} (histórico)`)}
+                        : `Usuário #${item.OPERADOR} (histórico)`)}</RecordLink>
                   </TableCell>
                   <TableCell data-label="Situação">
                     <Chip

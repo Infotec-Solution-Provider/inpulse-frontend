@@ -8,6 +8,11 @@ import type {
 } from "../../src/lib/sdk-local/types/crm-users.types";
 import type { CrmRequestContext } from "../../src/lib/sdk-local/crm-request-context";
 const params = new URLSearchParams(location.search);
+export const finishResults = [
+  { id: 1, name: "Finalizado", COD_ACAO: 1 },
+  { id: 2, name: "Reagendar", COD_ACAO: 2 },
+  { id: 3, name: "Outro reagendamento", COD_ACAO: 2 },
+];
 let auth = {
   instance: "tenant-a",
   token: "token-a",
@@ -80,6 +85,13 @@ const fields: CrmUserRegistrationField[] = [
   },
   { name: "SETOR", label: "Código do setor", type: "number", group: "Organização", nullable: true },
   {
+    name: "DESATIVAR_EXIBICAO_WHATS",
+    label: "Ocultar nas listas de WhatsApp (0 ou 1)",
+    type: "number",
+    group: "Organização",
+    nullable: true,
+  },
+  {
     name: "EMAIL",
     label: "E-mail",
     type: "text",
@@ -140,6 +152,8 @@ interface State {
   finishFailure: number;
   finishStatus: "applied" | "not_confirmed";
   finishChecks: string[];
+  blockHolidays: boolean;
+  holidays: { date: string; description: string | null }[];
 }
 declare global {
   interface Window {
@@ -156,6 +170,7 @@ window.userTest = {
       NIVEL: "ADMIN",
       ATIVO: "SIM",
       SETOR: 0,
+      DESATIVAR_EXIBICAO_WHATS: 0,
       EMAIL: null,
       AVATAR_ID: null,
     },
@@ -177,6 +192,11 @@ window.userTest = {
   finishFailure: 0,
   finishStatus: "not_confirmed",
   finishChecks: [],
+  blockHolidays: params.get("holidays") === "blocked",
+  holidays: params.has("holidays") ? [
+    { date: "2026-12-25", description: "Natal" },
+    { date: "2026-12-26", description: "Recesso natalino" },
+  ] : [],
 };
 const state = window.userTest;
 export const AuthContext = createContext(auth);
@@ -197,11 +217,7 @@ const whatsapp = {
     current: {
       setAuth() {},
       async getResults() {
-        return [
-          { id: 1, name: "Finalizado", COD_ACAO: 1 },
-          { id: 2, name: "Reagendar", COD_ACAO: 2 },
-          { id: 3, name: "Outro reagendamento", COD_ACAO: 2 },
-        ];
+        return finishResults;
       },
     },
   },
@@ -256,7 +272,22 @@ async function write(
   await wait(state.delay);
   fail();
 }
-export const customersService = {};
+export const customersService = {
+  setAuth() {},
+  async scheduleAvailability(from: string, to: string) {
+    return {
+      periods: [{ start: "08:00", end: "18:00" }],
+      appointments: [],
+      dailyLimit: 0,
+      blockDailyLimit: false,
+      blockHolidays: state.blockHolidays,
+      holidays: state.holidays.filter(({ date }) => date >= from && date <= to),
+    };
+  },
+  async getCallSatisfaction() {
+    return { required: false, questions: [] };
+  },
+};
 export const filesService = {
   getFileDownloadUrl: (id: number) => `/files/${id}`,
   uploadBrowserFile: async () => {
@@ -326,7 +357,7 @@ export const crmUsersService = {
   },
   async create(catalog: CrmUserCatalogName, data: CatalogRecord, context: CrmRequestContext) {
     await write("create", data, context, catalog);
-    const record = { ...rows[catalog][0], ...data };
+    const record = { ...rows[catalog][0], ...(catalog === "sales-types" ? { ID: "22" } : { CODIGO: 22 }), ...data };
     rows[catalog].push(record);
     return { data: record };
   },
@@ -369,11 +400,11 @@ export const crmUsersService = {
   },
   async addMember(
     groupId: number,
-    data: { CODIGO: number; OPERADOR: number },
+    data: { CODIGO?: number; OPERADOR: number },
     context: CrmRequestContext,
   ) {
     await write("add-member", data, context, "user-groups", groupId);
-    const row = { ...data, GRUPO: groupId, OPERADOR_NOME: "João", OPERADOR_ATIVO: "SIM" };
+    const row = { ...data, CODIGO: data.CODIGO ?? 55, GRUPO: groupId, OPERADOR_NOME: "João", OPERADOR_ATIVO: "SIM" };
     state.members.push(row);
     return { data: row };
   },

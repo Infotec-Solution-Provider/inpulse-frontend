@@ -343,6 +343,8 @@ function respond(method: string, url: URL, body: RequestBody): { status: number;
     );
   if (method === "POST" && path === "/api/whatsapp/monitor/search")
     return ok(page(conversationRows((body.filters ?? {}) as Partial<MonitorFiltersState>), body));
+  if (method === "POST" && path === "/api/whatsapp/monitor/people")
+    return ok({ contacts: [], customers: [], page: Number(body.page) || 1, hasNext: false });
   if (method === "POST" && path === "/api/whatsapp/monitor/summary") {
     const rows = conversationRows({
       ...(body.filters as Partial<MonitorFiltersState>),

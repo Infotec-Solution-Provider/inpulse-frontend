@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { LockKeyhole } from "lucide-react";
 import { UiIcon } from "@/lib/ui-system";
+import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { dialogPaperSx } from "../../surface";
 import { scheduleChanges, scheduleFailureCode, scheduleFailureStatus, scheduleOutcomeUnknown } from "../schedule-edit";
@@ -130,6 +131,11 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
       if (mounted.current && !controller.signal.aborted) onSaved();
     } catch (failure) {
       if (!mounted.current || controller.signal.aborted) return;
+      const holidayError = scheduleHolidayError(failure);
+      if (holidayError) {
+        setError(holidayError.message);
+        return;
+      }
       scheduleWindow.refresh();
       if (scheduleOutcomeUnknown(failure)) {
         setUnknown(patch);

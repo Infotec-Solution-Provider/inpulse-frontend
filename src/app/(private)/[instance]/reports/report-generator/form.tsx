@@ -3,6 +3,7 @@ import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 
 import { FileDownload as FileDownloadIcon } from "@/lib/ui-system/crm-icons";
 import {
+  Alert,
   Button,
   CircularProgress,
   DialogActions,
@@ -57,7 +58,7 @@ export default function SqlReportForm() {
     setAnchorEl(event.currentTarget);
   };
 
-  const handleExportFormat = async (format: "pdf" | "csv" | "txt") => {
+  const handleExportFormat = async (format: "pdf" | "csv") => {
     setAnchorEl(null);
     if (loading || !applied) return;
     try {
@@ -79,6 +80,7 @@ export default function SqlReportForm() {
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           required
+          slotProps={{ htmlInput: { maxLength: 191 } }}
         />
         <TextField
           label="SQL SELECT"
@@ -89,9 +91,10 @@ export default function SqlReportForm() {
           onChange={(e) => setSql(e.target.value)}
           required
           spellCheck={false}
-          inputProps={{ style: { fontFamily: "monospace" } }}
+          helperText="Use uma consulta SELECT nas tabelas autorizadas do CRM."
+          slotProps={{ htmlInput: { style: { fontFamily: "monospace" }, maxLength: 12_000 } }}
         />
-        {error && <div className="text-red-500">{error}</div>}
+        {error && !modalOpen && <Alert severity="error">{error}</Alert>}
         <Button type="submit" variant="contained" disabled={loading}>
           {loading ? <CircularProgress size={24} /> : "Executar consulta"}
         </Button>
@@ -100,6 +103,7 @@ export default function SqlReportForm() {
       <Dialog open={modalOpen} onClose={() => setModalOpen(false)} maxWidth="lg" fullWidth>
         <DialogTitle>Resultado da Consulta</DialogTitle>
         <DialogContent dividers>
+          {error && <Alert severity="error">{error}</Alert>}
           {resultData.length === 0 ? (
             <p>Nenhum dado retornado.</p>
           ) : (
@@ -130,7 +134,7 @@ export default function SqlReportForm() {
             <IconButton
               aria-label="Exportar consulta"
               onClick={handleExportClick}
-              disabled={loading || !applied}
+              disabled={loading || !applied || resultData.length === 0}
             >
               <FileDownloadIcon />
             </IconButton>

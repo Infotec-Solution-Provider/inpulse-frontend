@@ -51,7 +51,14 @@ export function ReportsNavigationEntry({
 
   return (
     <Box
-      sx={{ display: "flex", alignItems: "center", mx: expanded ? 1 : 0.5, mb: 0.25, minWidth: 0 }}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        ml: 1,
+        mr: expanded ? 1 : 0,
+        mb: 0.25,
+        minWidth: 0,
+      }}
     >
       {children}
       <Tooltip
@@ -70,10 +77,11 @@ export function ReportsNavigationEntry({
               setAnchor(event.currentTarget);
             }}
             sx={{
-              width: expanded ? { xs: 44, lg: 36 } : 26,
-              height: { xs: 44, lg: 36 },
+              width: expanded ? { xs: 44, lg: 36 } : 24,
+              height: { xs: 44, lg: "var(--ip-nav-row-height)" },
+              p: 0,
               flexShrink: 0,
-              borderRadius: "8px",
+              borderRadius: "var(--ip-control-radius)",
               color: open ? "var(--ip-accent)" : "var(--ip-muted)",
             }}
           >
@@ -166,7 +174,13 @@ export function ReportsNavigationEntry({
                       setAnchor(null);
                       onNavigate();
                     }}
-                    sx={{ borderRadius: "8px", px: 1, minHeight: { xs: 44, lg: 36 }, fontSize: 13 }}
+                    sx={{
+                      borderRadius: "var(--ip-control-radius)",
+                      px: 1,
+                      minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
+                      "@media (pointer: coarse)": { minHeight: 44 },
+                      fontSize: 13,
+                    }}
                   >
                     {report.title}
                   </ListItemButton>

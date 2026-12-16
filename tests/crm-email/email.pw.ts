@@ -1,12 +1,18 @@
 import { test, expect, type Page } from "@playwright/test";
 type Request = { method: string; path: string; body: any; headers: Record<string, string> };
-async function fixture(page: Page) {
+async function fixture(
+  page: Page,
+  individualOnly?: boolean,
+  smtp?: { smtpEnabled: boolean; senderSmtpEnabled: boolean },
+) {
   const calls: Request[] = [],
     jobs: any[] = [];
   let failCreate = false;
   const settings = {
     mode: "GENERAL",
     version: 1,
+    individualOnly,
+    ...smtp,
     accounts: [
       {
         id: "account",
@@ -202,6 +208,41 @@ test("uncertain confirmation preserves idempotency key and preview for a deliber
   expect(posts).toHaveLength(2);
   expect(posts[0].body.requestKey).toBe(posts[1].body.requestKey);
 });
+test("individual-only mode removes campaign sends and retains campaign history and pause", async ({
+  page,
+}) => {
+  const f = await fixture(page, true);
+  f.jobs.push({
+    id: "campaign1",
+    name: "Campanha existente",
+    kind: "CAMPAIGN",
+    state: "DRAFT",
+    version: 1,
+    fromEmail: "sender@example.test",
+  });
+  await page.goto("/tests/crm-email/index.html");
+  await expect(page.getByText("Remetente: Empresa", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Tipo de envio")).toHaveCount(0);
+  await compose(page);
+  await page.getByRole("button", { name: "Revisar prévia", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Confirmar envio", exact: true })).toBeVisible();
+  expect(f.calls.find((call) => call.path === "/preview")?.body.kind).toBe("INDIVIDUAL");
+  await page.getByRole("button", { name: "Voltar", exact: true }).click();
+
+  await page.getByRole("tab", { name: "Acompanhar" }).click();
+  await page.getByRole("button", { name: "Ver destinatários e ações" }).click();
+  await expect(page.getByRole("heading", { name: "Campanha existente" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciar campanha" })).toHaveCount(0);
+  f.jobs[0].state = "RUNNING";
+  await page.getByRole("button", { name: "Atualizar acompanhamento" }).click();
+  await page.getByRole("button", { name: "Pausar", exact: true }).click();
+  await expect(page.getByText("Campanha existente — Pausado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retomar pendentes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tentar rejeitados novamente" })).toHaveCount(0);
+  expect(
+    f.calls.filter((call) => call.path.endsWith("/actions")).map((call) => call.body.action),
+  ).toEqual(["PAUSE"]);
+});
 test("campaign review creates draft, starts with version and test preview isolates recipient", async ({
   page,
 }) => {
@@ -223,6 +264,27 @@ test("campaign review creates draft, starts with version and test preview isolat
     action: "START",
     expectedVersion: 1,
   });
+});
+test("campaign review and tracking remain available while SMTP blocks dispatch", async ({ page }) => {
+  const f = await fixture(page, false, { smtpEnabled: false, senderSmtpEnabled: false });
+  await page.goto("/tests/crm-email/index.html");
+  await page.getByLabel("Tipo de envio").click();
+  await page.getByRole("option", { name: "Campanha", exact: true }).click();
+  await compose(page);
+  await page.getByLabel("Nome da campanha").fill("Campanha em revisão");
+  await page.getByLabel("Endereço para envio de teste").fill("test@example.test");
+  await page.getByRole("button", { name: "Revisar envio de teste" }).click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toContainText("O envio aguarda a habilitação do SMTP.");
+  await expect(preview.getByRole("button", { name: "Confirmar envio" })).toBeDisabled();
+  await preview.getByRole("button", { name: "Voltar" }).click();
+  await page.getByRole("button", { name: "Revisar prévia", exact: true }).click();
+  await preview.getByRole("button", { name: "Salvar campanha revisada" }).click();
+  await page.getByRole("button", { name: "Ver destinatários e ações" }).click();
+  await expect(page.getByText("one@example.test — Pendente", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciar campanha" })).toBeDisabled();
+  expect(f.calls.filter((call) => call.path.endsWith("/actions"))).toHaveLength(0);
+  expect(f.jobs.map(({ kind, state }) => ({ kind, state }))).toEqual([{ kind: "CAMPAIGN", state: "DRAFT" }]);
 });
 test("mobile account choice is explicit and legacy importer is read only without safe capability", async ({
   page,

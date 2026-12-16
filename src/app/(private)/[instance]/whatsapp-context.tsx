@@ -3,7 +3,9 @@ import { DEFAULT_FEATURE_PARAMETERS, resolveFeatureParameters } from "@/lib/feat
 import { loadWhatsappSectorSession, readWhatsappSessionMetadata } from "@/lib/whatsapp-sector-bootstrap";
 import { approvedWhatsappSectors, resolveSectorNamespace, sectorNamespaceKey } from "@/lib/sector-namespace";
 import { MessageSendStageError, type SendStage } from "@/lib/utils/message-send-diagnostics";
+import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
+import type { TemplateVariableSource } from "@/lib/utils/message-variables";
 import { SendTemplateData } from "@/lib/components/send-template-modal";
 import ChatFinishedHandler from "@/lib/event-handlers/chat-finished";
 import ChatStartedHandler from "@/lib/event-handlers/chat-started";
@@ -22,14 +24,17 @@ import chatsFilterReducer, {
 } from "@/lib/reducers/chats-filter.reducer";
 import {
   AppNotification,
+  ChatTransferTarget,
   Customer,
   FileDirType,
   ForwardMessagesData,
   SendMessageData,
   SocketEventType,
+  StartChatDestination,
   UserNotificationPreferences,
   WhatsappClient,
   WppChat,
+  type WppChatPriority,
   WppChatWithDetails,
   WppChatWithDetailsAndMessages,
   WppMessage,
@@ -59,6 +64,7 @@ import { WhatsappSessionContext } from "./whatsapp-session-context";
 import { WhatsappChatListContext } from "./whatsapp-chat-list-context";
 import filesService from "../../../lib/services/files.service";
 import usersService from "../../../lib/services/users.service";
+import { isDevicePushRegistered } from "@/lib/utils/push-notifications";
 import { dispatchConfiguredNotification } from "../../../lib/utils/notification-dispatch";
 import {
   createDefaultNotificationPreferences,
@@ -83,6 +89,7 @@ import compareMessageStatus from "@/lib/utils/compare-message-status";
 import { useConfirmedReaction } from "@/lib/hooks/use-confirmed-reaction";
 import useSessionChanges, { type SyncStatus } from "@/lib/hooks/use-session-changes";
 import { mergeChangedCache, mergeChangedChats, mergeChangedMessages } from "@/lib/utils/session-change-state";
+import { watchChatAvatar } from "@/lib/utils/watch-chat-avatar";
 import {
   canReactToWhatsappMessage,
   MessageReactionTarget,
@@ -157,19 +164,20 @@ interface IWhatsappContext {
   editMessage: (messageId: string, newText: string, isInternal?: boolean) => Promise<void>;
   reactToMessage: (message: WppMessage, emoji: string) => Promise<MessageReactionSnapshot>;
   forwardMessages: (data: ForwardMessagesData) => Promise<void>;
-  transferAttendance: (chatId: number, userId: number) => Promise<void>;
+  transferAttendance: (chatId: number, target: ChatTransferTarget, signal?: AbortSignal, reason?: string) => Promise<void>;
+  transferToSector: (chatId: number, sectorId: number, reason?: string) => Promise<void>;
   chatFilters: ChatsFiltersState;
   getChatsMonitor: () => void;
   getMonitorSchedules: () => void;
   changeChatFilters: ActionDispatch<[ChangeFiltersAction]>;
-  finishChat: (chatId: number, resultId: number, scheduleDate?: Date | null) => Promise<void>;
-  startChatByContactId: (contactId: number, template?: SendTemplateData) => Promise<any>;
-  updateChatContact: (contactId: number, newName: string, newCustomer: Customer | null) => void;
+  finishChat: (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) => Promise<void>;
+  startChatByContactId: (contactId: number, template?: SendTemplateData, destination?: StartChatDestination, openOnStart?: boolean, monitor?: boolean) => Promise<{ id: number }>;
+  updateChatContact: (contactId: number, newName: string, newCustomer?: Customer | null, newPhone?: string) => void;
   currentChatRef: React.RefObject<DetailedChat | DetailedInternalChat | null>;
   monitorChats: DetailedChat[];
   getChats: () => void;
   getChatById: (chatId: number) => void;
-  createSchedule: (chat: WppChat, date: Date) => void;
+  createSchedule: (chat: WppChat, date: Date) => Promise<void>;
   notifications: AppNotification[];
   getNotifications: (params: GetNotificationsParams) => Promise<GetNotificationsResponse>;
   markAllAsReadNotification: () => void;
@@ -187,10 +195,13 @@ interface IWhatsappContext {
   chatsChannels: React.RefObject<Map<number, number>>;
   channels: WppClient[];
   loaded: boolean;
+  initializationFailed?: boolean;
+  retryInitialization?: () => void;
   selectedChannel: WppClient | null;
   setSelectedChannel: Dispatch<SetStateAction<WppClient | null>>;
   isReadOnlyMode: boolean;
   prepareReadOnlyOpen: (enabled: boolean) => void;
+  updateChatPriority: (chatId: number, priority: WppChatPriority, signal?: AbortSignal) => Promise<void>;
   updateChatPreference: (
     type: "wpp" | "internal",
     chatId: number,
@@ -211,6 +222,7 @@ export interface MessageTemplate {
   text: string;
   source: string;
   raw: any;
+  variableSources?: TemplateVariableSource[];
 }
 
 export interface WppClient {
@@ -235,7 +247,7 @@ export const NOTIFICATIONS_PER_PAGE = 15;
 export const WhatsappContext = createContext({} as IWhatsappContext);
 
 export default function WhatsappProvider({ children }: WhatsappProviderProps) {
-  const { token, instance, user } = useContext(AuthContext);
+  const { token, instance, user, impersonating } = useContext(AuthContext);
   const sessionScope = JSON.stringify([
     instance,
     user?.CODIGO,
@@ -324,6 +336,11 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   const [sectorSessionScope, setSectorSessionScope] = useState("");
   const sectorSnapshotKey = useRef("");
   const [sectorReload, setSectorReload] = useState(0);
+  const [initializationFailedScope, setInitializationFailedScope] = useState<string | null>(null);
+  const retryInitialization = useCallback(() => {
+    setInitializationFailedScope(null);
+    setSectorReload((current) => current + 1);
+  }, []);
   const refreshParameters = useCallback(async () => {
     const scope = liveAuth.current.scope;
     const response = await api.current.ax.get<{ parameters: Record<string, string>; tenantPolicy?: TenantUiPolicy | null }>("/api/whatsapp/session/parameters");
@@ -375,6 +392,58 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
     sectorSnapshotKey.current === sectorNamespaceKey(instance, user?.SETOR, tenantPolicy) && sectorNamespace.mode !== "blocked" &&
     (sectorNamespace.mode !== "mapped" || scopedSectors.some(sector => sector.id === sectorNamespace.whatsappSectorId));
   const whatsappSectorId = workspaceReady ? sectorNamespace.whatsappSectorId : null;
+  const avatarChat = workspaceReady && token && currentChat?.chatType === "wpp" &&
+    currentChat.instance === instance && currentChat.avatarEligible && !currentChat.contact?.isDeleted &&
+    !currentChat.contact?.whatsappId?.endsWith("@g.us") ? currentChat : null;
+  const avatarChatId = avatarChat?.id;
+  const avatarContactId = avatarChat?.contactId;
+
+  useEffect(() => {
+    if (!avatarChatId || avatarChatId < 0 || !avatarContactId) return;
+
+    const matchesChat = (chat: DetailedChat | DetailedInternalChat | null): chat is DetailedChat =>
+      chat?.chatType === "wpp" && chat.instance === instance && chat.id === avatarChatId &&
+      chat.contactId === avatarContactId && chat.avatarEligible === true;
+
+    return watchChatAvatar(async (signal) => {
+      const session = liveAuth.current;
+      if (session.scope !== sessionScope || !session.token || !matchesChat(currentChatRef.current)) {
+        throw new DOMException("Conversa alterada", "AbortError");
+      }
+      return api.current.refreshChatAvatar(avatarChatId, signal);
+    }, (result) => {
+      const active = currentChatRef.current;
+      if (liveAuth.current.scope !== sessionScope || !matchesChat(active)) return;
+      const update = (chat: DetailedChat) => {
+        if (liveAuth.current.scope !== sessionScope || !matchesChat(chat)) return chat;
+        const avatarUrl = result.status === "pending" && !result.avatarUrl ? chat.avatarUrl : result.avatarUrl;
+        const avatarOriginalAvailable = result.avatarOriginalAvailable ??
+          (result.status === "pending" ? chat.avatarOriginalAvailable : undefined);
+        return chat.avatarUrl === avatarUrl && chat.avatarOriginalAvailable === avatarOriginalAvailable
+          ? chat
+          : { ...chat, avatarUrl, avatarOriginalAvailable };
+      };
+
+      const updated = update(active);
+      if (updated === active) return;
+      currentChatRef.current = updated;
+      setCurrentChat((previous) => matchesChat(previous) ? update(previous) : previous);
+      setChats((previous) => previous.map(update));
+    });
+  }, [avatarChatId, avatarContactId, instance, sessionScope, setChats]);
+
+  const updateChatPriority = useCallback(async (chatId: number, priority: WppChatPriority, signal?: AbortSignal) => {
+    const scope = liveAuth.current.scope;
+    const confirmed = await api.current.updateChatPriority(chatId, priority, signal);
+    if (scope !== liveAuth.current.scope) return;
+    const update = (chat: DetailedChat) => chat.id === chatId ? { ...chat, priority: confirmed } : chat;
+    setChats((previous) => previous.map(update));
+    setMonitorChats((previous) => previous.map(update));
+    setCurrentChat((chat) => chat?.chatType === "wpp" ? update(chat) : chat);
+    if (currentChatRef.current?.chatType === "wpp") {
+      currentChatRef.current = update(currentChatRef.current);
+    }
+  }, [setChats]);
 
   const updateChatPreference = useCallback(
     async (
@@ -440,6 +509,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
       title: string;
       body: string;
       isChatFocused: boolean;
+      pushUserId?: number;
     }) => {
       const prefs = notificationPreferencesRef.current;
 
@@ -452,13 +522,17 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         return;
       }
 
+      const pushUserId = payload.pushUserId;
       dispatchConfiguredNotification(prefs, payload.event, {
         title: payload.title,
         body: payload.body,
         icon: HorizontalLogo.src,
+        isPushRegistered: pushUserId && pushUserId === user?.CODIGO && !impersonating
+          ? () => isDevicePushRegistered({ instance, userId: pushUserId })
+          : undefined,
       });
     },
-    [],
+    [impersonating, instance, user?.CODIGO],
   );
 
   const prepareReadOnlyOpen = useCallback((enabled: boolean) => {
@@ -548,40 +622,42 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   );
 
   const updateChatContact = useCallback(
-    (contactId: number, newName: string, newCustomer: Customer | null, newPhone?: string) => {
-      setChats((prev) =>
-        prev.map((chat) => {
-          if (chat.contact && chat.contactId === contactId) {
-            return {
-              ...chat,
-              contact: {
-                ...chat.contact,
-                name: newName,
-                ...(newPhone ? { phone: newPhone } : {}),
-              },
-              customer: newCustomer,
-            };
-          }
-          return chat;
-        }),
-      );
-
-      if (currentChat && currentChat.chatType === "wpp" && currentChat.contactId === contactId) {
-        setCurrentChat((prev) => {
-          (prev as DetailedChat)!.contact!.name = newName;
-          (prev as DetailedChat)!.customer = newCustomer;
-          return prev;
-        });
+    (contactId: number, newName: string, newCustomer?: Customer | null, newPhone?: string) => {
+      const update = (chat: DetailedChat): DetailedChat => {
+        if (!chat.contact || chat.contactId !== contactId) return chat;
+        return {
+          ...chat,
+          contact: {
+            ...chat.contact,
+            name: newName,
+            ...(newPhone ? { phone: newPhone } : {}),
+            ...(newCustomer !== undefined && { customerId: newCustomer?.CODIGO }),
+          },
+          ...(newCustomer !== undefined && { customer: newCustomer }),
+        };
+      };
+      setChats((previous) => previous.map(update));
+      if (currentChatRef.current) {
+        currentChatRef.current = update(currentChatRef.current);
       }
+      setCurrentChat((previous) => previous?.chatType === "wpp" ? update(previous) : previous);
     },
-    [currentChat],
+    [setChats],
   );
 
   const finishChat = useCallback(
-    async (chatId: number, resultId: number, scheduleDate?: Date | null) => {
+    async (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) => {
       const scope = liveAuth.current.scope;
       api.current.setAuth(token || "");
-      await api.current.finishChatById(chatId, resultId, scheduleDate);
+      try {
+        await api.current.finishChatById(chatId, resultId, scheduleDate, signal);
+      } catch (failure) {
+        if (scope === liveAuth.current.scope && scheduleHolidayError(failure)?.chatFinished) {
+          setMonitorChats((prev) => prev.filter((chat) => chat.id !== chatId));
+          refreshSyncRef.current();
+        }
+        throw failure;
+      }
       if (scope !== liveAuth.current.scope) return;
       setMonitorChats((prev) => prev.filter((c) => c.id !== chatId));
     },
@@ -589,19 +665,35 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   );
 
   const transferAttendance = useCallback(
-    async (chatId: number, selectedUser: number) => {
+    async (chatId: number, target: ChatTransferTarget, signal?: AbortSignal, reason?: string) => {
       const scope = liveAuth.current.scope;
       api.current.setAuth(token || "");
-      await api.current.transferAttendance(chatId, selectedUser).then(() => {
-        if (scope !== liveAuth.current.scope) return;
+      await api.current.transferAttendance(chatId, target, signal, reason);
+      if (scope !== liveAuth.current.scope) return;
+
+      const userId = typeof target === "number" ? target : undefined;
+      const walletId = typeof target === "number" ? undefined : target.walletId;
+      if (walletId !== undefined || userId === -1 || userId === liveAuth.current.user?.CODIGO) {
+        refreshSyncRef.current();
+      } else {
         setChats((prev) => prev.filter((chat) => chat.id !== chatId));
-        setMonitorChats((previous) => previous.map((chat) =>
-          chat.id === chatId ? { ...chat, userId: selectedUser } : chat,
-        ));
-      });
+      }
+      setMonitorChats((previous) => previous.map((chat) =>
+        chat.id === chatId ? { ...chat, userId, walletId } : chat,
+      ));
     },
     [api, token],
   );
+
+  const transferToSector = useCallback(async (chatId: number, sectorId: number, reason?: string) => {
+    const scope = liveAuth.current.scope;
+    api.current.setAuth(token || "");
+    await api.current.transferToSector(chatId, sectorId, reason);
+    if (scope !== liveAuth.current.scope) return;
+    setChats((prev) => prev.filter((chat) => chat.id !== chatId));
+    setCurrentChat((chat) => chat?.chatType === "wpp" && chat.id === chatId ? null : chat);
+    setMonitorChats((prev) => prev.filter((chat) => chat.id !== chatId));
+  }, [api, token]);
 
   const sendMessageRequest = useCallback(
     async (to: string, data: SendMessageOptions, signal: AbortSignal): Promise<WppMessage> => {
@@ -1079,12 +1171,18 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   }, []);
 
   const startChatByContactId = useCallback(
-    async (contactId: number, template?: SendTemplateData) => {
+    async (contactId: number, template?: SendTemplateData, destination?: StartChatDestination, openOnStart = true, monitor = false) => {
       api.current.setAuth(token || "");
-      pendingReadOnlyOpenRef.current = false;
-      // Marca que o usuário iniciou este chat manualmente
-      userInitiatedChatContactId.current = contactId;
-      return api.current.startChatByContactId(contactId, template);
+      if (openOnStart) {
+        pendingReadOnlyOpenRef.current = false;
+        userInitiatedChatContactId.current = contactId;
+      }
+      try {
+        return await api.current.startChatByContactId(contactId, template, destination, monitor);
+      } catch (error) {
+        if (openOnStart && userInitiatedChatContactId.current === contactId) userInitiatedChatContactId.current = null;
+        throw error;
+      }
     },
     [api, token],
   );
@@ -1123,6 +1221,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         globalChannel.current = activeChannel;
         setSelectedChannel((current) => current ?? activeChannel);
         setChannels(channelsData);
+        setInitializationFailedScope(null);
         setLoaded(true);
         if (parameters["is_official"] === "true" && activeChannel?.id) {
           try {
@@ -1137,6 +1236,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         if (!isCurrent()) return;
         setSectors([]); setChannels([]); setSelectedChannel(null); globalChannel.current = null;
         setSectorSessionScope(""); setLoaded(false);
+        setInitializationFailedScope(sessionScope);
         sectorSnapshotKey.current = "";
         console.error("Não foi possível validar os setores e canais WhatsApp desta sessão.");
       });
@@ -1212,7 +1312,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         emitPolicyNotification,
         () => mentionDirectoryRef.current,
       );
-      socket.on(SocketEventType.WppMessage, (data: { message: WppMessage }) => {
+      socket.on(SocketEventType.WppMessage, (data: { message: WppMessage; pushUserId?: number }) => {
         handleMessage(data);
         // Auto-update per-chat channel based on incoming message
         const { message } = data;
@@ -1341,6 +1441,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         sectors: scopedSectors,
         currentChatRef,
         transferAttendance,
+        transferToSector,
         getChatsMonitor,
         monitorChats,
         getChats,
@@ -1365,11 +1466,15 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         globalChannel,
         chatsChannels,
         loaded: workspaceReady,
+        initializationFailed: initializationFailedScope === sessionScope ||
+          (loaded && sectorSessionScope === sessionScope && !workspaceReady),
+        retryInitialization,
         whatsappSectorId,
         selectedChannel: workspaceReady ? selectedChannel : null,
         setSelectedChannel,
         isReadOnlyMode,
         prepareReadOnlyOpen,
+        updateChatPriority,
         updateChatPreference,
       }}
     >

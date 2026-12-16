@@ -147,7 +147,7 @@ class FinancialService {
 
 	async upsertGeneralGoal(
 		token: string,
-		body: { year: number; month: number } & GoalTarget,
+		body: { year: number; month: number; expectedUpdatedAt?: string | null } & GoalTarget,
 	): Promise<FinancialGeneralGoal> {
 		const response = await axios.put<{ message: string; data: FinancialGeneralGoal }>(
 			`${BASE}/goals/general`,
@@ -180,16 +180,17 @@ class FinancialService {
 	async getOperatorSales(
 		token: string,
 		params: { startDate: string; endDate: string; operadorId?: number | null; situacao?: string },
-	): Promise<OperatorSaleDetail[]> {
+		signal?: AbortSignal,
+	): Promise<{ rows: OperatorSaleDetail[]; truncated: boolean | undefined }> {
 		const { operadorId, ...rest } = params;
 		const queryParams = operadorId !== null && operadorId !== undefined
 			? { ...rest, operadorId }
 			: rest;
-		const response = await axios.get<{ message: string; data: OperatorSaleDetail[] }>(
+		const response = await axios.get<{ message: string; data: OperatorSaleDetail[]; truncated?: boolean }>(
 			`${BASE}/operator-sales`,
-			{ ...authHeader(token), params: queryParams },
+			{ ...authHeader(token), params: queryParams, signal },
 		);
-		return response.data.data;
+		return { rows: response.data.data, truncated: response.data.truncated };
 	}
 }
 

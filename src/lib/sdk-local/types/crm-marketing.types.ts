@@ -77,6 +77,24 @@ export interface CrmOrdering {
   supportedCriteria: CrmOrderCriterion[];
   managed: boolean;
 }
+export type LocalityOrdering = { available: false; active: boolean } | {
+  available: true;
+  prepared: boolean;
+  active: boolean;
+  managed: boolean;
+  cityMode: "S" | "N";
+  revision: string;
+  ranks: { scope: string; locality: string; priority: number }[];
+  review?: {
+    revision: string;
+    changed: { id: number; city: string | null; state: string | null }[];
+    unmapped: { city: string; state: string }[];
+  };
+};
+export type LocalityOrderingCommand =
+  | { action: "prepare" | "review"; revision: string }
+  | { action: "save"; revision: string; scope: string; ids: string[] }
+  | { action: "activate"; revision: string; reviewRevision: string; acceptDifferences: boolean };
 export interface CrmCampaignMember {
   CODIGO: number;
   CAMPANHA: number | null;
@@ -120,3 +138,17 @@ export interface CatalogOrderSave {
   ids: (number | string)[];
   revision: string;
 }
+export type CampaignRepairRoutine = "include" | "update" | "refidelize";
+type RepairCampaign = { id: number; name: string };
+export type CampaignRepairPreview = {
+  customer: { id: number; name: string };
+  changes: { scheduleId: number | null; from: RepairCampaign | null; to: RepairCampaign }[];
+  fidelityChanges: (
+    | { kind: "reassign"; scheduleId: number; fromOperator: number; toOperator: number; fromFlag: string | null; toFlag: string | null }
+    | { kind: "lost"; scheduleId: number; resultDate: string }
+  )[];
+  issues: string[];
+  canApply: boolean;
+  revision: string;
+  applied: number;
+};

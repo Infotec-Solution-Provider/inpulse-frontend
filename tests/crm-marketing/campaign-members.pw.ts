@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 const url = "/tests/crm-marketing/index.html?panel=configuration";
 const panel = (page: Page) =>
   page.getByRole("region", { name: "Equipe vinculada à campanha", exact: true });
-async function prepare(page: Page, code = "81") {
+async function prepare(page: Page) {
   const section = panel(page);
   await section
     .getByRole("combobox", { name: "Usuário ativo para vincular", exact: true })
@@ -16,7 +16,7 @@ test("campaign members are real named records and active options support paging"
   await page.goto(url);
   await page.getByRole("tab", { name: "Equipe", exact: true }).click();
   const section = panel(page);
-  await expect(section.getByRole("cell", { name: "Bruno A", exact: true })).toBeVisible();
+  await expect(section.getByRole("link", { name: /^Bruno A\b/ })).toBeVisible();
   await section.getByRole("combobox", { name: "Usuário ativo para vincular", exact: true }).click();
   await expect(page.getByRole("option", { name: "Usuário 25 (#25)", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Carregar mais usuários", exact: true }).click();
@@ -58,7 +58,7 @@ test("historical unsafe identities remain visible while links get automatic iden
 }) => {
   await page.goto(url);
   await page.getByRole("tab", { name: "Equipe", exact: true }).click();
-  const section = await prepare(page, "30");
+  const section = await prepare(page);
   await expect(section.getByText("Sem usuário (histórico)", { exact: true })).toBeVisible();
   await expect(
     section.getByRole("button", { name: "Remover vínculo 31", exact: true }),
@@ -106,7 +106,7 @@ test("unknown committed member is reconciled by listing without repeating POST",
   ).toBeDisabled();
   await section.getByRole("button", { name: "Recarregar vínculos", exact: true }).click();
   await expect(
-    section.getByRole("button", { name: "Remover vínculo 81", exact: true }),
+    section.getByRole("button", { name: "Remover vínculo 33", exact: true }),
   ).toBeEnabled();
   await expect(
     section.getByRole("button", { name: "Vincular usuário", exact: true }),
@@ -147,11 +147,11 @@ test("tenant switch discards a delayed membership response and loads the new ten
   await panel(page).getByRole("button", { name: "Vincular usuário", exact: true }).click();
   await page.getByRole("button", { name: "Trocar tenant", exact: true }).click();
   await page.getByRole("tab", { name: "Equipe", exact: true }).click();
-  await expect(panel(page).getByRole("cell", { name: "Bruno B", exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("link", { name: /^Bruno B\b/ })).toBeVisible();
   await page.evaluate(() => (window as any).crmHarness.release());
   await expect(panel(page).getByText("Usuário vinculado à campanha.")).toHaveCount(0);
   await expect(
-    panel(page).getByRole("button", { name: "Remover vínculo 81", exact: true }),
+    panel(page).getByRole("button", { name: "Remover vínculo 33", exact: true }),
   ).toHaveCount(0);
 });
 test("unknown deletion is confirmed from the membership list without repeating DELETE", async ({

@@ -21,6 +21,7 @@ type AgentWithTriggersLike = {
   id: number;
   enabled: boolean;
   triggers: ReadonlyArray<{ type: string }>;
+  activationRules?: readonly unknown[] | null;
 };
 
 export const SESSION_STATUS_LABELS: Record<AiAgentChatSessionStatus, string> = {
@@ -41,7 +42,7 @@ export const AGENT_ACTION_LABELS: Record<AiAgentActionType, string> = {
 };
 
 export const AGENT_PRIORITY_HINT =
-  "Quando mais de um agente pode atender, vale a ordem: Palavra-chave, depois Mensagem dentro do horário, depois Sempre; em empate, o agente criado primeiro. Uma conversa já atendida por um agente ou por uma pessoa não é assumida por outro agente.";
+  "Se vários agentes puderem atender, o CRM prioriza palavra-chave, horário, canal ou setor e Sempre, nessa ordem. Na mesma prioridade, vence a regra que exige mais condições. Em empate, assume o agente criado primeiro.";
 
 export const AGENT_HUMAN_PAUSE_HINT =
   "Quando alguém da equipe responde no chat, o agente para de responder naquele atendimento e volta a atuar no próximo atendimento do contato.";
@@ -236,6 +237,6 @@ export function chatHasAgentMessages(
 /** Agentes habilitados com o gatilho “Sempre”, do mais antigo para o mais novo (ordem de desempate). */
 export function findOverlappingAlwaysAgents<T extends AgentWithTriggersLike>(agents: ReadonlyArray<T>): T[] {
   return agents
-    .filter((agent) => agent.enabled && agent.triggers.some((trigger) => trigger.type === "ALWAYS"))
+    .filter((agent) => agent.enabled && agent.activationRules == null && agent.triggers.some((trigger) => trigger.type === "ALWAYS"))
     .sort((left, right) => left.id - right.id);
 }

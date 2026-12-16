@@ -43,7 +43,6 @@ export default function CrmUserGroupMembers({
   const [options, setOptions] = useState<CrmUserOption[]>([]);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<CrmUserOption | null>(null);
-  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(true);
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -54,10 +53,10 @@ export default function CrmUserGroupMembers({
   const [discardClose, setDiscardClose] = useState(false);
   const close = () => {
     if (saving) return;
-    if (code || selected) setDiscardClose(true);
+    if (selected) setDiscardClose(true);
     else onClose();
   };
-  useCrmLeaveGuard(Boolean(code || selected), saving, blocked);
+  useCrmLeaveGuard(Boolean(selected), saving, blocked);
   const alive = useRef(true);
   const activeToken = useRef(token);
   activeToken.current = token;
@@ -142,17 +141,7 @@ export default function CrmUserGroupMembers({
     );
   };
   const write = async (target?: CrmUserGroupMember) => {
-    const memberCode = Number(code);
-    if (
-      saving ||
-      blocked ||
-      (!target &&
-        (!selected ||
-          !/^[1-9]\d*$/.test(code) ||
-          !Number.isSafeInteger(memberCode) ||
-          memberCode > 2147483647))
-    )
-      return;
+    if (saving || blocked || (!target && !selected)) return;
     const auth = token;
     writing.current = true;
     setSaving(true);
@@ -169,13 +158,12 @@ export default function CrmUserGroupMembers({
       else
         await crmUsersService.addMember(
           groupId,
-          { CODIGO: memberCode, OPERADOR: selected!.CODIGO },
+          { OPERADOR: selected!.CODIGO },
           { token: auth, instance },
         );
       if (!alive.current || activeToken.current !== auth) return;
       setRemoving(null);
       if (!target) {
-        setCode("");
         setSelected(null);
       }
       await load();
@@ -186,7 +174,6 @@ export default function CrmUserGroupMembers({
       if (alive.current) setSaving(false);
     }
   };
-  const invalidCode = code !== "" && (!/^[1-9]\d*$/.test(code) || Number(code) > 2147483647);
   return (
     <Dialog
       open
@@ -210,20 +197,6 @@ export default function CrmUserGroupMembers({
           </Button>
           <Typography variant="subtitle2">Adicionar usuário</Typography>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField
-              label="Código do vínculo"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              disabled={saving || blocked}
-              error={invalidCode}
-              helperText={
-                invalidCode
-                  ? "Informe um código inteiro positivo disponível."
-                  : "Identifica esta associação no CRM."
-              }
-              slotProps={{ htmlInput: { inputMode: "numeric" } }}
-              sx={{ width: { sm: 190 } }}
-            />
             <Autocomplete
               options={options}
               value={selected}
@@ -251,7 +224,7 @@ export default function CrmUserGroupMembers({
             />
             <Button
               variant="contained"
-              disabled={saving || blocked || !code || invalidCode || !selected}
+              disabled={saving || blocked || !selected}
               onClick={() => void write()}
             >
               Adicionar

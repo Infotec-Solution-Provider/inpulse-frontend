@@ -11,6 +11,9 @@ export function createInitialFilters(): MonitorFiltersState {
       showSchedules: true,
     },
     user: "all",
+    sectorId: null,
+    unassignedOnly: false,
+    criticalWaitOnly: false,
     lastMessageChannelId: "all",
     showBots: false,
     showOngoing: true,
@@ -62,6 +65,8 @@ export function restoreMonitorPreferences(raw: string | null): MonitorPreference
   const saved = record(parsed.filters);
   const filters = defaults.filters;
   for (const key of [
+    "unassignedOnly",
+    "criticalWaitOnly",
     "showBots",
     "showOngoing",
     "showFinished",
@@ -81,6 +86,10 @@ export function restoreMonitorPreferences(raw: string | null): MonitorPreference
     const value = saved[key];
     if (value === "all" || (typeof value === "number" && Number.isSafeInteger(value) && value > 0))
       filters[key] = value;
+  }
+  const sectorId = saved.sectorId;
+  if (typeof sectorId === "number" && Number.isInteger(sectorId) && sectorId >= 1 && sectorId <= 2_147_483_647) {
+    filters.sectorId = sectorId;
   }
   for (const key of ["startedAt", "finishedAt", "scheduledAt", "scheduledTo"] as const) {
     const range = record(saved[key]);

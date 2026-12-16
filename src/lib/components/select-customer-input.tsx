@@ -9,9 +9,11 @@ interface Props {
   initialFilterBy?: "RAZAO" | "COD_ERP" | "CODIGO" | "CPF_CNPJ";
   showDetails?: boolean;
   disabled?: boolean;
+  label?: string;
+  responsive?: boolean;
 }
 
-export default function SelectCustomerInput({ defaultValue, onChange, initialFilterBy = "RAZAO", showDetails = false, disabled = false }: Props) {
+export default function SelectCustomerInput({ defaultValue, onChange, initialFilterBy = "RAZAO", showDetails = false, disabled = false, label = "Cliente", responsive = false }: Props) {
   const { searchCustomers } = useCustomersContext();
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(defaultValue || null);
   const [inputValue, setInputValue] = useState(
@@ -54,7 +56,7 @@ export default function SelectCustomerInput({ defaultValue, onChange, initialFil
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex gap-2">
+      <div className={responsive ? "grid gap-4 sm:grid-cols-[9rem_minmax(0,1fr)]" : "flex gap-2"}>
         <TextField
           select
           size="small"
@@ -76,6 +78,7 @@ export default function SelectCustomerInput({ defaultValue, onChange, initialFil
         </TextField>
         <div className="min-w-0 flex-1">
           <Autocomplete
+            size={responsive ? "small" : undefined}
             disabled={disabled}
             value={selectedCustomer}
             options={options}
@@ -113,7 +116,7 @@ export default function SelectCustomerInput({ defaultValue, onChange, initialFil
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Cliente"
+                label={label}
                 variant="outlined"
                 InputProps={{
                   ...params.InputProps,

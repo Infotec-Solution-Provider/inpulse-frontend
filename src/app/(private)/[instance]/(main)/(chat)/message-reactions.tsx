@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, CircularProgress, Popover, Tooltip } from "@mui/material";
 import { SmilePlus } from "lucide-react";
 import { UiIcon } from "@/lib/ui-system/icons";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import EmojiPicker, { EmojiStyle, Theme } from "emoji-picker-react";
 import { toast } from "react-toastify";
@@ -145,8 +146,15 @@ export default function MessageReactions({
               if (!pending) setAnchor(null);
             }}
             anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+            slotProps={{
+              paper: {
+                role: "dialog",
+                "aria-label": "Escolher reação",
+                sx: { width: "min(316px, calc(100vw - 32px))", maxHeight: "calc(100dvh - 32px)" },
+              },
+            }}
           >
-            <div className="max-w-[calc(100vw-24px)] p-2" aria-busy={pending}>
+            <div className="p-2" aria-busy={pending}>
               <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">
                 Reação da conta WhatsApp compartilhada
               </p>
@@ -160,8 +168,8 @@ export default function MessageReactions({
                   onEmojiClick={(data) => void changeReaction(data.emoji)}
                   theme={Theme.AUTO}
                   emojiStyle={EmojiStyle.NATIVE}
-                  width={300}
-                  height={350}
+                  width="100%"
+                  height="min(350px, 55dvh)"
                   searchPlaceHolder="Buscar emoji"
                   previewConfig={{ showPreview: false }}
                   lazyLoadEmojis
@@ -170,6 +178,9 @@ export default function MessageReactions({
               {ownReaction && (
                 <Button
                   color="error"
+                    className="ip-action-secondary"
+                    data-action-tone="danger"
+                    startIcon={<ActionIcon name="trash" />}
                   size="small"
                   disabled={pending}
                   onClick={() => void changeReaction("")}

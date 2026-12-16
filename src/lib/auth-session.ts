@@ -32,15 +32,24 @@ interface AuthSessionConfiguration {
 
 const REFRESH_EARLY_MS = 60_000;
 
-function tokenExpiresAt(token: string | null): number | null {
+function accessClaims(token: string | null): { exp?: unknown; sid?: unknown } | null {
   if (!token) return null;
   try {
     const encodedPayload = (token.split(".")[1] || "").replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(encodedPayload)) as { exp?: number };
-    return typeof payload.exp === "number" && Number.isFinite(payload.exp) ? payload.exp * 1000 : null;
+    return JSON.parse(atob(encodedPayload));
   } catch {
     return null;
   }
+}
+
+function tokenExpiresAt(token: string | null): number | null {
+  const expiry = accessClaims(token)?.exp;
+  return typeof expiry === "number" && Number.isFinite(expiry) ? expiry * 1000 : null;
+}
+
+export function tokenSessionId(token: string | null): string | null {
+  const id = accessClaims(token)?.sid;
+  return typeof id === "string" && id ? id : null;
 }
 
 function responseStatus(error: unknown): number | undefined {

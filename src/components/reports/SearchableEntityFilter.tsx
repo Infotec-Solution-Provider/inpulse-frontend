@@ -19,6 +19,7 @@ type EntityFilterProps = {
   loadOptions: EntityOptionsLoader;
   moreLabel?: string;
   emptyLabel?: string;
+  scopeHint?: string;
 } & (
   | { multiple: true; value: EntityOption[]; onChange: (value: EntityOption[]) => void }
   | { multiple?: false; value: EntityOption | null; onChange: (value: EntityOption | null) => void }
@@ -33,6 +34,7 @@ export function SearchableEntityFilter(props: EntityFilterProps) {
     multiple = false,
     moreLabel = "Carregar mais operadores",
     emptyLabel = "Nenhum operador encontrado",
+    scopeHint = "Sem seleção, a consulta inclui todos os permitidos.",
   } = props;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -100,20 +102,26 @@ export function SearchableEntityFilter(props: EntityFilterProps) {
       controller.abort();
     };
   }, [scope, search, page, open, retry, loadOptions]);
-  const options = state.scope === scope && state.search === search ? state.options : [];
+  const current = state.scope === scope && state.search === search;
+  const options = current ? state.options : [];
+  const optionsError = current ? state.error : null;
   const selected = Array.isArray(value) ? value : value ? [value] : [];
   const optionIds = new Set(options.map((option) => option.id));
   const combined = [...selected.filter((option) => !optionIds.has(option.id)), ...options];
-  const choices = state.error
+  const choices = optionsError
     ? [...combined, { id: -2, label: "Tentar carregar opções" }]
-    : open && state.hasMore && !state.loading
+    : open && current && state.hasMore && !state.loading
       ? [...combined, { id: -1, label: moreLabel }]
       : combined;
   return (
     <div className="grid min-w-0 content-start gap-1">
       <Autocomplete
         size="small"
+        openText="Abrir opções"
+        closeText="Fechar opções"
+        clearText="Limpar seleção"
         options={choices}
+        getOptionKey={(option) => option.id}
         disableCloseOnSelect
         value={value}
         multiple={multiple}
@@ -135,7 +143,7 @@ export function SearchableEntityFilter(props: EntityFilterProps) {
         }
         loading={state.loading}
         loadingText="Carregando opções…"
-        noOptionsText={state.error ?? emptyLabel}
+        noOptionsText={optionsError ?? emptyLabel}
         onChange={(_, option) => {
           const next = Array.isArray(option) ? option : option ? [option] : [];
           if (next.some((item) => item.id === -2)) {
@@ -165,9 +173,11 @@ export function SearchableEntityFilter(props: EntityFilterProps) {
           <TextField
             {...params}
             label={label}
-            placeholder={selected.length ? (open ? "Pesquisar…" : undefined) : "Todos os permitidos"}
-            helperText={state.error ?? "Pesquise por nome ou código. Vazio: todos os permitidos."}
-            error={Boolean(state.error)}
+            placeholder={
+              selected.length ? (open ? "Pesquisar…" : undefined) : "Todos os permitidos"
+            }
+            helperText={optionsError ?? "Pesquise por nome ou código. " + scopeHint}
+            error={Boolean(optionsError)}
             InputProps={{
               ...params.InputProps,
               endAdornment: (
@@ -180,6 +190,12 @@ export function SearchableEntityFilter(props: EntityFilterProps) {
           />
         )}
       />
+      {open && current && !state.loading && !optionsError && (
+        <span className="sr-only" role="status">
+          {options.length} opções disponíveis
+          {state.hasMore ? ". Há mais opções para carregar." : "."}
+        </span>
+      )}
     </div>
   );
 }

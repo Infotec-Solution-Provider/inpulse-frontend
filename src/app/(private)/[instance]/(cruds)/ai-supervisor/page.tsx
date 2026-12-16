@@ -6,6 +6,7 @@ import { CrmDialog } from "@/lib/ui-system/crm-dialog";
 import "./assistant.css";
 import { useAuthContext } from "@/app/auth-context";
 import { AppContext } from "@/app/(private)/[instance]/app-context";
+import useInternalChatContext from "@/app/(private)/[instance]/internal-context";
 import { useCustomersContext } from "@/app/(private)/[instance]/(cruds)/customers/customers-context";
 import { DetailedChat, useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import CustomerCrmDetailModal from "@/app/(private)/[instance]/(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
@@ -14,7 +15,7 @@ import AssistantMarkdown from "@/lib/components/assistant-markdown";
 import aiService from "@/lib/services/ai.service";
 import { executeGeneratedReport } from "@/lib/reports/api";
 import usersService from "@/lib/services/users.service";
-import { startChatOutcome } from "@/lib/utils/supervisor-actions";
+import { startChatOutcome, supervisorQueryContext, type SupervisorActionConversation } from "@/lib/utils/supervisor-actions";
 import { messageLengthHint, SUPERVISOR_MESSAGE_MAX_LENGTH } from "@/lib/utils/supervisor-composer";
 import {
   describeSendFailure,
@@ -32,11 +33,11 @@ import {
 } from "@/lib/utils/supervisor-steps";
 import { SupervisorStreamError } from "@/lib/utils/supervisor-stream";
 import { dialogPaperSx, surface, surfaceBorder } from "../../monitor/surface";
+import { SupervisorActionCard, SupervisorActionReview } from "./assistant-action";
 import { AssistantErrorNotice } from "./assistant-error-notice";
 import { LiveSteps, ResponseSteps } from "./assistant-steps";
 import type {
   SupervisorAiAction,
-  SupervisorAiActionStatus,
   SupervisorAiChatMode,
   SupervisorAiContextInput,
   SupervisorAiGeneratedReportArtifact,
@@ -60,7 +61,6 @@ import { StopCircleOutlined as StopCircleOutlinedIcon } from "@/lib/ui-system/cr
 import { UnarchiveOutlined as UnarchiveOutlinedIcon } from "@/lib/ui-system/crm-icons";
 import {
   Alert,
-  type AlertColor,
   Autocomplete,
   Button,
   Chip,
@@ -454,98 +454,6 @@ function ReportPreviewPanel({
   );
 }
 
-function actionTarget(action: SupervisorAiAction): string {
-  const name =
-    typeof action.payload.contactName === "string" ? action.payload.contactName.trim() : "";
-  const phone = typeof action.payload.phone === "string" ? action.payload.phone.trim() : "";
-  return [name, phone].filter(Boolean).join(" · ") || action.label;
-}
-
-function SupervisorActionCard({
-  action,
-  busy,
-  disabled,
-  onConfirm,
-  onCancel,
-  onOpenChat,
-}: {
-  action: SupervisorAiAction;
-  busy: boolean;
-  disabled: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-  onOpenChat: (chatId: number) => void;
-}) {
-  const outcome = startChatOutcome(action);
-  const openChatId = outcome?.chatId ?? null;
-  const decisionAt = action.executedAt ?? action.cancelledAt ?? action.confirmedAt;
-  const statuses: Record<SupervisorAiActionStatus, { severity: AlertColor; text: string }> = {
-    PENDING: { severity: "warning", text: "Aguardando sua confirmação" },
-    EXECUTING: { severity: "info", text: "Executando ação confirmada" },
-    EXECUTED: {
-      severity: outcome?.status === "already_exists" ? "info" : "success",
-      text: outcome?.title ?? "Ação executada",
-    },
-    CANCELLED: { severity: "info", text: "Ação cancelada" },
-    FAILED: { severity: "error", text: action.errorMessage || "Falha ao executar a ação" },
-  };
-  const status = statuses[action.status];
-
-  return (
-    <Alert
-      severity={status.severity}
-      className="mt-3"
-      action={
-        action.status === "PENDING" ? (
-          <Stack direction="row" spacing={1}>
-            <Button size="small" color="inherit" onClick={onCancel} disabled={busy || disabled}>
-              Cancelar
-            </Button>
-            <Button
-              size="small"
-              variant="contained"
-              onClick={onConfirm}
-              disabled={busy || disabled}
-            >
-              Revisar e confirmar
-            </Button>
-          </Stack>
-        ) : openChatId !== null ? (
-          <Button
-            size="small"
-            variant="outlined"
-            color="inherit"
-            onClick={() => onOpenChat(openChatId)}
-            sx={{ whiteSpace: "nowrap" }}
-          >
-            Abrir chat
-          </Button>
-        ) : undefined
-      }
-    >
-      <p className="text-sm font-semibold">{action.label}</p>
-      <p className="mt-0.5 text-xs">{actionTarget(action)}</p>
-      <p className={`mt-1 text-xs ${action.status === "EXECUTED" ? "font-semibold" : ""}`}>
-        {status.text}
-      </p>
-      {outcome?.detail && <p className="mt-0.5 text-xs">{outcome.detail}</p>}
-      {action.status !== "PENDING" && action.decidedByUserName && (
-        <p className="mt-1 text-xs">
-          Decisão registrada por {action.decidedByUserName}
-          {decisionAt ? ` em ${new Date(decisionAt).toLocaleString("pt-BR")}` : ""}.
-        </p>
-      )}
-      {action.status === "PENDING" && (
-        <p className="mt-1 text-xs font-medium">
-          {disabled
-            ? "Restaure a sessão para decidir esta ação."
-            : "Nenhuma ação será executada sem sua confirmação."}
-        </p>
-      )}
-    </Alert>
-  );
-}
-
 export default function AiSupervisorPage() {
   const { instance, user } = useAuthContext();
   return <Assistant key={`${instance}:${user?.CODIGO}`} />;
@@ -556,6 +464,7 @@ function Assistant() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const { token, user, instance } = useAuthContext();
   const { openModal, closeModal } = useContext(AppContext);
+  const { internalChats, openInternalChat } = useInternalChatContext();
   const { searchCustomers } = useCustomersContext();
   const { chats, currentChat, monitorChats, openChat, parameters, sectors, wppApi } =
     useWhatsappContext();
@@ -564,17 +473,7 @@ function Assistant() {
   const userLevel = String(user?.NIVEL ?? "");
   const canAccess = userLevel === UserRole.ADMIN || userLevel === "SUPERVISOR";
   const suggestedContext = useMemo(() => {
-    const routeChatId = Number(searchParams.get("chatId"));
-    const routeCustomerId = Number(searchParams.get("customerId"));
-    const routeContext =
-      Number.isInteger(routeChatId) && routeChatId > 0
-        ? {
-            chatId: routeChatId,
-            ...(Number.isInteger(routeCustomerId) && routeCustomerId > 0
-              ? { customerId: routeCustomerId }
-              : {}),
-          }
-        : null;
+    const routeContext = supervisorQueryContext(searchParams);
     if (routeContext) return routeContext;
     if (
       !currentChat ||
@@ -620,7 +519,9 @@ function Assistant() {
   const [selectedModel, setSelectedModel] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const [sendFailure, setSendFailure] = useState<SendFailure | null>(null);
-  const [decidingActionId, setDecidingActionId] = useState<number | null>(null);
+  const [busyActionId, setBusyActionId] = useState<number | null>(null);
+  const [unverifiedActions, setUnverifiedActions] = useState<Set<number>>(() => new Set());
+  const actionRequestRef = useRef(false);
   const [actionToConfirm, setActionToConfirm] = useState<SupervisorAiAction | null>(null);
   const [streamingQuestion, setStreamingQuestion] = useState("");
   const [streamingContent, setStreamingContent] = useState("");
@@ -874,6 +775,7 @@ function Assistant() {
   useEffect(() => {
     const sessionId = selectedSession?.id ?? null;
     setSendFailure((current) => (current && current.sessionId === sessionId ? current : null));
+    setActionToConfirm(null);
   }, [selectedSession?.id]);
 
   // Auto-scroll
@@ -1204,15 +1106,16 @@ function Assistant() {
     const chat = chatOptions.find((entry) => entry.id === suggestedContext.chatId) ?? null;
     const customer =
       chat?.customer && chat.customer.CODIGO === suggestedContext.customerId ? chat.customer : null;
+    const suggestedChatId = suggestedContext.chatId ? String(suggestedContext.chatId) : "";
     setContextDraft((current) => ({
       ...current,
-      chatId: String(suggestedContext.chatId),
+      chatId: suggestedChatId,
       customerId: suggestedContext.customerId
         ? String(suggestedContext.customerId)
         : current.customerId,
     }));
     setSelectedContextChat(chat);
-    setChatSearchTerm(chat ? chatLabel(chat) : String(suggestedContext.chatId));
+    setChatSearchTerm(chat ? chatLabel(chat) : suggestedChatId);
     if (customer) {
       setSelectedContextCustomer(customer);
       setCustomerOptions((current) =>
@@ -1237,7 +1140,7 @@ function Assistant() {
 
   function addSuggestedContext() {
     if (!suggestedContext) return;
-    setMessageContext((current) => ({ ...current, ...suggestedContext }));
+    setMessageContext((current) => ({ ...current, chatId: suggestedContext.chatId, ...suggestedContext }));
   }
 
   function removeContextField(field: keyof SupervisorAiContextInput) {
@@ -1328,10 +1231,20 @@ function Assistant() {
     router.push(`/${instance}`);
   }
 
-  async function handleOpenActionChat(chatId: number) {
+  async function handleOpenActionChat(target: SupervisorActionConversation) {
     if (!instance) return;
+    if (target.kind === "internal") {
+      const chat = internalChats.find((entry) => entry.id === target.id);
+      if (!chat) {
+        toast.error("A conversa interna está indisponível nesta sessão.");
+        return;
+      }
+      openInternalChat(chat, false);
+      router.push(`/${instance}`);
+      return;
+    }
     try {
-      await openChatById(chatId);
+      await openChatById(target.id);
     } catch {
       toast.error("Não foi possível abrir o chat agora. Tente de novo em instantes.");
     }
@@ -1369,31 +1282,51 @@ function Assistant() {
     }
   }
 
-  async function handleActionDecision(action: SupervisorAiAction, decision: "CONFIRM" | "CANCEL") {
-    if (typeof token !== "string" || sending) return;
-    try {
-      setDecidingActionId(action.id);
-      const updated = await aiService.decideSupervisorAction(
-        action.sessionId,
-        action.id,
-        { decision },
-        token,
-      );
-      setActions((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
+  async function handleActionRequest(action: SupervisorAiAction, request: "CONFIRM" | "CANCEL" | "REFRESH") {
+    if (typeof token !== "string" || sending || actionRequestRef.current || selectedSession?.id !== action.sessionId) return;
+    if (request !== "REFRESH" && (showArchived || action.status !== "PENDING" || unverifiedActions.has(action.id))) return;
 
-      const outcome = startChatOutcome(updated);
+    actionRequestRef.current = true;
+    setBusyActionId(action.id);
+    try {
+      let updated: SupervisorAiAction;
+      if (request === "REFRESH") {
+        updated = await aiService.getSupervisorAction(action.sessionId, action.id, token);
+      } else {
+        try {
+          updated = await aiService.decideSupervisorAction(
+            action.sessionId,
+            action.id,
+            { decision: request, ...(request === "CONFIRM" && action.revision ? { revision: action.revision } : {}) },
+            token,
+          );
+        } catch (error) {
+          updated = await aiService.getSupervisorAction(action.sessionId, action.id, token);
+          if (updated.status === "PENDING") {
+            toast.error(`Falha ao registrar decisão: ${sanitizeErrorMessage(error)}`);
+          }
+        }
+      }
+
+      setActions((current) => current.map((entry) => (entry.id === updated.id ? updated : entry)));
+      setUnverifiedActions((current) => {
+        if (!current.has(updated.id)) return current;
+        const next = new Set(current);
+        next.delete(updated.id);
+        return next;
+      });
+
+      const outcome = request !== "REFRESH" && updated.type === "START_WHATSAPP_CHAT" ? startChatOutcome(updated) : null;
       if (outcome) {
         if (outcome.status === "already_exists") toast.info(outcome.toast);
         else toast.success(outcome.toast);
-      } else if (updated.status === "CANCELLED") {
-        toast.info("Ação cancelada e registrada na auditoria.");
-      } else if (updated.status === "FAILED") {
-        toast.error(updated.errorMessage || "Não foi possível executar a ação confirmada.");
       }
-    } catch (error) {
-      toast.error(`Falha ao registrar decisão: ${sanitizeErrorMessage(error)}`);
+    } catch {
+      setUnverifiedActions((current) => new Set(current).add(action.id));
+      toast.error("Não foi possível verificar o andamento da ação. Consulte novamente quando a conexão voltar.");
     } finally {
-      setDecidingActionId(null);
+      actionRequestRef.current = false;
+      setBusyActionId(null);
     }
   }
 
@@ -1722,9 +1655,12 @@ function Assistant() {
                     Nenhum contexto selecionado.
                   </span>
                 )}
-                {suggestedContext && messageContext.chatId !== suggestedContext.chatId && (
+                {suggestedContext && (
+                  messageContext.chatId !== suggestedContext.chatId ||
+                  (suggestedContext.customerId !== undefined && messageContext.customerId !== suggestedContext.customerId)
+                ) && (
                   <Button size="small" onClick={addSuggestedContext} disabled={sending}>
-                    Usar chat aberto
+                    {suggestedContext.chatId ? "Usar chat aberto" : "Usar cliente selecionado"}
                   </Button>
                 )}
                 <Button
@@ -1785,7 +1721,7 @@ function Assistant() {
                           {entry.content}
                         </Typography>
                       ) : (
-                        <AssistantMarkdown content={entry.content} />
+                        <AssistantMarkdown content={entry.content} safeSources />
                       )}
                       {entry.role === "ASSISTANT" &&
                         (entry.metadata?.interrupted === true ||
@@ -1869,11 +1805,14 @@ function Assistant() {
                             <SupervisorActionCard
                               key={action.id}
                               action={action}
-                              busy={decidingActionId === action.id}
-                              disabled={showArchived}
-                              onConfirm={() => setActionToConfirm(action)}
-                              onCancel={() => void handleActionDecision(action, "CANCEL")}
-                              onOpenChat={(chatId) => void handleOpenActionChat(chatId)}
+                              busy={busyActionId === action.id}
+                              readOnly={showArchived}
+                              disabled={sending || busyActionId !== null}
+                              unverified={unverifiedActions.has(action.id)}
+                              onReview={() => setActionToConfirm(action)}
+                              onCancel={() => void handleActionRequest(action, "CANCEL")}
+                              onRefresh={() => void handleActionRequest(action, "REFRESH")}
+                              onOpenChat={(target) => void handleOpenActionChat(target)}
                             />
                           ))}
                       {entry.role === "ASSISTANT" && (
@@ -1896,7 +1835,7 @@ function Assistant() {
                       <LiveSteps steps={streamingSteps} hasText={streamingContent.length > 0} />
                       {streamingContent && (
                         <>
-                          <AssistantMarkdown content={streamingContent} />
+                          <AssistantMarkdown content={streamingContent} safeSources />
                           <span className="ml-1 inline-block h-4 w-1 animate-pulse bg-[var(--ip-surface)] align-middle" />
                         </>
                       )}
@@ -2116,7 +2055,7 @@ function Assistant() {
                 className="mb-4"
                 onClick={applySuggestedContextToDraft}
               >
-                Adicionar chat e cliente atualmente abertos
+                {suggestedContext.chatId ? "Usar chat aberto" : "Usar cliente selecionado"}
               </Button>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2343,42 +2282,19 @@ function Assistant() {
           </DialogActions>
         </CrmDialog>
 
-        <CrmDialog
-          open={actionToConfirm !== null}
+        <SupervisorActionReview
+          action={actionToConfirm?.sessionId === selectedSession?.id ? actionToConfirm : null}
           onClose={() => setActionToConfirm(null)}
-          maxWidth="xs"
-          fullWidth
-        >
-          <DialogTitle className="text-[var(--ip-text)]">Confirmar abertura do chat?</DialogTitle>
-          <DialogContent>
-            <p className="text-sm text-[var(--ip-text)]">
-              O assistente solicita autorização para iniciar um chat de WhatsApp com:
-            </p>
-            <p className="mt-3 rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] p-3 text-sm font-semibold text-[var(--ip-text)]">
-              {actionToConfirm ? actionTarget(actionToConfirm) : ""}
-            </p>
-            <p className="mt-3 text-sm text-[var(--ip-text)]">
-              O chat fica com você, no setor do contato, e nenhuma mensagem é enviada ao cliente.
-            </p>
-            <p className="mt-2 text-xs text-[var(--ip-muted)]">
-              Se o contato já tiver um atendimento aberto, nada novo é criado. A ação e sua decisão
-              ficam registradas na auditoria.
-            </p>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setActionToConfirm(null)}>Voltar</Button>
-            <Button
-              variant="contained"
-              onClick={() => {
-                const action = actionToConfirm;
-                setActionToConfirm(null);
-                if (action) void handleActionDecision(action, "CONFIRM");
-              }}
-            >
-              Confirmar e iniciar
-            </Button>
-          </DialogActions>
-        </CrmDialog>
+          onConfirm={(reviewed) => {
+            setActionToConfirm(null);
+            const current = actions.find((entry) => entry.id === reviewed.id);
+            if (!current || current.revision !== reviewed.revision) {
+              toast.info("A proposta mudou. Revise a versão atual antes de confirmar.");
+              return;
+            }
+            void handleActionRequest(current, "CONFIRM");
+          }}
+        />
       </CrmPage>
     </div>
   );

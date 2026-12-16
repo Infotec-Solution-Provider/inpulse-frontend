@@ -17,19 +17,15 @@ async function start(page: Page, options = "", catalog = { available: true }) {
   await page.goto("/tests/crm-registration/index.html?modal&" + options);
   await page.getByRole("button", { name: "Novo cliente" }).click();
   await expect(form(page)).toBeVisible();
-  if (options.includes("operator") || options.includes("basic")) {
-    await expect(form(page).getByText("Cadastrar Cliente")).toBeVisible();
-    await form(page).getByLabel("Razão Social").fill(name);
+  await form(page).getByLabel("Razão social ou nome").fill(name);
+  const basic = options.includes("operator") || options.includes("basic");
+  if (basic || options.includes("phones")) {
+    await form(page).getByRole("tab", { name: /Telefones/ }).click();
+    await form(page).getByRole("button", { name: "Adicionar telefone" }).click();
     await form(page).getByLabel("DDD do telefone 1").fill("51");
-    await form(page).getByLabel(/^Telefone 1/).fill("33334444");
-  } else {
-    await form(page).getByLabel("Razão social ou nome").fill(name);
-    if (options.includes("phones")) {
-      await form(page).getByRole("tab", { name: /Telefones/ }).click();
-      await form(page).getByLabel("DDD do telefone 1").fill("51");
-      await form(page).getByLabel(/^Telefone 1/).fill("33334444");
-    }
+    await form(page).getByLabel("Telefone 1", { exact: true }).fill("33334444");
   }
+  if (basic) await form(page).getByRole("tab", { name: /Endereço/ }).click();
 }
 async function state(page: Page, label: string) {
   await form(page).getByRole("combobox", { name: /Estado/ }).click();
@@ -150,3 +146,56 @@ test("cadastro completo mantém campos obrigatórios recebidos da API", async ({
   await expect(form(page).getByText("Informe cidade.")).toBeVisible();
   expect(await writes(page)).toHaveLength(0);
 });
+
+for (const profile of ["complete", "operator"]) {
+  test(`clique duplo e Escape durante a validação geram uma única gravação - ${profile}`, async ({ page }) => {
+    await start(page, profile);
+    await address(page);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    let checks = 0;
+    await page.route("**/api/instances/geo/states", async route => {
+      checks++;
+      await pending;
+      await route.fallback();
+    });
+    await save(page).evaluate(button => {
+      (button as HTMLElement).click();
+      (button as HTMLElement).click();
+    });
+    await expect.poll(() => checks).toBe(1);
+    await expect(save(page)).toBeDisabled();
+    await city(page).press("Escape");
+    await expect(form(page)).toBeVisible();
+    expect(await writes(page)).toEqual([]);
+    release();
+    await expect(form(page)).toHaveCount(0);
+    expect(checks).toBe(1);
+    expect(await writes(page)).toHaveLength(1);
+    expect(await page.evaluate(() => window.registrationTest.reloads)).toBe(1);
+  });
+
+  test(`trocar de empresa cancela o cadastro em validação - ${profile}`, async ({ page }) => {
+    await start(page, profile);
+    await address(page);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const cities = "**/api/instances/geo/states/RS/cities";
+    await page.route(cities, async route => {
+      await pending;
+      await route.fallback();
+    });
+    const validating = page.waitForRequest(cities);
+    await save(page).click();
+    await validating;
+    await page.getByText("Trocar tenant", { exact: true }).evaluate(button => (button as HTMLElement).click());
+    await expect(form(page)).toHaveCount(0);
+    const response = page.waitForResponse(cities);
+    release();
+    await (await response).finished();
+    await page.getByRole("button", { name: "Novo cliente" }).click();
+    await expect(form(page).getByLabel("Razão social ou nome")).toHaveValue("");
+    expect(await writes(page)).toEqual([]);
+    expect(await page.evaluate(() => window.registrationTest.reloads)).toBe(0);
+  });
+}

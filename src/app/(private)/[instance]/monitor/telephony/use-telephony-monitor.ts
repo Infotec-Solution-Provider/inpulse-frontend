@@ -28,7 +28,7 @@ interface FilterState extends TelephonyMonitorPreferences {
 
 export default function useTelephonyMonitor(
   mode: TelephonyMonitorMode,
-  options: { modalOpen?: boolean } = {},
+  options: { modalOpen?: boolean; enabled?: boolean } = {},
 ) {
   const { instance, user, token } = useContext(AuthContext);
   const { modal } = useContext(AppContext);
@@ -86,7 +86,7 @@ export default function useTelephonyMonitor(
     filters: current.appliedFilters,
     page: current.page,
     pageSize: current.pageSize,
-    enabled: ready,
+    enabled: ready && options.enabled !== false,
     autoRefresh: current.autoRefresh,
     modalOpen,
     onPageOverflow: setPage,
@@ -136,6 +136,17 @@ export default function useTelephonyMonitor(
     update((previous) => ({ ...previous, filters, appliedFilters: filters, page: 1 }));
     if (same) data.refetch();
   }, [mode, current.appliedFilters, current.page, update, data.refetch]);
+  const toggleOverdueOnly = useCallback(() => {
+    update((previous) => {
+      const overdueOnly = !previous.appliedFilters.overdueOnly;
+      return {
+        ...previous,
+        filters: { ...previous.filters, overdueOnly },
+        appliedFilters: { ...previous.appliedFilters, overdueOnly },
+        page: 1,
+      };
+    });
+  }, [update]);
   const setPageSize = useCallback<Dispatch<SetStateAction<number>>>(
     (value) =>
       update((previous) => ({
@@ -162,6 +173,7 @@ export default function useTelephonyMonitor(
     setFilters,
     applyFilters,
     resetFilters,
+    toggleOverdueOnly,
     page: current.page,
     pageSize: current.pageSize,
     setPage,

@@ -5,11 +5,12 @@ import { completeSurvey, surveyPayload, type SurveyQuestion } from "@/lib/satisf
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import customersService from "@/lib/services/customers.service";
 
-import SchedulePicker, { validateScheduleAvailability } from "@/lib/components/schedule-picker";
+import SchedulePicker, { isHolidayBlocked, scheduleHolidayLabel, validateScheduleAvailability } from "@/lib/components/schedule-picker";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import { useAuthContext } from "@/app/auth-context";
 import CrmProposalsClient, { type Proposal } from "@/lib/sdk-local/crm-proposals.client";
 import TelephonyFinishClient, { type FinishOptions } from "@/lib/sdk-local/telephony-finish.client";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { Formatter } from "@in.pulse-crm/utils";
 import CloseIcon from "@mui/icons-material/Close";
 import {
@@ -31,12 +32,14 @@ import type {
 } from "./telephone-dialer.types";
 import useChatActionScope from "../(chat)/(actions)/use-chat-action-scope";
 import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
+import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
 
 interface TelephoneFinishModalProps {
   appointment: TelephoneQueueItem;
+  selectedPhone?: string;
   callId?: string;
   beforeV2Confirm?: () => Promise<void>;
-  onV2Committed?: () => Promise<void>;
+  onV2Committed?: (operationId: string, recovered: boolean, blockRequestId?: number) => Promise<void>;
   onConfirm: (
     resultId: number,
     scheduleDate: string | undefined,
@@ -57,6 +60,7 @@ const formatPhone = (phone: string) => {
 
 export default function TelephoneFinishModal({
   appointment,
+  selectedPhone = appointment.phone,
   onConfirm,
   onCheckConfirmation,
   callId,
@@ -81,6 +85,8 @@ export default function TelephoneFinishModal({
   );
   const [finishOptions, setFinishOptions] = useState<FinishOptions>();
   const advanced = finishOptions?.enabled === true;
+  const supportsQueueActions = advanced || finishOptions?.reserved === true;
+  const blockApprovalRequired = finishOptions?.blockApprovalRequired === true;
   const hasSatisfaction = advanced || satisfactionEnabled;
   const hasSales = advanced || salesEnabled;
   const api = useMemo(
@@ -99,6 +105,9 @@ export default function TelephoneFinishModal({
   const scope = useChatActionScope();
   const [resultId, setResultId] = useState<number | null>(null);
   const [scheduleDate, setScheduleDate] = useState<string>("");
+  const [holidayConfirmation, setHolidayConfirmation] = useState<string | null>(null);
+  const [availabilityRevision, setAvailabilityRevision] = useState(0);
+  const [scheduleError, setScheduleError] = useState("");
   const [results, setResults] = useState<TelephoneFinishResult[]>([]);
   const [loadingResults, setLoadingResults] = useState(true);
   const [surveyState, setSurveyState] = useState<{
@@ -119,7 +128,7 @@ export default function TelephoneFinishModal({
   const [loadingProposals, setLoadingProposals] = useState(false);
   const [proposalError, setProposalError] = useState("");
   const [observation, setObservation] = useState("");
-  const [redialPhone, setRedialPhone] = useState(appointment.phone);
+  const [redialPhone, setRedialPhone] = useState(selectedPhone);
   const [delegateOperatorId, setDelegateOperatorId] = useState("");
   const [phaseContactId, setPhaseContactId] = useState("");
   const [priority, setPriority] = useState(false);
@@ -223,7 +232,13 @@ export default function TelephoneFinishModal({
       (!surveyState.required || completeSurvey(surveyState.questions, surveyAnswers)));
   const requiresScheduleDate =
     selectedResult?.COD_ACAO === 2 ||
-    (advanced && [7, 8].includes(Number(selectedResult?.COD_ACAO)));
+    (supportsQueueActions && [7, 8].includes(Number(selectedResult?.COD_ACAO)));
+  const requiresRedial = supportsQueueActions && selectedResult?.COD_ACAO === 1;
+  const requiresDelegation = supportsQueueActions && selectedResult?.COD_ACAO === 8;
+  const queueActionIncomplete =
+    (requiresRedial && !appointment.phoneOptions.some((option) => option.phone === redialPhone)) ||
+    (requiresDelegation && !finishOptions?.operators?.some((operator) => String(operator.id) === delegateOperatorId));
+  const needsBlockConfirmation = selectedResult?.COD_ACAO === 6 && (advanced || blockApprovalRequired);
   const flagged = (flag: unknown) => flag === "SIM" || flag === "S" || flag === true || flag === 1;
   const requiresProposal = hasSales && flagged(selectedResult?.PROPOSTA);
   const requiresCancellation = hasSales && flagged(selectedResult?.CANCELAPROPOSTA);
@@ -266,9 +281,21 @@ export default function TelephoneFinishModal({
     /^(?:0|[1-9]\d{0,9})(?:[.,]\d{1,2})?$/.test(proposalValue) &&
     Number(proposalValue.replace(",", ".")) > 0;
 
+  function changeScheduleDate(value: string) {
+    setScheduleDate(value);
+    setHolidayConfirmation(null);
+    setScheduleError("");
+  }
+
+  function refreshBlockedHoliday(failure: unknown) {
+    if (!isHolidayBlocked(failure)) return;
+    setScheduleDate("");
+    setAvailabilityRevision((revision) => revision + 1);
+  }
+
   const scheduleWindow = useScheduleWindow({
     value: requiresScheduleDate ? scheduleDate : "",
-    onChange: setScheduleDate,
+    onChange: changeScheduleDate,
     customerId: appointment.customerId,
     scheduleId: appointment.id,
     operatorId: selectedResult?.COD_ACAO === 8 ? Number(delegateOperatorId) : undefined,
@@ -279,14 +306,13 @@ export default function TelephoneFinishModal({
     if (!surveyReady || !selectedResult || blocked || submitting.current || !scope.isActive())
       return;
     if (requiresScheduleDate && (!scheduleDate || scheduleWindow.blocked)) return;
+    if (queueActionIncomplete) return;
+    if (needsBlockConfirmation && !confirmInactivation) return;
     if (
       advanced &&
       (!finishApi ||
         (observationNeeded && !observation.trim()) ||
         (finishOptions?.phaseRequired && !phaseContactId) ||
-        (selectedResult.COD_ACAO === 1 && !redialPhone) ||
-        (selectedResult.COD_ACAO === 8 && !delegateOperatorId) ||
-        (selectedResult.COD_ACAO === 6 && !confirmInactivation) ||
         (requiresSale &&
           (!saleDescription.trim() ||
             !paymentMethod.trim() ||
@@ -302,18 +328,33 @@ export default function TelephoneFinishModal({
     submitting.current = true;
     setSaving(true);
     setError("");
-    operation.current ??= { id: crypto.randomUUID(), finishedAt: new Date().toISOString() };
+    setScheduleError("");
 
     try {
       if (requiresScheduleDate && !(scheduleWindow.enabled && selectedResult.COD_ACAO === 8)) {
-        try { await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled); }
-        catch (failure) { setError(failure instanceof Error ? failure.message : "N�o foi poss�vel consultar a agenda."); return; }
-        if (!scope.isActive()) return;
+        try {
+          const holiday = await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled);
+          if (!scope.isActive()) return;
+          const holidayLabel = holiday ? scheduleHolidayLabel(holiday.description) : null;
+          if (holidayLabel && holidayConfirmation !== holidayLabel) {
+            setHolidayConfirmation(holidayLabel);
+            return;
+          }
+        } catch (failure) {
+          if (scope.isActive()) {
+            setHolidayConfirmation(null);
+            refreshBlockedHoliday(failure);
+            setScheduleError(failure instanceof Error ? failure.message : "Não foi possível consultar a agenda.");
+          }
+          return;
+        }
       }
+      setHolidayConfirmation(null);
+      const attempt = (operation.current ??= { id: crypto.randomUUID(), finishedAt: new Date().toISOString() });
       if (advanced && finishApi) {
         await beforeV2Confirm?.();
-        await finishApi.finish(appointment.id, {
-          operationId: operation.current.id,
+        const receipt = await finishApi.finish(appointment.id, {
+          operationId: attempt.id,
           resultId: selectedResult.id,
           observation,
           ...(phaseContactId ? { phaseContactId: Number(phaseContactId) } : {}),
@@ -323,7 +364,7 @@ export default function TelephoneFinishModal({
           ...(selectedResult.COD_ACAO === 8
             ? { delegateOperatorId: Number(delegateOperatorId) }
             : {}),
-          ...(selectedResult.COD_ACAO === 6 ? { confirmInactivation } : {}),
+          ...(selectedResult.COD_ACAO === 6 ? { confirmInactivation, blockApprovalRequired } : {}),
           priority,
           ...(surveyState?.required
             ? { survey: surveyPayload(surveyState.questions, surveyAnswers) }
@@ -347,14 +388,18 @@ export default function TelephoneFinishModal({
               }
             : {}),
         });
-        await onV2Committed?.();
+        if (!scope.isActive()) return;
+        await onV2Committed?.(attempt.id, false, receipt.blockRequestId);
       } else
         await onConfirm(
           selectedResult.id,
           requiresScheduleDate ? scheduleDate : undefined,
-          operation.current.id,
-          operation.current.finishedAt,
+          attempt.id,
+          attempt.finishedAt,
           {
+            ...(selectedResult.COD_ACAO === 6 ? { blockApprovalRequired } : {}),
+            ...(requiresRedial ? { redialPhone } : {}),
+            ...(requiresDelegation ? { delegateOperatorId: Number(delegateOperatorId) } : {}),
             ...(hasSatisfaction && surveyState?.required
               ? { survey: surveyPayload(surveyState.questions, surveyAnswers) }
               : {}),
@@ -371,6 +416,13 @@ export default function TelephoneFinishModal({
       if (scope.isActive()) closeModal();
     } catch (failure) {
       if (!scope.isActive()) return;
+      const holidayError = scheduleHolidayError(failure);
+      if (holidayError) {
+        operation.current = null;
+        refreshBlockedHoliday(failure);
+        setScheduleError(holidayError.message);
+        return;
+      }
       const detail = getCustomerSegmentsError(failure);
       if (detail.status === 409 && detail.code === "SCHEDULE_WINDOW_BLOCKED" && detail.outcome !== "UNKNOWN") {
         operation.current = null;
@@ -400,14 +452,14 @@ export default function TelephoneFinishModal({
     if (!operation.current || checking || !scope.isActive()) return;
     setChecking(true);
     try {
-      const status =
-        advanced && finishApi
-          ? (await finishApi.status(appointment.id, operation.current.id)).status
-          : await onCheckConfirmation(operation.current.id);
+      const operationId = operation.current.id;
+      const checked = advanced && finishApi
+        ? await finishApi.status(appointment.id, operationId)
+        : { status: await onCheckConfirmation(operationId), receipt: undefined };
       if (!scope.isActive()) return;
-      if (status === "applied") {
-        if (advanced) await onV2Committed?.();
-        closeModal();
+      if (checked.status === "applied") {
+        if (advanced) await onV2Committed?.(operationId, true, checked.receipt?.blockRequestId);
+        if (scope.isActive()) closeModal();
       } else
         setError(
           "A finalização ainda não foi confirmada. Feche esta janela, releia a fila e confira o atendimento antes de iniciar outra operação.",
@@ -428,7 +480,7 @@ export default function TelephoneFinishModal({
         <div>
           <h1 className="text-lg font-semibold">Finalizar atendimento</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-300">
-            {appointment.contactName} • {formatPhone(appointment.phone)}
+            {appointment.contactName} • {appointment.phone ? formatPhone(appointment.phone) : "Sem telefone válido"}
           </p>
         </div>
         <IconButton
@@ -459,7 +511,7 @@ export default function TelephoneFinishModal({
             disabled={saving || blocked}
             onChange={(event) => {
               setResultId(Number(event.target.value));
-              setScheduleDate("");
+              changeScheduleDate("");
               setProposalValue("");
               setCancelIds([]);
               setDelegateOperatorId("");
@@ -503,6 +555,38 @@ export default function TelephoneFinishModal({
           />
         )}
 
+        {requiresRedial && (appointment.phoneOptions.length ? (
+          <TextField
+            select
+            label="Telefone para rediscar"
+            required
+            value={redialPhone}
+            disabled={saving || blocked}
+            onChange={(e) => setRedialPhone(e.target.value)}
+          >
+            {appointment.phoneOptions.map((p) => (
+              <MenuItem key={p.key} value={p.phone}>
+                {formatPhone(p.phone)}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : <Alert severity="info">Escolha outro resultado quando a agenda estiver sem telefone válido.</Alert>)}
+        {requiresDelegation && (
+          <TextField
+            select
+            label="Delegar para"
+            required
+            value={delegateOperatorId}
+            disabled={saving || blocked}
+            onChange={(e) => setDelegateOperatorId(String(e.target.value))}
+          >
+            {finishOptions?.operators?.map((op) => (
+              <MenuItem key={op.id} value={op.id}>
+                {op.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
         {advanced && (
           <>
             <TextField
@@ -536,61 +620,17 @@ export default function TelephoneFinishModal({
                 ))}
               </TextField>
             )}
-            {selectedResult?.COD_ACAO === 1 && (
-              <TextField
-                select
-                label="Telefone para rediscar"
-                value={redialPhone}
-                disabled={saving || blocked}
-                onChange={(e) => setRedialPhone(e.target.value)}
-              >
-                {appointment.phoneOptions.map((p) => (
-                  <MenuItem key={p.key} value={p.phone}>
-                    {formatPhone(p.phone)}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-            {selectedResult?.COD_ACAO === 8 && (
-              <TextField
-                select
-                label="Delegar para"
-                required
-                value={delegateOperatorId}
-                disabled={saving || blocked}
-                onChange={(e) => setDelegateOperatorId(String(e.target.value))}
-              >
-                {finishOptions?.operators?.map((op) => (
-                  <MenuItem key={op.id} value={op.id}>
-                    {op.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-            {selectedResult?.COD_ACAO === 6 ? (
+            {selectedResult?.COD_ACAO !== 6 && finishOptions?.priorityAllowed && (
               <FormControlLabel
-                label="Confirmo a inativação deste cliente"
+                label="Alta prioridade"
                 control={
                   <Checkbox
-                    checked={confirmInactivation}
+                    checked={priority}
                     disabled={saving || blocked}
-                    onChange={(e) => setConfirmInactivation(e.target.checked)}
+                    onChange={(e) => setPriority(e.target.checked)}
                   />
                 }
               />
-            ) : (
-              finishOptions?.priorityAllowed && (
-                <FormControlLabel
-                  label="Alta prioridade"
-                  control={
-                    <Checkbox
-                      checked={priority}
-                      disabled={saving || blocked}
-                      onChange={(e) => setPriority(e.target.checked)}
-                    />
-                  }
-                />
-              )
             )}
             {[7, 14].includes(Number(selectedResult?.COD_ACAO)) && (
               <Button href={`/${instance}/crm-email`} target="_blank" rel="noopener noreferrer">
@@ -647,8 +687,32 @@ export default function TelephoneFinishModal({
             )}
           </>
         )}
+        {needsBlockConfirmation && (
+          <div>
+            <FormControlLabel
+              label={blockApprovalRequired ? "Solicitar bloqueio deste cliente" : "Confirmo a inativação deste cliente"}
+              control={
+                <Checkbox
+                  checked={confirmInactivation}
+                  disabled={saving || blocked}
+                  onChange={(e) => setConfirmInactivation(e.target.checked)}
+                />
+              }
+            />
+            {blockApprovalRequired && (
+              <p className="text-sm text-slate-500 dark:text-slate-300">
+                O cliente será inativado se um administrador aprovar a solicitação.
+              </p>
+            )}
+          </div>
+        )}
         {requiresScheduleDate && (
-          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime} value={scheduleDate} onChange={setScheduleDate} disabled={saving || blocked} />
+          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime}
+            value={scheduleDate}
+            onChange={changeScheduleDate}
+            disabled={saving || blocked}
+            availabilityRevision={availabilityRevision}
+          />
         )}
         {scheduleWindow.panel}
 
@@ -702,6 +766,13 @@ export default function TelephoneFinishModal({
             )}
           </div>
         )}
+        {scheduleError && <Alert severity="error">{scheduleError}</Alert>}
+        {holidayConfirmation && (
+          <Alert severity="warning">
+            <strong>{holidayConfirmation}</strong>
+            <div>Confirme a finalização com agendamento no feriado.</div>
+          </Alert>
+        )}
         <div className="flex items-center justify-end gap-2 pt-2">
           <Button
             type="button"
@@ -715,7 +786,10 @@ export default function TelephoneFinishModal({
           <Button
             type="button"
             variant="contained"
-            color="primary"
+            color="success"
+            className="ip-action-solid"
+            data-action-tone="success"
+            startIcon={<ActionIcon name="check-circle" />}
             onClick={handleConfirm}
             disabled={
               loadingResults ||
@@ -727,17 +801,17 @@ export default function TelephoneFinishModal({
               (requiresCancellation &&
                 (!cancelIds.length || loadingProposals || !!proposalError)) ||
               !surveyReady ||
+              (needsBlockConfirmation && !confirmInactivation) ||
               (advanced &&
                 ((observationNeeded && !observation.trim()) ||
                   (finishOptions?.phaseRequired && !phaseContactId) ||
-                  (selectedResult?.COD_ACAO === 8 && !delegateOperatorId) ||
-                  (selectedResult?.COD_ACAO === 6 && !confirmInactivation) ||
                   (requiresSale &&
                     (!saleDescription.trim() || !paymentMethod.trim() || !saleValue)))) ||
+              queueActionIncomplete ||
               (requiresScheduleDate && (!scheduleDate || scheduleWindow.blocked))
             }
           >
-            {saving ? "Finalizando..." : "Finalizar"}
+            {saving ? "Finalizando..." : holidayConfirmation ? "Finalizar em feriado" : "Finalizar"}
           </Button>
         </div>
       </form>

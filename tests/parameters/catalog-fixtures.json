@@ -1,6 +1,15 @@
 {
   "whatsapp": [
     {
+      "key": "chat_reassign_on_inbound",
+      "label": "Encaminhar ao receber nova mensagem",
+      "description": "Encaminhar atendimentos abertos deste operador quando o cliente enviar uma nova mensagem.",
+      "group": "Atendimento",
+      "type": "handoff-destination",
+      "defaultValue": null,
+      "supportedScopes": ["USER"]
+    },
+    {
       "key": "require_supervisor_approval_for_contact_reactivation",
       "label": "Aprovar reativação de contatos",
       "description": "Solicitar aprovação de um supervisor antes de reativar contatos.",

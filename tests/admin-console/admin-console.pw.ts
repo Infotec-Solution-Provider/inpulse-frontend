@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const chooseConfiguration = async (page: import("@playwright/test").Page, name: string) => {
   await page.getByRole("textbox", { name: "Encontrar configuração", exact: true }).fill(name);
@@ -30,10 +31,7 @@ test.beforeEach(async ({ request, page }) => {
   await expect(featureSection(page)).toBeEnabled();
 });
 
-test("loads independent assets and allows all four areas without Next", async ({
-  page,
-  request,
-}) => {
+test("loads independent assets and allows all areas without Next", async ({ page, request }) => {
   await page.screenshot({ path: "test-results/admin-console-desktop.png", fullPage: true });
   expect((await request.get("/infotec")).status()).toBe(404);
   expect(
@@ -45,6 +43,8 @@ test("loads independent assets and allows all four areas without Next", async ({
         .every((name) => new URL(name).pathname.startsWith("/infotec/admin/")),
     ),
   ).toBe(true);
+  await page.getByRole("button", { name: "Saúde dos tenants", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Saúde dos tenants", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Servidor", exact: true }).click();
   await expect(page.getByText("homolog-users-service", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Logs", exact: true }).click();
@@ -55,6 +55,415 @@ test("loads independent assets and allows all four areas without Next", async ({
   await expect(page.locator("pre")).toContainText("<script>alert('x')</script>");
   await page.getByRole("button", { name: "Histórico", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Histórico de alterações" })).toBeVisible();
+});
+
+test("lists queue executions by homolog tenant and opens SQL in a dialog on demand", async ({ page }) => {
+  const received: string[] = [];
+  const list = "/infotec/admin/api/environments/homolog/tenants/infotec/telephony-queue-consultations";
+  const first = {
+    id: "72",
+    at: "2026-12-10T14:00:00Z",
+    source: "attendance",
+    actorId: 31,
+    resultCount: 2,
+    filterKinds: ["erpCode", "scheduledDays"],
+    hasStatements: true,
+  };
+  const sql = `SELECT CODIGO FROM clientes WHERE COD_ERP = ?${" AND RAZAO LIKE ?".repeat(8)}`;
+  const firstLine = String.raw`SELECT CODIGO FROM clientes WHERE COD_ERP = 'ERP-31' AND RAZAO LIKE '%D\'Ávila & Filhos <loja> €?%'`;
+  const longClause = "\t" + "AND CODIGO > 0 ".repeat(12);
+  const expanded = `${firstLine}\n${longClause}\r\nAND ATIVO = 'SIM'\r`;
+  const countSql = "SELECT COUNT(*) FROM clientes WHERE COD_ERP = '🧪'\n\n";
+  const detailsSql = "SELECT RAZAO FROM clientes WHERE CODIGO = ?";
+  const oldUpdateSql = " \nupdate campanhas_clientes SET CONCLUIDO = ? WHERE CODIGO = ?";
+  const reserveSql = "UPDATE campanhas_clientes AS agenda\n"
+    + "JOIN (SELECT CODIGO FROM fila_priorizada LIMIT 1) AS candidato ON agenda.CODIGO = candidato.CODIGO\n"
+    + "SET agenda.CONCLUIDO = 'SIM'";
+  const overdueSql = reserveSql + "\nWHERE agenda.DATA_HORA_FIM < CURRENT_TIMESTAMP";
+  await page.route(/\/telephony-queue-consultations(?:\/\d+)?(?:\?.*)?$/, (route) => {
+    const url = new URL(route.request().url());
+    received.push(url.pathname + url.search);
+    expect(route.request().method()).toBe("GET");
+    if (url.pathname === list + "/72") {
+      return route.fulfill({ json: { data: {
+        id: "72",
+        operation: "reservation",
+        statements: [
+          { purpose: "candidate", sql, expandedSql: expanded, delphiFile: "q7.txt" },
+          { purpose: "candidate", sql: overdueSql, expandedSql: overdueSql, delphiFile: "q-1.txt", reservesSchedule: true, matchedSchedules: 0 },
+          { purpose: "candidate", sql: reserveSql, expandedSql: reserveSql, delphiFile: "q1.txt", reservesSchedule: true, matchedSchedules: 1 },
+          { purpose: "count", sql: "SELECT COUNT(*) FROM clientes WHERE COD_ERP = ?", expandedSql: countSql },
+          { purpose: "details", sql: detailsSql, delphiFile: "../invalid.txt" },
+        ],
+      } } });
+    }
+    if (url.pathname === list + "/70") {
+      return route.fulfill({ json: { data: {
+        id: "70",
+        statements: [{ purpose: "page", sql }, { purpose: "details", sql: oldUpdateSql }, { purpose: "details", sql: detailsSql }],
+      } } });
+    }
+    if (url.pathname === list + "/69") {
+      return route.fulfill({ json: { data: {
+        id: "69",
+        operation: "preview",
+        statements: [{ purpose: "candidate", sql, expandedSql: expanded }],
+      } } });
+    }
+    if (url.pathname === list + "/68") {
+      return route.fulfill({ json: { data: {
+        id: "68",
+        operation: "reservation",
+        statements: [{ purpose: "candidate", sql, expandedSql: expanded, delphiFile: "q7.txt" }],
+      } } });
+    }
+    if (url.pathname.includes("/cliente/")) {
+      return route.fulfill({ json: { data: { items: [], next: null } } });
+    }
+    const before = url.searchParams.get("before");
+    return route.fulfill({
+      json: { data: {
+        items: before ? [
+          { ...first, id: "71", source: "attendance", hasStatements: false },
+          { ...first, id: "70", source: "next-dial" },
+          { ...first, id: "69", operation: "preview", hasUpdate: false },
+          { ...first, id: "68", operation: "reservation", hasUpdate: false },
+        ] : [{ ...first, operation: "reservation", hasUpdate: true }],
+        next: before ? null : "historico|72",
+      } },
+    });
+  });
+  await page.getByRole("button", { name: "Logs", exact: true }).click();
+  const source = page.getByRole("combobox", { name: /^Origem dos logs/ });
+  await source.click();
+  await page.getByRole("option", { name: "Consultas da fila", exact: true }).click();
+  await expect(page.getByText("Selecione um tenant para ver as consultas da fila.")).toBeVisible();
+  expect(received).toEqual([]);
+
+  const tenant = page.getByRole("combobox", { name: "Tenant de destino", exact: true });
+  await tenant.fill("Infotec");
+  await page.getByRole("option", { name: "Infotec (infotec)", exact: true }).click();
+  const table = page.getByRole("table", { name: "Execuções da fila" });
+  await expect(table.getByText("Código ERP, Data do agendamento")).toBeVisible();
+  await expect(table.getByRole("cell", { name: "Reserva da fila", exact: true })).toHaveCount(1);
+  expect(received).toEqual([list]);
+  const viewUpdate = table.getByRole("button", { name: "Ver UPDATE", exact: true });
+  const dialog = page.getByRole("dialog", { name: "SQL da consulta", exact: true });
+  await viewUpdate.click();
+  const executionOrder = dialog.getByRole("list", { name: "Ordem de execução", exact: true });
+  await expect(executionOrder.locator("strong")).toHaveText([
+    "2. Seleção e reserva do agendamento", "3. Seleção e reserva do agendamento",
+  ]);
+  await expect(dialog.locator("pre")).toHaveText([overdueSql, reserveSql]);
+  await expect(executionOrder.getByRole("button", { name: "Baixar q1.txt", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Ver todos os comandos", exact: true }).click();
+  await expect(executionOrder.locator("strong")).toHaveText([
+    "1. Seleção do próximo agendamento", "2. Seleção e reserva do agendamento",
+    "3. Seleção e reserva do agendamento", "4. Contagem dos resultados", "5. Dados dos resultados",
+  ]);
+  await expect(dialog.getByText("Infotec", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Reserva da fila", { exact: true })).toBeVisible();
+  await expect(dialog.locator("pre")).toHaveText([expanded, overdueSql, reserveSql, countSql, detailsSql]);
+  await expect(executionOrder.getByRole("listitem").nth(1)
+    .getByText("Agendas selecionadas: 0", { exact: true })).toBeVisible();
+  await expect(executionOrder.getByRole("listitem").nth(2)
+    .getByText("Agendas selecionadas: 1", { exact: true })).toBeVisible();
+  await expect(dialog.locator("code loja")).toHaveCount(0);
+  await expect(executionOrder.getByRole("listitem").nth(4)
+    .getByText("Modelo SQL sem os valores dos parâmetros", { exact: true })).toBeVisible();
+  await expect(executionOrder.getByText("Modelo SQL sem os valores dos parâmetros", { exact: true })).toHaveCount(1);
+  await expect(executionOrder.getByText("q7.txt", { exact: true })).toBeVisible();
+  await expect(executionOrder.getByText("../invalid.txt", { exact: true })).toHaveCount(0);
+  const windowsFile = `${firstLine.replace("€", "\x80")}\r\n${longClause}\r\nAND ATIVO = 'SIM'\r\n`;
+  const downloads = [
+    ["q7.txt", Buffer.from(windowsFile, "latin1")],
+    ["q1.txt", Buffer.from(
+      "UPDATE campanhas_clientes AS agenda\r\n"
+      + "JOIN (SELECT CODIGO FROM fila_priorizada LIMIT 1) AS candidato ON agenda.CODIGO = candidato.CODIGO\r\n"
+      + "SET agenda.CONCLUIDO = 'SIM'\r\n", "ascii",
+    )],
+    ["consulta-4.txt", Buffer.from("SELECT COUNT(*) FROM clientes WHERE COD_ERP = '🧪'\r\n\r\n", "utf8")],
+    ["consulta-5.txt", Buffer.from(detailsSql + "\r\n", "ascii")],
+  ] as const;
+  for (const [filename, bytes] of downloads) {
+    const started = page.waitForEvent("download");
+    await executionOrder.getByRole("button", { name: `Baixar ${filename}`, exact: true }).click();
+    const download = await started;
+    expect(download.suggestedFilename()).toBe(filename);
+    expect(await readFile(await download.path())).toEqual(bytes);
+  }
+  await expect(table.locator("pre")).toHaveCount(0);
+  expect(received).toEqual([list, list + "/72"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(viewUpdate).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await viewUpdate.click();
+  await dialog.getByRole("button", { name: "Ver todos os comandos", exact: true }).click();
+  const longStatement = dialog.locator("pre").first();
+  await expect(longStatement).toHaveText(expanded);
+  expect(await longStatement.evaluate((pre) => pre.scrollWidth > pre.clientWidth)).toBe(true);
+  await longStatement.focus();
+  await expect(longStatement).toBeFocused();
+  const mobileBounds = await dialog.boundingBox();
+  expect(mobileBounds?.width).toBeLessThanOrEqual(390);
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await page.getByRole("button", { name: "Próxima página", exact: true }).click();
+  await expect(table.getByText("SQL indisponível", { exact: true })).toBeVisible();
+  const noSqlRow = table.getByRole("row").filter({ hasText: "SQL indisponível" });
+  await expect(noSqlRow.getByRole("cell", { name: "Próxima ligação", exact: true })).toBeVisible();
+  await expect(noSqlRow.getByRole("button", { name: "Ver SQL", exact: true })).toHaveCount(0);
+  expect(received.at(-1)).toBe(list + "?before=historico%7C72");
+  const historicalRow = table.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Próxima ligação automática", exact: true }),
+  });
+  await historicalRow.getByRole("button", { name: "Ver SQL", exact: true }).click();
+  await expect(executionOrder.locator("strong")).toHaveText(["1. Página de resultados", "2. UPDATE", "3. Dados dos resultados"]);
+  await expect(dialog.getByText("Próxima ligação automática", { exact: true })).toBeVisible();
+  await expect(dialog.locator("pre")).toHaveText([sql, oldUpdateSql, detailsSql]);
+  await expect(dialog.getByText("Modelo SQL sem os valores dos parâmetros", { exact: true })).toHaveCount(3);
+  await dialog.getByRole("button", { name: "Ver UPDATE", exact: true }).click();
+  await expect(executionOrder.locator("strong")).toHaveText(["2. UPDATE"]);
+  await expect(dialog.getByRole("button", { name: "Baixar consulta-2.txt", exact: true })).toBeVisible();
+  expect(received.at(-1)).toBe(list + "/70");
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  const previewRow = table.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Prévia da fila", exact: true }),
+  });
+  await previewRow.getByRole("button", { name: "Ver SQL", exact: true }).click();
+  await expect(dialog.getByText("Prévia da fila", { exact: true })).toBeVisible();
+  await expect(executionOrder.locator("strong")).toHaveText(["1. Seleção do próximo agendamento"]);
+  await expect(dialog.getByRole("button", { name: "Baixar consulta-1.txt", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ver UPDATE", exact: true })).toHaveCount(0);
+  expect(received.at(-1)).toBe(list + "/69");
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  const resumedRow = table.getByRole("row").filter({
+    has: page.getByRole("cell", { name: "Reserva da fila", exact: true }),
+  });
+  await resumedRow.getByRole("button", { name: "Ver SQL", exact: true }).click();
+  await expect(dialog.getByText("Nenhum UPDATE foi registrado nesta execução.", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ver UPDATE", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Baixar q7.txt", exact: true })).toBeVisible();
+  expect(received.at(-1)).toBe(list + "/68");
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.getByRole("button", { name: "Página anterior", exact: true }).click();
+  await expect(viewUpdate).toHaveCount(1);
+  await expect(viewUpdate).toBeVisible();
+  expect(received.at(-1)).toBe(list);
+  await expect(table.locator("pre")).toHaveCount(0);
+
+  await tenant.fill("Cliente");
+  await page.getByRole("option", { name: "Cliente (cliente)", exact: true }).click();
+  await expect(page.getByText("Nenhuma consulta nos últimos sete dias.")).toBeVisible();
+  expect(received.at(-1)).toContain("/tenants/cliente/telephony-queue-consultations");
+
+  await page.getByRole("combobox", { name: "Ambiente de destino" }).click();
+  await page.getByRole("option", { name: "Produção", exact: true }).click();
+  await source.click();
+  await expect(page.getByRole("option", { name: "Consultas da fila", exact: true })).toHaveCount(0);
+  expect(received.every((url) => url.includes("/environments/homolog/"))).toBe(true);
+});
+
+test("selects, saves, reloads and clears the operational log permissions by tenant", async ({
+  page,
+}) => {
+  const key = "CRM_OPERATIONAL_LOG_ALLOWED_USER_IDS";
+  const source = "operational-log";
+  const label = "Retenção do log operacional";
+  const field = "Usuários autorizados";
+  const values: Record<string, number[]> = { infotec: [99], cliente: [] };
+  const changes: number[][] = [];
+  await page.route("**/environments/*/sources", async (route) => {
+    const original = await route.fetch();
+    const body = await original.json();
+    if (!body.sources.some((item: { id: string }) => item.id === source)) {
+      body.sources.push({ id: source, label, category: "CRM", available: true });
+    }
+    await route.fulfill({ response: original, json: body });
+  });
+  await page.route(/\/tenants\/[^/]+\/settings\/operational-log(?:\?|$)/, async (route) => {
+    const request = route.request();
+    const tenant = new URL(request.url()).pathname.split("/").at(-3)!;
+    const save = request.method() === "PATCH" ? request.postDataJSON() : null;
+    if (save) {
+      expect(save.changes).toEqual([{ key, action: "set", value: expect.any(Array) }]);
+      values[tenant] = save.changes[0].value;
+      changes.push(values[tenant]);
+    }
+    const snapshot = {
+      tenant,
+      source,
+      revision: `r${changes.length}`,
+      values: { [key]: values[tenant] },
+      catalog: [
+        {
+          key,
+          label: field,
+          category: "Log operacional",
+          type: "multi-select",
+          options:
+            tenant === "infotec"
+              ? [
+                  { label: "Ana", value: 21 },
+                  { label: "José", value: 41 },
+                ]
+              : [{ label: "Marta", value: 21 }],
+          defaultValue: [],
+          applyMode: "dynamic",
+        },
+      ],
+    };
+    await route.fulfill({
+      status: save ? 202 : 200,
+      json: save
+        ? {
+            operationId: save.operationId,
+            state: "COMMITTED",
+            result: { revision: snapshot.revision, application: { state: "applied" } },
+          }
+        : snapshot,
+    });
+  });
+  await page.reload();
+  await chooseConfiguration(page, label);
+  const selector = page.getByRole("combobox", { name: field, exact: true });
+  const setting = page.getByTestId(`setting-${key}`);
+  const clear = setting.getByRole("button", { name: "Limpar seleção" });
+  const save = page.getByRole("button", { name: "Salvar alterações" });
+  const confirm = page.getByRole("button", { name: "Confirmar salvamento" });
+  const expectReloadAfterSave = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        response.url().includes(`/tenants/infotec/settings/${source}`),
+    );
+  await expect(setting).toContainText("Usuário #99 (indisponível)");
+  await selector.fill("jose");
+  await page.getByRole("option", { name: "José", exact: true }).click();
+  await expect(save).toBeDisabled();
+  await expect(setting).toContainText("Remova os usuários indisponíveis antes de salvar.");
+  await clear.click();
+  await selector.fill("jose");
+  await page.getByRole("option", { name: "José", exact: true }).click();
+  await selector.fill("ana");
+  await page.getByRole("option", { name: "Ana", exact: true }).click();
+  await save.click();
+  await Promise.all([expectReloadAfterSave(), confirm.click()]);
+  await expect(setting).toContainText("Ana");
+  await expect(save).toBeDisabled();
+  expect(changes).toEqual([[21, 41]]);
+
+  await page.reload();
+  await expect(setting).toContainText("Ana");
+  await expect(setting).toContainText("José");
+  await page.getByRole("combobox", { name: "Tenant de destino", exact: true }).fill("Cliente");
+  await page.getByRole("option", { name: "Cliente (cliente)", exact: true }).click();
+  await selector.click();
+  await expect(page.getByRole("option", { name: "Marta", exact: true })).toBeVisible();
+  await expect(setting).not.toContainText("Ana");
+  await page.getByRole("combobox", { name: "Tenant de destino", exact: true }).fill("Infotec");
+  await page.getByRole("option", { name: "Infotec (infotec)", exact: true }).click();
+  await expect(setting).toContainText("Ana");
+  await selector.focus();
+  await clear.click();
+  await save.click();
+  await Promise.all([expectReloadAfterSave(), confirm.click()]);
+  await expect(setting).not.toContainText("Ana");
+  await expect(save).toBeDisabled();
+  expect(changes).toEqual([[21, 41], []]);
+  await page.reload();
+  await expect(selector).toBeVisible();
+  await expect(setting).not.toContainText("Ana");
+});
+
+test("shows both resource types, partial failures and the selected environment", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Saúde dos tenants", exact: true }).click();
+  const infotec = page.getByRole("article", { name: "Infotec", exact: true });
+  const otherTenant = page.getByRole("article", { name: "Cliente", exact: true });
+  const whatsapp = infotec.getByRole("article", { name: "Comercial de homologação", exact: true });
+  await expect(infotec.getByText("Conectado", { exact: true })).toBeVisible();
+  await expect(infotec.getByRole("article", { name: "Agente #7", exact: true })).toContainText(
+    "Em execução",
+  );
+  await expect(whatsapp).toContainText("Última evidência");
+  await expect(whatsapp).toContainText("Sem confirmação");
+  await expect(otherTenant).toContainText("Canal oficial");
+  await expect(otherTenant.getByText("Aceito pelo provedor", { exact: true })).toBeVisible();
+  await expect(otherTenant.getByText("Sem resposta", { exact: true })).toBeVisible();
+  await expect(otherTenant).toContainText("Não foi possível consultar os agentes de arquivos.");
+
+  await page.route("**/homolog/tenants/infotec/health", (route) =>
+    route.fulfill({ status: 503, json: { message: "raw-fixture-internal-error" } }),
+  );
+  await page.getByRole("button", { name: "Atualizar agora" }).click();
+  await expect(infotec.getByRole("alert")).toContainText("última consulta bem-sucedida");
+  await expect(whatsapp).toBeVisible();
+  await expect(infotec).not.toContainText("raw-fixture-internal-error");
+
+  const search = page.getByRole("searchbox", { name: "Buscar tenant por nome ou código" });
+  await search.fill("infotéc");
+  await expect(otherTenant).toHaveCount(0);
+  await expect(infotec).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Ambiente de destino" }).click();
+  await page.getByRole("option", { name: "Produção", exact: true }).click();
+  await expect(whatsapp).toHaveCount(0);
+  await expect(
+    infotec.getByRole("heading", { name: "Comercial de produção", exact: true }),
+  ).toBeVisible();
+  await expect(infotec.getByText("Entrega confirmada", { exact: true })).toBeVisible();
+  await expect(infotec.getByRole("alert")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(infotec.getByRole("heading", { name: "Agente #7", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("refreshes the visible page and stops polling when the area closes", async ({ page }) => {
+  await page.clock.install();
+  const tenants = Array.from({ length: 7 }, (_, index) => ({
+    id: `tenant-${index + 1}`,
+    name: `Tenant ${index + 1}`,
+  }));
+  const checks: string[] = [];
+  const check = { status: "not_configured", checkedAt: null };
+  await page.route("**/homolog/tenants", (route) => route.fulfill({ json: { tenants } }));
+  await page.route("**/homolog/tenants/*/health", (route) => {
+    const tenant = tenants.find(({ id }) => route.request().url().endsWith(`/${id}/health`));
+    if (!tenant) return route.fallback();
+    checks.push(tenant.id);
+    return route.fulfill({
+      json: {
+        tenant,
+        database: check,
+        files: { service: check, defaultStorage: check, agents: [] },
+        whatsapp: { status: check, clients: [] },
+      },
+    });
+  });
+
+  await page.getByRole("button", { name: "Saúde dos tenants", exact: true }).click();
+  await expect(page.getByText("7 tenants", { exact: true })).toBeVisible();
+  expect(checks).toHaveLength(6);
+  expect(checks).not.toContain("tenant-7");
+
+  await page.getByRole("button", { name: "Ir à página 2", exact: true }).click();
+  await expect(page.getByRole("article", { name: "Tenant 7", exact: true })).toContainText(
+    "Não configurado",
+  );
+  expect(checks.slice(6)).toEqual(["tenant-7"]);
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => checks.slice(6)).toEqual(["tenant-7", "tenant-7"]);
+
+  await page.getByRole("button", { name: "Servidor", exact: true }).click();
+  await page.clock.fastForward(61_000);
+  expect(checks).toHaveLength(8);
 });
 
 test("requires an explicit target and remembers only selected IDs across areas", async ({

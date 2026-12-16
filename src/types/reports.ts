@@ -52,6 +52,7 @@ export interface Dashboard {
 export interface QueryResult {
   columns: string[];
   rows: Record<string, unknown>[];
+  truncated?: boolean;
 }
 
 export interface ReportJob {

@@ -151,8 +151,7 @@ export default function CampaignEditor({
     setDraft((current) => ({ ...current, [key]: value }));
   async function save() {
     try {
-      const payload = crmPayload(fields, { ...draft, NOME: displayName, CODIGO: "1" }, base);
-      delete payload.CODIGO;
+      const payload = crmPayload(fields, { ...draft, NOME: displayName }, base);
       if (!original) {
         if (draft.UNIDADE == null) throw new Error("Selecione a unidade da campanha.");
         payload.PAUSADA = "SIM";

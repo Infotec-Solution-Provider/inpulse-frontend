@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Button,
   CircularProgress,
@@ -12,14 +13,25 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
+import { useAuthContext } from "@/app/auth-context";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { useContactsContext } from "../contacts-context";
+import { useWhatsappContext } from "../../../whatsapp-context";
 import { CrmPage, CrmTableHead } from "@/lib/ui-system";
 import ContactsFilters from "./filters";
-import { Plus } from "lucide-react";
+import { Merge, Plus } from "lucide-react";
+import MergeContactsDialog, { useContactMergeAvailability } from "./(modal)/merge-contacts-dialog";
 import ContactsTableItem from "./table-item";
 
 export default function ContactsTable() {
-  const { state, dispatch, openContactModal, handleDeleteContact } = useContactsContext();
+  const { state, dispatch, openContactModal, handleDeleteContact, loadContacts } = useContactsContext();
+  const { instance, token, user } = useAuthContext();
+  const { parameters } = useWhatsappContext();
+  const [mergeScope, setMergeScope] = useState<string | null>(null);
+  const scope = JSON.stringify([instance, user?.CODIGO]);
+  const eligibleForMerge = user?.NIVEL === "ADMIN" &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.contactMerge);
+  const canMerge = useContactMergeAvailability(scope, instance, token, eligibleForMerge);
 
   const handleChangePage = (_event: unknown, newPage: number) => {
     dispatch({ type: "change-page", page: newPage });
@@ -36,15 +48,27 @@ export default function ContactsTable() {
       count={state.isLoading ? undefined : state.totalRows}
       breadcrumbs={[{ label: "Comunicação" }, { label: "Contatos" }]}
       actions={
-        <Button
-          variant="contained"
-          startIcon={<Plus size={16} />}
-          onClick={() => openContactModal()}
-        >
-          Novo contato
-        </Button>
+        <>
+          {canMerge && (
+            <Button variant="outlined" startIcon={<Merge size={16} />} onClick={() => setMergeScope(scope)}>
+              Mesclar contatos
+            </Button>
+          )}
+          <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => openContactModal()}>
+            Novo contato
+          </Button>
+        </>
       }
     >
+      {canMerge && token && mergeScope === scope && (
+        <MergeContactsDialog
+          key={scope}
+          instance={instance}
+          token={token}
+          onClose={() => setMergeScope(null)}
+          onMerged={loadContacts}
+        />
+      )}
       <ContactsFilters />
       <div className="ip-crud-table">
         <TableContainer>

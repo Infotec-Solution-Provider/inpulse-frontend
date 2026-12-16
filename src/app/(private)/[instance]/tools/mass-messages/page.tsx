@@ -1,6 +1,7 @@
 "use client";
 import { CrmPage, CrmFilters, CrmTableHead, useCrmQueryState } from "@/lib/ui-system";
 import { crmError } from "@/lib/crm-marketing-form";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 
 import { useAuthContext } from "@/app/auth-context";
@@ -1070,11 +1071,7 @@ function MassMessagesScreen() {
                           Pré-visualização do template
                         </p>
                         {selectedTemplatePreview ? (
-                          selectedTemplatePreview
-                            .split("\n")
-                            .map((line, index) => (
-                              <p key={`${selectedTemplate.id}-${index}`}>{line}</p>
-                            ))
+                          <WhatsAppMessageText text={selectedTemplatePreview} />
                         ) : (
                           <p>Nenhum conteúdo disponível para este template.</p>
                         )}

@@ -1,9 +1,10 @@
 "use client";
-import { toast } from "react-toastify";
-import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
 import { crmScheduleInstant } from "@/lib/components/schedule-picker/window";
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
-import SchedulePicker, { validateScheduleAvailability } from "@/lib/components/schedule-picker";
+import SchedulePicker, { isHolidayBlocked, scheduleHolidayLabel, validateScheduleAvailability } from "@/lib/components/schedule-picker";
+import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
+import { toast } from "react-toastify";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import CloseIcon from "@mui/icons-material/Close";
 import { Alert, Button, IconButton, MenuItem, TextField } from "@mui/material";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -29,6 +30,8 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
   const { finishChat, currentChat, wppApi } = useContext(WhatsappContext);
   const [resultId, setResultId] = useState<number | null>(null);
   const [scheduleDate, setScheduleDate] = useState<string>("");
+  const [holidayConfirmation, setHolidayConfirmation] = useState<string | null>(null);
+  const [availabilityRevision, setAvailabilityRevision] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
     value: selected?.COD_ACAO === 2 && selected.FIDELIZARCOTACAO !== "NAO" &&
       selected.FIDELIZARCOTACAO !== null ? scheduleDate : "",
     operatorId: currentChat?.chatType === "wpp" ? currentChat.userId ?? undefined : undefined,
-    onChange: setScheduleDate,
+    onChange: changeScheduleDate,
     customerId: currentChat?.chatType === "wpp" && (!chatId || chatId === currentChat.id)
       ? currentChat.customer?.CODIGO ?? currentChat.contact?.customerId : null,
     disabled: isSubmitting,
@@ -63,8 +66,14 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
       setError(null);
       let finalizationStarted = false;
       try {
-        if (needsScheduleDate) await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled, scheduleWindow.otherOperator);
+        const holiday = needsScheduleDate ? await validateScheduleAvailability(scheduleDate, scheduleWindow.enabled, scheduleWindow.otherOperator) : undefined;
         if (!scope.isActive()) return;
+        const holidayLabel = holiday ? scheduleHolidayLabel(holiday.description) : null;
+        if (holidayLabel && holidayConfirmation !== holidayLabel) {
+          setHolidayConfirmation(holidayLabel);
+          return;
+        }
+        setHolidayConfirmation(null);
         finalizationStarted = true;
         const instant = needsScheduleDate
           ? (scheduleWindow.enabled ? crmScheduleInstant(scheduleDate) : new Date(scheduleDate))
@@ -74,18 +83,25 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
         closeModal();
         onSuccess?.();
       } catch (error) {
+        if (scope.isActive() && scheduleWindow.enabled) scheduleWindow.refresh();
         if (!scope.isActive()) return;
-        if (getCustomerSegmentsError(error).code === "CHAT_FINISHED_SCHEDULE_UNCONFIRMED") {
-          toast.warning("A conversa foi finalizada. Confira o agendamento na Monitoria.");
+        setHolidayConfirmation(null);
+        if (isHolidayBlocked(error)) {
+          setScheduleDate("");
+          setAvailabilityRevision((revision) => revision + 1);
+        }
+        const holidayError = scheduleHolidayError(error);
+        if (holidayError?.chatFinished) {
+          toast.warning(holidayError.message);
           closeModal();
           onSuccess?.();
-          return;
+        } else {
+          setError(holidayError?.message ?? (
+            !finalizationStarted
+              ? error instanceof Error ? error.message : "Não foi possível consultar a disponibilidade."
+              : "Não foi possível confirmar a finalização. Confira o estado da conversa antes de tentar novamente."
+          ));
         }
-        if (scheduleWindow.enabled) scheduleWindow.refresh();
-        if (scope.isActive())
-          setError(
-            !finalizationStarted ? (error instanceof Error ? error.message : "Não foi possível consultar a disponibilidade.") : "Não foi possível confirmar a finalização. Confira o estado da conversa antes de tentar novamente.",
-          );
       } finally {
         submitting.current = false;
         if (scope.isActive()) setIsSubmitting(false);
@@ -96,9 +112,14 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
   const onChangeResult = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setResultId(value ? parseInt(value) : null);
-    setScheduleDate("");
-    setError(null);
+    changeScheduleDate("");
   };
+
+  function changeScheduleDate(value: string) {
+    setScheduleDate(value);
+    setHolidayConfirmation(null);
+    setError(null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -134,7 +155,6 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
         </IconButton>
       </header>
       <form className="flex flex-col gap-6">
-        {error && <Alert severity="error">{error}</Alert>}
         {resultsError && (
           <Alert
             severity="error"
@@ -176,10 +196,22 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
 
         {/* Mostrar input de data se COD_ACAO = 2 */}
         {resultId && results.find((r) => r.id === resultId)?.COD_ACAO === 2 && (
-          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime} value={scheduleDate} onChange={setScheduleDate} disabled={isSubmitting} />
+          <SchedulePicker checkLocalTime={scheduleWindow.checkLocalTime}
+            value={scheduleDate}
+            onChange={changeScheduleDate}
+            disabled={isSubmitting}
+            availabilityRevision={availabilityRevision}
+          />
         )}
         {scheduleWindow.panel}
 
+        {error && <Alert severity="error">{error}</Alert>}
+        {holidayConfirmation && (
+          <Alert severity="warning">
+            <strong>{holidayConfirmation}</strong>
+            <div>Confirme a finalização com agendamento no feriado.</div>
+          </Alert>
+        )}
         <div className="flex items-center justify-end gap-2">
           <Button
             type="button"
@@ -195,7 +227,9 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
             type="button"
             variant="contained"
             color="primary"
-            className="w-32"
+            className="ip-action-solid min-w-32"
+            data-action-tone="success"
+            startIcon={<ActionIcon name="check-circle" />}
             onClick={handleFinishChat}
             disabled={Boolean(
               isSubmitting ||
@@ -205,7 +239,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
                   (!scheduleDate || scheduleWindow.blocked)),
             )}
           >
-            {isSubmitting ? "Finalizando..." : "Finalizar"}
+            {isSubmitting ? "Finalizando..." : holidayConfirmation ? "Finalizar em feriado" : "Finalizar"}
           </Button>
         </div>
       </form>

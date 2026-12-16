@@ -1,0 +1,23 @@
+.ip-chat-priority-badge,
+.ip-chat-priority-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ip-chat-priority-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.ip-chat-priority-icon {
+  vertical-align: middle;
+}
+
+.ip-chat-priority-check {
+  margin-inline-start: 12px;
+}

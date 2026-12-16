@@ -1,4 +1,6 @@
+import { messageGreeting } from "@/lib/utils/message-variables";
 import { AuthContext } from "@/app/auth-context";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { ReadyMessage } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
 import VisibilityIcon from "@mui/icons-material/Visibility";
@@ -28,33 +30,23 @@ interface Props {
   onClose: () => void;
 }
 
-function isWhatsappChat(chat: any): chat is DetailedChat {
-  return "chatType" in chat;
-}
-
 export const QuickMessage = ({ chat, onClose }: Props) => {
   const { readyMessages, replaceVariables, fetchReadyMessages } = useReadyMessagesContext();
   const { user } = useContext(AuthContext);
   const { sendMessage: sendWppMessage } = useContext(WhatsappContext);
   const { sendInternalMessage } = useContext(InternalChatContext);
+  const formatPreview = chat.chatType === "wpp" || Boolean(chat.wppGroupId);
 
   const [selectedMessage, setSelectedMessage] = useState<ReadyMessage | null>(null);
   const [previewMessage, setPreviewMessage] = useState<ReadyMessage | null>(null);
 
-  const currentSaudation = () => {
-    const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return "Bom dia";
-    if (hour >= 12 && hour < 18) return "Boa tarde";
-    return "Boa noite";
-  };
-
   const baseValues = {
-    currentSaudation: currentSaudation(),
+    currentSaudation: messageGreeting(),
     operatorName: user?.NOME || "",
     operatorNameExibition: user?.NOME_EXIBICAO || user?.NOME || "",
   };
 
-  const chatValues = isWhatsappChat(chat)
+  const chatValues = chat.chatType === "wpp"
     ? {
         customerCnpj: chat.customer?.CPF_CNPJ || "",
         customerFirstName: chat.customer?.FANTASIA?.split(" ")[0] || "",
@@ -69,12 +61,11 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
         customerRazao: "",
       };
 
-  const text = replaceVariables({
-    message: selectedMessage?.message || "",
-    values: {
-      ...baseValues,
-      ...chatValues,
-    },
+  const values = { ...baseValues, ...chatValues };
+  const text = replaceVariables({ message: selectedMessage?.message || "", values });
+  const previewText = replaceVariables({
+    message: previewMessage?.message || "",
+    values,
   });
 
   const handleSendMessage = async () => {
@@ -129,7 +120,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
           }}
         >
           Mensagens rápidas
-          <IconButton onClick={onClose}>
+          <IconButton aria-label="Fechar mensagens rápidas" onClick={onClose}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -165,7 +156,8 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
                       edge="end"
                       size="small"
                       onClick={() => setPreviewMessage(msg)}
-                      sx={{ color: "text.secondary" }}
+                      aria-label={`Prévia de ${msg.title}`}
+                      sx={{ color: "text.secondary", "@media (pointer: coarse)": { minWidth: 44, minHeight: 44 } }}
                     >
                       <VisibilityIcon fontSize="small" />
                     </IconButton>
@@ -201,8 +193,8 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
             alignItems: "center",
           }}
         >
-          {previewMessage?.title}
-          <IconButton onClick={() => setPreviewMessage(null)}>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{previewMessage?.title}</span>
+          <IconButton aria-label="Fechar prévia" onClick={() => setPreviewMessage(null)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -211,6 +203,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
           <Box
             sx={{
               whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
               fontSize: 14,
               color: "text.primary",
               backgroundColor: "background.default",
@@ -218,13 +211,7 @@ export const QuickMessage = ({ chat, onClose }: Props) => {
               borderRadius: 1,
             }}
           >
-            {replaceVariables({
-              message: previewMessage?.message || "",
-              values: {
-                ...baseValues,
-                ...chatValues,
-              },
-            })}
+            {formatPreview ? <WhatsAppMessageText text={previewText} /> : previewText}
           </Box>
         </DialogContent>
       </Dialog>

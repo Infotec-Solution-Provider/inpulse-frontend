@@ -9,8 +9,14 @@ const stubs = {
   "@/lib/services/files.service": `export default {getFileDownloadUrl: id => 'https://files.example.test/api/files/' + id}`,
 };
 const port = Number(process.env.LEGACY_HISTORY_TEST_PORT || 4207);
+const root = fileURLToPath(new URL("../../", import.meta.url));
+process.chdir(root);
 const server = await createServer({
-  configFile: false, root: fileURLToPath(new URL("../../", import.meta.url)), cacheDir: `node_modules/.vite-legacy-history-${port}`,
+  configFile: false, root, cacheDir: `node_modules/.vite-legacy-history-${port}`,
+  define: {
+    "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_NEW_FRONTEND_ENABLED": JSON.stringify("false"),
+  },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
   plugins: [{ name: "legacy-history-fixtures", enforce: "pre",
     configureServer(server) { server.middlewares.use((req, _res, next) => {

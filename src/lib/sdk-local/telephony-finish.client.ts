@@ -2,10 +2,12 @@ import ApiClient from "./api-client";
 import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 export interface FinishOptions {
   enabled: boolean;
+  reserved?: boolean;
   saleEnabled?: boolean;
   observationRequired?: boolean;
   phaseRequired?: boolean;
   priorityAllowed?: boolean;
+  blockApprovalRequired?: boolean;
   phases?: { id: number; name: string; observationRequired: string | null }[];
   results?: {
     id: number;
@@ -25,6 +27,7 @@ export interface FinishReceipt {
   historyId: number;
   saleId: number | null;
   finishedAt: string;
+  blockRequestId?: number;
 }
 export default class TelephonyFinishClient extends ApiClient {
   private readonly context: Readonly<CrmRequestContext>;

@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import { Box, Chip, Typography } from "@mui/material";
 import type { UnifiedSchedule } from "@/lib/sdk-local";
 import { formatScheduleDate, scheduleTimeLabel } from "./schedule-query";
@@ -45,10 +46,12 @@ export function ScheduleItem({
         />
       </Box>
       <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: "anywhere" }}>
-        {name}
+        <RecordLink reference={{ kind: "customer", id: s.customerName || s.customerFantasyName ? s.customerId : null }}>{name}</RecordLink>
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-        {[s.contactName, s.contactPhone].filter(Boolean).join(" · ") || "Contato indisponível"}
+        {s.contactName && <RecordLink reference={{ kind: "whatsapp-contact", id: s.meta.wppContactId }}>{s.contactName}</RecordLink>}
+        {s.contactName && s.contactPhone && " · "}
+        {s.contactPhone || (!s.contactName && "Contato indisponível")}
       </Typography>
       {s.customerCampaignName && (
         <Typography variant="caption" color="text.secondary">

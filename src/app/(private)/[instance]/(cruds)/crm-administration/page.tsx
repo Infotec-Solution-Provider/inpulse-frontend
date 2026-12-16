@@ -1,2 +1,10 @@
 import AdministrationPage from "@/lib/components/crm-administration";
-export default AdministrationPage;
+import { Suspense } from "react";
+
+export default function CrmAdministrationPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdministrationPage />
+    </Suspense>
+  );
+}

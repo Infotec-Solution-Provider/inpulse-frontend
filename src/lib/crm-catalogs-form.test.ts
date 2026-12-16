@@ -25,7 +25,6 @@ describe("CRM catalog drafts", () => {
   it("distinguishes defaults at creation from explicit null when clearing", () => {
     const draft = { CODIGO: "7", NOME: "Origem digital", PRIORIDADE: "", COD_UNIDADE: "" };
     expect(validateCatalogDraft("medias", draft).changes).toEqual({
-      CODIGO: 7,
       NOME: "Origem digital",
     });
     expect(
@@ -37,14 +36,10 @@ describe("CRM catalog drafts", () => {
       }).changes,
     ).toEqual({ PRIORIDADE: null, COD_UNIDADE: null });
   });
-  it.each(["0", "-1", "1.1", "2147483648", "foo"])(
-    "rejects invalid new manual identity %s",
-    (code) => {
-      expect(
-        validateCatalogDraft("customer-groups", { CODIGO: code, DESCRICAO: "Grupo" }).errors.CODIGO,
-      ).toBeTruthy();
-    },
-  );
+  it("leaves the internal code to the service even when a draft contains a code", () => {
+    expect(validateCatalogDraft("customer-groups", { CODIGO: "7", DESCRICAO: "Grupo" }))
+      .toMatchObject({ valid: true, changes: { DESCRICAO: "Grupo" } });
+  });
   it("requires brand unit and omits an auto-generated code", () => {
     expect(
       validateCatalogDraft("brands", {

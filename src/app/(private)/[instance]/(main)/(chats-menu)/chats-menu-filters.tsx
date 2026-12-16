@@ -1,9 +1,15 @@
 "use client";
 
-import type { ChatsFiltersState, ShowingMessagesType } from "@/lib/reducers/chats-filter.reducer";
+import {
+  availableWalletFilter,
+  type ChatsFiltersState,
+  type ShowingMessagesType,
+  type WalletFilterValue,
+} from "@/lib/reducers/chats-filter.reducer";
 import {
   Button,
   FormControl,
+  FormHelperText,
   InputAdornment,
   InputLabel,
   Menu,
@@ -12,7 +18,7 @@ import {
   Select,
   TextField,
 } from "@mui/material";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { AuthContext } from "@/app/auth-context";
 import { useAppContext } from "../../app-context";
 import { useWhatsappChatList } from "../../whatsapp-chat-list-context";
@@ -20,6 +26,7 @@ import { WhatsappContext } from "../../whatsapp-context";
 import { SocketContext } from "../../socket-context";
 import ConversationSyncStatus from "@/lib/components/conversation-sync-status";
 import { canAccessInternalChats, isExternalOperator } from "@/lib/permissions/operator-access";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { OperationalPanel } from "@/lib/ui-system/components";
 import { UiIcon } from "@/lib/ui-system/icons";
@@ -37,6 +44,8 @@ const StartInternalChatModal = dynamic(
 
 const CHAT_TYPES: { value: ShowingMessagesType; label: string }[] = [
   { value: "all", label: "Todas" },
+  { value: "mine", label: "Minhas" },
+  { value: "wallets", label: "Carteiras" },
   { value: "unread", label: "Não lidas" },
   { value: "external", label: "Clientes" },
   { value: "internal", label: "Internas" },
@@ -49,39 +58,76 @@ const SORT_LABELS: Record<ChatsFiltersState["sortBy"], string> = {
   userCreator: "Responsável ou criador",
 };
 
-export default function ChatsMenuFilters() {
+type WalletNames = ReadonlyMap<number, string> | null | undefined;
+
+function WalletFilter({ walletNames, canViewSupervision, value, onChange }: {
+  walletNames: WalletNames;
+  canViewSupervision: boolean;
+  value: WalletFilterValue | undefined;
+  onChange: (value: WalletFilterValue | undefined) => void;
+}) {
+  const labelId = useId();
+  const helpId = useId();
+  return (
+    <FormControl fullWidth size="small">
+      <InputLabel id={labelId}>Carteira</InputLabel>
+      <Select
+        label="Carteira"
+        labelId={labelId}
+        value={availableWalletFilter(value, walletNames, canViewSupervision) ?? "all"}
+        onChange={(event) => {
+          const selected = event.target.value;
+          if (selected === "all") onChange(undefined);
+          else if (selected === "supervision") onChange(selected);
+          else onChange(Number(selected));
+        }}
+        aria-describedby={walletNames === null ? helpId : undefined}
+      >
+        <MenuItem value="all">Todas as carteiras</MenuItem>
+        {canViewSupervision && <MenuItem value="supervision">Supervisão</MenuItem>}
+        {walletNames && Array.from(walletNames, ([id, name]) => (
+          <MenuItem key={id} value={id}>{name}</MenuItem>
+        ))}
+      </Select>
+      {walletNames === null && <FormHelperText id={helpId}>Não foi possível carregar os nomes das carteiras.</FormHelperText>}
+    </FormControl>
+  );
+}
+
+export default function ChatsMenuFilters({ walletNames }: { walletNames: WalletNames }) {
   const { openModal, closeModal } = useAppContext();
   const { user } = useContext(AuthContext);
   const { changeChatFilters, chatFilters, parameters } = useWhatsappChatList();
   const { messageSync, pullNewMessages } = useContext(WhatsappContext);
   const { connectionStatus, lastWebSocketAt } = useContext(SocketContext);
   const isExternal = isExternalOperator(user?.NIVEL);
+  const canViewSupervision = user?.NIVEL === "ADMIN";
   const canStartInternalChat = canAccessInternalChats(parameters, user?.NIVEL);
   const [newChatMenuAnchorEl, setNewChatMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [newInternalChatAnchorEl, setNewInternalChatAnchorEl] = useState<HTMLElement | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersAnchor, setFiltersAnchor] = useState<HTMLButtonElement | null>(null);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
   const [draft, setDraft] = useState(chatFilters);
   const availableTypes = isExternal
     ? CHAT_TYPES.filter((type) => type.value === "internal")
     : CHAT_TYPES;
 
-  const openFilters = () => {
-    setDraft(chatFilters);
-    setFiltersOpen(true);
-  };
   const cancelFilters = () => {
     setDraft(chatFilters);
-    setFiltersOpen(false);
+    setFiltersAnchor(null);
   };
   const applyFilters = () => {
+    const showingType = isExternal ? "internal" : draft.showingType;
     changeChatFilters({
       type: "change-showing-type",
-      showingType: isExternal ? "internal" : draft.showingType,
+      showingType,
+      ...(showingType === "wallets"
+        ? { walletFilter: availableWalletFilter(draft.walletFilter, walletNames, canViewSupervision) }
+        : {}),
     });
     changeChatFilters({ type: "change-sort-by", sortBy: draft.sortBy });
     changeChatFilters({ type: "change-sort-order", sortOrder: draft.sortOrder });
-    setFiltersOpen(false);
+    setFiltersAnchor(null);
   };
 
   useEffect(() => {
@@ -98,29 +144,37 @@ export default function ChatsMenuFilters() {
           <OperationalIconButton
             id="schedules-button"
             label="Consultar agendamentos"
+            tone="schedule"
             tooltip="Agendamentos"
             onClick={() => setSchedulesOpen(true)}
           >
-            <UiIcon name="calendar" scale="toolbar" />
+            <ActionIcon name="calendar-dots" scale="toolbar" />
           </OperationalIconButton>
           <OperationalIconButton
             id="filter-chats-button"
             label="Filtrar e ordenar conversas"
+            tone="edit"
             tooltip="Filtros e ordenação"
-            onClick={openFilters}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(filtersAnchor)}
+            onClick={(event) => {
+              setDraft(chatFilters);
+              setFiltersAnchor(event.currentTarget);
+            }}
           >
-            <UiIcon name="filter" scale="toolbar" />
+            <ActionIcon name="funnel-simple" scale="toolbar" />
           </OperationalIconButton>
           {(!isExternal || canStartInternalChat) && (
             <OperationalIconButton
               id="start-button"
               label="Iniciar conversa"
+              tone="success"
               aria-haspopup="menu"
               aria-controls={newChatMenuAnchorEl ? "start-menu" : undefined}
               aria-expanded={Boolean(newChatMenuAnchorEl)}
               onClick={(event) => setNewChatMenuAnchorEl(event.currentTarget)}
             >
-              <UiIcon name="add" scale="toolbar" />
+              <ActionIcon name="plus-circle" scale="toolbar" />
             </OperationalIconButton>
           )}
         </div>
@@ -162,8 +216,20 @@ export default function ChatsMenuFilters() {
       <ChatTypeCarousel
         options={availableTypes}
         value={chatFilters.showingType}
-        onChange={(showingType) => changeChatFilters({ type: "change-showing-type", showingType })}
+        onChange={(showingType) => {
+          if (showingType !== chatFilters.showingType) {
+            changeChatFilters({ type: "change-showing-type", showingType });
+          }
+        }}
       />
+      {!isExternal && chatFilters.showingType === "wallets" && (
+        <WalletFilter
+          walletNames={walletNames}
+          canViewSupervision={canViewSupervision}
+          value={chatFilters.walletFilter}
+          onChange={(walletFilter) => changeChatFilters({ type: "change-showing-type", showingType: "wallets", walletFilter })}
+        />
+      )}
       <div className="attendance-conversation-order">
         <UiIcon name="sort" scale="metadata" />
         <span>
@@ -186,23 +252,27 @@ export default function ChatsMenuFilters() {
       >
         {!isExternal && (
           <MenuItem
+            className="ip-action-menu-item"
+            data-action-tone="success"
             onClick={() => {
               openModal(<StartChatModal onClose={closeModal} />);
               setNewChatMenuAnchorEl(null);
             }}
           >
-            <UiIcon name="conversations" scale="row" />
+            <ActionIcon name="chat-circle-dots" />
             <span className="ml-3">Nova conversa com cliente</span>
           </MenuItem>
         )}
         {canStartInternalChat && (
           <MenuItem
+            className="ip-action-menu-item"
+            data-action-tone="success"
             onClick={() => {
               setNewInternalChatAnchorEl(newChatMenuAnchorEl);
               setNewChatMenuAnchorEl(null);
             }}
           >
-            <UiIcon name="operator" scale="row" />
+            <ActionIcon name="user-circle" />
             <span className="ml-3">Nova conversa interna</span>
           </MenuItem>
         )}
@@ -214,23 +284,37 @@ export default function ChatsMenuFilters() {
         onClose={() => setNewInternalChatAnchorEl(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 350, maxWidth: "calc(100vw - 24px)" } } }}
+        slotProps={{
+          paper: {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-labelledby": "start-internal-chat-heading",
+            sx: { width: 352, maxWidth: "calc(100vw - 32px)", maxHeight: "calc(100dvh - 32px)" },
+          },
+        }}
       >
         <StartInternalChatModal onClose={() => setNewInternalChatAnchorEl(null)} />
       </Popover>
 
       {schedulesOpen && <SchedulesModal onClose={() => setSchedulesOpen(false)} />}
       <OperationalPanel
-        open={filtersOpen}
+        open={Boolean(filtersAnchor)}
+        anchorEl={filtersAnchor}
         title="Filtros de conversas"
-        description="Escolha quais conversas exibir e como ordenar a lista."
+        width={344}
         onClose={cancelFilters}
         footer={
           <>
             <Button color="inherit" onClick={cancelFilters}>
               Cancelar
             </Button>
-            <Button variant="contained" onClick={applyFilters}>
+            <Button
+              className="ip-action-solid"
+              data-action-tone="edit"
+              variant="contained"
+              startIcon={<ActionIcon name="funnel-simple" />}
+              onClick={applyFilters}
+            >
               Aplicar filtros
             </Button>
           </>
@@ -258,6 +342,14 @@ export default function ChatsMenuFilters() {
               ))}
             </Select>
           </FormControl>
+          {!isExternal && draft.showingType === "wallets" && (
+            <WalletFilter
+              walletNames={walletNames}
+              canViewSupervision={canViewSupervision}
+              value={draft.walletFilter}
+              onChange={(walletFilter) => setDraft((current) => ({ ...current, walletFilter }))}
+            />
+          )}
           <FormControl fullWidth size="small">
             <InputLabel id="sort-by-label">Ordenar por</InputLabel>
             <Select

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { availableReports } from "@/lib/reports/catalog";
 import { UserRole } from "@/lib/sdk-local";
 import {
@@ -34,6 +34,64 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("integrates enabled user goals with the new menus and respects the role and tenant", () => {
+    vi.stubEnv("NEXT_PUBLIC_USER_GOALS_TENANTS", "demo");
+    try {
+      const supervisor = routes(UserRole.ADMIN, CRM_PARAMETERS, "demo");
+      expect(supervisor).toEqual(expect.arrayContaining(["/my-goals", "/users/goals"]));
+      const operator = routes(UserRole.ACTIVE, CRM_PARAMETERS, "demo");
+      expect(operator).toContain("/my-goals");
+      expect(operator).not.toContain("/users/goals");
+      expect(routes(UserRole.ADMIN, CRM_PARAMETERS, "other")).not.toContain("/my-goals");
+      expect(isModernCrmPath("/demo/my-goals")).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("opens only the recording central to a delegated operator inside Monitoria", () => {
+    const delegated = getNavigationItems(CRM_PARAMETERS, UserRole.ACTIVE, "infotec", false, true);
+    const monitor = delegated.find((item) => item.id === "monitor");
+    expect(monitor).toMatchObject({ kind: "group", routes: [{ href: "/telephony-recordings" }] });
+    expect(activeNavigationPath(delegated, "/infotec/telephony-recordings", "infotec").map((item) => item.title))
+      .toEqual(["Monitoria", "Gravações telefônicas"]);
+    expect(routes(UserRole.ACTIVE, CRM_PARAMETERS, "infotec")).not.toContain("/telephony-recordings");
+    expect(isModernCrmPath("/infotec/telephony-recordings")).toBe(true);
+  });
+  it("shows triage in Comunicação only for an enabled administrator or delegated supervisor", () => {
+    const flag = { enable_whatsapp_triage: "true" };
+    const delegated = getNavigationItems(flag, UserRole.ACTIVE, "homolog", true);
+    expect(activeNavigationPath(delegated, "/homolog/triage", "homolog").map(i=>i.title)).toEqual(["Comunicação", "Bots de atendimento"]);
+    expect(isModernCrmPath("/homolog/triage")).toBe(true);
+    expect(routes(UserRole.ADMIN, flag)).toContain("/triage");
+    expect(routes(UserRole.ACTIVE, flag)).not.toContain("/triage");
+    expect(routes(UserRole.ADMIN)).not.toContain("/triage");
+  });
+  it("uses the CRM design shell for the administrator-only changelog", () => {
+    expect(isModernCrmPath("/homolog/changelog")).toBe(true);
+    expect(routes(UserRole.ADMIN)).toContain("/changelog");
+    expect(routes(UserRole.ACTIVE)).not.toContain("/changelog");
+  });
+  it("offers the operational log to administrators", () => {
+    expect(routes(UserRole.ADMIN)).toContain("/operational-log");
+    expect(routes(UserRole.EXTERNAL)).not.toContain("/operational-log");
+    expect(isModernCrmPath("/homolog/operational-log")).toBe(true);
+  });
+  it.each([
+    ["meta", "feature_meta_management_enabled"],
+    ["message-flows", "feature_message_flow_editor_enabled"],
+  ])("places %s under Comunicação for administrators when enabled", (id, flag) => {
+    const parameters = { ...CRM_PARAMETERS, [flag]: "true" };
+    const items = getNavigationItems(parameters, UserRole.ADMIN, "suprimaxxi");
+    const target = "/" + id;
+    expect(items.some((item) => item.id === id)).toBe(false);
+    expect(navigationLeaves(items).filter(({ href }) => href === target)).toHaveLength(1);
+    expect(activeNavigationPath(items, "/suprimaxxi" + target, "suprimaxxi").map((item) => item.id))
+      .toEqual(["communication", id]);
+    expect(routes(UserRole.ACTIVE, parameters, "suprimaxxi")).not.toContain(target);
+    expect(routes(UserRole.ADMIN, CRM_PARAMETERS, "suprimaxxi")).not.toContain(target);
+    expect(isModernCrmPath("/suprimaxxi" + target)).toBe(true);
+  });
   it("does not expose administration or internal groups to external operators", () => {
     expect(
       routes(UserRole.EXTERNAL, {
@@ -46,15 +104,13 @@ describe("shared navigation authorization", () => {
   it("preserves administrator destinations and gates optional functionality", () => {
     const base = routes(UserRole.ADMIN);
     expect(base).toEqual(
-      expect.arrayContaining(["/monitor", "/customers", "/users", "/reports", "/changelog"]),
+      expect.arrayContaining(["/monitor/conversations", "/customers", "/users", "/reports", "/changelog"]),
     );
     for (const path of [
       "/parameters",
       "/crm-purchases",
       "/crm-proposals",
       "/crm-imports",
-      "/crm-imports/erp-customers",
-      "/crm-imports/erp-purchases",
       "/crm-email",
       "/user-catalogs/user-groups",
     ])
@@ -126,6 +182,49 @@ describe("pilot route and scoped navigation preferences", () => {
 
 describe("hierarchical application navigation", () => {
   const tree = getNavigationItems(CRM_PARAMETERS, UserRole.ADMIN, "homolog");
+  it("groups tools, channels and AI settings under their new sections", () => {
+    const parameters = {
+      ...CRM_PARAMETERS,
+      feature_mass_messages_enabled: "true",
+      feature_whatsapp_session_monitoring_enabled: "true",
+      feature_ai_enabled: "true",
+      feature_ai_settings_enabled: "true",
+      feature_ai_agents_enabled: "true",
+    };
+    const items = getNavigationItems(parameters, UserRole.ADMIN, "homolog");
+    for (const [href, trail] of [
+      ["/crm-imports", ["Ferramentas", "Importar", "Mail List"]],
+      ["/crm-imports/erp-customers", ["Ferramentas", "Importar", "Clientes do ERP"]],
+      ["/crm-imports/erp-purchases", ["Ferramentas", "Importar", "Compras do ERP"]],
+      ["/tools/mass-messages", ["Ferramentas", "Disparos"]],
+      ["/channels", ["Comunicação", "Canais"]],
+      ["/ai-settings", ["Configurações", "Configurações IA"]],
+      ["/ai-agents", ["IA", "Agentes"]],
+    ] as const) {
+      expect(
+        activeNavigationPath(items, "/homolog" + href, "homolog").map(({ title }) => title),
+      ).toEqual(trail);
+      expect(navigationLeaves(items).filter((item) => item.href === href)).toHaveLength(1);
+      expect(routes(UserRole.ACTIVE, parameters)).not.toContain(href);
+    }
+  });
+  it("omits empty sections when optional destinations are disabled", () => {
+    const admin = (parameters: Record<string, string>) =>
+      getNavigationItems(parameters, UserRole.ADMIN, "homolog");
+    const dispatchOnly = admin({ feature_mass_messages_enabled: "true" });
+    expect(dispatchOnly.find(({ id }) => id === "tools")?.routes?.map(({ id }) => id)).toEqual([
+      "mass-messages",
+    ]);
+    expect(admin({}).some(({ id }) => id === "tools")).toBe(false);
+    const settingsOnly = admin({ feature_ai_enabled: "true", feature_ai_settings_enabled: "true" });
+    expect(settingsOnly.find(({ id }) => id === "settings")?.routes?.map(({ id }) => id)).toEqual([
+      "ai-settings",
+    ]);
+    expect(settingsOnly.some(({ id }) => id === "ai")).toBe(false);
+    expect(routes(UserRole.ADMIN, { feature_ai_settings_enabled: "true" })).not.toContain(
+      "/ai-settings",
+    );
+  });
   it("uses unique stable identities, expandable groups and direct catalog destinations", () => {
     const ids: string[] = [];
     const inspect = (nodes: typeof tree) =>

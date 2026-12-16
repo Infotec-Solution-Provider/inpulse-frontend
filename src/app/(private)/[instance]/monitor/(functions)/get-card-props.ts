@@ -1,5 +1,4 @@
 import type { User } from "@/lib/sdk-local";
-import { whatsappSectorForCrm, type SectorNamespace } from "@/lib/sector-namespace";
 import filesService from "@/lib/services/files.service";
 import toDateString from "@/lib/utils/date-string";
 import { Formatter } from "@in.pulse-crm/utils";
@@ -16,7 +15,6 @@ export default function getMonitorCardProps(
   chat: MonitorItem,
   users: User[],
   sectors: { id: number; name: string }[],
-  namespace?: SectorNamespace,
 ) {
   const isSchedule = !("chatType" in chat);
   const internal = !isSchedule && chat.chatType === "internal" ? chat : null;
@@ -28,7 +26,12 @@ export default function getMonitorCardProps(
       ? chat.creatorId
       : chat.userId;
   const owner = users.find((user) => user.CODIGO === ownerId);
-  const sectorId = chat.sectorId ?? (namespace ? whatsappSectorForCrm(namespace, owner?.SETOR) : owner?.SETOR);
+  const ownerLabel = isSchedule || internal || ownerId === -1
+    ? "Supervisão"
+    : ownerId
+      ? `Atendente #${ownerId}`
+      : "Sem atendente";
+  const sector = sectors.find(({ id }) => id === chat.sectorId);
   const title = internal
     ? internal.isGroup
       ? internal.groupName || "Grupo interno"
@@ -53,11 +56,20 @@ export default function getMonitorCardProps(
     }
   }
   const avatarId = internal?.isGroup ? internal.groupImageFileId : participants[0]?.AVATAR_ID;
+  const whatsappMessagePreview =
+    !isSchedule &&
+    (chat.chatType === "wpp" || Boolean(internal?.wppGroupId)) &&
+    Boolean(chat.lastMessage?.type && chat.lastMessage.type !== "vcard");
   return {
     type,
     chatTitle: title,
-    userName: owner?.NOME || "Supervisão",
-    sectorName: sectors.find((sector) => sector.id === sectorId)?.name || "",
+    contactId: external?.contact?.isDeleted || external?.contact?.whatsappId?.endsWith("@g.us") ? null : external?.contact?.id,
+    contactAdminOnly: external?.contact?.isOnlyAdmin,
+    customerId: external?.customer?.CODIGO,
+    operatorId: owner?.CODIGO,
+    participantRecords: participants.map(({ CODIGO, NOME }) => ({ id: CODIGO, name: NOME })),
+    userName: owner?.NOME || ownerLabel,
+    sectorName: chat.sectorId ? sector?.name || `Setor #${chat.sectorId}` : null,
     startDate: isSchedule ? "Não iniciado" : toDateString(chat.startedAt),
     endDate: isSchedule ? null : chat.finishedAt ? toDateString(chat.finishedAt) : null,
     imageUrl:
@@ -78,5 +90,6 @@ export default function getMonitorCardProps(
     scheduledAt: schedule ? toDateString(schedule.scheduledAt) : null,
     scheduledFor: schedule ? toDateString(schedule.scheduleDate) : null,
     operational: chat.operational,
+    whatsappMessagePreview,
   } as const;
 }

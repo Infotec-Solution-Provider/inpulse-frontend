@@ -1,6 +1,6 @@
 "use client";
 import { Button, MenuItem, TextField } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   CrmToolbar,
   OperationalPanel,
@@ -20,6 +20,7 @@ import type { CustomerListFilters } from "./customers-reducer";
 const labels: Record<string, string> = {
   CODIGO: "Código",
   RAZAO: "Nome",
+  FANTASIA: "Nome fantasia",
   CPF_CNPJ: "CPF/CNPJ",
   COD_ERP: "Código ERP",
   CIDADE: "Cidade",
@@ -57,12 +58,18 @@ function businessFrom(filters: CustomerListFilters): CustomerBusinessFilters {
   }
   return result;
 }
-export default function CustomerFilters() {
+interface Props {
+  customizable?: boolean;
+  renderToolbar?: (controls: ReactNode, refreshControl: ReactNode) => ReactNode;
+}
+
+export default function CustomerFilters({ customizable = false, renderToolbar }: Props) {
   const { state, dispatch, loadCustomers } = useCustomersContext();
-  const { options, loading } = useCustomerBusinessFilterOptions();
   const [open, setOpen] = useState(false),
     [name, setName] = useState(state.filters.RAZAO ?? ""),
     [draft, setDraft] = useState<CustomerListFilters>({ ...state.filters });
+  const { options, loading } = useCustomerBusinessFilterOptions({ enabled: open });
+  useEffect(() => setName(state.filters.RAZAO ?? ""), [state.filters.RAZAO]);
   const apply = (filters: CustomerListFilters) => {
     const clean = Object.fromEntries(
       Object.entries(filters).filter(
@@ -90,48 +97,49 @@ export default function CustomerFilters() {
         if (key === "RAZAO") setName("");
       },
     }));
-  return (
+  const controls = (
     <>
       <form
+        className="ip-crud-search"
         onSubmit={(event) => {
           event.preventDefault();
           apply({ ...state.filters, RAZAO: name });
         }}
       >
-        <CrmToolbar>
-          <TextField
-            size="small"
-            label="Buscar cliente por nome"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            sx={{ flex: "1 1 140px", minWidth: 0, maxWidth: 480 }}
-          />
-          <OperationalIconButton type="submit" label="Buscar clientes" tooltip="Buscar">
-            <UiIcon name="search" scale="toolbar" />
-          </OperationalIconButton>
-          <OperationalIconButton
-            label="Filtros de clientes"
-            tooltip="Filtros"
-            onClick={openFilters}
-          >
-            <UiIcon name="filter" scale="toolbar" />
-          </OperationalIconButton>
-          <OperationalIconButton
-            label="Atualizar clientes"
-            tooltip="Atualizar"
-            disabled={state.isLoading}
-            onClick={loadCustomers}
-          >
-            <UiIcon name="refresh" scale="toolbar" />
-          </OperationalIconButton>
-        </CrmToolbar>
+        <TextField
+          size="small"
+          label="Buscar cliente por nome"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <OperationalIconButton type="submit" label="Buscar clientes" tooltip="Buscar">
+          <UiIcon name="search" scale="toolbar" />
+        </OperationalIconButton>
       </form>
+      <OperationalIconButton label="Filtros de clientes" tooltip="Filtros" onClick={openFilters}>
+        <UiIcon name="filter" scale="toolbar" />
+      </OperationalIconButton>
+    </>
+  );
+  const refreshControl = (
+    <OperationalIconButton label="Atualizar clientes" tooltip="Atualizar" disabled={state.isLoading} onClick={loadCustomers}>
+      <UiIcon name="refresh" scale="toolbar" />
+    </OperationalIconButton>
+  );
+  return (
+    <>
+      {renderToolbar ? renderToolbar(controls, refreshControl) : <CrmToolbar>{controls}{refreshControl}</CrmToolbar>}
       <FilterChipBar
         items={chips}
         onShowAll={openFilters}
         onClearAll={() => {
           setName("");
-          apply({ page: "1", perPage: state.filters.perPage });
+          apply({
+            page: "1",
+            perPage: state.filters.perPage,
+            sortBy: state.filters.sortBy,
+            sortDirection: state.filters.sortDirection,
+          });
         }}
       />
       <OperationalPanel
@@ -155,7 +163,7 @@ export default function CustomerFilters() {
         }
       >
         <div className="ip-crud-grid">
-          {(["CODIGO", "CPF_CNPJ", "COD_ERP", "CIDADE"] as const).map((key) => (
+          {(["CODIGO", "CPF_CNPJ", "COD_ERP", "CIDADE", ...(customizable ? ["FANTASIA"] as const : [])] as const).map((key) => (
             <TextField
               key={key}
               label={labels[key]}

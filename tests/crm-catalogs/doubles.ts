@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { CatalogRecord } from "../../src/lib/crm-catalogs-form";
-import type { CrmCatalogName } from "../../src/lib/sdk-local/types/crm-catalogs.types";
+import type { CrmCatalogName, PhoneDigitRuleMode, PhoneDigitRules } from "../../src/lib/sdk-local/types/crm-catalogs.types";
+import type { CrmRequestContext } from "../../src/lib/sdk-local/crm-request-context";
 const params = new URLSearchParams(location.search);
 let auth = {
   instance: "tenant-a",
@@ -45,6 +46,8 @@ interface State {
   updates: { changes: CatalogRecord; expected: CatalogRecord }[];
   deletes: CatalogRecord[];
   associations: unknown[];
+  digitRules: PhoneDigitRules;
+  digitRuleUpdates: { ddd: string; mode: PhoneDigitRuleMode; expectedRevision: number; context: CrmRequestContext }[];
   failure: string;
   delay: number;
   listDelay: number;
@@ -62,6 +65,14 @@ window.catalogTest = {
   updates: [],
   deletes: [],
   associations: [],
+  digitRules: {
+    active: !params.has("inactive"),
+    rules: [
+      { ddd: "11", ufs: ["SP"], mode: "legacy", revision: 0, legacyStatus: "conflict", legacyDigit: null },
+      { ddd: "61", ufs: ["DF", "GO"], mode: "legacy", revision: 3, legacyStatus: "valid", legacyDigit: "9" },
+    ],
+  },
+  digitRuleUpdates: [],
   failure: "",
   delay: 0,
   listDelay: 0,
@@ -95,6 +106,31 @@ function fail() {
 }
 let activeToken = "";
 export const customersService = {
+  async listPhoneDigitRules(context: CrmRequestContext) {
+    window.catalogTest.reads.push({ catalog: "phone-digit-rules", token: context.token, filters: {} });
+    const result = structuredClone(window.catalogTest.digitRules);
+    await wait(window.catalogTest.listDelay);
+    if (window.catalogTest.failRead) throw new Error("timeout");
+    return result;
+  },
+  async updatePhoneDigitRule(
+    ddd: string,
+    input: { mode: PhoneDigitRuleMode; expectedRevision: number },
+    context: CrmRequestContext,
+  ) {
+    window.catalogTest.digitRuleUpdates.push({ ddd, ...input, context });
+    await wait(window.catalogTest.delay);
+    const rule = window.catalogTest.digitRules.rules.find((item) => item.ddd === ddd)!;
+    if (rule.revision !== input.expectedRevision) {
+      throw new Error("A regra foi alterada.", {
+        cause: { isAxiosError: true, response: { status: 409, data: { code: "CATALOG_CHANGED" } } },
+      });
+    }
+    rule.mode = input.mode;
+    rule.revision += 1;
+    if (window.catalogTest.failure === "network") throw new Error("timeout");
+    return { ddd, mode: rule.mode, revision: rule.revision };
+  },
   async associateDddCities(ddd: string, data: unknown) {
     window.catalogTest.associations.push({ ddd, data }); await wait(window.catalogTest.delay); fail();
     return { data: { added: 1, existing: 0 } };
@@ -161,7 +197,7 @@ export const customersService = {
     window.catalogTest.creates.push(data);
     await wait(window.catalogTest.delay);
     fail();
-    const row = { ...rows[catalog][0], ...data, ...(catalog === "brands" ? { CODIGO: 22 } : {}) };
+    const row = { ...rows[catalog][0], ...data, ...(catalog !== "states" && !Object.hasOwn(data, "CODIGO") ? { CODIGO: 22 } : {}) };
     rows[catalog].push(row);
     return { data: row };
   },

@@ -7,15 +7,16 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 process.chdir(root);
 const doubles = "/tests/customer-segments/doubles.ts";
 const stubs = {
-  "@/app/(private)/[instance]/whatsapp-context": `export const useWhatsappContext = () => ({ parameters: { feature_crm_customers_enabled: "true" } });`,
-  "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
-  "@/lib/sdk-local": `export const UserRole = { ADMIN: 'ADMIN' }`,
+  "@/app/(private)/[instance]/whatsapp-context": `export { useWhatsappContext } from '${doubles}'`,
+  "@/app/auth-context": `export { AuthContext, useAuthContext } from '${doubles}'`,
+  "@/lib/sdk-local": `import axios from 'axios'; export const UserRole = { ADMIN: 'ADMIN' }; export class InstancesClient { constructor(url) { this.ax = axios.create({ baseURL: url }); } }`,
   "@/lib/services/customers.service": `export { customersService as default } from '${doubles}'`,
   "@/lib/cache/hybrid-cache": `export { hybridCache } from '${doubles}'`,
+  "next/navigation": `export const useRouter = () => ({ push: (href) => location.assign(href), replace: (href) => location.replace(href) });`,
   "next/link": `import React from 'react'; export default function Link(props) { return React.createElement('a', props); }`,
 };
 const server = await createServer({
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify("") },
+  define: { "process.env.NEXT_PUBLIC_INSTANCES_URL": JSON.stringify("http://localhost:8000"), "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4191"), "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""), "process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS": JSON.stringify("true") },
   configFile: false,
   root,
   cacheDir: "node_modules/.vite-customer-segments",

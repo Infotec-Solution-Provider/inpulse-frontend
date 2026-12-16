@@ -1,7 +1,7 @@
 import { PilotDesignProvider } from "../../src/lib/ui-system";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { CssBaseline, ThemeProvider } from "@mui/material";
+import { CssBaseline, Modal, ThemeProvider } from "@mui/material";
 import lightTheme from "../../src/lib/themes/light";
 import darkTheme from "../../src/lib/themes/dark";
 import CustomerSegmentsPage from "../../src/app/(private)/[instance]/(cruds)/customer-segments/page";
@@ -13,12 +13,25 @@ import "../telephony/harness.css";
 const dark = new URLSearchParams(location.search).has("dark");
 const selector = new URLSearchParams(location.search).has("selector");
 const modal = new URLSearchParams(location.search).has("modal");
+const nested = new URLSearchParams(location.search).has("nested");
+const legacy = new URLSearchParams(location.search).has("legacy");
+const readOnly = new URLSearchParams(location.search).has("readonly");
 function ModalHarness() {
   const [customerId, setCustomerId] = useState(40);
   const [tokenVersion, setTokenVersion] = useState(0);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const ficha = (
+    <CustomerCrmDetailModal
+      customerId={customerId}
+      canEdit={!readOnly}
+      canEditRegistration={!readOnly}
+      onClose={close}
+    />
+  );
   return (
     <>
-      <div
+      {!nested && <div
         style={{
           position: "fixed",
           zIndex: 9999,
@@ -41,8 +54,17 @@ function ModalHarness() {
         <span data-testid="modal-context">
           Contexto #{customerId} · Token {tokenVersion}
         </span>
-      </div>
-      <CustomerCrmDetailModal customerId={customerId} canEdit onClose={() => undefined} />
+      </div>}
+      {nested ? <>
+        <button onClick={() => setOpen(true)}>Abrir ficha do cliente</button>
+        {open && (
+          <Modal open className="flex items-center justify-center" onClose={(_event, reason) => {
+            if (reason !== "backdropClick") close();
+          }}>
+            <div className={legacy ? undefined : "ip-crud-modal-host"}>{ficha}</div>
+          </Modal>
+        )}
+      </> : ficha}
     </>
   );
 }
@@ -58,7 +80,7 @@ function SelectorHarness() {
         customerId={customer.CODIGO}
         segmentId={customer.SEGMENTO}
         segmentName={customer.NOME}
-        canEdit={!new URLSearchParams(location.search).has("readonly")}
+        canEdit={!readOnly}
         onSaved={(assignment) => {
           window.segmentTest.savedCallbacks += 1;
           setCustomer({
@@ -80,13 +102,14 @@ function SelectorHarness() {
   );
 }
 document.documentElement.classList.toggle("dark", dark);
+const content = (
+  <div style={{ height: "100dvh", overflow: "hidden" }}>
+    {modal ? <ModalHarness /> : selector ? <SelectorHarness /> : <CustomerSegmentsPage />}
+  </div>
+);
 createRoot(document.getElementById("root")!).render(
   <ThemeProvider theme={dark ? darkTheme : lightTheme}>
     <CssBaseline />
-    <PilotDesignProvider style={{ height: "100dvh" }}>
-      <div style={{ height: "100dvh", overflow: "hidden" }}>
-        {modal ? <ModalHarness /> : selector ? <SelectorHarness /> : <CustomerSegmentsPage />}
-      </div>
-    </PilotDesignProvider>
+    {legacy ? content : <PilotDesignProvider style={{ height: "100dvh" }}>{content}</PilotDesignProvider>}
   </ThemeProvider>,
 );

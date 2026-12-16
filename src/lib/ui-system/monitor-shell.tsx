@@ -1,6 +1,10 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import filesService from "@/lib/services/files.service";
+import { FEATURE_FLAGS } from "@/lib/feature-flags";
+import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
+import { useCentralRecordingAccess } from "@/lib/telephony/central-recordings-access";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { useThemeContext } from "@/app/theme-context";
@@ -12,14 +16,9 @@ import {
   Avatar,
   Box,
   Button,
-  Collapse,
   Divider,
   Drawer,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
   Menu,
   MenuItem,
   Tooltip,
@@ -27,26 +26,15 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import {
-  AudioLines,
-  Blocks,
-  ChartNoAxesCombined,
-  Check,
   ChevronDown,
   ChevronRight,
-  Headset,
   LogOut,
-  Megaphone,
   Menu as MenuIcon,
-  Monitor,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  RadioTower,
   Settings,
   SlidersHorizontal,
-  Sparkles,
-  Sun,
-  Workflow,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -55,13 +43,11 @@ import { useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   getNavigationItems,
   activeNavigationPath,
-  isNavigationRouteActive,
   sidebarExpandedPreference,
   sidebarStorageKey,
   type NavigationItem,
-  type NavigationIcon,
 } from "./navigation";
-import type { ThemePreference } from "./theme-preference";
+import { AppearanceMenu } from "./appearance-menu";
 import { UiIcon } from "./icons";
 import { NavigationEditor } from "./navigation-editor";
 import {
@@ -73,10 +59,13 @@ import {
 } from "./navigation-preferences";
 import { NavigationTree } from "./navigation-tree";
 import { availableReports } from "@/lib/reports/catalog";
+import { useDelphiOperatorHistoryEnabled } from "@/lib/reports/operator-history-access";
 import { useRecentReports } from "@/lib/reports/recent";
 import type { ReportShortcuts } from "./reports-navigation-entry";
 import { PilotDesignProvider } from "./provider";
 import { uiCssVariables } from "./tokens";
+
+const narrowToolbar = "@media (max-width: 420px)";
 
 function Sidebar({
   expanded,
@@ -104,7 +93,7 @@ function Sidebar({
   return (
     <Box
       sx={{
-        width: expanded ? 240 : 64,
+        width: mobile ? "100%" : expanded ? 240 : 64,
         flexShrink: 0,
         height: "100%",
         display: "flex",
@@ -118,8 +107,8 @@ function Sidebar({
           height: 64,
           display: "flex",
           alignItems: "center",
-          justifyContent: expanded ? "flex-start" : "center",
-          px: expanded ? 2.5 : 0,
+          justifyContent: mobile ? "space-between" : expanded ? "flex-start" : "center",
+          px: mobile ? 1.5 : expanded ? 2.5 : 0,
           flexShrink: 0,
         }}
       >
@@ -151,11 +140,20 @@ function Sidebar({
             </Typography>
           )}
         </Link>
+        {mobile && (
+          <IconButton
+            aria-label="Fechar navegação"
+            onClick={onNavigate}
+            sx={{ width: 44, height: 44 }}
+          >
+            <UiIcon icon={X} scale="toolbar" />
+          </IconButton>
+        )}
       </Box>
       <Box
         component="nav"
         aria-label="Navegação principal"
-        sx={{ minHeight: 0, overflowY: "auto", flex: 1, pt: 2 }}
+        sx={{ minHeight: 0, overflowY: "auto", overscrollBehaviorY: "contain", flex: 1, pt: 2 }}
       >
         {expanded && (
           <Typography
@@ -250,17 +248,13 @@ function Sidebar({
   );
 }
 
-const themeChoices: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
-  { value: "light", label: "Claro", icon: Sun },
-  { value: "dark", label: "Escuro", icon: Moon },
-  { value: "system", label: "Sistema", icon: Monitor },
-];
-
 /** Page chrome lives below persistent chat and phone providers. */
 export default function MonitorShell({ children }: { children: ReactNode }) {
-  const { instance, user, signOut, impersonating } = useContext(AuthContext);
+  const { instance, user, signOut, impersonating, token } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
-  const { preference, setPreference, theme } = useThemeContext();
+  const recordingsAllowed = useCentralRecordingAccess().state === "allowed";
+  const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
+  const { theme, profile, style, density, customPalette, font, textColor } = useThemeContext();
   const pathname = usePathname();
   const search = useSearchParams()?.toString() ?? "";
   const desktop = useMediaQuery("(min-width:1024px)");
@@ -268,7 +262,6 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null);
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
   const [navigationSettings, setNavigationSettings] = useState<{
@@ -284,8 +277,8 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     ? navigationSettings.preferences
     : defaultNavigationPreferences;
   const catalog = useMemo(
-    () => getNavigationItems(parameters, user?.NIVEL, instance),
-    [parameters, user?.NIVEL, instance],
+    () => getNavigationItems(parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed),
+    [parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed],
   );
   const items = useMemo(() => visibleNavigation(catalog, preferences), [catalog, preferences]);
   const activePath = useMemo(
@@ -330,9 +323,10 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     return true;
   }
 
+  const delphiHistoryEnabled = useDelphiOperatorHistoryEnabled();
   const reports = useMemo(
-    () => (loaded ? availableReports(parameters, user?.NIVEL, instance) : []),
-    [loaded, parameters, user?.NIVEL, instance],
+    () => (loaded ? availableReports(parameters, user?.NIVEL, instance, delphiHistoryEnabled) : []),
+    [loaded, parameters, user?.NIVEL, instance, delphiHistoryEnabled],
   );
   const recent = useRecentReports({ instance, userId: user?.CODIGO, pathname, reports });
   const reportShortcuts: ReportShortcuts = {
@@ -369,19 +363,24 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     }
   };
   const pageTitle = activePath[0]?.title ?? "in.pulse";
-  const ThemeIcon = themeChoices.find((choice) => choice.value === preference)?.icon ?? Monitor;
   const closeNavigation = () => setMobileOpen(false);
   const customizeNavigation = navigationReady ? () => setEditorScope(navigationKey) : undefined;
 
   return (
     <Box
-      style={uiCssVariables(theme)}
+      style={uiCssVariables(theme, profile, style, density, customPalette, { font, textColor })}
       sx={{
         display: "flex",
         width: "100%",
         minWidth: 0,
         height: "100%",
+        boxSizing: "border-box",
+        pt: "env(safe-area-inset-top)",
+        pb: "env(safe-area-inset-bottom)",
+        pl: "env(safe-area-inset-left)",
+        pr: "env(safe-area-inset-right)",
         color: "var(--ip-text)",
+        fontFamily: font === "default" ? undefined : "var(--ip-font-family)",
         bgcolor: "var(--ip-bg)",
         overflow: "hidden",
       }}
@@ -424,65 +423,40 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
         </PilotDesignProvider>
       )}
       <Box sx={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }}>
-        <PilotDesignProvider style={{ height: 64, flexShrink: 0 }}>
-          {" "}
+        <PilotDesignProvider style={{ height: "auto", flexShrink: 0 }}>
           <Box
             component="header"
+            className="ip-shell-header"
             sx={{
-              minHeight: 64,
-              height: 64,
+              minHeight: { xs: 56, sm: 64 },
               flexShrink: 0,
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              px: { xs: 1.5, sm: 2, md: 3 },
-              gap: 1,
+              px: { xs: 1, sm: 2, md: 3 },
+              gap: { xs: 0.5, sm: 1 },
               borderBottom: "1px solid var(--ip-border)",
               bgcolor: "var(--ip-surface)",
+              [narrowToolbar]: {
+                display: "grid",
+                gridTemplateColumns: "minmax(0, 1fr) auto",
+                gridTemplateAreas: '"menu actions" "title title"',
+                py: 0.5,
+                rowGap: 0,
+              },
             }}
           >
-            <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, gap: 1.5 }}>
+            <Box sx={{ display: "flex", alignItems: "center", minWidth: 0, gap: 1.5, gridArea: "menu" }}>
               {!desktop && (
                 <IconButton
-                  edge="start"
                   aria-label="Abrir navegação"
                   aria-expanded={mobileOpen}
                   onClick={() => setMobileOpen(true)}
+                  sx={{ width: 44, height: 44, flexShrink: 0 }}
                 >
                   <UiIcon icon={MenuIcon} scale="toolbar" />
                 </IconButton>
               )}
-              <Box
-                sx={{
-                  display: { xs: "block", sm: "none" },
-                  width: 80,
-                  minWidth: 0,
-                  containerType: "inline-size",
-                  "@container (max-width: 56px)": { "& > *": { display: "none" } },
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    lineHeight: 1.25,
-                    display: "-webkit-box",
-                    WebkitBoxOrient: "vertical",
-                    WebkitLineClamp: 2,
-                    overflowWrap: "anywhere",
-                    overflow: "hidden",
-                  }}
-                >
-                  {pageTitle}
-                </Typography>
-                <Typography
-                  noWrap
-                  title={`Instância: ${instance}`}
-                  sx={{ fontSize: 10, color: "var(--ip-muted)" }}
-                >
-                  {instance}
-                </Typography>
-              </Box>
               <Box
                 sx={{
                   display: { xs: "none", sm: "flex" },
@@ -530,28 +504,49 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               </Box>
             </Box>
             <Box
-              sx={{ display: "flex", alignItems: "center", gap: { xs: 0, sm: 0.5 }, flexShrink: 0 }}
+              sx={{
+                display: { xs: "block", sm: "none" },
+                flex: 1,
+                minWidth: 0,
+                gridArea: "title",
+                [narrowToolbar]: { display: "flex", alignItems: "baseline", gap: 1, px: 1 },
+              }}
+            >
+              <Typography noWrap sx={{ fontSize: 12, fontWeight: 600 }}>
+                {pageTitle}
+              </Typography>
+              <Typography
+                noWrap
+                title={`Instância: ${instance}`}
+                sx={{ fontSize: 10, color: "var(--ip-muted)" }}
+              >
+                {instance}
+              </Typography>
+            </Box>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: { xs: 0, sm: 0.5 },
+                flexShrink: 0,
+                gridArea: "actions",
+              }}
             >
               <OperatorPause />
-              <Tooltip title="Preferência de tema">
-                <IconButton
-                  aria-label="Preferência de tema"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(themeAnchor)}
-                  onClick={(event) => setThemeAnchor(event.currentTarget)}
-                >
-                  <UiIcon icon={ThemeIcon} scale="toolbar" />
-                </IconButton>
-              </Tooltip>
+              <AppearanceMenu />
               <LazyNotificationsDropdown />
-              <Divider orientation="vertical" flexItem sx={{ mx: { xs: 0.5, sm: 1 }, my: 1 }} />
+              <Divider
+                orientation="vertical"
+                flexItem
+                sx={{ display: { xs: "none", sm: "block" }, mx: 1, my: 1 }}
+              />
               <Button
                 aria-label={`Menu do usuário ${user?.NOME ?? ""}`}
                 aria-haspopup="menu"
                 aria-expanded={Boolean(userAnchor)}
                 onClick={(event) => setUserAnchor(event.currentTarget)}
                 sx={{
-                  minWidth: 0,
+                  minWidth: 44,
                   px: 0.5,
                   gap: 1,
                   color: "var(--ip-text)",
@@ -560,6 +555,7 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
                 }}
               >
                 <Avatar
+                  src={user?.AVATAR_ID ? filesService.getFileDownloadUrl(user.AVATAR_ID) : undefined}
                   sx={{
                     width: 28,
                     height: 28,
@@ -589,7 +585,18 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
             anchor="left"
             open={!desktop && mobileOpen}
             onClose={closeNavigation}
-            slotProps={{ paper: { sx: { width: "min(240px, calc(100vw - 48px))" } } }}
+            slotProps={{
+              paper: {
+                sx: {
+                  width: "min(calc(240px + env(safe-area-inset-left)), calc(100vw - 48px))",
+                  pt: "env(safe-area-inset-top)",
+                  pb: "env(safe-area-inset-bottom)",
+                  pl: "env(safe-area-inset-left)",
+                  overflow: "hidden",
+                  bgcolor: "var(--ip-surface)",
+                },
+              },
+            }}
           >
             <Sidebar
               mobile
@@ -604,32 +611,6 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               onCustomize={customizeNavigation}
             />
           </Drawer>
-          <Menu
-            anchorEl={themeAnchor}
-            open={Boolean(themeAnchor)}
-            onClose={() => setThemeAnchor(null)}
-          >
-            <Typography sx={{ px: 2, py: 1, fontSize: 12, color: "text.secondary" }}>
-              Aparência
-            </Typography>
-            {themeChoices.map((choice) => (
-              <MenuItem
-                key={choice.value}
-                selected={choice.value === preference}
-                onClick={() => {
-                  setPreference(choice.value);
-                  setThemeAnchor(null);
-                }}
-                sx={{ minWidth: 180, gap: 1.5 }}
-              >
-                <UiIcon icon={choice.icon} scale="metadata" />
-                <ListItemText primary={choice.label} />
-                {choice.value === preference && (
-                  <UiIcon icon={Check} scale="metadata" aria-label="Selecionado" />
-                )}
-              </MenuItem>
-            ))}
-          </Menu>
           <Menu
             anchorEl={userAnchor}
             open={Boolean(userAnchor)}

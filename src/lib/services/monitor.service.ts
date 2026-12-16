@@ -7,6 +7,23 @@ import type {
 } from "@/app/(private)/[instance]/monitor/types";
 
 export class MonitorService extends ApiClient {
+  public async searchPeople(
+    input: { searchText: string; searchColumn: MonitorPeopleSearchColumn; page: number },
+    signal: AbortSignal,
+  ): Promise<MonitorPeoplePage> {
+    const { data } = await this.ax.post<{ data: MonitorPeoplePage }>(
+      "/api/whatsapp/monitor/people",
+      input,
+      { signal },
+    );
+    if (!data.data || data.data.page !== input.page ||
+      !Array.isArray(data.data.contacts) || !Array.isArray(data.data.customers) ||
+      typeof data.data.hasNext !== "boolean") {
+      throw new Error("Resposta inválida da busca de clientes e contatos.");
+    }
+    return data.data;
+  }
+
   public async channels(
     params: { page: number; search: string },
     signal: AbortSignal,
@@ -91,6 +108,15 @@ export interface MonitorChannelPage {
   totalCount: number;
   page: number;
   pageSize: number;
+}
+
+export type MonitorPeopleSearchColumn = "all" | "name" | "phone" | "customer";
+
+export interface MonitorPeoplePage {
+  contacts: { id: number; name: string; phone: string | null; customerId: number | null }[];
+  customers: { id: number; name: string; erp: string | null; document: string | null; phone: string | null }[];
+  page: number;
+  hasNext: boolean;
 }
 
 // ApiClient installs the shared auth coordinator, including token refresh and the read limiter.

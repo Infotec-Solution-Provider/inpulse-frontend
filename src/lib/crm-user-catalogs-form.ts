@@ -80,8 +80,6 @@ export const CRM_USER_CATALOGS: Record<CrmUserCatalogName, CatalogDefinition> = 
     description:
       "Defina os tipos e códigos do CRM. As compras individuais ficam em Vendas → Lançamentos.",
     identity: "ID",
-    identityKind: "text",
-    identityMaxLength: 4,
     expectedIncludesIdentity: true,
     sortable: false,
     fields: [

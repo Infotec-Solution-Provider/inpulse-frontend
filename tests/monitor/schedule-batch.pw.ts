@@ -16,6 +16,7 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   let written = false;
   const confirms: BatchConfirmation[] = [];
   await setupTelephony(page, {
+    batchEnabled: instance => instance === "tenant-a",
     search: async (route, query) => {
       if (!written) return false;
       const schedules = query.filters.mode === "schedules";
@@ -28,9 +29,7 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
       const request = route.request();
       const path = new URL(request.url()).pathname;
       expect(request.headers()["x-crm-instance"]).toBe("tenant-a");
-      if (path.endsWith("/options")) {
-        await route.fulfill({ json: { data: { enabled: true, publicAvailable: false } } });
-      } else if (path.endsWith("/preview")) {
+      if (path.endsWith("/preview")) {
         const selection = request.postDataJSON() as BatchSelection;
         expect(selection.customerIds).toEqual([1, 2, 21]);
         expect(selection.scheduledAt).toBe("2027-01-02T10:00:00");
@@ -65,23 +64,21 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   await expect(dialog(page).getByText(/Não foi possível confirmar a gravação/)).toBeVisible();
   expect(confirms).toEqual([{ operationId, version, customerIds: [1, 21], scheduledAt: "2027-01-02T10:00:00", destination: { kind: "current" } }]);
   await page.reload();
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
   await noSchedule(page).click();
   await page.getByRole("button", { name: "Consultar comprovante do lote" }).click();
   await dialog(page).getByRole("button", { name: "Consultar comprovante", exact: true }).click();
   await expect(page.getByText(/2 ligações agendadas/)).toBeVisible();
   await page.getByRole("button", { name: "Agendamentos", exact: true }).click();
-  await expect(page.getByRole("table").getByText("Cliente telefonia 71", { exact: true })).toBeVisible();
+  const customer = page.getByRole("table").getByRole("link", { name: "Cliente telefonia 71 (abre em nova aba)", exact: true });
+  await expect(customer).toBeVisible();
+  await expect(customer).toHaveAttribute("href", "/tenant-a/customers/71");
   expect(confirms).toHaveLength(1);
 });
 
 test("limpa a seleção quando o filtro é aplicado ou a empresa muda", async ({ page }) => {
   await setupTelephony(page, {
-    schedules: async route => {
-      const instance = route.request().headers()["x-crm-instance"];
-      await route.fulfill({ json: { data: { enabled: instance === "tenant-a", publicAvailable: false } } });
-      return true;
-    },
+    batchEnabled: instance => instance === "tenant-a",
   });
   await noSchedule(page).click();
   await select(page, 1).check();
@@ -93,7 +90,7 @@ test("limpa a seleção quando o filtro é aplicado ou a empresa muda", async ({
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeDisabled();
   await page.getByRole("checkbox", { name: "Selecionar cliente Novo cliente", exact: true }).check();
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-b/monitor/telephony"));
   await noSchedule(page).click();
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toHaveCount(0);
 });

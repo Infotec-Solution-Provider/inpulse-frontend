@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import GoalAssignments from "@/lib/components/goal-assignments";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
 	Alert,
 	Button,
@@ -22,12 +22,14 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { toast } from "react-toastify";
+import axios from "axios";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { AuthContext } from "@/app/auth-context";
 import financialService, {
 	type FinancialGeneralGoal,
 	type GoalsForMonth,
 } from "@/lib/services/financial.service";
+import { goalAmountHint, goalCountHint, parseGoalValue } from "@/lib/reports/commercial-goal-values";
 import { useFinancialContext } from "./financial-context";
 
 const MONTHS = [
@@ -58,6 +60,9 @@ function LegacyGoalsModal() {
 	const { goalsOpen, setGoalsOpen, loadDashboard } = useFinancialContext();
 
 	const [tab, setTab] = useState(0);
+	const [goalsLoading, setGoalsLoading] = useState(false);
+	const [goalsFailed, setGoalsFailed] = useState(false);
+	const savingGoal = useRef(false);
 	const [saving, setSaving] = useState(false);
 
 	// Shared date selectors
@@ -70,30 +75,50 @@ function LegacyGoalsModal() {
 	const [targetSalesCount, setTargetSalesCount] = useState("");
 	const [targetAvgTicket, setTargetAvgTicket] = useState("");
 
-	const loadGoals = useCallback(async () => {
+	const loadGoals = useCallback(async (signal?: AbortSignal) => {
 		if (!token) return;
+		setGoalsLoading(true);
+		setGoalsFailed(false);
 		try {
 			const res: GoalsForMonth = await financialService.getGoals(token, year, month);
-			setGeneralGoal(res.general);
+			if (!signal?.aborted) setGeneralGoal(res.general);
 		} catch (err) {
-			toast.error(sanitizeErrorMessage(err));
+			if (!signal?.aborted) setGoalsFailed(true);
+		} finally {
+			if (!signal?.aborted) setGoalsLoading(false);
 		}
 	}, [token, year, month]);
 
 	useEffect(() => {
-		if (goalsOpen) loadGoals();
-	}, [goalsOpen, loadGoals]);
+		if (!goalsOpen || user?.NIVEL !== "ADMIN") return;
+		const request = new AbortController();
+		setGeneralGoal(null);
+		setTargetRevenue("");
+		setTargetSalesCount("");
+		setTargetAvgTicket("");
+		void loadGoals(request.signal);
+		return () => request.abort();
+	}, [goalsOpen, loadGoals, user?.NIVEL]);
 
 	async function handleUpsertGeneral() {
-		if (!token) return;
+		if (!token || savingGoal.current || goalsLoading || goalsFailed) return;
+		const revenue = parseGoalValue(targetRevenue);
+		const count = parseGoalValue(targetSalesCount, true);
+		const ticket = parseGoalValue(targetAvgTicket);
+		if (revenue === undefined || count === undefined || ticket === undefined) {
+			toast.error("Revise os valores da meta antes de salvar.");
+			return;
+		}
+		savingGoal.current = true;
 		setSaving(true);
 		try {
 			await financialService.upsertGeneralGoal(token, {
 				year,
 				month,
-				...(targetRevenue !== "" && { targetRevenue: parseFloat(targetRevenue) }),
-				...(targetSalesCount !== "" && { targetSalesCount: parseInt(targetSalesCount) }),
-				...(targetAvgTicket !== "" && { targetAvgTicket: parseFloat(targetAvgTicket) }),
+				expectedUpdatedAt: generalGoal?.updatedAt ?? null,
+				targetRevenue: revenue ?? generalGoal?.targetRevenue ?? undefined,
+				targetSalesCount: count ?? generalGoal?.targetSalesCount ?? undefined,
+				targetAvgTicket: ticket ?? generalGoal?.targetAvgTicket ?? undefined,
 			});
 			toast.success("Meta geral salva!");
 			setTargetRevenue("");
@@ -102,8 +127,15 @@ function LegacyGoalsModal() {
 			await loadGoals();
 			void loadDashboard();
 		} catch (err) {
-			toast.error(sanitizeErrorMessage(err));
+			toast.error(sanitizeErrorMessage(err) ?? "Não foi possível salvar a meta.");
+			if (axios.isAxiosError(err) && err.response?.status === 409) {
+				setTargetRevenue("");
+				setTargetSalesCount("");
+				setTargetAvgTicket("");
+				await loadGoals();
+			}
 		} finally {
+			savingGoal.current = false;
 			setSaving(false);
 		}
 	}
@@ -144,6 +176,7 @@ function LegacyGoalsModal() {
 					<TextField
 						select
 						label="Ano"
+						disabled={saving}
 						size="small"
 						value={year}
 						onChange={(e) => setYear(parseInt(e.target.value))}
@@ -156,6 +189,7 @@ function LegacyGoalsModal() {
 					<TextField
 						select
 						label="Mês"
+						disabled={saving}
 						size="small"
 						value={month}
 						onChange={(e) => setMonth(parseInt(e.target.value))}
@@ -169,12 +203,19 @@ function LegacyGoalsModal() {
 
 				{tab === 0 && (
 					<div className="flex flex-col gap-4">
+						{goalsFailed && (
+							<Alert severity="error" action={<Button onClick={() => void loadGoals()}>Tentar novamente</Button>}>
+								Não foi possível carregar a meta atual.
+							</Alert>
+						)}
 						<div className="flex flex-col gap-3 sm:flex-row">
 							<TextField
 								label="Meta de Faturamento (R$)"
 								size="small"
 								fullWidth
-								type="number"
+								inputProps={{ inputMode: "decimal" }}
+								error={parseGoalValue(targetRevenue) === undefined}
+								helperText={goalAmountHint}
 								value={targetRevenue}
 								onChange={(e) => setTargetRevenue(e.target.value)}
 								InputProps={{
@@ -185,7 +226,9 @@ function LegacyGoalsModal() {
 								label="Meta de Vendas"
 								size="small"
 								fullWidth
-								type="number"
+								inputProps={{ inputMode: "numeric" }}
+								error={parseGoalValue(targetSalesCount, true) === undefined}
+								helperText={goalCountHint}
 								value={targetSalesCount}
 								onChange={(e) => setTargetSalesCount(e.target.value)}
 							/>
@@ -193,7 +236,9 @@ function LegacyGoalsModal() {
 								label="Ticket Médio Alvo (R$)"
 								size="small"
 								fullWidth
-								type="number"
+								inputProps={{ inputMode: "decimal" }}
+								error={parseGoalValue(targetAvgTicket) === undefined}
+								helperText={goalAmountHint}
 								value={targetAvgTicket}
 								onChange={(e) => setTargetAvgTicket(e.target.value)}
 								InputProps={{
@@ -205,7 +250,7 @@ function LegacyGoalsModal() {
 						<Button
 							variant="contained"
 							size="small"
-							disabled={saving || (!targetRevenue && !targetSalesCount && !targetAvgTicket)}
+							disabled={saving || goalsLoading || goalsFailed || (!targetRevenue && !targetSalesCount && !targetAvgTicket)}
 							onClick={handleUpsertGeneral}
 							startIcon={saving ? <CircularProgress size={14} /> : undefined}
 						>

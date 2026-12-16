@@ -6,6 +6,7 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import filesService from "@/lib/services/files.service";
+import WhatsAppMessageText from "./whatsapp-message-text";
 
 interface Entry {
   id: number; contactId: number; chatId: null; body: string; type: string; sentAt: string | null;
@@ -29,7 +30,7 @@ function checkedPage(value: HistoryPage, contactId: number, before: number | und
   return value;
 }
 
-/** Read-only contact archive: plain text and explicit file links; never starts a chat or loads file bytes. */
+/** Read-only archive of WhatsApp messages without an attendance. */
 export default function LegacyContactHistoryModal({ contactId, onClose }: { contactId: number; onClose: () => void }) {
   const { instance, user, token } = useAuthContext();
   const { wppApi, parameters } = useWhatsappContext();
@@ -91,7 +92,11 @@ export default function LegacyContactHistoryModal({ contactId, onClose }: { cont
         </time>
         <p className="text-xs">{entry.userId === null ? "Autor não informado" : `Autor · ID legado: ${entry.userId}`}</p>
         {entry.agentId !== null && <p className="text-xs">Agente · ID: {entry.agentId}</p>}
-        <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.body}</p>
+        {entry.type === "vcard" || entry.type === "system" || entry.from.startsWith("system") ? (
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{entry.body}</p>
+        ) : (
+          <WhatsAppMessageText text={entry.body} />
+        )}
         <details className="mt-2 text-xs">
           <summary>Detalhes da mensagem</summary>
           <p>De: {entry.from}</p><p>Para: {entry.to}</p><p>Status: {entry.status}</p>

@@ -162,8 +162,9 @@ test("edita horário civil e operador da agenda, preservando carteira, paginaç�
       .locator("tbody tr")
       .first()
       .getByRole("cell")
-      .nth(registeredOperatorColumn),
-  ).toHaveText("Ana");
+      .nth(registeredOperatorColumn)
+      .getByRole("link", { name: "Ana (abre em nova aba)", exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole("table").getByText(/Operador 21/)).toBeVisible();
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-21T00:05");
@@ -398,7 +399,7 @@ test("bloqueia duplo envio e ignora resposta da mutation após troca de usuário
   await expect(editor(page).getByRole("button", { name: "Salvando…", exact: true })).toBeDisabled();
   await page.evaluate(() => window.monitorHarness.switchUser(2));
   await expect(editor(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-20T00:15:42");
   release?.();
@@ -435,7 +436,7 @@ test("ignora detalhe antigo após troca de tenant e remove edição fora de agen
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
   await expect(editor(page)).toHaveCount(0);
   release?.();
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-20T00:15:42");
   await expect(page.getByText("Cliente do tenant antigo", { exact: true })).toHaveCount(0);
@@ -507,4 +508,23 @@ test("modal móvel, paisagem e escuro mantém ações alcançáveis e navegaçã
     animations: "disabled",
   });
   expect(state.errors).toEqual([]);
+});
+
+test("permite corrigir a data após o servidor bloquear agendamento em feriado", async ({ page }) => {
+  const state = await setupEditing(page, {
+    async patch(route, patch) {
+      if (!patch.changes.scheduledAt?.startsWith("2026-12-25")) return false;
+      await route.fulfill({ status: 409, json: { code: "SCHEDULE_HOLIDAY_BLOCKED" } });
+      return true;
+    },
+  });
+  await openEditor(page);
+  await dateField(page).fill("2026-12-25T10:00");
+  await saveButton(page).click();
+  await expect(editor(page).getByRole("alert")).toContainText("não permite agendamentos em feriados");
+  await expect(dateField(page)).toBeEnabled();
+  await dateField(page).fill("2026-12-28T10:00");
+  await saveButton(page).click();
+  await expect(editor(page)).toHaveCount(0);
+  expect(state.current().scheduledAt).toBe("2026-12-28T10:00:00");
 });

@@ -1,5 +1,6 @@
 "use client";
 import { AuthContext } from "@/app/auth-context";
+import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
 import NotificationPreferencesModal from "@/lib/components/notification-preferences-modal";
@@ -8,13 +9,15 @@ import ThemeToggleButton from "@/lib/components/theme-toggle-button";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
-import { aiRoutes, crudsRoutes, reportsRoutes } from "@/lib/ui-system/navigation";
+import { aiRoutes, crudsRoutes, monitorRoutes, reportsRoutes } from "@/lib/ui-system/navigation";
+import { useCentralRecordingAccess } from "@/lib/telephony/central-recordings-access";
 import { UserRole } from "@/lib/sdk-local";
 import AppRegistrationIcon from "@mui/icons-material/AppRegistration";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import CampaignIcon from "@mui/icons-material/Campaign";
 import CellTowerIcon from "@mui/icons-material/CellTower";
+import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import FilterAltIcon from "@mui/icons-material/FilterAlt";
 import HeadsetMicIcon from "@mui/icons-material/HeadsetMic";
 import LogoutIcon from "@mui/icons-material/Logout";
@@ -53,6 +56,7 @@ const MobileMenu = ({
   onClose,
   instance,
   isUserAdmin,
+  triageDelegated,
   userRole,
   signOut,
   reportsRoutes,
@@ -61,6 +65,7 @@ const MobileMenu = ({
   onClose: () => void;
   instance: string;
   isUserAdmin: boolean;
+  triageDelegated: boolean;
   userRole: UserRole | null | undefined;
   signOut: () => void;
   reportsRoutes: { title: string; href: string }[];
@@ -74,8 +79,12 @@ const MobileMenu = ({
     parameters,
     FEATURE_FLAGS.whatsappSessionMonitoring,
   );
+  const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
+  const showMessageFlows = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor);
 
-  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance);
+  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, userRole, instance, triageDelegated);
+  const recordingsAllowed = useCentralRecordingAccess().state === "allowed";
+  const availableMonitorRoutes = monitorRoutes(parameters, isUserAdmin, recordingsAllowed, instance);
 
   const renderMenuItems = (routes: { title: string; href: string }[]) => {
     return routes.map((route) => (
@@ -137,17 +146,35 @@ const MobileMenu = ({
               </Link>
             </ListItem>
           )}
+          {showMeta && (
+            <ListItem>
+              <Link href={`/${instance}/meta`} className="w-full">
+                <ListItemButton>
+                  <ListItemIcon>
+                    <CellTowerIcon />
+                  </ListItemIcon>
+                  <ListItemText primary="Meta" />
+                </ListItemButton>
+              </Link>
+            </ListItem>
+          )}
+          {showMessageFlows && (
+            <ListItem>
+              <Link href={`/${instance}/message-flows`} className="w-full">
+                <ListItemButton>
+                  <ListItemIcon><AccountTreeIcon /></ListItemIcon>
+                  <ListItemText primary="Fluxos de mensagens" />
+                </ListItemButton>
+              </Link>
+            </ListItem>
+          )}
 
-          {isUserAdmin && (
+          {availableMonitorRoutes.length > 0 && (
             <>
               <ListItem>
                 <ListItemText primary="Monitoria" sx={{ pl: 2, pt: 1, fontWeight: "bold" }} />
               </ListItem>
-              {renderMenuItems([
-                { title: "Agendamentos", href: "/monitor/schedules" },
-                { title: "Conversas", href: "/monitor/chats" },
-                { title: "Conversas Internas", href: "/monitor/internal-chats" },
-              ])}
+              {renderMenuItems(availableMonitorRoutes)}
             </>
           )}
 
@@ -218,7 +245,9 @@ const MobileMenu = ({
 
 export default function Header() {
   const { currentChat, parameters } = useContext(WhatsappContext);
-  const { signOut, user, instance } = useContext(AuthContext);
+  const { signOut, user, instance, token } = useContext(AuthContext);
+  const recordingsAllowed = useCentralRecordingAccess().state === "allowed";
+  const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
@@ -246,13 +275,16 @@ export default function Header() {
   const isUserAdmin = user?.NIVEL === UserRole.ADMIN;
   const isExternal = isExternalOperator(user?.NIVEL);
 
-  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, user?.NIVEL, instance);
+  const availableCrudRoutes = crudsRoutes(parameters, isUserAdmin, user?.NIVEL, instance, triageDelegated);
+  const availableMonitorRoutes = monitorRoutes(parameters, isUserAdmin, recordingsAllowed, instance);
   const visibleAiRoutes = aiRoutes(parameters);
   const visibleReportsRoutes = reportsRoutes(parameters, instance);
   const showFunnels = !isExternal && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels);
   const showMassMessages = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages);
   const showSessionMonitoring =
     isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring);
+  const showMeta = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement);
+  const showMessageFlows = isUserAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor);
   const showAiMenu = isUserAdmin && visibleAiRoutes.length > 0;
   const showReportsMenu = isUserAdmin && visibleReportsRoutes.length > 0;
 
@@ -288,14 +320,24 @@ export default function Header() {
                     <BarChartIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}
-                {isUserAdmin && (
-                  <HeaderNavItem title="Monitoria" href="/monitor">
+                {availableMonitorRoutes.length > 0 && (
+                  <HeaderNavItem title="Monitoria" routes={availableMonitorRoutes}>
                     <MonitorIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}
                 {isUserAdmin && showSessionMonitoring && (
                   <HeaderNavItem title="Canais WhatsApp" href="/channels">
                     <CellTowerIcon className="text-gray-900 dark:text-slate-200" />
+                  </HeaderNavItem>
+                )}
+                {showMeta && (
+                  <HeaderNavItem title="Meta" href="/meta">
+                    <CellTowerIcon className="text-gray-900 dark:text-slate-200" />
+                  </HeaderNavItem>
+                )}
+                {showMessageFlows && (
+                  <HeaderNavItem title="Fluxos de mensagens" href="/message-flows">
+                    <AccountTreeIcon className="text-gray-900 dark:text-slate-200" />
                   </HeaderNavItem>
                 )}
                 {availableCrudRoutes.length > 0 && (
@@ -373,6 +415,7 @@ export default function Header() {
         onClose={() => setMobileOpen(false)}
         instance={instance}
         isUserAdmin={isUserAdmin}
+        triageDelegated={triageDelegated}
         userRole={user?.NIVEL}
         signOut={signOut}
         reportsRoutes={visibleReportsRoutes}

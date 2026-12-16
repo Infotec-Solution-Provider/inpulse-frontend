@@ -1,5 +1,5 @@
 import ApiClient from "./api-client";
-import { ChatsReport, ExecuteSqlReportOptions, ExportSqlReportOptions, GenerateChatsReportOptions, SQLReportRow } from "./types/reports.types";
+import { ChatsReportStatus, ChatsReport, ExecuteSqlReportOptions, ExportSqlReportOptions, GenerateChatsReportOptions, SQLReportRow } from "./types/reports.types";
 import { DataResponse, MessageResponse } from "./types/response.types";
 
 /**
@@ -22,6 +22,18 @@ export default class ReportsClient extends ApiClient {
 		return res.data;
 	}
 
+	public async getChatsReportsPage(page: number, status: "all" | ChatsReportStatus, signal?: AbortSignal) {
+		const { data: res } = await this.ax.get<DataResponse<{ items: ChatsReport[]; hasNext: boolean } | ChatsReport[]>>(
+			"/api/reports/chats",
+			{ params: { page, ...(status === "all" ? {} : { status }) }, signal },
+		);
+		if (Array.isArray(res.data)) {
+			const matching = res.data.filter((item) => status === "all" || status === item.status);
+			return { items: matching.slice((page - 1) * 25, page * 25), hasNext: matching.length > page * 25 };
+		}
+		return res.data;
+	}
+
 	/**
 	 * Generates a report for chat interactions based on the provided options.
 	 *
@@ -35,6 +47,12 @@ export default class ReportsClient extends ApiClient {
 		>(url, body);
 
 		return res.data;
+	}
+
+	public async downloadChatsReport(id: number) {
+		const url = "/api/reports/chats/" + id + "/download";
+		const { data } = await this.ax.get<Blob>(url, { responseType: "blob" });
+		return data;
 	}
 
 	/**
@@ -53,7 +71,7 @@ export default class ReportsClient extends ApiClient {
 	 */
 
 	public async deleteHistoryReport(reportId: number) {
-		const url = `/api/reports-history/${reportId}`;
+		const url = `/api/reports/reports-history/${reportId}`;
 		await this.ax.delete<MessageResponse>(url);
 	}
 		/**
@@ -64,7 +82,7 @@ export default class ReportsClient extends ApiClient {
 	 */
 
 		public async executeSqlReport(body: ExecuteSqlReportOptions) {
-			const url = `/api/execute-report-sql`;
+			const url = `/api/reports/execute-report-sql`;
 			const { data: res } = await this.ax.post<DataResponse<SQLReportRow[]>>(url, body);
 			return res.data;
 		}
@@ -75,7 +93,7 @@ export default class ReportsClient extends ApiClient {
 	 * @returns A promise that resolves to an array of chat reports wrapped in a `DataResponse` object.
 	 */
 	public async getSqlReportsHistory() {
-		const url = `/api/reports-history`;
+		const url = `/api/reports/reports-history`;
 		const { data: res } =
 			await this.ax.get<DataResponse<Array<any>>>(url);
 
@@ -89,7 +107,7 @@ export default class ReportsClient extends ApiClient {
 	 */
 
 		public async exportReportSql(body: ExportSqlReportOptions) {
-			const url = `/api/export-report-sql`;
+			const url = `/api/reports/export-report-sql`;
 			const response = await this.ax.post(url, body, {
 				responseType: 'blob',
 			});
