@@ -18,6 +18,13 @@ import type {
 import type { BatchConfirmation, BatchOptions, BatchPreview, BatchReceipt, BatchSelection } from "@/app/(private)/[instance]/monitor/telephony/schedule-batch";
 
 const batchPath = "/api/customers/monitor/telephony/schedules/batch";
+type ScheduleScope = "monitor" | "personal";
+
+function schedulePath(id: number, scope: ScheduleScope) {
+  return scope === "personal"
+    ? `/api/customers/schedules/telephony/${id}/reschedule`
+    : `/api/customers/monitor/telephony/schedules/${id}`;
+}
 const batchConfig = (instance: string, signal: AbortSignal): Partial<AuthRequestConfig> => ({
   headers: new AxiosHeaders({ "x-crm-instance": instance }), signal,
 });
@@ -138,11 +145,12 @@ export class TelephonyMonitorService extends ApiClient {
     return data;
   }
 
-  public async schedule(id: number, signal: AbortSignal): Promise<TelephonyScheduleDetail> {
-    const response = await this.ax.get<{ data: TelephonyScheduleDetail }>(
-      `/api/customers/monitor/telephony/schedules/${id}`,
-      { signal },
-    );
+  public async schedule(
+    id: number,
+    signal: AbortSignal,
+    scope: ScheduleScope = "monitor",
+  ): Promise<TelephonyScheduleDetail> {
+    const response = await this.ax.get<{ data: TelephonyScheduleDetail }>(schedulePath(id, scope), { signal });
     const detail = scheduleDetail(response.data.data);
     if (detail.id !== id) throw new Error("Resposta de outro agendamento.");
     return detail;
@@ -179,11 +187,12 @@ export class TelephonyMonitorService extends ApiClient {
     id: number,
     patch: TelephonySchedulePatch,
     signal: AbortSignal,
+    scope: ScheduleScope = "monitor",
   ): Promise<TelephonyScheduleSaveResult> {
     // A mutation is never automatically repeated, even by the 401 interceptor.
     const config: Partial<AuthRequestConfig> = { signal, skipAuthRefresh: true };
     const response = await this.ax.patch<TelephonyScheduleSaveResult>(
-      `/api/customers/monitor/telephony/schedules/${id}`,
+      schedulePath(id, scope),
       patch,
       config,
     );
@@ -202,9 +211,10 @@ export class TelephonyMonitorService extends ApiClient {
     id: number,
     operationId: string,
     signal: AbortSignal,
+    scope: ScheduleScope = "monitor",
   ): Promise<TelephonyScheduleReceipt> {
     const response = await this.ax.get<{ data: TelephonyScheduleReceipt }>(
-      `/api/customers/monitor/telephony/schedules/${id}/operations/${encodeURIComponent(operationId)}`,
+      `${schedulePath(id, scope)}/operations/${encodeURIComponent(operationId)}`,
       { signal },
     );
     const result = response.data.data;

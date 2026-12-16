@@ -1,10 +1,11 @@
 "use client";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AuthContext } from "@/app/auth-context";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
 import walletsService from "@/lib/services/wallets.service";
 import { showingMessagesTypes } from "@/lib/reducers/chats-filter.reducer";
 import ChatsMenuFilters from "./chats-menu-filters";
+import type { DialAgendaSchedule } from "./(schedules-modal)/schedule-actions";
 import ChatsMenuList from "./chats-menu-list";
 import TelephoneDialerCard, { type TelephoneAppointmentWorkspace } from "./telephone-dialer-card";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
@@ -89,12 +90,20 @@ export default function ChatsMenu({
     return () => controller.abort();
   }, [walletScope, walletIds]);
   const showTelephonyDialer = isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyDialer);
+  const agendaDialRef = useRef<DialAgendaSchedule | null>(null);
+  const dialAgendaSchedule: DialAgendaSchedule = async (schedule) => {
+    if (!agendaDialRef.current) throw new Error("O discador ainda não está disponível.");
+    await agendaDialRef.current(schedule);
+  };
 
   return (
     <ConversationSidebar
       integrated={integrated}
       viewOptions={viewOptions}
-      filters={<ChatsMenuFilters walletNames={walletNames} />}
+      filters={<ChatsMenuFilters
+        walletNames={walletNames}
+        onDialSchedule={showTelephonyDialer ? dialAgendaSchedule : undefined}
+      />}
       telephony={
         showTelephonyDialer ? (
           <>
@@ -102,6 +111,7 @@ export default function ChatsMenu({
             <TelephoneDialerCard
               workspace={appointmentWorkspace}
               onFinished={onAppointmentFinished}
+              agendaDialRef={agendaDialRef}
             />
           </>
         ) : undefined

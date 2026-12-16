@@ -863,6 +863,39 @@ test("manual activation reserves first and waits the configured interval before 
     .toEqual(["sip:11900000001@pbx.example.test"]);
 });
 
+test("discagem pela agenda reserva a linha selecionada e ignora a próxima da fila", async ({ page }) => {
+  await open(page, 1440, 900, "?integrated-fixture&agenda-dial");
+  await selectIntegratedAttendance(page);
+  const queue = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
+  await queue.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
+  await expect(queue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Consultar agendamentos", exact: true }).click();
+  const agenda = page.getByRole("dialog", { name: "Meus Agendamentos", exact: true });
+  const selected = agenda.getByRole("listitem").filter({ hasText: "Paula da fila" });
+  await selected.getByRole("button", { name: /Ligar agora/ }).click();
+  await expect.poll(() => page.evaluate(() => window.phoneHarness.calls))
+    .toEqual(["sip:11900000005@pbx.example.test"]);
+  await expect(agenda).toBeHidden();
+  expect(await page.evaluate(() => window.phoneHarness.reservationRequests)).toEqual([
+    { operationId: expect.any(String), mode: "schedule", scheduleId: 1043 },
+  ]);
+});
+
+test("ligar de um retorno WhatsApp disca o contato pelo ramal", async ({ page }) => {
+  await open(page, 1440, 900, "?integrated-fixture&agenda-dial&agenda-whatsapp-dial");
+  await selectIntegratedAttendance(page);
+  const queue = page.getByRole("region", { name: "Telefonia e próximas ligações", exact: true });
+  await queue.getByRole("button", { name: "Conectar telefonia", exact: true }).click();
+  await expect(queue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Consultar agendamentos", exact: true }).click();
+  const agenda = page.getByRole("dialog", { name: "Meus Agendamentos", exact: true });
+  await agenda.getByRole("listitem").filter({ hasText: "Cliente de retorno WhatsApp" })
+    .getByRole("button", { name: /Ligar agora/ }).click();
+  await expect.poll(() => page.evaluate(() => window.phoneHarness.calls))
+    .toEqual(["sip:+5511900000007@pbx.example.test"]);
+  expect(await page.evaluate(() => window.phoneHarness.reservationRequests)).toEqual([]);
+});
+
 test("the classic appointment exposes the countdown actions and hangup inside its drawer", async ({ page }) => {
   await open(page, 1440, 900, "?integrated-fixture&manual-delay");
   await page.getByRole("button", { name: "Opções de visualização", exact: true }).click();

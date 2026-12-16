@@ -1,6 +1,6 @@
 import FormData from "form-data";
 import ApiClient from "./api-client";
-import { authSession } from "@/lib/auth-session";
+import { authSession, type AuthRequestConfig } from "@/lib/auth-session";
 import { RequestFilters } from "./types";
 import { DataResponse, MessageResponse } from "./types/response.types";
 import {
@@ -288,9 +288,9 @@ export default class WhatsappClient extends ApiClient {
     return res.data;
   }
 
-  public async getCustomerContacts(customerId: number) {
+  public async getCustomerContacts(customerId: number, signal?: AbortSignal) {
     const url = `/api/whatsapp/customer/${customerId}/contacts`;
-    const { data: res } = await this.ax.get<DataResponse<WppContact[]>>(url);
+    const { data: res } = await this.ax.get<DataResponse<WppContact[]>>(url, { signal });
     return res.data;
   }
 
@@ -708,6 +708,15 @@ export default class WhatsappClient extends ApiClient {
   public async updateSchedule(scheduleId: number, updatedData: Record<string, WppSchedule>) {
     const response = await this.ax.patch(`/api/whatsapp/schedules/${scheduleId}`, updatedData);
     return response.data;
+  }
+
+  public async reschedule(scheduleId: number, scheduleDate: string, signal: AbortSignal) {
+    const config: Partial<AuthRequestConfig> = { signal, skipAuthRefresh: true };
+    const { data } = await this.ax.patch<{ data: WppSchedule }>(
+      `/api/whatsapp/schedules/${scheduleId}`, { scheduleDate }, config,
+    );
+    if (data.data?.id !== scheduleId || Date.parse(data.data.scheduleDate) !== Date.parse(scheduleDate))
+      throw new Error("Não foi possível confirmar o reagendamento.");
   }
 
   /**

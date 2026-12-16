@@ -32,6 +32,7 @@ import { OperationalPanel } from "@/lib/ui-system/components";
 import { UiIcon } from "@/lib/ui-system/icons";
 import dynamic from "next/dynamic";
 import ChatTypeCarousel from "./chat-type-carousel";
+import type { DialAgendaSchedule } from "./(schedules-modal)/schedule-actions";
 
 const SchedulesModal = dynamic(() => import("./(schedules-modal)/schedules-modal"), { ssr: false });
 const StartChatModal = dynamic(() => import("./(start-chat-modal)/start-chat-modal"), {
@@ -94,7 +95,10 @@ function WalletFilter({ walletNames, canViewSupervision, value, onChange }: {
   );
 }
 
-export default function ChatsMenuFilters({ walletNames }: { walletNames: WalletNames }) {
+export default function ChatsMenuFilters({ walletNames, onDialSchedule }: {
+  walletNames: WalletNames;
+  onDialSchedule?: DialAgendaSchedule;
+}) {
   const { openModal, closeModal } = useAppContext();
   const { user } = useContext(AuthContext);
   const { changeChatFilters, chatFilters, parameters } = useWhatsappChatList();
@@ -296,7 +300,7 @@ export default function ChatsMenuFilters({ walletNames }: { walletNames: WalletN
         <StartInternalChatModal onClose={() => setNewInternalChatAnchorEl(null)} />
       </Popover>
 
-      {schedulesOpen && <SchedulesModal onClose={() => setSchedulesOpen(false)} />}
+      {schedulesOpen && <SchedulesModal onClose={() => setSchedulesOpen(false)} onDialSchedule={onDialSchedule} />}
       <OperationalPanel
         open={Boolean(filtersAnchor)}
         anchorEl={filtersAnchor}

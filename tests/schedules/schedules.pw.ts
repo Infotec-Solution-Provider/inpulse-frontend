@@ -707,3 +707,127 @@ for (const legacy of [false, true])
     );
     expect(state.errors).toEqual([]);
   });
+
+function operatorEntries(rows: [UnifiedSchedule, UnifiedSchedule]): (route: Route, params: URLSearchParams) => Promise<boolean> {
+  return async (route, params) => {
+    const payload = response(params);
+    payload.data = rows;
+    payload.page.totalRows = rows.length;
+    payload.pagination.totalRows = rows.length;
+    payload.pagination.totalPages = 1;
+    payload.pagination.hasNext = false;
+    await route.fulfill({ json: payload });
+    return true;
+  };
+}
+
+function operatorRows(): [UnifiedSchedule, UnifiedSchedule] {
+  return [
+    { ...item(1), id: "TELEFONIA-801", channel: "TELEFONIA", scheduleId: 801, contactPhone: null },
+    { ...item(2), id: "WHATSAPP-302", scheduleId: 302, meta: { wppContactId: 71 }, contactPhone: "5554999990011" },
+  ];
+}
+
+test("agenda pede a ligação do item escolhido e mantém a janela até a confirmação", async ({ page }) => {
+  await setup(page, operatorEntries(operatorRows()), false, "actions");
+  const actions = dialog(page).getByRole("group", { name: "Ações de Cliente 1", exact: true });
+  await expect(actions.getByRole("button")).toHaveCount(4);
+  for (const icon of await actions.getByRole("button").all()) await expect(icon).toHaveText("");
+  const dial = actions.getByRole("button", { name: "Ligar agora para Cliente 1", exact: true });
+  await dial.click();
+  await expect(dial).toBeDisabled();
+  await expect(dialog(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.schedulesHarness.dialed)).toEqual([
+    { scheduleId: 801, channel: "TELEFONIA", customerId: 1, contactPhone: null },
+  ]);
+  await page.evaluate(() => window.schedulesHarness.finishDial("Ligue o ramal antes de discar."));
+  await expect(dialog(page).getByText("Ligue o ramal antes de discar.")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Ligar agora para Cliente 2", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.schedulesHarness.dialed.at(-1))).toEqual(
+    { scheduleId: 302, channel: "WHATSAPP", customerId: 2, contactPhone: "5554999990011" },
+  );
+  await page.evaluate(() => window.schedulesHarness.finishDial());
+  await expect(dialog(page)).toBeHidden();
+});
+
+test("agenda consulta o cliente e reutiliza uma conversa de WhatsApp já aberta", async ({ page }) => {
+  const { errors } = await setup(page, operatorEntries(operatorRows()), false, "active-chat");
+  await dialog(page).getByRole("button", { name: "Consultar cliente: Cliente 1", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Histórico do cliente", exact: true });
+  await expect(history.getByText("Ficha do cliente #1")).toBeVisible();
+  await history.getByRole("button", { name: "Fechar histórico do cliente" }).click();
+  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+
+  await dialog(page).getByRole("button", { name: "Atender no WhatsApp: Cliente 2", exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await page.evaluate(() => window.schedulesHarness.openedChat)).toBe(57);
+  expect(errors).toEqual([]);
+});
+
+test("agenda inicia atendimento do contato vinculado sem enviar modelo", async ({ page }) => {
+  const { errors } = await setup(page, operatorEntries(operatorRows()));
+  const started: unknown[] = [];
+  await page.route("**/api/whatsapp/chats", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    started.push(route.request().postDataJSON());
+    await route.fulfill({ json: { data: { id: 57 } } });
+  });
+  await dialog(page).getByRole("button", { name: "Atender no WhatsApp: Cliente 2", exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(started).toEqual([{ contactId: 71 }]);
+  expect(errors).toEqual([]);
+});
+
+test("agenda reagenda telefonia pessoal e WhatsApp e atualiza os resultados", async ({ page }) => {
+  const rows = operatorRows();
+  const { errors, requests } = await setup(page, operatorEntries(rows));
+  const paths: unknown[] = [];
+  await page.route("**/api/customers/schedules/telephony/801/reschedule", async (route) => {
+    const detail = {
+      id: 801, customer: { id: 1, name: "Cliente 1" }, campaign: null,
+      scheduledAt: "2026-11-13T13:30:00", operatorId: 1, operatorName: "Operador",
+      version: "v1", editable: true, blockedReason: null, capabilities: { priority: false, validity: false },
+    };
+    if (route.request().method() === "GET") await route.fulfill({ json: { data: detail } });
+    else {
+      expect(route.request().method()).toBe("PATCH");
+      const patch = route.request().postDataJSON();
+      paths.push(patch);
+      rows[0].scheduleAt = "2030-05-15T17:45:00.000Z";
+      await route.fulfill({ json: {
+        operationId: patch.operationId, status: "applied",
+        data: { ...detail, scheduledAt: "2030-05-15T14:45:00", version: "v2" },
+      } });
+    }
+  });
+  await page.route("**/api/whatsapp/schedules/302", async (route) => {
+    expect(route.request().method()).toBe("PATCH");
+    const patch = route.request().postDataJSON();
+    paths.push(patch);
+    rows[1].scheduleAt = patch.scheduleDate;
+    await route.fulfill({ json: { data: { id: 302, scheduleDate: patch.scheduleDate } } });
+  });
+
+  await dialog(page).getByRole("button", { name: "Reagendar Cliente 1", exact: true }).click();
+  const editTelephone = page.getByRole("dialog", { name: "Editar agendamento", exact: true });
+  await expect(editTelephone.getByLabel("Data e hora do agendamento")).toBeEnabled();
+  await expect(editTelephone.getByRole("button", { name: "Alterar operador" })).toHaveCount(0);
+  await editTelephone.getByLabel("Data e hora do agendamento").fill("2030-05-15T14:45");
+  await editTelephone.getByRole("button", { name: "Salvar agendamento", exact: true }).click();
+  await expect(dialog(page).getByText("Agendamento atualizado.", { exact: true })).toBeVisible();
+  await expect(dialog(page).getByText("15/05/2030, 14:45", { exact: true })).toBeVisible();
+
+  await dialog(page).getByRole("button", { name: "Reagendar Cliente 2", exact: true }).click();
+  const editWhatsapp = page.getByRole("dialog", { name: "Reagendar WhatsApp", exact: true });
+  await expect(editWhatsapp.getByLabel("Data e hora do agendamento")).toHaveValue("2026-11-13T13:30");
+  await editWhatsapp.getByLabel("Data e hora do agendamento").fill("2030-05-15T16:00");
+  await editWhatsapp.getByRole("button", { name: "Salvar agendamento", exact: true }).click();
+  await expect(dialog(page).getByText("15/05/2030, 16:00", { exact: true })).toBeVisible();
+
+  expect(paths).toEqual([
+    { operationId: expect.any(String), version: "v1", changes: { scheduledAt: "2030-05-15T14:45:00" } },
+    { scheduleDate: "2030-05-15T19:00:00.000Z" },
+  ]);
+  expect(requests).toHaveLength(3);
+  expect(errors).toEqual([]);
+});

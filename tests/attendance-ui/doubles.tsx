@@ -418,6 +418,23 @@ export function makeWhatsapp(env: ReturnType<typeof useEnvironment>) {
         getResults: async () => [],
         getChannels: async () => channels,
         getSchedules: async () => ({ data: [] }),
+        getMySchedules: async () => ({
+          data: personalSchedules.map((item) => ({
+            id: `TELEFONIA:${item.CODIGO}`, scheduleId: item.CODIGO, channel: "TELEFONIA", customerId: item.CLIENTE,
+            customerName: item.CLIENTE_FANTASIA, contactPhone: item.FONE1,
+            scheduleAt: item.DT_AGENDAMENTO, meta: {},
+          })).concat(fixtureOptions.has("agenda-whatsapp-dial") ? [{
+            id: "WHATSAPP:1043", scheduleId: 1043, channel: "WHATSAPP", customerId: 1,
+            customerName: "Cliente de retorno WhatsApp", contactPhone: "5511900000007",
+            scheduleAt: date.toISOString(), meta: {},
+          }] : []),
+          pagination: { page: 1, perPage: 10, totalPages: 1,
+            totalRows: personalSchedules.length + Number(fixtureOptions.has("agenda-whatsapp-dial")) },
+          capabilities: { channels: ["TELEFONIA", "WHATSAPP"], commercial: false },
+          filters: { customerCampaigns: [] },
+          warnings: [],
+          referenceAt: date.toISOString(),
+        }),
         getCustomerContacts: async (customerId: number) => {
           const chat = fixtureChats.find((item) => item.customer.CODIGO === customerId);
           return chat ? [chat.contact] : [];
@@ -482,6 +499,8 @@ const schedules = exclusiveAttendanceFixture
   ? [phoneAppointment, { ...anaAppointment, DT_AGENDAMENTO: "2099-10-19T12:00:00.000Z" }]
   : integratedFixture ? [anaAppointment] : [];
 phoneHarness.queueCandidate = schedules[0] ?? null;
+const personalSchedules = fixtureOptions.has("agenda-dial") ? [anaAppointment, phoneAppointment] : [];
+phoneHarness.personalSchedules = personalSchedules;
 if (integratedFixture && fixtureOptions.has("interrupted-attempt")) {
   phoneHarness.queueReservation = {
     reservationId: "attendance-recovery", schedule: anaAppointment, resumed: true, branch: "recovery",

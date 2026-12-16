@@ -28,6 +28,7 @@ import TelephonyLookupDialog, { type LookupPageRequest } from "./lookup-dialog";
 
 interface Props {
   scheduleId: number;
+  scope?: "monitor" | "personal";
   onClose: () => void;
   onSaved: () => void;
 }
@@ -35,7 +36,8 @@ interface Props {
 const failureMessage = (failure: unknown, fallback: string) =>
   failure instanceof Error ? failure.message : fallback;
 
-export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Props) {
+export default function ScheduleEditDialog({ scheduleId, scope = "monitor", onClose, onSaved }: Props) {
+  const personal = scope === "personal";
   const [detail, setDetail] = useState<TelephonyScheduleDetail | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [operator, setOperator] = useState<TelephonyLookupOption | null>(null);
@@ -58,7 +60,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
     setLoading(true);
     setError(null);
     try {
-      const current = await telephonyMonitorService.schedule(scheduleId, controller.signal);
+      const current = await telephonyMonitorService.schedule(scheduleId, controller.signal, scope);
       if (!mounted.current || controller.signal.aborted) return;
       setDetail(current);
       setScheduledAt(current.scheduledAt ?? "");
@@ -77,7 +79,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
     } finally {
       if (mounted.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [scheduleId]);
+  }, [scheduleId, scope]);
 
   useEffect(() => {
     mounted.current = true;
@@ -106,10 +108,10 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
       changes = scheduleChanges(
         detail,
         scheduledAt,
-        operator === null ? null : Number(operator.id),
+        personal ? detail.operatorId : operator === null ? null : Number(operator.id),
       );
       if (Object.keys(changes).length === 0) {
-        setError("Altere a data e hora ou o operador antes de salvar.");
+        setError(personal ? "Altere a data ou o horário antes de salvar." : "Altere a data e hora ou o operador antes de salvar.");
         return;
       }
     } catch (failure) {
@@ -127,7 +129,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
     setSaving(true);
     setError(null);
     try {
-      await telephonyMonitorService.updateSchedule(scheduleId, patch, controller.signal);
+      await telephonyMonitorService.updateSchedule(scheduleId, patch, controller.signal, scope);
       if (mounted.current && !controller.signal.aborted) onSaved();
     } catch (failure) {
       if (!mounted.current || controller.signal.aborted) return;
@@ -163,6 +165,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
         scheduleId,
         unknown.operationId,
         controller.signal,
+        scope,
       );
       if (!mounted.current || controller.signal.aborted) return;
       if (receipt.status === "applied") onSaved();
@@ -240,7 +243,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
             >
               {operatorOpen
                 ? "Escolha o responsável por esta agenda."
-                : "Atualize a data, o horário e o responsável."}
+                : personal ? "Atualize a data e o horário do retorno." : "Atualize a data, o horário e o responsável."}
             </span>
           </div>
           <IconButton
@@ -349,57 +352,59 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
                     />
                     {scheduleWindow.panel}
                   </div>
-                  <div>
-                    <p className="ip-telephony-metadata ip-muted mb-1 font-medium">
-                      Operador do agendamento
-                    </p>
-                    <Button
-                      id="schedule-edit-operator"
-                      size="small"
-                      variant="outlined"
-                      fullWidth
-                      endIcon={<UiIcon name="chevronDown" scale="metadata" />}
-                      aria-label="Alterar operador"
-                      aria-describedby="schedule-edit-operator-value schedule-edit-operator-help"
-                      disabled={disabled}
-                      onClick={() => setOperatorOpen(true)}
-                      sx={{
-                        justifyContent: "space-between",
-                        color: "var(--ip-text)",
-                        borderColor: "var(--ip-border)",
-                        bgcolor: "var(--ip-surface)",
-                      }}
-                    >
-                      <span id="schedule-edit-operator-value" className="truncate">
-                        {operator?.label || "Sem operador informado"}
-                      </span>
-                    </Button>
-                    <p
-                      id="schedule-edit-operator-help"
-                      className="ip-telephony-metadata ip-muted mt-1"
-                    >
-                      O operador cadastral do cliente é mantido.
-                    </p>
-                  </div>
-                  <div className="ip-telephony-metadata flex items-start gap-2 text-[var(--ip-muted)]">
-                    <UiIcon icon={LockKeyhole} scale="metadata" className="mt-0.5 shrink-0" />
+                  {!personal && <>
                     <div>
-                      <p>
-                        Prioridade: edição indisponível
-                        {detail.capabilities.priority
-                          ? " nesta interface"
-                          : " para este agendamento"}
-                        .
+                      <p className="ip-telephony-metadata ip-muted mb-1 font-medium">
+                        Operador do agendamento
                       </p>
-                      <p>
-                        Validade da campanha: edição indisponível
-                        {detail.capabilities.validity
-                          ? " nesta interface"
-                          : " para este agendamento"}
-                        .
+                      <Button
+                        id="schedule-edit-operator"
+                        size="small"
+                        variant="outlined"
+                        fullWidth
+                        endIcon={<UiIcon name="chevronDown" scale="metadata" />}
+                        aria-label="Alterar operador"
+                        aria-describedby="schedule-edit-operator-value schedule-edit-operator-help"
+                        disabled={disabled}
+                        onClick={() => setOperatorOpen(true)}
+                        sx={{
+                          justifyContent: "space-between",
+                          color: "var(--ip-text)",
+                          borderColor: "var(--ip-border)",
+                          bgcolor: "var(--ip-surface)",
+                        }}
+                      >
+                        <span id="schedule-edit-operator-value" className="truncate">
+                          {operator?.label || "Sem operador informado"}
+                        </span>
+                      </Button>
+                      <p
+                        id="schedule-edit-operator-help"
+                        className="ip-telephony-metadata ip-muted mt-1"
+                      >
+                        O operador cadastral do cliente é mantido.
                       </p>
                     </div>
-                  </div>
+                    <div className="ip-telephony-metadata flex items-start gap-2 text-[var(--ip-muted)]">
+                      <UiIcon icon={LockKeyhole} scale="metadata" className="mt-0.5 shrink-0" />
+                      <div>
+                        <p>
+                          Prioridade: edição indisponível
+                          {detail.capabilities.priority
+                            ? " nesta interface"
+                            : " para este agendamento"}
+                          .
+                        </p>
+                        <p>
+                          Validade da campanha: edição indisponível
+                          {detail.capabilities.validity
+                            ? " nesta interface"
+                            : " para este agendamento"}
+                          .
+                        </p>
+                      </div>
+                    </div>
+                  </>}
                 </div>
               )}
             </>

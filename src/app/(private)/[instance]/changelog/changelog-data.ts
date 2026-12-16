@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: null,
+    homologOnly: true,
+    category: "melhoria",
+    title: "Ações em Meus Agendamentos",
+    description:
+      "Em Atendimento → Consultar agendamentos, operadores podem ligar pelo discador, abrir o WhatsApp, reagendar o retorno e consultar a ficha do cliente. As ações dependem dos canais habilitados, do vínculo do registro e das permissões do perfil.",
+  },
+  {
+    date: null,
     category: "novidade",
     title: "Reagendamento temporário de ligações",
     description:

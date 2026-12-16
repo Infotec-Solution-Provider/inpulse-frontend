@@ -1,10 +1,11 @@
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@mui/material";
 import { ThemeProvider, useThemeContext } from "../../src/app/theme-context";
 import { PilotDesignProvider, CrmQueryProvider } from "../../src/lib/ui-system";
 import SchedulesModal from "../../src/app/(private)/[instance]/(main)/(chats-menu)/(schedules-modal)/schedules-modal";
 import { AuthContext } from "./doubles";
+import type { DialAgendaSchedule } from "../../src/app/(private)/[instance]/(main)/(chats-menu)/(schedules-modal)/schedule-actions";
 import { authSession } from "../../src/lib/auth-session";
 import { useCrmQueryState } from "../../src/lib/ui-system/query-state";
 import CustomerBusinessFiltersPanel from "../../src/lib/components/customer-business-filters";
@@ -17,6 +18,9 @@ declare global {
       switchUser: (id: number) => void;
       switchTenant: (name: string) => void;
       dark: () => void;
+      dialed: Array<Parameters<DialAgendaSchedule>[0]>;
+      finishDial: (error?: string) => void;
+      openedChat?: number;
     };
   }
 }
@@ -25,17 +29,33 @@ function Harness() {
     [userId, setUser] = useState(1),
     [instance, setInstance] = useState("suprimaxxi");
   const { setPreference } = useThemeContext();
+  const dialed = useRef<Array<Parameters<DialAgendaSchedule>[0]>>([]);
+  const pendingDial = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
+  const dial: DialAgendaSchedule = (schedule) => {
+    const { scheduleId, channel, customerId, contactPhone } = schedule;
+    dialed.current.push({ scheduleId, channel, customerId, contactPhone });
+    return new Promise<void>((resolve, reject) => { pendingDial.current = { resolve, reject }; });
+  };
   const token = `test-${instance}-${userId}`;
   authSession.setAccessToken(token);
   window.schedulesHarness = {
     switchUser: setUser,
     switchTenant: setInstance,
     dark: () => setPreference("dark"),
+    dialed: dialed.current,
+    openedChat: window.schedulesHarness?.openedChat,
+    finishDial: (error) => {
+      const pending = pendingDial.current;
+      pendingDial.current = null;
+      if (error) pending?.reject(new Error(error));
+      else pending?.resolve();
+    },
   };
   const content = (
     <>
       <Button onClick={() => setOpen(true)}>Consultar agendamentos</Button>
-      {open && <SchedulesModal onClose={() => setOpen(false)} />}
+      {open && <SchedulesModal onClose={() => setOpen(false)}
+        onDialSchedule={new URLSearchParams(location.search).has("actions") ? dial : undefined} />}
     </>
   );
   const user = {

@@ -8,7 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { Button, Checkbox, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel } from "@mui/material";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { toast } from "react-toastify";
 import { useTelephony } from "@/lib/telephony/telephony-provider";
 import { callPhaseLabels } from "@/lib/telephony/types";
@@ -17,6 +17,7 @@ import type { InterruptedQueueCall, QueueReservation } from "@/lib/telephony/run
 import TelephoneAttendanceDrawer, { type TelephoneAttendanceWhatsappPane } from "./telephone-attendance-drawer";
 import TelephoneFinishModal from "./telephone-finish-modal";
 import { mapReservedTelephonySchedule, mapTelephonyQueuePreview, TelephoneQueueItem } from "./telephone-dialer.types";
+import type { DialAgendaSchedule } from "./(schedules-modal)/schedule-actions";
 
 export interface TelephoneAppointmentWorkspace {
   appointment: TelephoneQueueItem | null;
@@ -29,9 +30,11 @@ export interface TelephoneAppointmentWorkspace {
 export default function TelephoneDialerCard({
   workspace,
   onFinished,
+  agendaDialRef,
 }: {
   workspace?: TelephoneAppointmentWorkspace;
   onFinished?: () => void;
+  agendaDialRef?: MutableRefObject<DialAgendaSchedule | null>;
 } = {}) {
   const { token, instance, user, impersonating } = useAuthContext();
   const authenticated = Boolean(token);
@@ -67,6 +70,7 @@ export default function TelephoneDialerCard({
   const queueVersion = useRef(0);
   const mounted = useRef(false);
   const manualAttempt = useRef<string | null>(null);
+  const agendaAttempt = useRef<{ identity: string; scheduleId: number; operationId: string } | null>(null);
   const acquiring = useRef(false);
 
   function showAppointment(item: TelephoneQueueItem) {
@@ -196,6 +200,74 @@ export default function TelephoneDialerCard({
       (operator?.state === "available" || (scheduleId !== undefined &&
         operator?.state === "pending" && operator.pendingScheduleId === scheduleId));
   }
+
+  const dialAgendaSchedule: DialAgendaSchedule = async (schedule) => {
+    const { scheduleId, channel, contactPhone } = schedule;
+    if (!token || impersonating || !stillSameOperator() || !latestPhone.current.enabled)
+      throw new Error("A telefonia não está disponível para esta sessão.");
+    if (acquiring.current) throw new Error("Aguarde a operação de telefonia em andamento.");
+    if (latestPhone.current.state.connection !== "ready") throw new Error("Conecte o ramal para ligar.");
+    const telephonySchedule = channel === "TELEFONIA";
+    if ((reservation && (!telephonySchedule || reservation.schedule.CODIGO !== scheduleId)) ||
+        (automatic.pending && (!telephonySchedule || automatic.pending.reservation.schedule.CODIGO !== scheduleId)))
+      throw new Error("Conclua o atendimento reservado antes de ligar.");
+    if (!canDialNow(telephonySchedule ? scheduleId : undefined))
+      throw new Error("Verifique a disponibilidade do ramal e finalize o atendimento pendente antes de ligar.");
+
+    acquiring.current = true;
+    try {
+      if (!telephonySchedule) {
+        const digits = contactPhone?.replace(/\D/g, "") ?? "";
+        if (digits.length < 10 || digits.length > 15) throw new Error("O agendamento não tem telefone válido.");
+        const dialTarget = digits.length > 11 && (digits.startsWith("55") || contactPhone?.startsWith("+"))
+          ? `+${digits}` : digits;
+        await latestPhone.current.dial(dialTarget);
+        return;
+      }
+
+      const previous = agendaAttempt.current;
+      const operationId = previous?.identity === identity && previous.scheduleId === scheduleId
+        ? previous.operationId : crypto.randomUUID();
+      agendaAttempt.current = { identity, scheduleId, operationId };
+      queueVersion.current++;
+      automatic.cancel();
+      let selected: QueueReservation | null;
+      try {
+        selected = await latestPhone.current.runtime.reserveQueue({ operationId, mode: "schedule", scheduleId });
+        agendaAttempt.current = null;
+      } catch (error) {
+        const failure = error as { outcome?: string; status?: number };
+        if (failure.outcome === "NOT_COMMITTED" || (failure.outcome !== "UNKNOWN" && failure.status && failure.status < 500))
+          agendaAttempt.current = null;
+        throw error;
+      }
+      if (!stillSameOperator()) throw new Error("A empresa ou o operador mudou. Reabra a agenda.");
+      if (!selected || selected.schedule.CODIGO !== scheduleId)
+        throw new Error("O agendamento não está mais disponível. Atualize a agenda.");
+      setReservation(selected);
+      setIsLoadingQueue(false);
+      setPreview(null);
+      presentReservation(selected);
+      if (!selected.number || !selected.dialedNumber)
+        throw new Error(selected.dialingProblem || "Confira os telefones do agendamento na ficha do discador.");
+      if (selected.resumed) {
+        const interrupted = await latestPhone.current.runtime.interruptedQueueCall(scheduleId);
+        if (!stillSameOperator() || interrupted || latestPhone.current.operatorState?.state === "pending")
+          throw new Error("Confira o atendimento reservado no discador antes de ligar novamente.");
+      }
+      if (!canDialNow(scheduleId)) throw new Error("O ramal deixou de estar disponível. Confira a reserva no discador.");
+      cycle.current.active = false;
+      await latestPhone.current.dial(selected.number, scheduleId, undefined, selected);
+    } finally {
+      acquiring.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!agendaDialRef) return;
+    agendaDialRef.current = dialAgendaSchedule;
+    return () => { agendaDialRef.current = null; };
+  });
 
   const startReservedDial = async (item: TelephoneQueueItem, number: string) => {
     if (!token || !item.reservationId || !number || !stillSameOperator()) return;
