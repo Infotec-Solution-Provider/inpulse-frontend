@@ -191,7 +191,10 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                             <tr key={item.scheduleId ?? item.customerId}>
                               <th scope="row">{item.name} <span className="ip-muted">#{item.customerId}</span></th>
                               <td>{item.campaign ?? "—"}</td><td>{item.destination ?? "—"}</td>
-                              <td>{item.localAt ? formatBatchDate(item.localAt) : "—"}</td>
+                              <td>
+                                {item.localAt ? formatBatchDate(item.localAt) : "—"}
+                                {item.fallbackCount ? <div>Horário de Brasília aplicado por falta de localização.</div> : null}
+                              </td>
                               {flow === "temporary" && <td>{item.original ?
                                 <>{item.original.operator} · {item.original.scheduledAt ?
                                   formatBatchDate(item.original.scheduledAt) : "Sem data"} · Prioridade {item.original.agenda ?? "—"} · Ordem {item.original.order ?? "—"}</> : "—"}</td>}

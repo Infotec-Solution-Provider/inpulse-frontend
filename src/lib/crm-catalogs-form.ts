@@ -131,7 +131,7 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
         key: "FUSOHORARIO",
         label: "Fuso horário CRM",
         kind: "integer",
-        help: "Diferença em horas inteiras. Use -1 para uma hora atrás do CRM, 0 para o mesmo horário ou 1 para uma hora à frente.",
+        help: "Campo legado. A agenda e a fila da versão Web calculam o fuso automaticamente pela localização do cliente.",
       },
     ],
   },

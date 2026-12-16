@@ -316,13 +316,20 @@ export default function GenerationPanel({
                 {!schedule && <> Data e hora no CRM: {preview.scheduledAt}.</>}
               </Typography>
               {schedule && (
-                <Alert severity={schedule.allowed ? "success" : "warning"}>
+                <Alert severity={schedule.allowed && !schedule.fallbackCount ? "success" : "warning"}>
                   <Stack gap={1}>
                     <strong>
                       {schedule.allowed
                         ? "Horário disponível para todo o lote."
                         : windowReason(schedule.reason)}
                     </strong>
+                    {schedule.fallbackCount ? (
+                      <span>
+                        Usamos o horário de Brasília para {schedule.fallbackCount === 1
+                          ? "1 cliente sem localização identificada."
+                          : `${schedule.fallbackCount} clientes sem localização identificada.`}
+                      </span>
+                    ) : null}
                     <BatchTimes at={preview.scheduledAt} offsets={schedule.offsets} />
                     {suggestion && (
                       <>

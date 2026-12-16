@@ -110,6 +110,26 @@ const dateField = (page: Page) => page.getByLabel("Data e hora do agendamento", 
 const saveButton = (page: Page) =>
   editor(page).getByRole("button", { name: "Salvar agendamento", exact: true });
 
+test("indica Brasília na prévia individual somente quando faltar a localização", async ({ page }) => {
+  await setupEditing(page);
+  await page.route("**/api/customers/schedules/window", async route => {
+    const { scheduledAt } = route.request().postDataJSON();
+    await route.fulfill({ json: { data: {
+      enabled: true, allowed: true, reason: null, offsetHours: 0, customerAt: scheduledAt,
+      nextAt: null, nextCustomerAt: null, fallbackCount: scheduledAt === initialDetail().scheduledAt ? 1 : undefined,
+    } } });
+  });
+  await page.evaluate(() => window.monitorHarness.switchTenant("tenant-geo"));
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-geo/monitor/telephony"));
+  await openEditor(page);
+  const warning = editor(page).getByText("Localização não identificada. Usamos o horário de Brasília.");
+  await expect(warning).toBeVisible();
+  await dateField(page).fill("2026-10-21T10:30");
+  await expect(editor(page).getByText(/Cliente · 21.*10:30/)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await expect(saveButton(page)).toBeEnabled();
+});
+
 test("edita horário civil e operador da agenda, preservando carteira, paginação da seleção e filtro", async ({
   page,
 }) => {

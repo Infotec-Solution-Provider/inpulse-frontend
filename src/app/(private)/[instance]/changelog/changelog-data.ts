@@ -84,7 +84,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Hora local do cliente nos agendamentos",
     description:
-      "Ao agendar uma ligação, confira o horário do CRM e o do cliente. Se o horário estiver indisponível, você pode escolher e confirmar a próxima opção compatível com turnos, agenda e feriados. Em Campanhas, a prévia considera os fusos do lote. Administradores podem revisar os fusos em Estados CRM.",
+      "Ao agendar uma ligação, confira o horário do CRM e o do cliente. Se o horário estiver indisponível, você pode escolher e confirmar a próxima opção compatível com turnos, agenda e feriados. Em Campanhas, a prévia considera os fusos do lote. A agenda e a fila calculam o fuso pela cidade e pela UF. Se a localização não for identificada, a prévia avisa que foi usado o horário de Brasília.",
   },
   {
     date: "2026-12-16",

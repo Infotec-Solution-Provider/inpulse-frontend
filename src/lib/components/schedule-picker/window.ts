@@ -30,6 +30,7 @@ export interface ScheduleWindow {
   allowed: boolean;
   reason: string | null;
   offsetHours: number | null;
+  fallbackCount?: number;
   customerAt: string | null;
   nextAt: string | null;
   nextCustomerAt: string | null;
@@ -44,7 +45,7 @@ const reasons: Record<string, string> = {
   HOLIDAY: "O agendamento está bloqueado por feriado.",
   WEEKEND: "O dia escolhido não faz parte do expediente.",
   DAY_LIMIT: "A data ultrapassa o prazo permitido para agendar.",
-  MISSING_TIME_ZONE: "Confira a UF do cliente e o fuso em Estados CRM.",
+  MISSING_TIME_ZONE: "Não foi possível calcular a hora local. Confira a cidade e a UF do cliente.",
   MISSING_SHIFT: "Selecione um operador com expediente configurado.",
 };
 
