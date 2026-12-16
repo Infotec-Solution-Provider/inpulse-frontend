@@ -7,7 +7,7 @@ export interface ChangelogEntry {
   description: string;
   homologOnly?: boolean;
   requiresActivation?: boolean;
-  capability?: "scheduleBatch";
+  feature?: "user-goals" | "schedule-batch";
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
@@ -19,7 +19,16 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Monitoria → Telefonia → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
     homologOnly: true,
     requiresActivation: true,
-    capability: "scheduleBatch",
+    feature: "schedule-batch",
+  },
+  {
+    date: "16/12/2026",
+    category: "novidade",
+    homologOnly: true,
+    feature: "user-goals",
+    title: "Metas de usuários e equipes",
+    description:
+      "Em Usuários → Metas, supervisores podem criar metas individuais ou coletivas, acompanhar o realizado e consultar o histórico. Quando a meta é visível, participantes acompanham o resultado em Minhas metas.",
   },
   {
     date: "16/12/2026",
