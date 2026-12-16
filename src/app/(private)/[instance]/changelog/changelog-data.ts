@@ -5,9 +5,22 @@ export interface ChangelogEntry {
   category: ChangelogCategory;
   title: string;
   description: string;
+  homologOnly?: boolean;
+  requiresActivation?: boolean;
+  capability?: "scheduleBatch";
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "16/12/2026",
+    category: "novidade",
+    title: "Agendamento em lote na Monitoria de Telefonia",
+    description:
+      "Em Monitoria → Telefonia → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
+    homologOnly: true,
+    requiresActivation: true,
+    capability: "scheduleBatch",
+  },
   {
     date: "09/12/2026",
     category: "correcao",

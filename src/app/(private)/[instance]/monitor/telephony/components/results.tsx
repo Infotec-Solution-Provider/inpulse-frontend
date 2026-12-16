@@ -1,6 +1,6 @@
 "use client";
 
-import { Tooltip } from "@mui/material";
+import { Checkbox, Tooltip } from "@mui/material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import type { TelephonyMonitorItem, TelephonyMonitorMode, TelephonyMonitorView } from "../types";
@@ -15,6 +15,7 @@ interface TelephonyResultsProps {
   onPreview: (customerId: number) => void;
   onEditSchedule: (scheduleId: number) => void;
   onCorrectResult: (scheduleId: number) => void;
+  selection?: { ids: ReadonlySet<number>; toggle: (id: number) => void; disabled: boolean };
 }
 
 function Activity({ item }: { item: TelephonyMonitorItem }) {
@@ -139,7 +140,15 @@ export default function TelephonyResults({
   onPreview,
   onEditSchedule,
   onCorrectResult,
+  selection,
 }: TelephonyResultsProps) {
+  const select = (item: TelephonyMonitorItem) => selection && (
+    <Checkbox size="small"
+      checked={selection.ids.has(item.customer.id)}
+      disabled={selection.disabled || (selection.ids.size >= 50 && !selection.ids.has(item.customer.id))}
+      onChange={() => selection.toggle(item.customer.id)}
+      slotProps={{ input: { "aria-label": `Selecionar cliente ${item.customer.name || item.customer.id}` } }} />
+  );
   const eventLabel =
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
   const actions = (item: TelephonyMonitorItem) => (
@@ -177,6 +186,7 @@ export default function TelephonyResults({
             <caption className="sr-only">{telephonyModes[mode].description}</caption>
             <thead>
               <tr>
+                {selection && <th scope="col"><span className="sr-only">Selecionar</span></th>}
                 <th scope="col">Cliente</th>
                 <th scope="col">{eventLabel}</th>
                 <th scope="col">Operador do cliente</th>
@@ -197,6 +207,7 @@ export default function TelephonyResults({
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
+                  {selection && <td>{select(item)}</td>}
                   <td className="ip-telephony-customer-cell">
                     <CustomerInfo item={item} />
                   </td>
@@ -233,6 +244,7 @@ export default function TelephonyResults({
             className="ip-result-card ip-telephony-card flex min-w-0 flex-col gap-3 p-3 text-sm"
           >
             <div className="flex items-start justify-between gap-2">
+              {select(item)}
               <CustomerInfo item={item} />
               {actions(item)}
             </div>

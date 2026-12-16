@@ -1,4 +1,5 @@
 import ApiClient from "../sdk-local/api-client";
+import { AxiosHeaders } from "axios";
 import { telephonyApiFilters } from "@/app/(private)/[instance]/monitor/telephony/api-filters";
 import { civilScheduleValue } from "@/app/(private)/[instance]/monitor/telephony/schedule-edit";
 import type { AuthRequestConfig } from "@/lib/auth-session";
@@ -12,6 +13,24 @@ import type {
   TelephonyScheduleSaveResult,
   TelephonyScheduleReceipt,
 } from "@/app/(private)/[instance]/monitor/telephony/types";
+import type { BatchConfirmation, BatchOptions, BatchPreview, BatchReceipt, BatchSelection } from "@/app/(private)/[instance]/monitor/telephony/schedule-batch";
+
+const batchPath = "/api/customers/monitor/telephony/schedules/batch";
+const batchConfig = (instance: string, signal: AbortSignal): Partial<AuthRequestConfig> => ({
+  headers: new AxiosHeaders({ "x-crm-instance": instance }), signal,
+});
+
+function sameIds(items: { customerId: number }[], ids: number[]) {
+  const actual = new Set(items.map(item => item.customerId));
+  return items.length === ids.length && actual.size === ids.length && ids.every(id => actual.has(id));
+}
+
+function validBatchReceipt(value: BatchReceipt, operationId: string) {
+  return value?.operationId === operationId && (value.status === "not_confirmed" ||
+    (value.status === "applied" && Array.isArray(value.items) && value.items.length > 0 &&
+      value.items.every(item => Number.isSafeInteger(item.customerId) && item.customerId > 0 &&
+        Number.isSafeInteger(item.scheduleId) && item.scheduleId > 0)));
+}
 
 function scheduleDetail(value: TelephonyScheduleDetail): TelephonyScheduleDetail {
   if (
@@ -44,6 +63,51 @@ function scheduleDetail(value: TelephonyScheduleDetail): TelephonyScheduleDetail
 }
 
 export class TelephonyMonitorService extends ApiClient {
+  public async scheduleBatchOptions(instance: string, signal: AbortSignal): Promise<BatchOptions> {
+    const response = await this.ax.get<{ data: BatchOptions }>(`${batchPath}/options`, batchConfig(instance, signal));
+    return response.data.data;
+  }
+
+  public async scheduleBatchOperators(
+    instance: string, params: { search: string; page: number; pageSize: number }, signal: AbortSignal,
+  ): Promise<TelephonyLookupResult> {
+    const response = await this.ax.post<{ data: TelephonyLookupResult }>(
+      "/api/customers/monitor/telephony/schedules/create-options", { ...params, kind: "operators" }, batchConfig(instance, signal),
+    );
+    return response.data.data;
+  }
+
+  public async previewScheduleBatch(instance: string, selection: BatchSelection, signal: AbortSignal): Promise<BatchPreview> {
+    const { data: { data } } = await this.ax.post<{ data: BatchPreview }>(
+      `${batchPath}/preview`, selection, batchConfig(instance, signal),
+    );
+    if (!data || !Array.isArray(data.items) || !sameIds(data.items, selection.customerIds) ||
+      typeof data.operationId !== "string" ||
+      (data.version !== null && !/^[a-f0-9]{64}$/.test(data.version)) ||
+      !data.items.every(item => typeof item.name === "string" &&
+        (item.reason === null || typeof item.reason === "string")))
+      throw new Error("Resposta inválida da prévia do lote.");
+    return data;
+  }
+
+  public async confirmScheduleBatch(
+    instance: string, confirmation: BatchConfirmation, signal: AbortSignal,
+  ): Promise<Extract<BatchReceipt, { status: "applied" }>> {
+    const config: Partial<AuthRequestConfig> = { ...batchConfig(instance, signal), skipAuthRefresh: true };
+    const { data: { data } } = await this.ax.post<{ data: BatchReceipt }>(`${batchPath}/confirm`, confirmation, config);
+    if (!validBatchReceipt(data, confirmation.operationId) || data.status !== "applied" ||
+      !sameIds(data.items, confirmation.customerIds)) throw new Error("Não foi possível validar o comprovante.");
+    return data;
+  }
+
+  public async scheduleBatchReceipt(instance: string, id: string, signal: AbortSignal): Promise<BatchReceipt> {
+    const { data: { data } } = await this.ax.get<{ data: BatchReceipt }>(
+      `${batchPath}/operations/${encodeURIComponent(id)}`, batchConfig(instance, signal),
+    );
+    if (!validBatchReceipt(data, id)) throw new Error("Resposta inválida do comprovante.");
+    return data;
+  }
+
   public async schedule(id: number, signal: AbortSignal): Promise<TelephonyScheduleDetail> {
     const response = await this.ax.get<{ data: TelephonyScheduleDetail }>(
       `/api/customers/monitor/telephony/schedules/${id}`,

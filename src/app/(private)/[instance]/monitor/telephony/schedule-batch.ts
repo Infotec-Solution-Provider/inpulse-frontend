@@ -1,0 +1,74 @@
+import axios from "axios";
+
+export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
+export type BatchSelection = { customerIds: number[]; scheduledAt: string; destination: BatchDestination };
+export type BatchConfirmation = BatchSelection & { operationId: string; version: string };
+export type BatchOptions = { enabled: boolean; publicAvailable: boolean };
+export type BatchItem = {
+  customerId: number;
+  name: string;
+  campaign: string | null;
+  destination: string | null;
+  localAt: string | null;
+  reason: string | null;
+};
+export type BatchPreview = { items: BatchItem[]; operationId: string; version: string | null };
+export type BatchReceipt =
+  | { status: "not_confirmed"; operationId: string }
+  | { status: "applied"; operationId: string; items: { customerId: number; scheduleId: number }[] };
+
+const reasons: Record<string, string> = {
+  FORBIDDEN: "Cliente indisponível para este acesso.",
+  INACTIVE: "Cliente inativo.",
+  PENDING: "Já existe uma ligação pendente ou reservada.",
+  CAMPAIGN: "Cliente sem campanha disponível.",
+  CAMPAIGN_PAUSED: "Campanha pausada.",
+  NO_PHONE: "Telefone principal indisponível para a fila.",
+  OPERATOR: "Operador indisponível.",
+  PUBLIC_UNAVAILABLE: "Agenda pública indisponível.",
+  PUBLIC_PAUSED: "Agenda pública pausada nesta campanha.",
+  NO_PUBLIC_OPERATOR: "Nenhum operador elegível na agenda pública.",
+  MISSING_TIME_ZONE: "Fuso horário do cliente indisponível.",
+  MISSING_SHIFT: "Operador sem turno configurado.",
+  PAST: "Horário anterior ao relógio do CRM.",
+  DAY_LIMIT: "Data além do prazo de agendamento.",
+  HOLIDAY: "Agendamento bloqueado no feriado.",
+  WEEKEND: "Agendamento bloqueado no fim de semana.",
+  OCCUPIED: "O operador já tem ligação neste horário.",
+  DAILY_LIMIT: "Limite diário do operador atingido.",
+  CUSTOMER_HOURS: "Horário fora da janela local do cliente.",
+  OPERATOR_HOURS: "Horário fora do turno do operador.",
+};
+
+export const batchReason = (reason: string) => reasons[reason] || "Agendamento indisponível.";
+
+export function batchErrorCode(error: unknown): string | undefined {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return axios.isAxiosError<{ code?: string }>(cause) ? cause.response?.data?.code : undefined;
+}
+
+export function formatBatchDate(value: string) {
+  const [date, time] = value.split("T");
+  return `${date?.split("-").reverse().join("/")} às ${time?.slice(0, 5)}`;
+}
+
+export function storedBatch(key: string): BatchConfirmation | null {
+  try {
+    const text = window.sessionStorage.getItem(key);
+    if (!text) return null;
+    const value = JSON.parse(text) as BatchConfirmation;
+    return typeof value.operationId === "string" && typeof value.version === "string" &&
+      typeof value.scheduledAt === "string" && Array.isArray(value.customerIds) && value.destination ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeBatch(key: string, confirmation: BatchConfirmation | null) {
+  try {
+    if (confirmation) window.sessionStorage.setItem(key, JSON.stringify(confirmation));
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // The open monitor can still reconcile the operation without session storage.
+  }
+}

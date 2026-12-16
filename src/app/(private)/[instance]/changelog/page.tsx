@@ -8,6 +8,7 @@ import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
 import { useContext, useMemo, useState } from "react";
 import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
+import useScheduleBatchOptions from "../monitor/telephony/use-schedule-batch-options";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
   todos: "Todos",
@@ -29,12 +30,15 @@ function CategoryIcon({ category }: { category: ChangelogCategory }) {
 }
 
 export default function ChangelogPage() {
-  const { user } = useContext(AuthContext);
+  const { instance, user } = useContext(AuthContext);
   const [selectedCategory, setSelectedCategory] = useState<ChangelogCategory | "todos">("todos");
+  const batchOptions = useScheduleBatchOptions(instance, user?.NIVEL === UserRole.ADMIN ? user.CODIGO : null);
 
   const entries = useMemo(
-    () => CHANGELOG_ENTRIES.filter((entry) => selectedCategory === "todos" || entry.category === selectedCategory),
-    [selectedCategory],
+    () => CHANGELOG_ENTRIES.filter(entry =>
+      (selectedCategory === "todos" || entry.category === selectedCategory) &&
+      (entry.capability !== "scheduleBatch" || batchOptions?.enabled)),
+    [selectedCategory, batchOptions?.enabled],
   );
 
   if (!user) {
@@ -93,6 +97,7 @@ export default function ChangelogPage() {
                     {CATEGORY_LABELS[entry.category]}
                   </span>
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{entry.title}</h2>
+                  {entry.homologOnly && <p className="text-sm text-slate-500 dark:text-slate-400">Homologação</p>}
                   <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{entry.description}</p>
                 </div>
               </div>
