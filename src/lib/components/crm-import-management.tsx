@@ -1,10 +1,12 @@
 "use client";
 import { useAuthContext } from "@/app/auth-context";
 import CrmImportsClient from "@/lib/sdk-local/crm-imports.client";
+import ImportLocalityReview from "./import-locality-review";
 import type {
   ImportCapabilities,
   ImportJob,
   ImportState,
+  LocalityCorrection,
 } from "@/lib/sdk-local/types/crm-imports.types";
 import { importCsvHeaders } from "@/lib/crm-import-file";
 import { CrmPage } from "@/lib/ui-system";
@@ -103,6 +105,9 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     return () => clearInterval(timer);
   }, []);
   const expired = !!job && now >= job.expiresAt;
+  const missingValidation =
+    !job?.locality && mapping.some((name) => name === "CIDADE" || name === "ESTADO");
+  const blocked = missingValidation || !!job?.locality?.invalid;
   async function readFile(file: File | undefined) {
     if (!file || !capabilities) return;
     const sequence = ++request.current;
@@ -114,7 +119,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     setFileName("");
     try {
       if (!/\.csv$/i.test(file.name) || file.size > capabilities.limits.bytes)
-        throw new Error("Selecione CSV UTF-8 de até 1 MiB. Exporte planilhas Excel como CSV.");
+        throw new Error("Selecione um CSV UTF-8 dentro do limite de tamanho indicado.");
       let content: string;
       try {
         content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
@@ -182,8 +187,40 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
       if (mounted.current) setBusy(false);
     }
   }
+  async function correctLocality(correction: LocalityCorrection) {
+    if (!job || busy || expired || recover || job.running) return;
+    setBusy(true);
+    setFailure("");
+    setSelected([]);
+    setConfirmed(false);
+    try {
+      const result = await api.correctLocality(job.id, correction);
+      if (!mounted.current) return;
+      setPage(0);
+      setJob(result);
+      setNow(Date.now());
+    } catch (error) {
+      if (mounted.current) {
+        setFailure(`${message(error)} Consulte o resultado para conferir a revisão da prévia.`);
+        setRecover(true);
+      }
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
   async function execute() {
-    if (!job || !capabilities || !confirmed || !selected.length || expired || recover) return;
+    if (
+      !job ||
+      !capabilities ||
+      !confirmed ||
+      !selected.length ||
+      expired ||
+      recover ||
+      blocked ||
+      busy ||
+      job.running
+    )
+      return;
     setBusy(true);
     setFailure("");
     const chosen = [...selected];
@@ -193,6 +230,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
         const result = await api.execute(
           job.id,
           chosen.slice(offset, offset + capabilities.limits.batch),
+          job.locality?.revision,
         );
         if (!mounted.current) return;
         setJob(result);
@@ -257,13 +295,19 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
       if (mounted.current) setBusy(false);
     }
   }
-  async function discard() {
-    if (!job) return;
+  async function discard(replace = false) {
+    if (!job || busy || job.running) return;
     setBusy(true);
     setFailure("");
     try {
       if (!expired) await api.discard(job.id);
       if (mounted.current) {
+        if (replace) {
+          setText("");
+          setFileName("");
+          setHeaders([]);
+          setMapping([]);
+        }
         setJob(null);
         setSelected([]);
         setConfirmed(false);
@@ -368,9 +412,11 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                   </Alert>
                 )}
                 <Alert severity="info">
-                  CSV UTF-8 · até 1 MiB · 500 registros · 64 colunas. Células vazias são ignoradas.
+                  CSV UTF-8 · até {(capabilities.limits.bytes / 1048576).toLocaleString("pt-BR")} MiB
+                  {" "}· {capabilities.limits.columns} colunas. Células vazias são ignoradas.
                   A atualização altera somente os campos cadastrais mapeados; não inclui compras ou
-                  movimentações financeiras.
+                  movimentações financeiras. Preencha cidade e UF juntas ou deixe as duas em branco.
+                  Uma localidade inválida bloqueia a importação do arquivo inteiro.
                 </Alert>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
@@ -472,12 +518,29 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                 <Chip key={state} label={`${labels[state as ImportState]}: ${count}`} />
               ))}
             </Stack>
+            {missingValidation && (
+              <Alert severity="error">
+                A prévia não confirmou a validação de cidades e UFs. Gere outra prévia antes de
+                importar.
+              </Alert>
+            )}
+            {job.locality && (
+              <ImportLocalityReview
+                locality={job.locality}
+                disabled={busy || expired || recover || job.running}
+                onCorrect={correctLocality}
+                onDownload={download}
+                onReplace={() => void discard(true)}
+              />
+            )}
             <Alert severity={expired || recover || job.counts.unknown ? "warning" : "info"}>
               {expired
                 ? "Prévia expirada. Inicie uma nova validação para continuar."
                 : recover
                   ? "Consulte o resultado antes de processar outras linhas."
-                  : `${capabilities?.retention ?? ""} Exportação inclui registros não concluídos. Linhas duplicadas e inválidas não serão processadas.`}
+                  : blocked
+                    ? "Revise todas as cidades e UFs antes de selecionar registros."
+                    : `${capabilities?.retention ?? ""} Exportação inclui registros não concluídos. Linhas duplicadas e inválidas não serão processadas.`}
             </Alert>
             <Typography variant="body2">
               Arquivo: {fileName} · Operação:{" "}
@@ -500,7 +563,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                     <Checkbox
                       checked={ready.length > 0 && selected.length === ready.length}
                       indeterminate={selected.length > 0 && selected.length < ready.length}
-                      disabled={busy || expired || recover || !ready.length}
+                      disabled={blocked || busy || expired || recover || !ready.length}
                       onChange={(event) => {
                         setSelected(event.target.checked ? ready.map((row) => row.row) : []);
                         setConfirmed(false);
@@ -527,7 +590,9 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                         <TableCell>
                           <Checkbox
                             inputProps={{ "aria-label": `Selecionar linha ${row.row}` }}
-                            disabled={row.state !== "ready" || busy || expired || recover}
+                            disabled={
+                              row.state !== "ready" || blocked || busy || expired || recover
+                            }
                             checked={selected.includes(row.row)}
                             onChange={(event) => {
                               setSelected((current) =>
@@ -604,7 +669,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                   control={
                     <Checkbox
                       checked={confirmed}
-                      disabled={busy || !selected.length || expired || recover}
+                      disabled={blocked || busy || !selected.length || expired || recover}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
                   }
@@ -618,7 +683,13 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                   <Button
                     variant="contained"
                     disabled={
-                      busy || !selected.length || !confirmed || expired || recover || job.running
+                      blocked ||
+                      busy ||
+                      !selected.length ||
+                      !confirmed ||
+                      expired ||
+                      recover ||
+                      job.running
                     }
                     onClick={() => void execute()}
                   >

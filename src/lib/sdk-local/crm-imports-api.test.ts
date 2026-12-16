@@ -31,10 +31,12 @@ describe("import requests preserve tenant/session", () => {
       originId: 1,
     });
     await client.result("job-a");
+    await client.correctLocality("job-a", { line: 2, city: "Farroupilha", uf: "RS", revision: 0 });
     await client.execute("job-a", [2]);
     await client.report("job-a");
     await client.discard("job-a");
-    expect(seen).toHaveLength(6);
+    expect(seen).toContainEqual({ path: "/api/crm-imports/job-a/locality", method: "post" });
+    expect(seen).toHaveLength(7);
   });
   it("never retries a lost write response", async () => {
     const client = new CrmImportsClient("http://fixture.invalid", {

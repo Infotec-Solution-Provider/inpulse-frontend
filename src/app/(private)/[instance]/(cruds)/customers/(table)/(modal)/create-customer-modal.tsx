@@ -1,7 +1,9 @@
 import { Button, IconButton, MenuItem, TextField } from "@mui/material";
 import { toast } from "react-toastify";
 import { CreateCustomerDTO } from "@/lib/sdk-local";
-import { useRef } from "react";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import { useEffect, useRef, useState } from "react";
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
 import CloseIcon from "@mui/icons-material/Close";
 import { useCustomersContext } from "../../customers-context";
@@ -9,6 +11,14 @@ import { useCustomersContext } from "../../customers-context";
 export default function CreateCustomerModal() {
   const { closeModal } = useAppContext();
   const { createCustomer } = useCustomersContext();
+
+  const [locality, setLocality] = useState({ state: "", city: "" });
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const formRef = useRef<CreateCustomerDTO>({
     ATIVO: "SIM",
@@ -23,7 +33,16 @@ export default function CreateCustomerModal() {
     if (!formRef.current.AREA1 || !/^\d+$/.test(formRef.current.FONE1 ?? "") || `${formRef.current.AREA1}${formRef.current.FONE1}`.length < 10) {
       toast.error("Informe o DDD e o telefone 1 válidos."); return;
     }
-    if (await createCustomer(formRef.current)) closeModal();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const issue = await validateCustomerLocality(locality.state, locality.city);
+      if (!mounted.current) return;
+      if (issue) { toast.error(issue); return; }
+      if (await createCustomer({ ...formRef.current, ESTADO: locality.state || null, CIDADE: locality.city || null })) closeModal();
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
   }
 
   return (
@@ -106,24 +125,13 @@ export default function CreateCustomerModal() {
               formRef.current = { ...formRef.current, CPF_CNPJ: e.target.value.trim() };
             }}
           />
-          <TextField
-            label="Cidade"
-            name="city"
-            type="text"
-            fullWidth
-            id="city"
-            required
-            variant="outlined"
-            className="bg-white dark:bg-slate-700"
-            sx={{
-              "& .MuiOutlinedInput-root": {
-                backgroundColor: (theme) =>
-                  theme.palette.mode === "dark" ? "rgb(51 65 85)" : "white",
-              },
-            }}
-            onChange={(e) => {
-              formRef.current = { ...formRef.current, CIDADE: e.target.value };
-            }}
+          <CustomerAddressLocality
+            state={locality.state}
+            city={locality.city}
+            onChange={setLocality}
+            size="medium"
+            cityMaxLength={60}
+            disabled={saving}
           />
           <TextField
             label="Código ERP"
@@ -203,6 +211,7 @@ export default function CreateCustomerModal() {
         </Button>
         <Button 
           variant="contained" 
+          disabled={saving}
           onClick={handleSubmit}
           className="bg-indigo-600 px-6 py-2 hover:bg-indigo-700"
         >
