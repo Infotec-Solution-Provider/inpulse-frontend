@@ -18,6 +18,7 @@ import { FileDirType } from "@/lib/sdk-local";
 import crmUsersService from "@/lib/services/crm-users.service";
 import filesService from "@/lib/services/files.service";
 import AvatarInput from "./avatar-input";
+import CrmUserDeactivationDialog from "./crm-user-deactivation-dialog";
 import CrmUserShiftSelector from "./crm-user-shift-selector";
 import {
   Alert,
@@ -65,6 +66,7 @@ export default function CrmUserRegistrationDialog({
   const [success, setSuccess] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [discard, setDiscard] = useState<"close" | "reload" | null>(null);
+  const [deactivation, setDeactivation] = useState<"preview" | "review" | null>(null);
   const alive = useRef(true);
   const context = useRef({ instance, token, userId: user?.CODIGO });
   context.current = { instance, token, userId: user?.CODIGO };
@@ -133,6 +135,7 @@ export default function CrmUserRegistrationDialog({
     if (!loaded.current) void load();
   }, [load]);
   const validation = validateUserRegistration(fields, draft, detail);
+  const mayDeactivate = !!detail && String(detail.record.ATIVO).toUpperCase() !== "NAO";
   const dirty =
     associationDirty ||
     Boolean(avatar) ||
@@ -153,6 +156,14 @@ export default function CrmUserRegistrationDialog({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const change = (field: string, value: string) => {
+    if (field === "ATIVO" && value === "NAO" && mayDeactivate) {
+      if (dirty) {
+        setError("Salve as demais alterações antes de desativar o usuário.");
+        return;
+      }
+      setDeactivation("preview");
+      return;
+    }
     setDraft((current) => ({ ...current, [field]: value }));
     setSuccess("");
   };
@@ -439,6 +450,15 @@ export default function CrmUserRegistrationDialog({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
+          {managedUserId && detail && <>
+            {mayDeactivate && <Button type="button" color="error"
+              disabled={busy || dirty || blocked} onClick={() => setDeactivation("preview")}>
+              Desativar usuário
+            </Button>}
+            <Button type="button" disabled={busy || dirty || blocked} onClick={() => setDeactivation("review")}>
+              Revisar desativação
+            </Button>
+          </>}
           <Button disabled={busy} onClick={close}>
             {managedUserId ? "Concluir" : "Cancelar"}
           </Button>
@@ -458,6 +478,12 @@ export default function CrmUserRegistrationDialog({
           </Button>
         </DialogActions>
       </Box>
+      {deactivation && managedUserId && detail && token && <CrmUserDeactivationDialog
+        key={instance + ":" + token + ":" + managedUserId}
+        userId={managedUserId} name={String(detail.record.NOME ?? managedUserId)}
+        reviewing={deactivation === "review"} context={{ token, instance }}
+        onClose={() => setDeactivation(null)} onDeactivated={() => { void load(); onSaved(); }}
+      />}
       <Dialog
         open={Boolean(discard)}
         onClose={() => setDiscard(null)}
