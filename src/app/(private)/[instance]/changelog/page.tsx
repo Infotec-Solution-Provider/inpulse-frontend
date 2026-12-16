@@ -9,6 +9,7 @@ import { UserRole } from "@/lib/sdk-local";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { CHANGELOG_ENTRIES, ChangelogCategory, isPublished } from "./changelog-data";
+import useScheduleBatchOptions from "../monitor/telephony/use-schedule-batch-options";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
   todos: "Todos",
@@ -37,17 +38,19 @@ export default function ChangelogPage() {
   useEffect(() => {
     setIsHomolog(window.location.hostname === "homolog.infotecrs.inf.br");
   }, []);
+  const batchOptions = useScheduleBatchOptions(instance, user?.NIVEL === UserRole.ADMIN ? user.CODIGO : null);
   const entries = useMemo(
     () => CHANGELOG_ENTRIES.filter((entry) => {
       if (entry.feature === "schedule-window" && !process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES
         ?.split(",").some(name => name.trim() === instance)) return false;
       const forUserGoals = entry.feature === "user-goals";
       if (forUserGoals && !userGoalsEnabled(instance)) return false;
+      if (entry.feature === "schedule-batch" && !batchOptions?.enabled) return false;
       const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
       return isPublished(entry, inHomolog) &&
         (selectedCategory === "todos" || entry.category === selectedCategory);
     }),
-    [selectedCategory, isHomolog, instance],
+    [selectedCategory, isHomolog, instance, batchOptions?.enabled],
   );
 
   if (!user) {
