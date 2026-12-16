@@ -91,6 +91,12 @@ const fields: CustomerCrmField[] = [
     maxLength: 65535,
   },
 ];
+if (query.has("polish")) {
+  fields.push(
+    { name: "ESTADO", label: "Estado", group: "address", type: "text", nullable: true, maxLength: 2 },
+    { name: "CIDADE", label: "Cidade", group: "address", type: "text", nullable: true, maxLength: 60 },
+  );
+}
 const contactFields: CustomerCrmField[] = [
   {
     name: "NOME",
@@ -165,6 +171,7 @@ window.registrationTest = {
       FANTASIA: "Nome anterior",
       ATIVO: "SIM",
       END_RUA: "Rua anterior",
+      ...(query.has("polish") ? { ESTADO: "RS", CIDADE: "Cidade legada" } : {}),
       EMAIL: "a@teste.com",
       GRUPO: 0,
       OBS_ADMIN: null,

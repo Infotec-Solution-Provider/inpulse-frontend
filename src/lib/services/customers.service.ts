@@ -1,3 +1,4 @@
+import type { ScheduleWindowInput, ScheduleWindow } from "@/lib/components/schedule-picker/window";
 import { CustomersClient } from "@/lib/sdk-local";
 import type { CrmRequestContext } from "@/lib/sdk-local/crm-request-context";
 
@@ -27,6 +28,11 @@ export interface ScheduleAvailability {
 }
 
 class FrontendCustomersService extends CustomersClient {
+  public async scheduleWindow(input: ScheduleWindowInput, signal: AbortSignal) {
+    const response = await this.ax.post<{ data: ScheduleWindow }>("/api/customers/schedules/window", input, { signal });
+    return response.data.data;
+  }
+
   public async scheduleAvailability(from: string, to: string): Promise<ScheduleAvailability> {
     const response = await this.ax.get('/api/customers/schedules/availability', { params: { from, to } });
     return response.data.data;

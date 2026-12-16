@@ -170,6 +170,16 @@ async function mutate<T>(
   calls.push({ name, instance, token, payload: copy(payload) });
   const mode = fault;
   fault = "";
+  if (mode === "scheduleBlocked")
+    throw {
+      response: {
+        status: 409,
+        data: {
+          code: "SCHEDULE_WINDOW_BLOCKED",
+          message: "O horário não está disponível para o lote.",
+        },
+      },
+    };
   if (mode === "conflict") throw error(409, "O registro foi alterado. Recarregue os dados.");
   if (mode === "delay")
     await new Promise<void>((resolve) => {
@@ -557,6 +567,7 @@ export class GenerationClient {
     });
     return {
       ...payload,
+      scheduleWindow: data[this.instance].scheduleWindow,
       eligibleCount: data[this.instance].generationRemaining ?? 3,
       batchCount: Math.min(data[this.instance].generationRemaining ?? 3, 2000),
       alreadyLinkedCount: data[this.instance].generationLinked ?? 2,
@@ -592,6 +603,9 @@ export class GenerationClient {
   },
   calls: () => copy(calls),
   memberLookups: () => copy(memberLookups),
+  setScheduleWindow: (value: unknown) => {
+    data["tenant-a"].scheduleWindow = value;
+  },
   setGenerationRemaining: (value: number) => {
     data["tenant-a"].generationRemaining = value;
   },

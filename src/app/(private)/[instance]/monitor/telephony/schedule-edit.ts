@@ -58,7 +58,7 @@ export function scheduleFailureStatus(failure: unknown): number | undefined {
   return undefined;
 }
 
-function scheduleFailureCode(failure: unknown): string | undefined {
+export function scheduleFailureCode(failure: unknown): string | undefined {
   if (axios.isAxiosError(failure)) {
     const code = failure.response?.data?.code;
     return typeof code === "string" ? code : undefined;

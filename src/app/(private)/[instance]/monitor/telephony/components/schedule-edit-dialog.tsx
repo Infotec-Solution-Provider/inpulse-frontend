@@ -1,4 +1,5 @@
 "use client";
+import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -16,7 +17,7 @@ import { LockKeyhole } from "lucide-react";
 import { UiIcon } from "@/lib/ui-system";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { dialogPaperSx } from "../../surface";
-import { scheduleChanges, scheduleFailureStatus, scheduleOutcomeUnknown } from "../schedule-edit";
+import { scheduleChanges, scheduleFailureCode, scheduleFailureStatus, scheduleOutcomeUnknown } from "../schedule-edit";
 import type {
   TelephonyLookupOption,
   TelephonyScheduleDetail,
@@ -92,8 +93,13 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
     [scheduleId],
   );
 
+  const scheduleWindow = useScheduleWindow({
+    customerId: detail?.customer.id, scheduleId, operatorId: Number(operator?.id ?? 0),
+    value: detail?.editable ? scheduledAt : "", onChange: setScheduledAt, disabled: saving || verifying,
+  });
+
   const save = async () => {
-    if (!detail?.editable || loading || busy.current || unknown || conflict) return;
+    if (scheduleWindow.blocked || !detail?.editable || loading || busy.current || unknown || conflict) return;
     let changes: TelephonySchedulePatch["changes"];
     try {
       changes = scheduleChanges(
@@ -124,13 +130,14 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
       if (mounted.current && !controller.signal.aborted) onSaved();
     } catch (failure) {
       if (!mounted.current || controller.signal.aborted) return;
+      scheduleWindow.refresh();
       if (scheduleOutcomeUnknown(failure)) {
         setUnknown(patch);
         setVerification(
           "A resposta da gravação não foi confirmada. Seus campos estão preservados. Verifique a gravação antes de continuar.",
         );
       } else {
-        setConflict(scheduleFailureStatus(failure) === 409);
+        setConflict(scheduleFailureStatus(failure) === 409 && scheduleFailureCode(failure) !== "SCHEDULE_WINDOW_BLOCKED");
         setError(failureMessage(failure, "Não foi possível salvar o agendamento."));
       }
     } finally {
@@ -334,6 +341,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
                           : "Horário local do CRM."
                       }
                     />
+                    {scheduleWindow.panel}
                   </div>
                   <div>
                     <p className="ip-telephony-metadata ip-muted mb-1 font-medium">
@@ -403,7 +411,7 @@ export default function ScheduleEditDialog({ scheduleId, onClose, onSaved }: Pro
             ) : (
               <Button
                 variant="contained"
-                disabled={disabled || conflict}
+                disabled={disabled || conflict || scheduleWindow.blocked}
                 onClick={() => void save()}
               >
                 {saving ? "Salvando…" : "Salvar agendamento"}

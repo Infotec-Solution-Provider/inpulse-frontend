@@ -1,19 +1,37 @@
 export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 
 export interface ChangelogEntry {
-  date: string;
-  dateKind?: "implementation";
+  // Só preencher na primeira publicação. Notas sem data ficam fora da Central.
+  date: string | null;
   category: ChangelogCategory;
   title: string;
   description: string;
   homologOnly?: boolean;
-  feature?: "user-goals";
+  requiresActivation?: boolean;
+  feature?: "user-goals" | "schedule-window";
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
-    date: "16/12/2026",
-    dateKind: "implementation",
+    date: null,
+    homologOnly: true,
+    category: "correcao",
+    title: "Cidade e estado no cadastro e na importação",
+    description:
+      "Em Clientes, selecione a UF e procure o município na lista ou deixe os dois campos em branco. Quem importa clientes pelo Mail List pode revisar as sugestões na prévia ou baixar os erros e reenviar o arquivo. Corrija todas as localidades inválidas para liberar a importação.",
+  },
+  {
+    date: null,
+    homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-window",
+    category: "melhoria",
+    title: "Hora local do cliente nos agendamentos",
+    description:
+      "Ao agendar uma ligação, confira o horário do CRM e o do cliente. Se o horário estiver indisponível, você pode escolher e confirmar a próxima opção compatível com turnos, agenda e feriados. Em Campanhas, a prévia considera os fusos do lote. Administradores podem revisar os fusos em Estados CRM.",
+  },
+  {
+    date: null,
     homologOnly: true,
     category: "melhoria",
     title: "Pausa de ligações nas campanhas",
@@ -69,3 +87,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
 ];
 
+export function isPublished(entry: ChangelogEntry, isHomolog: boolean): boolean {
+  return Boolean(entry.date) && (!entry.homologOnly || isHomolog);
+}

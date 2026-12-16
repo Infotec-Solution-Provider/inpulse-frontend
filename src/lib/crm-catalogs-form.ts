@@ -124,18 +124,16 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
   states: {
     title: "Estados CRM",
     singular: "estado",
-    description: "Mantenha os estados e os valores de ordenação e fuso do CRM.",
+    description: "Cadastre sigla, descrição e diferença de horário em relação ao relógio do CRM.",
     identity: "UF",
     fields: [
-      name(35),
+      { ...name(35), label: "Descrição" },
       { ...order("ORDEM", "Posição"), readOnly: true },
       {
         key: "FUSOHORARIO",
         label: "Fuso horário CRM",
-        group: "Opções avançadas",
-        advanced: true,
         kind: "integer",
-        help: "Valor numérico do CRM. Vazio usa zero no cadastro.",
+        help: "Diferença em horas inteiras. Use -1 para uma hora atrás do CRM, 0 para o mesmo horário ou 1 para uma hora à frente.",
       },
     ],
   },
@@ -231,6 +229,8 @@ export function validateCatalogDefinition(
       if (!value && field.required) errors[field.key] = "Selecione uma unidade cadastrada.";
       if (value && field.minimum !== undefined && Number(value) < field.minimum)
         errors[field.key] = `Informe um inteiro a partir de ${field.minimum}.`;
+      if (value && field.key === "FUSOHORARIO" && Math.abs(Number(value)) > 23)
+        errors[field.key] = "Informe a diferença de horário em horas, de -23 a 23.";
       if (value) changes[field.key] = Number(value);
       else if (original) {
         if (field.key === "FUSOHORARIO")

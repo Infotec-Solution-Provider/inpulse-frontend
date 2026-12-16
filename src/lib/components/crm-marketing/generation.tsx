@@ -7,6 +7,8 @@ import CrmCampaignGenerationClient, {
   type CrmGenerationPreview,
 } from "@/lib/sdk-local/crm-campaign-generation.client";
 import type { CrmCampaignConfiguration } from "@/lib/sdk-local/types/crm-marketing.types";
+import { civilTimeLabel, crmNow, windowReason } from "@/lib/components/schedule-picker/window";
+import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
 import { crmError } from "@/lib/crm-marketing-form";
 import {
   Alert,
@@ -23,11 +25,35 @@ import {
 } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CrmLookup, useCrmMutation, useCrmSession } from "./shared";
-function localCivil() {
-  const date = new Date(),
-    pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
+function isScheduleBlock(error: unknown): boolean {
+  const { status, code, outcome } = getCustomerSegmentsError(error);
+  return (
+    status === 409 &&
+    outcome !== "UNKNOWN" &&
+    (code === "SCHEDULE_HOLIDAY_BLOCKED" || code === "SCHEDULE_WINDOW_BLOCKED")
+  );
 }
+
+function BatchTimes({ at, offsets }: { at: string; offsets: number[] }) {
+  // Use UTC arithmetic on civil values so a browser in another time zone never shifts the date.
+  const crm = Date.parse(at.replace(" ", "T") + "Z");
+  return (
+    <Stack>
+      <Typography variant="body2">CRM · {civilTimeLabel(at)}</Typography>
+      {offsets.map((offset) => {
+        const local = new Date(crm + offset * 3_600_000).toISOString();
+        const zone =
+          offset === 0 ? "mesmo fuso do CRM" : `CRM ${offset > 0 ? "+" : "−"}${Math.abs(offset)} h`;
+        return (
+          <Typography variant="body2" key={offset}>
+            Clientes ({zone}) · {civilTimeLabel(local)}
+          </Typography>
+        );
+      })}
+    </Stack>
+  );
+}
+
 export default function GenerationPanel({
   campaignId,
   configuration,
@@ -53,7 +79,7 @@ export default function GenerationPanel({
   const [confirm, setConfirm] = useState(false);
   const [operatorName, setOperatorName] = useState<string | null>(null);
   const [operator, setOperator] = useState<string | null>(null),
-    [date, setDate] = useState(localCivil),
+    [date, setDate] = useState(crmNow),
     [preview, setPreview] = useState<CrmGenerationPreview | null>(null),
     [reading, setReading] = useState(false),
     [knownGenerated, setKnownGenerated] = useState(false),
@@ -66,8 +92,8 @@ export default function GenerationPanel({
   useCrmLeaveGuard(
     Boolean(
       preview ||
-      operator !== confirmedInput.current.operator ||
-      date !== confirmedInput.current.date,
+        operator !== confirmedInput.current.operator ||
+        date !== confirmedInput.current.date,
     ),
     mutation.busy,
     mutation.gate,
@@ -82,10 +108,14 @@ export default function GenerationPanel({
   useEffect(() => {
     sequence.current++;
     setPreview(null);
+    setConfirm(false);
+    setReading(false);
     setKnownGenerated(configuration?.GERADO_LISTA === "SIM");
-  }, [api, configuration?.SQL_CAMPANHA, configuration?.GERADO_LISTA]);
+  }, [api, campaignId, configuration?.SQL_CAMPANHA, configuration?.GERADO_LISTA]);
   function invalidate() {
     sequence.current++;
+    setConfirm(false);
+    mutation.setError("");
     setPreview(null);
     setReading(false);
     mutation.setSuccess("");
@@ -115,6 +145,7 @@ export default function GenerationPanel({
     const version = ++sequence.current,
       started = api;
     setReading(true);
+    setPreview(null);
     mutation.setError("");
     try {
       const response = await api.preview(campaignId, data);
@@ -127,27 +158,39 @@ export default function GenerationPanel({
     }
   }
   async function generate() {
-    if (!preview) return;
-    const result = await mutation.write(() =>
-      api.generate(campaignId, {
-        operatorId: preview.operatorId,
-        scheduledAt: preview.scheduledAt,
-        expectedCount: preview.batchCount,
-        expected: preview.expected,
-      }),
-    );
+    if (!preview || cannotGenerate) return;
+    const result = await mutation.write(async () => {
+      try {
+        const data = await api.generate(campaignId, {
+          operatorId: preview.operatorId,
+          scheduledAt: preview.scheduledAt,
+          expectedCount: preview.batchCount,
+          expected: preview.expected,
+        });
+        return { kind: "generated" as const, data };
+      } catch (error) {
+        if (!isScheduleBlock(error)) throw error;
+        return { kind: "blocked" as const, message: crmError(error).message };
+      }
+    });
     if (result) {
+      if (result.value.kind === "blocked") {
+        setPreview(null);
+        mutation.setError(result.value.message);
+        return;
+      }
+      const generated = result.value.data;
       confirmedInput.current = {
         operator: String(preview.operatorId),
         date: preview.scheduledAt.replace(" ", "T"),
       };
       setPreview(null);
-      setKnownGenerated(result.value.GERADO_LISTA === "SIM");
+      setKnownGenerated(generated.GERADO_LISTA === "SIM");
       mutation.setSuccess(
-        `${result.value.insertedCount.toLocaleString("pt-BR")} agendamentos gerados.${result.value.hasMore ? " Confira o próximo lote antes de gerar." : ""}`,
+        `${generated.insertedCount.toLocaleString("pt-BR")} agendamentos gerados.${generated.hasMore ? " Confira o próximo lote antes de gerar." : ""}`,
       );
       onReload();
-      if (result.value.hasMore) await inspect();
+      if (generated.hasMore) await inspect();
     }
   }
   async function reconcile() {
@@ -171,6 +214,15 @@ export default function GenerationPanel({
     }
   }
   const blocked = disabled || mutation.busy || mutation.gate || !configuration?.managed;
+  const schedule = preview?.scheduleWindow;
+  const suggestion = schedule && !schedule.allowed ? schedule.nextAt : null;
+  const cannotGenerate =
+    blocked ||
+    reading ||
+    !preview ||
+    preview.batchCount < 1 ||
+    preview.batchCount > preview.limit ||
+    Boolean(schedule && !schedule.allowed);
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
       <Stack gap={2}>
@@ -254,9 +306,46 @@ export default function GenerationPanel({
                 Este lote: {preview.batchCount.toLocaleString("pt-BR")} agendamentos
               </Typography>
               <Typography variant="caption">
-                Limite de {preview.limit.toLocaleString("pt-BR")} por lote. Data e hora no CRM:{" "}
-                {preview.scheduledAt}.
+                Limite de {preview.limit.toLocaleString("pt-BR")} por lote.
+                {!schedule && <> Data e hora no CRM: {preview.scheduledAt}.</>}
               </Typography>
+              {schedule && (
+                <Alert severity={schedule.allowed ? "success" : "warning"}>
+                  <Stack gap={1}>
+                    <strong>
+                      {schedule.allowed
+                        ? "Horário disponível para todo o lote."
+                        : windowReason(schedule.reason)}
+                    </strong>
+                    <BatchTimes at={preview.scheduledAt} offsets={schedule.offsets} />
+                    {suggestion && (
+                      <>
+                        <strong>Próximo horário comum ao lote</strong>
+                        <BatchTimes at={suggestion} offsets={schedule.offsets} />
+                        <Button
+                          variant="outlined"
+                          sx={{ alignSelf: "flex-start" }}
+                          disabled={blocked || reading}
+                          onClick={() => {
+                            invalidate();
+                            setDate(suggestion.replace(" ", "T"));
+                            mutation.setSuccess(
+                              "Horário preenchido. Faça uma nova prévia para validar o lote.",
+                            );
+                          }}
+                        >
+                          Usar horário sugerido
+                        </Button>
+                      </>
+                    )}
+                    {!schedule.allowed && !suggestion && (
+                      <Typography variant="body2">
+                        Nenhum horário comum encontrado. Confira os dados e faça outra prévia.
+                      </Typography>
+                    )}
+                  </Stack>
+                </Alert>
+              )}
               {preview.batchCount === 0 && (
                 <Alert severity="info">Nenhum novo cliente elegível para gerar agora.</Alert>
               )}
@@ -272,21 +361,14 @@ export default function GenerationPanel({
           <Button
             variant="outlined"
             disabled={blocked || reading || !operator}
-            onClick={() => void inspect()}
+            onClick={() => {
+              mutation.setSuccess("");
+              void inspect();
+            }}
           >
             Prévia dos agendamentos
           </Button>
-          <Button
-            variant="contained"
-            disabled={
-              blocked ||
-              reading ||
-              !preview ||
-              preview.batchCount < 1 ||
-              preview.batchCount > preview.limit
-            }
-            onClick={() => setConfirm(true)}
-          >
+          <Button variant="contained" disabled={cannotGenerate} onClick={() => setConfirm(true)}>
             {mutation.busy
               ? "Gerando…"
               : preview
@@ -313,13 +395,7 @@ export default function GenerationPanel({
           </Button>
           <Button
             variant="contained"
-            disabled={
-              blocked ||
-              reading ||
-              !preview ||
-              preview.batchCount < 1 ||
-              preview.batchCount > preview.limit
-            }
+            disabled={cannotGenerate}
             onClick={() => {
               setConfirm(false);
               void generate();

@@ -8,7 +8,7 @@ import NewReleasesIcon from "@mui/icons-material/NewReleases";
 import { UserRole } from "@/lib/sdk-local";
 import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { useContext, useEffect, useMemo, useState } from "react";
-import { CHANGELOG_ENTRIES, ChangelogCategory } from "./changelog-data";
+import { CHANGELOG_ENTRIES, ChangelogCategory, isPublished } from "./changelog-data";
 
 const CATEGORY_LABELS: Record<ChangelogCategory | "todos", string> = {
   todos: "Todos",
@@ -39,10 +39,12 @@ export default function ChangelogPage() {
   }, []);
   const entries = useMemo(
     () => CHANGELOG_ENTRIES.filter((entry) => {
+      if (entry.feature === "schedule-window" && !process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES
+        ?.split(",").some(name => name.trim() === instance)) return false;
       const forUserGoals = entry.feature === "user-goals";
       if (forUserGoals && !userGoalsEnabled(instance)) return false;
       const inHomolog = forUserGoals ? process.env.NEXT_PUBLIC_USER_GOALS_HOMOLOG === "true" : isHomolog;
-      return (!entry.homologOnly || inHomolog) &&
+      return isPublished(entry, inHomolog) &&
         (selectedCategory === "todos" || entry.category === selectedCategory);
     }),
     [selectedCategory, isHomolog, instance],
@@ -97,15 +99,14 @@ export default function ChangelogPage() {
           {entries.map((entry) => (
             <article key={`${entry.date}-${entry.title}`} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-                <time className="shrink-0 text-sm font-medium text-slate-500 dark:text-slate-400">
-                  {entry.dateKind === "implementation" && "Integrado em "}{entry.date}
-                </time>
+                <time className="shrink-0 text-sm font-medium text-slate-500 dark:text-slate-400">{entry.date}</time>
                 <div className="min-w-0 flex-1">
                   <span className={`mb-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${CATEGORY_STYLES[entry.category]}`}>
                     <CategoryIcon category={entry.category} />
                     {CATEGORY_LABELS[entry.category]}{entry.homologOnly && " · Em homologação"}
                   </span>
                   <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{entry.title}</h2>
+                  {entry.requiresActivation && <p className="text-sm">Disponível para empresas com o recurso ativado.</p>}
                   <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-400">{entry.description}</p>
                 </div>
               </div>
