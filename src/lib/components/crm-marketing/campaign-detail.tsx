@@ -123,7 +123,8 @@ function CampaignDetail({
         ? `/${instance}/crm-units/${context.unit.CODIGO}`
         : `/${instance}/crm-campaigns`;
   const actions = pauseOptions.map((option) => {
-    const resume = campaign?.[option.field] === "SIM";
+    const value = campaign?.[option.field];
+    const resume = value === "SIM" || (option.field === "PAUSAR_AG_PUBLICA" && value === "S");
     const capability =
       option.field === "PAUSADA"
         ? context?.capabilities[resume ? "resume" : "pause"]

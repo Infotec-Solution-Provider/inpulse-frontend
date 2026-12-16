@@ -3,6 +3,7 @@ import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { assertCrmSectorSelection, resolveSectorNamespace, SECTOR_MAPPING_ERROR } from "@/lib/sector-namespace";
 import AvatarInput from "@/lib/components/avatar-input";
+import CrmUserDeactivationDialog from "@/lib/components/crm-user-deactivation-dialog";
 import filesService from "@/lib/services/files.service";
 import { CreateUserDTO, FileDirType, User, UserRole } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
@@ -18,10 +19,10 @@ interface UserModalProps {
 }
 
 export default function LegacyUserModal({ user }: UserModalProps) {
-  const { instance, user: actor } = useAuthContext();
+  const { instance, token, user: actor } = useAuthContext();
   const { tenantPolicy, loaded } = useWhatsappContext();
   const namespace = resolveSectorNamespace(instance, actor?.SETOR, tenantPolicy);
-  const { closeModal, createUser, updateUser, modal, sectors } = useUsersContext();
+  const { closeModal, createUser, updateUser, loadUsers, modal, sectors } = useUsersContext();
   const [formData, setFormData] = useState<CreateUserDTO>({
     NOME: user?.NOME || "",
     LOGIN: user?.LOGIN || "",
@@ -35,6 +36,8 @@ export default function LegacyUserModal({ user }: UserModalProps) {
   });
   const [avatar, setAvatar] = useState<File | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [deactivation, setDeactivation] = useState<"preview" | "review" | null>(null);
+  const [deactivated, setDeactivated] = useState(false);
   const isEdit = !!user;
   const initialImage = user?.AVATAR_ID ? filesService.getFileDownloadUrl(user.AVATAR_ID) : null;
 
@@ -231,7 +234,13 @@ export default function LegacyUserModal({ user }: UserModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-700">
+          {actor?.NIVEL === UserRole.ADMIN && user && token && <>
+            {!deactivated && String(user.ATIVO).toUpperCase() !== "NAO" && <Button color="error" onClick={() => setDeactivation("preview")}>
+              Desativar usuário
+            </Button>}
+            <Button onClick={() => setDeactivation("review")}>Revisar desativação</Button>
+          </>}
           <Button
             onClick={closeModal}
             variant="outlined"
@@ -251,6 +260,12 @@ export default function LegacyUserModal({ user }: UserModalProps) {
           </Button>
         </div>
       </div>
+      {deactivation && user && token && <CrmUserDeactivationDialog
+        key={instance + ":" + token + ":" + user.CODIGO}
+        userId={user.CODIGO} name={user.NOME || "#" + user.CODIGO}
+        reviewing={deactivation === "review"} context={{ token, instance }}
+        onClose={() => setDeactivation(null)} onDeactivated={() => { setDeactivated(true); void loadUsers(); }}
+      />}
     </Dialog>
   );
 }

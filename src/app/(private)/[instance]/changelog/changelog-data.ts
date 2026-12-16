@@ -3,10 +3,10 @@ export type ChangelogCategory = "novidade" | "melhoria" | "correcao";
 export interface ChangelogEntry {
   date: string;
   dateKind?: "implementation";
-  homologOnly?: boolean;
   category: ChangelogCategory;
   title: string;
   description: string;
+  homologOnly?: boolean;
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
@@ -18,6 +18,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     title: "Pausa de ligações nas campanhas",
     description:
       "Em Campanhas → Gerenciar → Operação, administradores podem pausar e retomar a campanha e a fila de ligações sem operador separadamente. A pausa preserva os agendamentos e permite concluir as ligações em atendimento.",
+  },
+  {
+    date: "16/12/2026",
+    category: "melhoria",
+    homologOnly: true,
+    title: "Desativação de usuários e agenda",
+    description: "Em Usuários, administradores podem revisar as fidelizações, definir o destino da próxima ligação de cada cliente e acompanhar as demais pendências e o ajuste no ERP.",
   },
   {
     date: "09/12/2026",
