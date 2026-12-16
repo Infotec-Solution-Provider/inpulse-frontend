@@ -80,6 +80,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-12-16",
     category: "melhoria",
     homologOnly: true,
+    instances: ["suprimaxxi"],
     title: "Desativação de usuários e agenda",
     description: "Em Usuários, administradores podem revisar as fidelizações, definir o destino da próxima ligação de cada cliente e acompanhar as demais pendências e o ajuste no ERP.",
   },
