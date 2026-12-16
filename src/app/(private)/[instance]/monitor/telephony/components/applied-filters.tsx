@@ -41,6 +41,13 @@ export default function TelephonyAppliedFilters({
     // Applying one chip must not submit unrelated changes still being edited.
     state.setFilters(nextDraft);
   };
+  if (applied.mode === "schedules" && applied.overdueOnly)
+    chips.push({
+      key: "overdueOnly",
+      label: "Vencidos",
+      description: "Agendamentos pendentes com data e hora anteriores ao momento da consulta",
+      clear: (filters) => ({ ...filters, overdueOnly: false }),
+    });
   if (applied.searchText)
     chips.push({
       key: "searchText",
@@ -48,6 +55,18 @@ export default function TelephonyAppliedFilters({
       description: applied.searchText,
       clear: (filters) => ({ ...filters, searchText: "" }),
     });
+  if (applied.mode === "schedules") {
+    for (const [key, label] of [["customerName", "Razão social"], ["erpCode", "Código ERP"]] as const) {
+      const value = applied[key].trim();
+      if (!value) continue;
+      chips.push({
+        key,
+        label: `${label}: ${value}`,
+        description: value,
+        clear: (filters) => ({ ...filters, [key]: "" }),
+      });
+    }
+  }
   for (const kind of Object.keys(lookupFields) as TelephonyLookupKind[]) {
     const ids = selectedLookupIds(applied, kind);
     if (!ids.length) continue;

@@ -1,7 +1,11 @@
 "use client";
 
 import {
+  Box,
   Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
   InputAdornment,
   MenuItem,
   TextField,
@@ -9,10 +13,12 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from "@mui/material";
+import { Funnel } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
-import { FilterChipBar, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
+import { useEffect, useId, useRef, useState } from "react";
+import { FilterChipBar, OperationalIconButton, UiIcon, usePilotPortal } from "@/lib/ui-system";
 import useInternalChatContext from "../../internal-context";
+import { useWhatsappContext } from "../../whatsapp-context";
 import useMonitorContext from "../context";
 import { createInitialFilters } from "../filters-state";
 import { appliedFilterLabels } from "../applied-filter-labels";
@@ -20,6 +26,7 @@ import type { MonitorFiltersState } from "../types";
 import MonitorChannelPicker from "./channel-picker";
 import { lastMessageChannelLabel } from "../channel-label";
 import { MonitorRequestGate } from "../request-gate";
+import { dialogPaperSx } from "../surface";
 
 function FilterCheckbox({
   id,
@@ -63,7 +70,7 @@ function FilterDateRange({
   return (
     <fieldset className="min-w-0">
       <legend className="ip-muted mb-1 text-[13px] font-medium">{label}</legend>
-      <div className="grid min-w-0 grid-cols-2 gap-2">
+      <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
         <TextField
           type="date"
           size="small"
@@ -97,6 +104,9 @@ function FilterDateRange({
 function dialogFilterCount(filters: MonitorFiltersState): number {
   return [
     filters.user !== "all",
+    filters.sectorId !== null,
+    filters.unassignedOnly,
+    filters.criticalWaitOnly,
     filters.lastMessageChannelId !== "all",
     filters.scheduledFor !== "all",
     filters.showBots,
@@ -128,6 +138,9 @@ export default function MonitorFilters() {
     chats,
   } = useMonitorContext();
   const { users = [] } = useInternalChatContext();
+  const { sectors } = useWhatsappContext();
+  const dialogId = useId();
+  const portal = usePilotPortal();
   const [open, setOpen] = useState(false);
   const [channelPicker, setChannelPicker] = useState(false);
   const [channelLabels, setChannelLabels] = useState<Record<number, string>>({});
@@ -139,6 +152,7 @@ export default function MonitorFilters() {
       chats.find((chat) => chat.operational?.lastMessageChannel?.id === id)?.operational,
     ) ||
     `Canal #${id}`;
+  const sectorLabel = (id: number) => sectors.find((sector) => sector.id === id)?.name || `#${id}`;
   const returnToFilters = () => {
     setChannelPicker(false);
     requestAnimationFrame(() => channelTrigger.current?.focus());
@@ -152,6 +166,7 @@ export default function MonitorFilters() {
     appliedFilters,
     (id) => users.find((user) => user.CODIGO === id)?.NOME || `Operador ${id}`,
     channelLabel,
+    sectorLabel,
   ).map((item) => ({ ...item, onDelete: () => removeAppliedFilter(item.key) }));
   useEffect(() => {
     setFilterPanelOpen(open);
@@ -182,7 +197,7 @@ export default function MonitorFilters() {
           size="small"
           className="ip-conversation-search"
           label="Pesquisar"
-          placeholder="Nome, telefone ou mensagem"
+          placeholder="Nome, telefone, código ERP ou última mensagem"
           value={filters.searchText}
           onChange={(event) => update("searchText", event.target.value)}
           slotProps={{
@@ -233,9 +248,11 @@ export default function MonitorFilters() {
           }
           tooltip={appliedCount ? `Filtros (${appliedCount} aplicados)` : "Filtros"}
           aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? dialogId : undefined}
           onClick={openDialog}
         >
-          <UiIcon name="filter" scale="toolbar" />
+          <UiIcon icon={Funnel} scale="toolbar" />
           {appliedCount > 0 && <span className="ip-icon-action-count">{appliedCount}</span>}
         </OperationalIconButton>
         <ToggleButtonGroup
@@ -278,29 +295,328 @@ export default function MonitorFilters() {
         onClearAll={resetFilters}
         maxVisible={3}
       />
-      <OperationalPanel
+      <Dialog
         open={open}
-        onClose={cancel}
-        title={channelPicker ? "Canal da última mensagem" : "Filtros da monitoria"}
-        closeLabel="Fechar filtros"
-        description={
-          channelPicker
-            ? "Escolha o canal específico usado na última mensagem. Canais inativos também podem ter histórico."
-            : "Refine a consulta e aplique as alterações quando terminar."
-        }
-        width={480}
-        footer={
-          channelPicker ? (
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        container={portal}
+        maxWidth={false}
+        aria-labelledby={`${dialogId}-title`}
+        aria-describedby={channelPicker ? `${dialogId}-description` : undefined}
+        onClose={(_event, reason) => {
+          if (reason !== "backdropClick") cancel();
+        }}
+        slotProps={{
+          paper: {
+            id: dialogId,
+            sx: {
+              ...dialogPaperSx,
+              m: 1.5,
+              width: "min(680px, calc(100vw - 24px))",
+              maxWidth: "none",
+              maxHeight: "calc(100dvh - 24px)",
+            },
+          },
+        }}
+      >
+        <Box
+          component="header"
+          sx={{ display: "flex", gap: 1, alignItems: "center", justifyContent: "space-between", px: { xs: 2, sm: 3 }, py: 1.5 }}
+        >
+          <h2 id={`${dialogId}-title`} className="ip-panel-title">
+            {channelPicker ? "Canal da última mensagem" : "Filtros da monitoria"}
+          </h2>
+          <OperationalIconButton label="Fechar filtros" onClick={cancel} autoFocus>
+            <UiIcon name="close" scale="toolbar" />
+          </OperationalIconButton>
+        </Box>
+        <DialogContent dividers sx={{ px: { xs: 2, sm: 3 }, py: 2 }}>
+          {channelPicker && (
+            <p id={`${dialogId}-description`} className="ip-muted mb-3 text-sm">
+              Canais inativos também podem ter histórico.
+            </p>
+          )}
+          {channelPicker ? (
+            <MonitorChannelPicker
+              requestGate={channelRequestGate.current}
+              value={filters.lastMessageChannelId}
+              label={
+                filters.lastMessageChannelId === "all"
+                  ? "Todos os canais"
+                  : channelLabel(filters.lastMessageChannelId)
+              }
+              onConfirm={(id, label) => {
+                if (id !== "all") setChannelLabels((current) => ({ ...current, [id]: label }));
+                update("lastMessageChannelId", id);
+                returnToFilters();
+              }}
+            />
+          ) : (
+            <form
+              id="conversation-monitor-filters"
+              onSubmit={(event) => {
+                event.preventDefault();
+                applyFilters();
+                setOpen(false);
+              }}
+              className="space-y-6"
+            >
+              <section aria-labelledby="monitor-filters-search">
+                <h3 id="monitor-filters-search" className={sectionTitle}>
+                  Busca, equipe e ordenação
+                </h3>
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  <Button
+                    ref={channelTrigger}
+                    className="sm:col-span-2"
+                    variant="outlined"
+                    onClick={() => setChannelPicker(true)}
+                    sx={{
+                      justifyContent: "space-between",
+                      textAlign: "left",
+                      overflowWrap: "anywhere",
+                    }}
+                    endIcon={<UiIcon name="search" scale="row" />}
+                  >
+                    Canal da última mensagem:{" "}
+                    {filters.lastMessageChannelId === "all"
+                      ? "Todos os canais"
+                      : channelLabel(filters.lastMessageChannelId)}
+                  </Button>
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    label="Buscar em"
+                    className="sm:col-span-2"
+                    value={filters.searchColumn}
+                    onChange={(event) =>
+                      update(
+                        "searchColumn",
+                        event.target.value as MonitorFiltersState["searchColumn"],
+                      )
+                    }
+                  >
+                    <MenuItem value="all">Todos os campos</MenuItem>
+                    <MenuItem value="name">Nome</MenuItem>
+                    <MenuItem value="phone">Telefone</MenuItem>
+                    <MenuItem value="customer">Cliente ou código ERP</MenuItem>
+                    <MenuItem value="message" sx={{ whiteSpace: "normal" }}>
+                      Última mensagem ou descrição do agendamento
+                    </MenuItem>
+                  </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label="Atendente / participante"
+                    fullWidth
+                    value={filters.user}
+                    onChange={(event) =>
+                      update(
+                        "user",
+                        event.target.value === "all" ? "all" : Number(event.target.value),
+                      )
+                    }
+                  >
+                    <MenuItem value="all">Todos</MenuItem>
+                    {users.map((user) => (
+                      <MenuItem key={user.CODIGO} value={user.CODIGO}>
+                        {user.NOME}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    size="small"
+                    label="Setor"
+                    fullWidth
+                    value={filters.sectorId ?? ""}
+                    onChange={(event) =>
+                      update("sectorId", event.target.value === "" ? null : Number(event.target.value))
+                    }
+                  >
+                    <MenuItem value="">Todos os setores</MenuItem>
+                    {filters.sectorId !== null && !sectors.some(({ id }) => id === filters.sectorId) && (
+                      <MenuItem value={filters.sectorId}>{`Setor #${filters.sectorId}`}</MenuItem>
+                    )}
+                    {sectors.map((sector) => (
+                      <MenuItem key={sector.id} value={sector.id}>
+                        {sector.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    label="Ordenar por"
+                    value={filters.sortBy}
+                    onChange={(event) =>
+                      update("sortBy", event.target.value as MonitorFiltersState["sortBy"])
+                    }
+                  >
+                    <MenuItem value="urgency">Urgência operacional</MenuItem>
+                    <MenuItem value="startedAt">Data de início</MenuItem>
+                    <MenuItem value="finishedAt">Data de finalização</MenuItem>
+                    <MenuItem value="lastMessage">Última mensagem</MenuItem>
+                    <MenuItem value="name">Nome</MenuItem>
+                    <MenuItem value="scheduledAt">Agendado para</MenuItem>
+                  </TextField>
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    label="Ordem"
+                    value={filters.sortOrder}
+                    onChange={(event) =>
+                      update("sortOrder", event.target.value as MonitorFiltersState["sortOrder"])
+                    }
+                  >
+                    <MenuItem value="desc">
+                      {filters.sortBy === "urgency" ? "Mais urgentes primeiro" : "Decrescente"}
+                    </MenuItem>
+                    <MenuItem value="asc">
+                      {filters.sortBy === "urgency" ? "Menos urgentes primeiro" : "Crescente"}
+                    </MenuItem>
+                  </TextField>
+                </div>
+              </section>
+
+              <div className="grid gap-6 sm:grid-cols-2">
+                <section aria-labelledby="monitor-filters-categories">
+                  <h3 id="monitor-filters-categories" className={sectionTitle}>
+                    Categorias
+                  </h3>
+                  {(
+                    [
+                      ["showCustomerChats", "Conversas com clientes"],
+                      ["showInternalChats", "Conversas internas"],
+                      ["showInternalGroups", "Grupos internos"],
+                      ["showSchedules", "Agendamentos"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <FilterCheckbox
+                      key={key}
+                      id={`monitor-${key}`}
+                      checked={filters.categories[key]}
+                      onChange={(checked) =>
+                        setFilters((current) => ({
+                          ...current,
+                          categories: { ...current.categories, [key]: checked },
+                        }))
+                      }
+                    >
+                      {label}
+                    </FilterCheckbox>
+                  ))}
+                </section>
+                <section aria-labelledby="monitor-filters-situation">
+                  <h3 id="monitor-filters-situation" className={sectionTitle}>
+                    Situação
+                  </h3>
+                  {(
+                    [
+                      ["showBots", "Incluir bots"],
+                      ["showOngoing", "Em andamento"],
+                      ["showFinished", "Finalizados"],
+                      ["unassignedOnly", "Sem atendente"],
+                      ["criticalWaitOnly", "Espera crítica"],
+                      ["showUnreadOnly", "Apenas não lidas"],
+                      ["showPendingResponseOnly", "Apenas sem resposta"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <FilterCheckbox
+                      key={key}
+                      id={`monitor-${key}`}
+                      checked={filters[key]}
+                      onChange={(checked) => update(key, checked)}
+                    >
+                      {label}
+                    </FilterCheckbox>
+                  ))}
+                </section>
+              </div>
+
+              <section aria-labelledby="monitor-filters-period">
+                <h3 id="monitor-filters-period" className={sectionTitle}>
+                  Período da conversa
+                </h3>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FilterDateRange
+                    label="Data de início"
+                    value={filters.startedAt}
+                    onChange={(value) => update("startedAt", value)}
+                  />
+                  <FilterDateRange
+                    label="Data de finalização"
+                    value={filters.finishedAt}
+                    onChange={(value) => update("finishedAt", value)}
+                  />
+                </div>
+              </section>
+
+              <section aria-labelledby="monitor-filters-schedules">
+                <h3 id="monitor-filters-schedules" className={sectionTitle}>
+                  Agendamentos
+                </h3>
+                <div className="grid items-end gap-4 sm:grid-cols-2">
+                  <FilterDateRange
+                    label="Agendado no dia"
+                    value={filters.scheduledAt}
+                    onChange={(value) => update("scheduledAt", value)}
+                  />
+                  <FilterDateRange
+                    label="Agendado para o dia"
+                    value={filters.scheduledTo}
+                    onChange={(value) => update("scheduledTo", value)}
+                  />
+                  <TextField
+                    select
+                    size="small"
+                    label="Agendado para"
+                    className="sm:col-span-2"
+                    fullWidth
+                    value={filters.scheduledFor}
+                    onChange={(event) =>
+                      update(
+                        "scheduledFor",
+                        event.target.value === "all" ? "all" : Number(event.target.value),
+                      )
+                    }
+                  >
+                    <MenuItem value="all">Qualquer atendente</MenuItem>
+                    {users.map((user) => (
+                      <MenuItem key={user.CODIGO} value={user.CODIGO}>
+                        {user.NOME}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </div>
+                <div className="mt-2">
+                  <FilterCheckbox
+                    id="monitor-showOnlyScheduled"
+                    checked={filters.showOnlyScheduled}
+                    onChange={(checked) => update("showOnlyScheduled", checked)}
+                  >
+                    Apenas agendados
+                  </FilterCheckbox>
+                </div>
+              </section>
+            </form>
+          )}
+        </DialogContent>
+        <DialogActions
+          disableSpacing
+          sx={{ flexWrap: "wrap", gap: 1, px: { xs: 2, sm: 3 }, py: 1.5 }}
+        >
+          {channelPicker ? (
+            <>
               <Button onClick={returnToFilters}>Voltar aos filtros</Button>
               <Button type="submit" form="monitor-channel-picker" variant="contained">
                 Usar canal
               </Button>
-            </div>
+            </>
           ) : (
-            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+            <>
               <Button
-                type="button"
                 onClick={() =>
                   setFilters((current) => ({
                     ...createInitialFilters(),
@@ -312,263 +628,19 @@ export default function MonitorFilters() {
               >
                 Limpar
               </Button>
-              <Button type="button" onClick={cancel}>
-                Cancelar
-              </Button>
+              <Button onClick={cancel}>Cancelar</Button>
               <Button
                 type="submit"
                 form="conversation-monitor-filters"
                 variant="contained"
-                startIcon={<UiIcon name="search" scale="row" />}
+                startIcon={<UiIcon icon={Funnel} scale="row" />}
               >
                 Aplicar filtros
               </Button>
-            </div>
-          )
-        }
-      >
-        {channelPicker ? (
-          <MonitorChannelPicker
-            requestGate={channelRequestGate.current}
-            value={filters.lastMessageChannelId}
-            label={
-              filters.lastMessageChannelId === "all"
-                ? "Todos os canais"
-                : channelLabel(filters.lastMessageChannelId)
-            }
-            onConfirm={(id, label) => {
-              if (id !== "all") setChannelLabels((current) => ({ ...current, [id]: label }));
-              update("lastMessageChannelId", id);
-              returnToFilters();
-            }}
-          />
-        ) : (
-          <form
-            id="conversation-monitor-filters"
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyFilters();
-              setOpen(false);
-            }}
-            className="space-y-6"
-          >
-            <section aria-labelledby="monitor-filters-search">
-              <h3 id="monitor-filters-search" className={sectionTitle}>
-                Busca, responsável e ordenação
-              </h3>
-              <div className="grid gap-3 pt-1">
-                <Button
-                  ref={channelTrigger}
-                  variant="outlined"
-                  onClick={() => setChannelPicker(true)}
-                  sx={{
-                    justifyContent: "space-between",
-                    textAlign: "left",
-                    overflowWrap: "anywhere",
-                  }}
-                  endIcon={<UiIcon name="search" scale="row" />}
-                >
-                  Canal da última mensagem:{" "}
-                  {filters.lastMessageChannelId === "all"
-                    ? "Todos os canais"
-                    : channelLabel(filters.lastMessageChannelId)}
-                </Button>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Buscar em"
-                  value={filters.searchColumn}
-                  onChange={(event) =>
-                    update(
-                      "searchColumn",
-                      event.target.value as MonitorFiltersState["searchColumn"],
-                    )
-                  }
-                >
-                  <MenuItem value="all">Todos os campos</MenuItem>
-                  <MenuItem value="name">Nome</MenuItem>
-                  <MenuItem value="phone">Telefone</MenuItem>
-                  <MenuItem value="customer">Cliente</MenuItem>
-                  <MenuItem value="message">Mensagem</MenuItem>
-                </TextField>
-                <TextField
-                  select
-                  size="small"
-                  label="Atendente / participante"
-                  fullWidth
-                  value={filters.user}
-                  onChange={(event) =>
-                    update(
-                      "user",
-                      event.target.value === "all" ? "all" : Number(event.target.value),
-                    )
-                  }
-                >
-                  <MenuItem value="all">Todos</MenuItem>
-                  {users.map((user) => (
-                    <MenuItem key={user.CODIGO} value={user.CODIGO}>
-                      {user.NOME}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Ordenar por"
-                  value={filters.sortBy}
-                  onChange={(event) =>
-                    update("sortBy", event.target.value as MonitorFiltersState["sortBy"])
-                  }
-                >
-                  <MenuItem value="urgency">Urgência operacional</MenuItem>
-                  <MenuItem value="startedAt">Data de início</MenuItem>
-                  <MenuItem value="finishedAt">Data de finalização</MenuItem>
-                  <MenuItem value="lastMessage">Última mensagem</MenuItem>
-                  <MenuItem value="name">Nome</MenuItem>
-                  <MenuItem value="scheduledAt">Agendado para</MenuItem>
-                </TextField>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Ordem"
-                  value={filters.sortOrder}
-                  onChange={(event) =>
-                    update("sortOrder", event.target.value as MonitorFiltersState["sortOrder"])
-                  }
-                >
-                  <MenuItem value="desc">
-                    {filters.sortBy === "urgency" ? "Mais urgentes primeiro" : "Decrescente"}
-                  </MenuItem>
-                  <MenuItem value="asc">
-                    {filters.sortBy === "urgency" ? "Menos urgentes primeiro" : "Crescente"}
-                  </MenuItem>
-                </TextField>
-              </div>
-            </section>
-
-            <div className="grid gap-6">
-              <section aria-labelledby="monitor-filters-categories">
-                <h3 id="monitor-filters-categories" className={sectionTitle}>
-                  Categorias
-                </h3>
-                {(
-                  [
-                    ["showCustomerChats", "Conversas com clientes"],
-                    ["showInternalChats", "Conversas internas"],
-                    ["showInternalGroups", "Grupos internos"],
-                    ["showSchedules", "Agendamentos"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <FilterCheckbox
-                    key={key}
-                    id={`monitor-${key}`}
-                    checked={filters.categories[key]}
-                    onChange={(checked) =>
-                      setFilters((current) => ({
-                        ...current,
-                        categories: { ...current.categories, [key]: checked },
-                      }))
-                    }
-                  >
-                    {label}
-                  </FilterCheckbox>
-                ))}
-              </section>
-              <section aria-labelledby="monitor-filters-situation">
-                <h3 id="monitor-filters-situation" className={sectionTitle}>
-                  Situação
-                </h3>
-                {(
-                  [
-                    ["showBots", "Incluir bots"],
-                    ["showOngoing", "Em andamento"],
-                    ["showFinished", "Finalizados"],
-                    ["showUnreadOnly", "Apenas não lidas"],
-                    ["showPendingResponseOnly", "Apenas sem resposta"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <FilterCheckbox
-                    key={key}
-                    id={`monitor-${key}`}
-                    checked={filters[key]}
-                    onChange={(checked) => update(key, checked)}
-                  >
-                    {label}
-                  </FilterCheckbox>
-                ))}
-              </section>
-            </div>
-
-            <section aria-labelledby="monitor-filters-period">
-              <h3 id="monitor-filters-period" className={sectionTitle}>
-                Período da conversa
-              </h3>
-              <div className="grid gap-4">
-                <FilterDateRange
-                  label="Data de início"
-                  value={filters.startedAt}
-                  onChange={(value) => update("startedAt", value)}
-                />
-                <FilterDateRange
-                  label="Data de finalização"
-                  value={filters.finishedAt}
-                  onChange={(value) => update("finishedAt", value)}
-                />
-              </div>
-            </section>
-
-            <section aria-labelledby="monitor-filters-schedules">
-              <h3 id="monitor-filters-schedules" className={sectionTitle}>
-                Agendamentos
-              </h3>
-              <div className="grid items-end gap-4">
-                <FilterDateRange
-                  label="Agendado no dia"
-                  value={filters.scheduledAt}
-                  onChange={(value) => update("scheduledAt", value)}
-                />
-                <FilterDateRange
-                  label="Agendado para o dia"
-                  value={filters.scheduledTo}
-                  onChange={(value) => update("scheduledTo", value)}
-                />
-                <TextField
-                  select
-                  size="small"
-                  label="Agendado para"
-                  fullWidth
-                  value={filters.scheduledFor}
-                  onChange={(event) =>
-                    update(
-                      "scheduledFor",
-                      event.target.value === "all" ? "all" : Number(event.target.value),
-                    )
-                  }
-                >
-                  <MenuItem value="all">Qualquer atendente</MenuItem>
-                  {users.map((user) => (
-                    <MenuItem key={user.CODIGO} value={user.CODIGO}>
-                      {user.NOME}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </div>
-              <div className="mt-2">
-                <FilterCheckbox
-                  id="monitor-showOnlyScheduled"
-                  checked={filters.showOnlyScheduled}
-                  onChange={(checked) => update("showOnlyScheduled", checked)}
-                >
-                  Apenas agendados
-                </FilterCheckbox>
-              </div>
-            </section>
-          </form>
-        )}
-      </OperationalPanel>
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
     </>
   );
 }

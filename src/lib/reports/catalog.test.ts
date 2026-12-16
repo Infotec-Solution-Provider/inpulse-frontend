@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UserRole } from "@/lib/sdk-local";
 import { featureRoute } from "@/lib/module-feature-access";
 import { availableReports, REPORT_CATALOG, searchReports } from "./catalog";
@@ -20,6 +20,49 @@ describe("report discovery and authorization", () => {
       false,
     );
   });
+  it("only shows G30 to the supported tenants in homolog", () => {
+    vi.stubEnv("NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS", "true");
+    try {
+      for (const instance of ["homolog", "suprimaxxi", "infotec"])
+        expect(availableReports({}, UserRole.ACTIVE, instance).map(report => report.id)).toEqual(["call-order"]);
+      expect(availableReports({}, UserRole.ADMIN, "odim").map(report => report.id)).not.toContain("call-order");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("only shows the monthly ruler for explicitly enabled companies and administrators", () => {
+    vi.stubEnv("NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS", "true");
+    vi.stubEnv("NEXT_PUBLIC_MONTHLY_RULER_ENABLED_INSTANCES", "");
+    try {
+      const parameters = { feature_reports_advanced_enabled: "true" };
+      expect(availableReports(parameters, UserRole.ADMIN, "suprimaxxi").map((report) => report.id)).not.toContain("monthly-ruler");
+      vi.stubEnv("NEXT_PUBLIC_MONTHLY_RULER_ENABLED_INSTANCES", "suprimaxxi, infotec");
+      for (const instance of ["suprimaxxi", "infotec"]) {
+        expect(availableReports(parameters, UserRole.ADMIN, instance).map((report) => report.id)).toContain("monthly-ruler");
+        expect(availableReports(parameters, UserRole.ACTIVE, instance).map((report) => report.id)).not.toContain("monthly-ruler");
+        expect(availableReports({}, UserRole.ADMIN, instance).map((report) => report.id)).not.toContain("monthly-ruler");
+      }
+      expect(availableReports(parameters, UserRole.ADMIN, "odim").map((report) => report.id)).not.toContain("monthly-ruler");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("shows active users to administrators in all tenants", () => {
+    for (const instance of ["nunes", "infotec", "odim", "exatron"]) {
+      expect(availableReports({}, UserRole.ADMIN, instance).map(report => report.id)).toContain("active-users");
+      expect(availableReports({}, UserRole.ACTIVE, instance).map(report => report.id)).not.toContain("active-users");
+    }
+  });
+  it("only lists Delphi login history to administrators when enabled", () => {
+    for (const instance of ["infotec", "suprimaxxi", "odim", "tenant-a"]) {
+      expect(availableReports({}, UserRole.ADMIN, instance).map(({ id }) => id))
+        .not.toContain("operator-logins");
+      expect(availableReports({}, UserRole.ADMIN, instance, true).map(({ id }) => id))
+        .toContain("operator-logins");
+      expect(availableReports({}, UserRole.ACTIVE, instance, true).map(({ id }) => id))
+        .not.toContain("operator-logins");
+    }
+  });
   it("preserves role, tenant and effective feature gates, including the old sales-only WhatsApp shortcut", () => {
     const disabled = availableReports({}, UserRole.ADMIN, "odim");
     expect(disabled.map((report) => report.id)).not.toContain("sales");
@@ -35,7 +78,7 @@ describe("report discovery and authorization", () => {
       feature_chat_export_enabled: "true",
       feature_reports_dashboards_enabled: "true",
     };
-    expect(availableReports(enabled, UserRole.ACTIVE, "exatron")).toEqual([]);
+    expect(availableReports(enabled, UserRole.ACTIVE, "exatron").map(report => report.id)).toEqual(["call-order"]);
     expect(availableReports(enabled, UserRole.EXTERNAL, "exatron")).toEqual([]);
     expect(availableReports(enabled, null, "exatron")).toEqual([]);
     expect(
@@ -69,7 +112,7 @@ describe("report discovery and authorization", () => {
     ]);
     expect(
       searchReports(visible, "mensagens operador", "attendance").map((report) => report.id),
-    ).toEqual(["messages-per-user"]);
+    ).toEqual(["active-users", "messages-per-user"]);
     expect(searchReports(visible, "operador", "quality")).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ const server = await createServer({
       enforce: "pre",
       resolveId(source) {
         if (source === "next/link") return "\0fixture:next-link";
+        if (source.endsWith("/telephony-provider")) return "\0channels:telephony";
         const name = source
           .replaceAll("\\", "/")
           .split("/")
@@ -36,7 +37,11 @@ const server = await createServer({
         if (id === "\0fixture:next-link")
           return "export {TestLink as default} from '/tests/monitor/navigation-doubles.tsx'";
         if (id === "\0channels:sdk")
-          return "export const SocketEventType = { WwebjsSessionStatus: 'session-status' }";
+          return "export const SocketEventType = { WwebjsSessionStatus: 'session-status' }; export const UserRole = { ADMIN: 'ADMIN' }";
+        if (id === "\0channels:telephony")
+          return "export const useOptionalTelephony = () => null";
+        if (id === "\0channels:whatsapp-context")
+          return `export {WhatsappContext,useWhatsappContext} from '${doubles}'`;
         if (id.startsWith("\0channels:"))
           return `export { ${names[id.slice("\0channels:".length)]} } from '${doubles}'`;
       },

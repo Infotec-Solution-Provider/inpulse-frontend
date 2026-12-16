@@ -19,6 +19,28 @@ async function visit(page: Page, path: string) {
   await expect(page.getByLabel("Conteúdo legado")).toHaveAttribute("data-pathname", path);
 }
 
+for (const width of [1440, 1100, 390]) {
+  test(`the reports icon aligns with other navigation icons at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(baseUrl);
+    if (width < 1024) await page.getByRole("button", { name: "Abrir navegação" }).click();
+    const nav = navigation(page);
+    const reports = nav.getByRole("link", { name: "Relatórios", exact: true });
+    const monitor = nav.getByRole("button", { name: "Monitoria", exact: true });
+    await expect(reports).toBeVisible();
+    await expect.poll(async () => {
+      const reportIcon = (await reports.locator("svg").boundingBox())!;
+      const monitorIcon = (await monitor.locator("svg").first().boundingBox())!;
+      return Math.abs(reportIcon.x - monitorIcon.x);
+    }).toBeLessThan(1);
+    await expect.poll(async () => {
+      const icon = (await reports.locator("svg").boundingBox())!;
+      const row = (await reports.boundingBox())!;
+      return Math.abs(icon.y + icon.height / 2 - row.y - row.height / 2);
+    }).toBeLessThan(1);
+  });
+}
+
 test("central link and searchable shortcuts are separate actions", async ({ page }) => {
   await page.goto(baseUrl);
   const nav = navigation(page);
@@ -94,6 +116,7 @@ test("recent visits are capped, reordered and persisted per user and company", a
   dialog = await openShortcuts(page);
   await expect(dialog.getByRole("list", { name: title }).getByRole("link")).toHaveText(recentNames);
 
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await page.evaluate(() => window.monitorHarness.switchUser(2));
   await expect(dialog).toBeHidden();
   dialog = await openShortcuts(page);

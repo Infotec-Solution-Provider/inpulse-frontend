@@ -129,10 +129,14 @@ export default function UpdateReadyMessageModal({ readyMessage, onSubmit }: Prop
 
   return (
     <div
-      className="flex w-full max-w-3xl flex-col gap-6 rounded-md bg-white px-8 py-6 text-gray-800 dark:bg-slate-800 dark:text-white"
-      style={{ width: 500 }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="update-ready-message-title"
+      className="flex max-h-[calc(100dvh-1.5rem)] w-[min(500px,calc(100vw-1.5rem))] flex-col gap-4 overflow-y-auto rounded-md bg-white px-4 py-5 text-gray-800 dark:bg-slate-800 dark:text-white sm:gap-6 sm:px-8 sm:py-6"
     >
-      <Typography variant="h6">Editar mensagem rápida</Typography>
+      <Typography id="update-ready-message-title" component="h2" variant="h6">
+        Editar mensagem rápida
+      </Typography>
 
       <div className="flex items-center gap-4">
         <div className="flex w-full flex-col gap-2">
@@ -201,7 +205,7 @@ export default function UpdateReadyMessageModal({ readyMessage, onSubmit }: Prop
         </Paper>
       </Popper>
 
-      <div className="flex justify-end gap-4 pt-4">
+      <div className="flex flex-wrap justify-end gap-2 pt-4 sm:gap-4">
         <Button color="error" onClick={closeModal}>
           Cancelar
         </Button>

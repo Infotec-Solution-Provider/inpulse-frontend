@@ -1,4 +1,5 @@
 "use client";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { Button, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { useContext } from "react";
@@ -44,7 +45,9 @@ export default function DeleteChatModal() {
         type="button"
         variant="outlined"
         color="secondary"
-        className="w-32"
+          className="ip-action-solid w-32"
+          data-action-tone="danger"
+          startIcon={<ActionIcon name="trash" />}
         onClick={closeModal}
       >
         Cancelar

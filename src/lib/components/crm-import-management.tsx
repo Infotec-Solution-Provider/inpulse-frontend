@@ -47,6 +47,8 @@ const labels: Record<ImportState, string> = {
 };
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+const pageSize = 25;
+const previewInterval = 1000;
 function ImportWorkspace({ instance, token }: { instance: string; token: string }) {
   const api = useMemo(
     () =>
@@ -71,7 +73,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     [identity, setIdentity] = useState("document"),
     [origin, setOrigin] = useState("");
   const [job, setJob] = useState<ImportJob | null>(null),
-    [selected, setSelected] = useState<number[]>([]),
+    [selected, setSelected] = useState<Set<number>>(() => new Set()),
     [confirmed, setConfirmed] = useState(false),
     [page, setPage] = useState(0);
   useEffect(() => {
@@ -98,7 +100,10 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     ],
     [capabilities, mode],
   );
-  const ready = job?.rows.filter((row) => row.state === "ready") ?? [];
+  const ready = job?.counts.ready ?? 0;
+  const totalRows = job?.totalRows ?? job?.rows.length ?? 0;
+  const visibleRows =
+    job?.page === undefined ? job?.rows.slice(page * pageSize, (page + 1) * pageSize) : job.rows;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 10_000);
@@ -118,8 +123,8 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     setMapping([]);
     setFileName("");
     try {
-      if (!/\.csv$/i.test(file.name) || file.size > capabilities.limits.bytes)
-        throw new Error("Selecione um CSV UTF-8 dentro do limite de tamanho indicado.");
+      if (!/\.csv$/i.test(file.name))
+        throw new Error("Selecione um arquivo CSV. Exporte planilhas Excel como CSV.");
       let content: string;
       try {
         content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
@@ -162,6 +167,16 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
         setFailure(message(error));
       }
   }
+  async function waitForPreview(initial: ImportJob) {
+    let result = initial;
+    while (mounted.current) {
+      setJob(result);
+      if (!result.preparing) return result;
+      await new Promise((resolve) => setTimeout(resolve, previewInterval));
+      if (!mounted.current) return;
+      result = await api.result(result.id, 0);
+    }
+  }
   async function preview() {
     setBusy(true);
     setFailure("");
@@ -172,15 +187,15 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
         mapping,
         mode,
         identity,
+        page: 0,
+        background: true,
         ...(mode === "create" ? { originId: Number(origin) } : {}),
       });
-      if (mounted.current) {
-        setJob(result);
-        setSelected([]);
-        setConfirmed(false);
-        setPage(0);
-        setNow(Date.now());
-      }
+      if (!mounted.current) return;
+      setSelected(new Set());
+      setConfirmed(false);
+      setPage(0);
+      if (await waitForPreview(result)) setNow(Date.now());
     } catch (error) {
       if (mounted.current) setFailure(message(error));
     } finally {
@@ -191,7 +206,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     if (!job || busy || expired || recover || job.running) return;
     setBusy(true);
     setFailure("");
-    setSelected([]);
+    setSelected(new Set());
     setConfirmed(false);
     try {
       const result = await api.correctLocality(job.id, correction);
@@ -213,7 +228,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
       !job ||
       !capabilities ||
       !confirmed ||
-      !selected.length ||
+      !selected.size ||
       expired ||
       recover ||
       blocked ||
@@ -224,21 +239,20 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     setBusy(true);
     setFailure("");
     const chosen = [...selected];
+    const processed = new Set<number>();
     try {
       for (let offset = 0; offset < chosen.length; offset += capabilities.limits.batch) {
         if (!mounted.current) return;
-        const result = await api.execute(
-          job.id,
-          chosen.slice(offset, offset + capabilities.limits.batch),
-          job.locality?.revision,
-        );
+        const batch = chosen.slice(offset, offset + capabilities.limits.batch);
+        const result = await api.execute(job.id, batch, job.page, job.locality?.revision);
         if (!mounted.current) return;
         setJob(result);
-        setSelected((current) =>
-          current.filter((number) =>
-            result.rows.some((row) => row.row === number && row.state === "ready"),
-          ),
-        );
+        const completed =
+          result.processedRows ??
+          result.rows
+            .filter((row) => row.state !== "ready" && selected.has(row.row))
+            .map((row) => row.row);
+        completed.forEach((row) => processed.add(row));
         if (result.counts.unknown) {
           setFailure(
             "Uma gravação precisa ser conferida no cadastro. O processamento foi interrompido.",
@@ -253,6 +267,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
       }
     } finally {
       if (mounted.current) {
+        setSelected((current) => new Set([...current].filter((row) => !processed.has(row))));
         setBusy(false);
         setConfirmed(false);
       }
@@ -263,13 +278,55 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
     setBusy(true);
     setFailure("");
     try {
-      const result = await api.result(job.id);
-      if (mounted.current) {
-        setJob(result);
+      const result = await waitForPreview(await api.result(job.id, job.page));
+      if (result && mounted.current) {
+        setNow(Date.now());
         setRecover(result.running);
-        setSelected([]);
+        setSelected(new Set());
         setConfirmed(false);
       }
+    } catch (error) {
+      if (mounted.current) setFailure(message(error));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+  async function changePage(nextPage: number) {
+    if (!job || busy) return;
+    if (job.page === undefined) {
+      setPage(nextPage);
+      return;
+    }
+    setBusy(true);
+    setFailure("");
+    try {
+      const result = await api.result(job.id, nextPage);
+      if (mounted.current) {
+        setJob(result);
+        setPage(nextPage);
+      }
+    } catch (error) {
+      if (mounted.current) setFailure(message(error));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+  async function selectAll(checked: boolean) {
+    if (!job || busy) return;
+    setConfirmed(false);
+    if (!checked || job.page === undefined) {
+      setSelected(
+        new Set(
+          checked ? job.rows.filter((row) => row.state === "ready").map((row) => row.row) : [],
+        ),
+      );
+      return;
+    }
+    setBusy(true);
+    setFailure("");
+    try {
+      const rows = await api.readyRows(job.id);
+      if (mounted.current) setSelected(new Set(rows));
     } catch (error) {
       if (mounted.current) setFailure(message(error));
     } finally {
@@ -309,7 +366,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
           setMapping([]);
         }
         setJob(null);
-        setSelected([]);
+        setSelected(new Set());
         setConfirmed(false);
         setRecover(false);
       }
@@ -412,11 +469,10 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                   </Alert>
                 )}
                 <Alert severity="info">
-                  CSV UTF-8 · até {(capabilities.limits.bytes / 1048576).toLocaleString("pt-BR")} MiB
-                  {" "}· {capabilities.limits.columns} colunas. Células vazias são ignoradas.
-                  A atualização altera somente os campos cadastrais mapeados; não inclui compras ou
-                  movimentações financeiras. Preencha cidade e UF juntas ou deixe as duas em branco.
-                  Uma localidade inválida bloqueia a importação do arquivo inteiro.
+                  Selecione um CSV UTF-8. Células vazias são ignoradas. A atualização altera somente
+                  os campos cadastrais mapeados; não inclui compras ou movimentações financeiras.{" "}
+                  Preencha cidade e UF juntas ou deixe as duas em branco. Uma localidade inválida
+                  bloqueia a importação do arquivo inteiro.
                 </Alert>
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
@@ -511,7 +567,25 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
             )}
           </>
         )}
-        {job && (
+        {job?.preparing && (
+          <Alert severity="info">
+            Validando o arquivo.{" "}
+            {failure && (
+              <Button disabled={busy || expired} onClick={() => void refresh()}>
+                Consultar resultado
+              </Button>
+            )}
+          </Alert>
+        )}
+        {job?.previewError && (
+          <Alert severity="error">
+            {job.previewError.message}
+            <Button disabled={busy} onClick={() => void discard()}>
+              Revisar arquivo
+            </Button>
+          </Alert>
+        )}
+        {job && !job.preparing && !job.previewError && (
           <>
             <Stack direction="row" flexWrap="wrap" gap={1}>
               {Object.entries(job.counts).map(([state, count]) => (
@@ -558,20 +632,17 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                 alignItems={{ sm: "center" }}
               >
                 <FormControlLabel
-                  label={`Selecionar todas as ${ready.length} linhas prontas`}
+                  label={`Selecionar todas as ${ready} linhas prontas`}
                   control={
                     <Checkbox
-                      checked={ready.length > 0 && selected.length === ready.length}
-                      indeterminate={selected.length > 0 && selected.length < ready.length}
-                      disabled={blocked || busy || expired || recover || !ready.length}
-                      onChange={(event) => {
-                        setSelected(event.target.checked ? ready.map((row) => row.row) : []);
-                        setConfirmed(false);
-                      }}
+                      checked={ready > 0 && selected.size === ready}
+                      indeterminate={selected.size > 0 && selected.size < ready}
+                      disabled={blocked || busy || expired || recover || !ready}
+                      onChange={(event) => void selectAll(event.target.checked)}
                     />
                   }
                 />
-                <Typography variant="body2">{selected.length} selecionadas</Typography>
+                <Typography variant="body2">{selected.size} selecionadas</Typography>
               </Stack>
               <TableContainer>
                 <Table size="small" aria-label="Prévia da importação" sx={{ minWidth: 630 }}>
@@ -585,7 +656,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {job.rows.slice(page * 25, page * 25 + 25).map((row) => (
+                    {visibleRows?.map((row) => (
                       <TableRow key={row.row}>
                         <TableCell>
                           <Checkbox
@@ -593,13 +664,15 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                             disabled={
                               row.state !== "ready" || blocked || busy || expired || recover
                             }
-                            checked={selected.includes(row.row)}
+                            checked={selected.has(row.row)}
                             onChange={(event) => {
-                              setSelected((current) =>
-                                event.target.checked
-                                  ? [...current, row.row]
-                                  : current.filter((number) => number !== row.row),
-                              );
+                              const checked = event.target.checked;
+                              setSelected((current) => {
+                                const next = new Set(current);
+                                if (checked) next.add(row.row);
+                                else next.delete(row.row);
+                                return next;
+                              });
                               setConfirmed(false);
                             }}
                           />
@@ -648,15 +721,18 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                 alignItems="center"
                 sx={{ p: 1 }}
               >
-                <Button disabled={page === 0 || busy} onClick={() => setPage((value) => value - 1)}>
+                <Button
+                  disabled={page === 0 || busy || expired}
+                  onClick={() => void changePage(page - 1)}
+                >
                   Anterior
                 </Button>
                 <Typography variant="body2">
-                  {page + 1} / {Math.ceil(job.rows.length / 25)}
+                  {page + 1} / {Math.max(1, Math.ceil(totalRows / pageSize))}
                 </Typography>
                 <Button
-                  disabled={(page + 1) * 25 >= job.rows.length || busy}
-                  onClick={() => setPage((value) => value + 1)}
+                  disabled={(page + 1) * pageSize >= totalRows || busy || expired}
+                  onClick={() => void changePage(page + 1)}
                 >
                   Próxima
                 </Button>
@@ -665,11 +741,11 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
             <Paper variant="outlined" sx={{ p: 2 }}>
               <Stack spacing={2}>
                 <FormControlLabel
-                  label={`Conferi a prévia e confirmo ${job.mode === "create" ? "incluir" : "atualizar"} somente as ${selected.length} linhas selecionadas.`}
+                  label={`Conferi a prévia e confirmo ${job.mode === "create" ? "incluir" : "atualizar"} somente as ${selected.size} linhas selecionadas.`}
                   control={
                     <Checkbox
                       checked={confirmed}
-                      disabled={blocked || busy || !selected.length || expired || recover}
+                      disabled={blocked || busy || !selected.size || expired || recover}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
                   }
@@ -685,7 +761,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                     disabled={
                       blocked ||
                       busy ||
-                      !selected.length ||
+                      !selected.size ||
                       !confirmed ||
                       expired ||
                       recover ||
@@ -693,7 +769,7 @@ function ImportWorkspace({ instance, token }: { instance: string; token: string 
                     }
                     onClick={() => void execute()}
                   >
-                    Processar seleção ({selected.length})
+                    Processar seleção ({selected.size})
                   </Button>
                   <Button
                     variant="outlined"

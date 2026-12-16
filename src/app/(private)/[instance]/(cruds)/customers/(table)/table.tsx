@@ -3,51 +3,122 @@ import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-mod
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
-import { useRouter } from "next/navigation";
-import { UiIcon } from "@/lib/ui-system";
-import { TableHead } from "@mui/material";
-import { CUSTOMERS_TABLE_COLUMNS } from "./table-config";
-import { Customer } from "@/lib/sdk-local";
+import { isExternalOperator } from "@/lib/permissions/operator-access";
+import { CrmToolbar } from "@/lib/ui-system";
+import { CustomerListRow } from "@/lib/sdk-local";
 import {
-  Button,
+  Alert,
   CircularProgress,
   Table,
   TableBody,
   TableCell,
   TableContainer,
+  TableHead,
   TablePagination,
   TableRow,
 } from "@mui/material";
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import { AppContext } from "../../../app-context";
 import { useCustomersContext } from "../customers-context";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
 import { toast } from "react-toastify";
 import ContactsModal from "./(modal)/contacts-modal";
-import EditCustomerModal from "./(modal)/edit-customer-modal";
 import ClientTableHeader from "./table-header";
 import CustomersTableItem from "./table-item";
+import type { CustomerListFilters } from "./customers-reducer";
+import { COMPACT_CUSTOMER_COLUMNS, CUSTOMER_COLUMNS, CUSTOMER_SORT_FIELDS, DEFAULT_CUSTOMER_COLUMNS, SORTABLE_CUSTOMER_COLUMNS, validColumns, type Sort } from "../_views/model";
+import ViewToolbar from "../_views/view-toolbar";
 
-export default function CustomersTable() {
+import ViewColumns from "../_views/view-columns";
+
+function sortCustomerColumns(sort: Sort | undefined) {
+  return {
+    sortBy: sort && Object.hasOwn(SORTABLE_CUSTOMER_COLUMNS, sort.field) ? sort.field as keyof typeof SORTABLE_CUSTOMER_COLUMNS : "CODIGO" as const,
+    sortDirection: sort?.direction === "desc" ? "desc" as const : "asc" as const,
+  };
+}
+
+function CustomerFile({
+  customerId, startEditing, editor, canEditAdminObservation, onClose, onChange,
+}: {
+  customerId: number;
+  startEditing: boolean;
+  editor: "operational" | "registration" | null;
+  canEditAdminObservation: boolean;
+  onClose: () => void;
+  onChange: () => void;
+}) {
+  const [editing, setEditing] = useState(startEditing);
+
+  return (
+    <CustomerCrmDetailModal
+      customerId={customerId}
+      canEdit={editing && editor !== null}
+      canEditRegistration={editing && editor === "registration"}
+      canManageWhatsappContacts
+      canRemoveContacts={false}
+      canEditAdminObservation={canEditAdminObservation}
+      initialTab="main"
+      onRequestEdit={editor && !editing ? () => setEditing(true) : undefined}
+      onCustomerChange={onChange}
+      onClose={onClose}
+    />
+  );
+}
+
+export default function CustomersTable({ customizable = false }: { customizable?: boolean }) {
   const { parameters } = useWhatsappContext();
   const fullRegistration = isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
-  const { user, instance } = useAuthContext();
-  const router = useRouter();
+  const { user, instance, token } = useAuthContext();
   const { openModal, closeModal } = useContext(AppContext);
-  const { state, dispatch } = useCustomersContext();
+  const { state, dispatch, loadCustomers, loadCustomer } = useCustomersContext();
+  const defaultColumns = customizable ? DEFAULT_CUSTOMER_COLUMNS : COMPACT_CUSTOMER_COLUMNS;
+  const columns = state.columns ?? defaultColumns;
+  const unavailable = state.loadError;
+  const headers = columns.map((column) => CUSTOMER_COLUMNS[column]);
+  useEffect(() => {
+    if (token) void loadCustomers();
+  }, [token, loadCustomers]);
 
-  function openEditCustomerModal(customer: Customer) {
+  const setColumns = (next: string[]) => dispatch({
+    type: "change-columns", columns: validColumns(next, CUSTOMER_COLUMNS, defaultColumns),
+  });
+  const filters = Object.fromEntries(Object.entries(state.filters).filter(
+    ([key, value]) => !["page", "perPage", "sortBy", "sortDirection"].includes(key) && value,
+  ));
+  const currentSort = sortCustomerColumns(
+    state.filters.sortBy ? { field: state.filters.sortBy, direction: state.filters.sortDirection ?? "asc" } : undefined,
+  );
+
+  function openCustomerFile(customer: CustomerListRow, edit = false) {
+    const editor = !user || isExternalOperator(user.NIVEL) || isSystemDefaultCustomer(customer.CODIGO)
+      ? null
+      : user.NIVEL === "ADMIN" && fullRegistration ? "registration" : "operational";
+
+    openModal(
+      <CustomerFile
+        key={customer.CODIGO}
+        customerId={customer.CODIGO}
+        startEditing={edit}
+        editor={editor}
+        canEditAdminObservation={user?.NIVEL === "ADMIN"}
+        onChange={loadCustomers}
+        onClose={closeModal}
+      />,
+    );
+  }
+
+  function openEditCustomerModal(customer: CustomerListRow) {
     if (isSystemDefaultCustomer(customer.CODIGO)) {
       toast.info("O cliente padrão do sistema não pode ser editado.");
       return;
     }
 
-    if (user?.NIVEL === "ADMIN" && fullRegistration) router.push(`/${instance}/crm-customers/${customer.CODIGO}`);
-    else openModal(<EditCustomerModal customer={customer} />);
+    openCustomerFile(customer, true);
   }
 
-  function openContactModal(customer: Customer) {
-    openModal(<ContactsModal customer={customer} />);
+  function openContactModal(customer: CustomerListRow) {
+    openModal(<ContactsModal customer={customer} loadCustomer={() => loadCustomer(customer.CODIGO)} />);
   }
 
   const onChangePage = (page: number) => {
@@ -60,7 +131,47 @@ export default function CustomersTable() {
 
   return (
     <div className="flex min-w-0 w-full flex-col gap-4">
-      <ClientTableHeader key={`${instance}:${user?.CODIGO}`} />
+      <ClientTableHeader
+        key={`${instance}:${user?.CODIGO}`}
+        customizable={customizable}
+        renderToolbar={customizable ? (controls, refreshControl) => (
+          <ViewToolbar
+            leadingControls={controls}
+            refreshControl={refreshControl}
+            instance={instance}
+            definition={{
+              view: "customers", filters, columns,
+              sort: { field: currentSort.sortBy, direction: currentSort.sortDirection },
+            }}
+            columnLabels={CUSTOMER_COLUMNS}
+            sortFields={CUSTOMER_SORT_FIELDS}
+            total={state.totalRows}
+            exportDisabled={state.isLoading || unavailable}
+            onLayout={(nextColumns, sort) => {
+              setColumns(nextColumns);
+              const query = sortCustomerColumns(sort);
+              if (query.sortBy !== currentSort.sortBy || query.sortDirection !== currentSort.sortDirection) {
+                dispatch({ type: "apply-filters", filters: { ...state.filters, ...query } });
+              }
+            }}
+            onApply={(preset) => {
+              setColumns(preset.columns);
+              dispatch({ type: "apply-filters", filters: {
+                ...preset.filters as CustomerListFilters,
+                perPage: state.filters.perPage,
+                ...sortCustomerColumns(preset.sort),
+              } });
+            }}
+          />
+        ) : (controls, refreshControl) => (
+          <CrmToolbar>
+            {controls}
+            {refreshControl}
+            <ViewColumns columns={columns} columnLabels={CUSTOMER_COLUMNS} onApply={setColumns} />
+          </CrmToolbar>
+        )}
+      />
+      {unavailable && <Alert severity="error">Não foi possível consultar os clientes deste recorte. Use Atualizar para tentar novamente.</Alert>}
       <div className="ip-crud-table">
         <TableContainer className="w-full overflow-auto">
           <Table
@@ -70,7 +181,7 @@ export default function CustomersTable() {
           >
             <TableHead>
               <TableRow>
-                {["Cliente", "Situação", "Cidade", "Código ERP", "Ações"].map((label) => (
+                {[...headers, "Ações"].map((label) => (
                   <TableCell key={label} align={label === "Ações" ? "right" : "left"}>
                     {label}
                   </TableCell>
@@ -85,7 +196,7 @@ export default function CustomersTable() {
               {state.isLoading && (
                 <TableRow sx={{ height: "300px" }}>
                   <TableCell
-                    colSpan={8}
+                    colSpan={headers.length + 1}
                     className="border-0"
                     sx={{
                       textAlign: "center",
@@ -101,10 +212,10 @@ export default function CustomersTable() {
                   </TableCell>
                 </TableRow>
               )}
-              {!state.isLoading && state.customers.length === 0 && (
+              {!state.isLoading && !unavailable && state.customers.length === 0 && (
                 <TableRow className="h-[30rem]">
                   <TableCell
-                    colSpan={8}
+                    colSpan={headers.length + 1}
                     align="center"
                     sx={{
                       borderBottom: "none",
@@ -118,14 +229,16 @@ export default function CustomersTable() {
                   </TableCell>
                 </TableRow>
               )}
-              {!state.isLoading &&
+              {!state.isLoading && !unavailable &&
                 state.customers.map((client) => (
                   <CustomersTableItem
                     key={`${client.CODIGO}`}
                     customer={client}
+                    columns={columns}
+                    compactIdentity={!customizable}
                     openEditModalHandler={openEditCustomerModal}
                     openContactModalHandler={openContactModal}
-                    openDetailsHandler={(customer) => openModal(<CustomerCrmDetailModal customerId={customer.CODIGO} canEdit={false} onClose={closeModal} />)}
+                    openDetailsHandler={openCustomerFile}
                   />
                 ))}
             </TableBody>
@@ -133,8 +246,8 @@ export default function CustomersTable() {
         </TableContainer>
         <TablePagination
           component="div"
-          count={Number(state.totalRows || 0)}
-          page={Number(state.filters.page || 1) - 1}
+          count={unavailable ? 0 : Number(state.totalRows || 0)}
+          page={unavailable ? 0 : Number(state.filters.page || 1) - 1}
           rowsPerPage={Number(state.filters.perPage || 10)}
           labelRowsPerPage="Por página"
           labelDisplayedRows={(info) => {

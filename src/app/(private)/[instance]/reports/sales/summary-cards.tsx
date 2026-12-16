@@ -48,12 +48,13 @@ interface CardProps {
 	label: string;
 	value: string;
 	sub?: string | null;
+	definition?: string;
 	delta?: React.ReactNode;
 	color: string;
 	isLoading: boolean;
 }
 
-function KpiCard({ icon, label, value, sub, delta, color, isLoading }: CardProps) {
+function KpiCard({ icon, label, value, sub, definition, delta, color, isLoading }: CardProps) {
 	return (
 		<div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
 			<div className="flex items-center gap-2">
@@ -71,6 +72,7 @@ function KpiCard({ icon, label, value, sub, delta, color, isLoading }: CardProps
 						<span className="text-2xl font-bold text-slate-900 dark:text-white">{value}</span>
 						{delta}
 					</div>
+					{definition && <span className="text-xs text-slate-500 dark:text-slate-400">{definition}</span>}
 					{sub && (
 						<span className="text-xs text-slate-500 dark:text-slate-400">Meta: {sub}</span>
 					)}
@@ -140,9 +142,11 @@ export default function SummaryCards() {
 			<KpiCard
 				isLoading={isLoading}
 				icon={<PercentIcon className="text-amber-600" fontSize="small" />}
-				label="Taxa de Conversão"
-				value={`${(propostas?.taxaConversao ?? 0).toFixed(1)}%`}
-				sub={null}
+				label="Vendas de propostas (%)"
+				value={summary?.totalCompras ? new Intl.NumberFormat("pt-BR", {
+					style: "percent", maximumFractionDigits: 1,
+				}).format((propostas?.taxaConversao ?? 0) / 100) : "—"}
+				definition="Vendas ligadas a propostas ÷ total de vendas"
 				color="bg-amber-50 dark:bg-amber-900/30"
 			/>
 			<KpiCard

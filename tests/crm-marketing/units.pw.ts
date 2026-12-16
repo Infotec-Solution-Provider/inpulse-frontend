@@ -1,6 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 const base = "/tests/crm-marketing/index.html?panel=units";
-async function openUnit(page: import("@playwright/test").Page) {
+const unitName = (page: Page) => page.getByRole("textbox", { name: "Nome da unidade", exact: true });
+async function openUnit(page: Page) {
   await page.goto(base);
   await page.getByRole("link", { name: "Abrir unidade", exact: true }).click();
 }
@@ -10,10 +11,10 @@ test("unit list opens a dedicated named detail and explicit cancel preserves sto
   await openUnit(page);
   await expect(page.getByRole("heading", { name: "Matriz", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Editar dados", exact: true }).click();
-  await page.getByLabel("Nome da unidade", { exact: true }).fill("Rascunho");
+  await unitName(page).fill("Rascunho");
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(page.getByLabel("Nome da unidade", { exact: true })).toHaveCount(0);
+  await expect(unitName(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Matriz", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).crmHarness.calls())).toHaveLength(0);
 });
@@ -23,7 +24,7 @@ test("unit creation allocates its identity on the server and continues to its de
   await page.goto(base);
   await page.getByRole("link", { name: "Nova unidade", exact: true }).click();
   await expect(page.getByLabel("Código da unidade", { exact: true })).toHaveCount(0);
-  await page.getByLabel("Nome da unidade", { exact: true }).fill("Equipe varejo");
+  await unitName(page).fill("Equipe varejo");
   await page.getByRole("button", { name: "Personalizar períodos do ciclo de compra" }).click();
   await page.getByLabel("Inativos recentes a partir de (dias)", { exact: true }).fill("30");
   await page.getByLabel("Inativos antigos a partir de (dias)", { exact: true }).fill("90");
@@ -39,9 +40,9 @@ test("unit creation allocates its identity on the server and continues to its de
 test("session renewal preserves edits and pins a pending unit mutation", async ({ page }) => {
   await openUnit(page);
   await page.getByRole("button", { name: "Editar dados", exact: true }).click();
-  await page.getByLabel("Nome da unidade", { exact: true }).fill("Rascunho mantido");
+  await unitName(page).fill("Rascunho mantido");
   await page.evaluate(() => (window as any).crmHarness.switchAuth("tenant-a", "token-renovado"));
-  await expect(page.getByLabel("Nome da unidade", { exact: true })).toHaveValue("Rascunho mantido");
+  await expect(unitName(page)).toHaveValue("Rascunho mantido");
   await page.evaluate(() => (window as any).crmHarness.fault("delay"));
   await page.getByRole("button", { name: "Salvar alterações", exact: true }).click();
   await page.evaluate(() => (window as any).crmHarness.switchAuth("tenant-a", "outro-token"));
@@ -57,7 +58,7 @@ test("mobile detail creates a supplemental paused campaign without copied IDs", 
   await page.setViewportSize({ width: 390, height: 844 });
   await openUnit(page);
   await page.getByRole("button", { name: "Adicionar campanha", exact: true }).click();
-  await page.getByLabel("Nome da campanha", { exact: true }).fill("Reativação regional");
+  await page.getByRole("textbox", { name: "Nome da campanha", exact: true }).fill("Reativação regional");
   await expect(page.getByLabel("Forma de operação", { exact: true })).toHaveText(
     "Público definido · geração manual",
   );
@@ -81,10 +82,10 @@ test("mobile detail creates a supplemental paused campaign without copied IDs", 
 test("tenant changes clear the unit edit and non-admin access has no actions", async ({ page }) => {
   await openUnit(page);
   await page.getByRole("button", { name: "Editar dados", exact: true }).click();
-  await page.getByLabel("Nome da unidade", { exact: true }).fill("Tenant A");
+  await unitName(page).fill("Tenant A");
   await page.evaluate(() => (window as any).crmHarness.switchAuth("tenant-b", "token-b"));
   await expect(page.getByRole("heading", { name: "Filial B", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Nome da unidade", { exact: true })).toHaveCount(0);
+  await expect(unitName(page)).toHaveCount(0);
   await page.evaluate(() => (window as any).crmHarness.setRole("ATIVO"));
   await expect(page.getByText("Acesso restrito a administradores.", { exact: true })).toBeVisible();
 });

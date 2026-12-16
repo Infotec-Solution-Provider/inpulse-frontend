@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.ip-ui {
+  --ip-text: #0f172a;
+  --ip-bg: #f1f5f9;
+  --ip-surface: #fff;
+  --ip-muted: #334155;
+  --ip-border: #cbd5e1;
+  --ip-mobile-bubble-padding-y: 6px;
+}

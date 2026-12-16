@@ -54,7 +54,7 @@ test("reorders modules by mouse and nested shortcuts by keyboard, then reloads",
 
   await page.reload();
   const nav = navigation(page);
-  await expect(nav.getByRole("link").first()).toHaveText("Monitoria");
+  await expect(nav.getByRole("button", { name: "Monitoria", exact: true })).toBeVisible();
   await nav.getByRole("button", { name: "Usuários", exact: true }).click();
   await nav.getByRole("button", { name: "Vendas", exact: true }).click();
   const sales = nav.locator("#navigation-sales");
@@ -217,8 +217,50 @@ test("updates the open compact submenu when another tab saves a preference", asy
   await expect(page.getByRole("menuitem", { name: "Enviar", exact: true })).toBeVisible();
 });
 
+test("keeps overflow inside the list without making the dialog itself scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 650 });
+  await open(page);
+  await trigger(page).click();
+  const dialog = editor(page);
+  const outerOverflow = () =>
+    dialog.evaluate((el) => ({
+      horizontal: el.scrollWidth - el.clientWidth,
+      vertical: el.scrollHeight - el.clientHeight,
+    }));
+  await expect.poll(outerOverflow).toEqual({ horizontal: 0, vertical: 0 });
+  await dialog.getByRole("button", { name: "Editar submenu Comunicação" }).click();
+  await dialog.getByRole("button", { name: "Editar submenu Email" }).click();
+  await expect.poll(outerOverflow).toEqual({ horizontal: 0, vertical: 0 });
+});
+
 test.describe("mobile navigation", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("fits short menus and scrolls long menus without hiding the actions", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await open(page);
+    await page.getByRole("button", { name: "Abrir navegação" }).tap();
+    await trigger(page).tap();
+    const dialog = editor(page);
+    const content = dialog.locator(".MuiDialogContent-root");
+    const save = dialog.getByRole("button", { name: "Salvar" });
+    await expect
+      .poll(() => content.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeGreaterThan(0);
+    await expect(save).toBeInViewport();
+    await dialog.getByRole("button", { name: "Editar submenu Comunicação" }).tap();
+    await dialog.getByRole("button", { name: "Editar submenu Email" }).tap();
+
+    const actions = dialog.locator(".MuiDialogActions-root");
+    const list = dialog.getByRole("list");
+    const listBox = await list.boundingBox();
+    const actionsBox = await actions.boundingBox();
+    if (!listBox || !actionsBox) throw new Error("Navigation editor layout is not visible");
+    expect(actionsBox.y - (listBox.y + listBox.height)).toBeLessThanOrEqual(16);
+    await expect(save).toBeInViewport();
+  });
 
   test("edits by touch, returns focus to the drawer, and keeps access when all items are hidden", async ({
     page,
@@ -233,7 +275,7 @@ test.describe("mobile navigation", () => {
     await dialog.getByRole("button", { name: "Salvar" }).tap();
     await expect(trigger(page)).toBeFocused();
     const nav = navigation(page);
-    await expect(nav.getByRole("link").first()).toHaveText("Monitoria");
+    await expect(nav.getByRole("button", { name: "Monitoria", exact: true })).toBeVisible();
 
     await page.evaluate(() => window.monitorHarness.setRole("EXTERNO"));
     await expect(nav.getByRole("link")).toHaveCount(0);

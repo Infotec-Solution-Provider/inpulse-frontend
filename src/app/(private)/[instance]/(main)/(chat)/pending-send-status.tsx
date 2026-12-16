@@ -1,11 +1,7 @@
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import RefreshIcon from "@mui/icons-material/Refresh";
-import SendOutlinedIcon from "@mui/icons-material/SendOutlined";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { Tooltip } from "@mui/material";
 import { useContext, type ReactNode } from "react";
 import type { PendingChatSend } from "@/lib/utils/pending-chat-sends";
@@ -22,6 +18,7 @@ const failureHints: Record<string, string> = {
   "O envio foi interrompido antes de iniciar. Recupere a mensagem para enviar.":
     "Envio interrompido. Você pode tentar novamente.",
 };
+const warningFeedback = " ip-delivery-feedback ip-delivery-feedback--warning";
 
 function StatusIcon({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -97,7 +94,7 @@ export default function PendingSendStatus({
         })();
       }}
     >
-      <ContentCopyIcon sx={{ fontSize: 16 }} />
+      <ActionIcon name="copy" scale="metadata" tone="info" />
     </StatusAction>
   );
   const automatic = checkState === "automatic";
@@ -125,7 +122,7 @@ export default function PendingSendStatus({
 
   if (attempt.status === "failed") {
     return (
-      <span className="inline-flex items-center text-red-600 dark:text-red-300">
+      <span className="ip-delivery-feedback ip-delivery-feedback--danger inline-flex items-center text-red-600 dark:text-red-300">
         {liveStatus}
         <StatusIcon label={failureHint}>
           <ErrorOutlineIcon sx={{ fontSize: 16 }} />
@@ -138,10 +135,10 @@ export default function PendingSendStatus({
               tooltip="Editar e tentar novamente"
               onClick={() => restoreFailedSend(attempt.id)}
             >
-              <EditOutlinedIcon sx={{ fontSize: 16 }} />
+              <ActionIcon name="note-pencil" scale="metadata" tone="edit" />
             </StatusAction>
             <StatusAction label="Descartar mensagem" onClick={() => discardFailedSend(attempt.id)}>
-              <CloseIcon sx={{ fontSize: 16 }} />
+              <ActionIcon name="trash" scale="metadata" tone="danger" />
             </StatusAction>
           </>
         )}
@@ -155,7 +152,7 @@ export default function PendingSendStatus({
   if (checkState === "paused") {
     const label = attempt.error || "Não foi possível confirmar o envio.";
     return (
-      <span className="inline-flex items-center text-red-600 dark:text-red-300">
+      <span className={`inline-flex items-center text-red-600 dark:text-red-300${warningFeedback}`}>
         {liveStatus}
         <StatusIcon label={label}>
           <ErrorOutlineIcon sx={{ fontSize: 16 }} />
@@ -165,7 +162,7 @@ export default function PendingSendStatus({
           tooltip="Consultar o envio sem reenviar"
           onClick={() => void checkPendingSend(attempt.id)}
         >
-          <RefreshIcon sx={{ fontSize: 16 }} />
+          <ActionIcon name="arrow-clockwise" scale="metadata" tone="info" />
         </StatusAction>
         {copyDiagnostic}
         {canResumePendingSend(attempt) && !readOnly && (
@@ -174,7 +171,7 @@ export default function PendingSendStatus({
             tooltip="Retomar a tentativa original"
             onClick={() => resumePendingSend(attempt.id)}
           >
-            <SendOutlinedIcon sx={{ fontSize: 16 }} />
+            <ActionIcon name="paper-plane-tilt" scale="metadata" tone="success" />
           </StatusAction>
         )}
       </span>
@@ -182,19 +179,16 @@ export default function PendingSendStatus({
   }
 
   if (canCheck && !readOnly) {
+    const busy = checking || automatic;
+    const attention = attempt.status === "unconfirmed" || !busy;
     const label = checking ? "Verificando envio…" : "Verificar envio";
     const tooltip =
-      checking || automatic
+      busy
         ? "Verificando envio…"
         : attempt.error || "Ainda sem confirmação. Verificar envio";
+    const tone = busy ? "text-slate-500 dark:text-slate-300" : "text-amber-700 dark:text-amber-300";
     return (
-      <span
-        className={
-          checking || automatic
-            ? "text-slate-500 dark:text-slate-300"
-            : "text-amber-700 dark:text-amber-300"
-        }
-      >
+      <span className={`${tone}${attention ? warningFeedback : ""}`}>
         {liveStatus}
         <StatusAction
           label={label}
@@ -207,7 +201,7 @@ export default function PendingSendStatus({
           ) : automatic ? (
             <AccessTimeIcon sx={{ fontSize: 16 }} />
           ) : (
-            <RefreshIcon sx={{ fontSize: 16 }} />
+            <ActionIcon name="arrow-clockwise" scale="metadata" tone="info" />
           )}
         </StatusAction>
         {attempt.status === "unconfirmed" && copyDiagnostic}
@@ -218,7 +212,7 @@ export default function PendingSendStatus({
             disabled={checking}
             onClick={() => resumePendingSend(attempt.id)}
           >
-            <SendOutlinedIcon sx={{ fontSize: 16 }} />
+            <ActionIcon name="paper-plane-tilt" scale="metadata" tone="success" />
           </StatusAction>
         )}
       </span>
@@ -232,7 +226,7 @@ export default function PendingSendStatus({
         ? "Enviando…"
         : "Ainda sem confirmação de envio";
   return (
-    <span className="inline-flex items-center text-slate-500 dark:text-slate-300">
+    <span className={`inline-flex items-center text-slate-500 dark:text-slate-300${attempt.status === "unconfirmed" ? warningFeedback : ""}`}>
       {liveStatus}
       <StatusIcon label={label}>
         <AccessTimeIcon sx={{ fontSize: 16 }} />
@@ -243,7 +237,7 @@ export default function PendingSendStatus({
           tooltip="Confira na conversa se a mensagem chegou"
           onClick={() => acknowledgeInternalSend(attempt.id)}
         >
-          <CheckIcon sx={{ fontSize: 16 }} />
+          <ActionIcon name="check-circle" scale="metadata" tone="success" />
         </StatusAction>
       )}
     </span>

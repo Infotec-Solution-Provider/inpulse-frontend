@@ -33,11 +33,11 @@ export default function StartInternalChatModalItem({
 
   return (
     <li className="flex w-full items-center justify-between gap-2 rounded-md bg-gray-300 p-2 text-gray-700 dark:bg-slate-700 dark:text-gray-100">
-      <div className="flex flex-col">
+      <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span className="text-xs font-semibold">{user.NOME}</span>
         {sector && <span className="text-xs text-blue-700 dark:text-blue-300">{sector.name}</span>}
       </div>
-      <div>
+      <div className="shrink-0">
         <Button
           size="small"
           onClick={handleClickStart}
@@ -46,7 +46,8 @@ export default function StartInternalChatModalItem({
             fontSize: "0.65rem",
             padding: "2px 6px",
             minWidth: "80px",
-            lineHeight: 1,
+            lineHeight: 1.2,
+            "@media (pointer: coarse)": { minHeight: 44 },
           }}
         >
           {isStarted ? "Conversa já iniciada" : "Iniciar conversa"}

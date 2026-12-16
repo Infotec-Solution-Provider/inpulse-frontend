@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 const base = "/tests/crm-marketing/index.html";
-test("creates a campaign with explicit identity, preserved nullable defaults and no writable SQL", async ({
+test("creates a campaign with an automatic code, preserved nullable defaults and no writable SQL", async ({
   page,
 }) => {
   await page.goto(base);
   await expect(page.getByText("Campanha A", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Nova campanha", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Código", { exact: false }).fill("12");
+  await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
   await dialog.getByLabel("Nome", { exact: false }).first().fill("Campanha nova");
   await expect(dialog.getByLabel("Seleção da campanha")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
@@ -17,8 +17,9 @@ test("creates a campaign with explicit identity, preserved nullable defaults and
     name: "create",
     instance: "tenant-a",
     token: "token-a",
-    payload: { CODIGO: 12, NOME: "Campanha nova", DATA_INI: null },
+    payload: { NOME: "Campanha nova", DATA_INI: null },
   });
+  expect(calls.at(-1).payload).not.toHaveProperty("CODIGO");
   expect(calls.at(-1).payload.SQL_CAMPANHA).toBeUndefined();
   await page.screenshot({
     path: "test-results-crm-marketing/crm-marketing-desktop.png",
@@ -88,6 +89,18 @@ test("changing tenant discards the old editor and cannot apply a late old write"
   await expect(page.getByText("Campanha B", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Antiga", { exact: true })).toHaveCount(0);
+});
+test("creates a result and displays its generated code without requesting input", async ({ page }) => {
+  await page.goto(`${base}?panel=results`);
+  await page.getByRole("button", { name: "Novo resultado", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
+  await dialog.getByLabel("Nome", { exact: false }).first().fill("Resultado novo");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  const row = page.getByRole("row").filter({ hasText: "Resultado novo" });
+  await expect(row.getByRole("cell", { name: /^\d+$/ })).toBeVisible();
+  const calls = await page.evaluate(() => (window as any).crmHarness.calls());
+  expect(calls.at(-1).payload).not.toHaveProperty("CODIGO");
 });
 test("result editor uses tenant actions and keeps explicit outcome flags", async ({ page }) => {
   await page.goto(`${base}?panel=results`);
@@ -199,6 +212,28 @@ test("generation previews a responsible user and sends only the guarded eligible
     expected: { GERADO_LISTA: "NAO" },
   });
 });
+test("campaign generation accepts a corrected date after the calendar blocks the reviewed batch", async ({ page }) => {
+  await page.goto(`${base}?panel=configuration`);
+  await page.getByRole("tab", { name: "Operação", exact: true }).click();
+  await page.getByLabel("Responsável pelos novos agendamentos", { exact: true }).fill("Ana");
+  await page.getByRole("option", { name: "Ana (7)", exact: true }).click();
+  const date = page.getByLabel("Data e hora no CRM", { exact: true });
+  await date.fill("2026-10-20T09:00");
+  const preview = page.getByRole("button", { name: "Prévia dos agendamentos", exact: true });
+  await preview.click();
+  await page.evaluate(() => (window as any).crmHarness.fault("holiday"));
+  await page.getByRole("button", { name: "Gerar próximos 3 de 3", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar lote", exact: true }).click();
+  await expect(page.getByText("A empresa não permite agendamentos em feriados.")).toBeVisible();
+  await expect(page.getByText("Revisão do próximo lote")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Conferir geração", exact: true })).toHaveCount(0);
+  await date.fill("2026-10-21T09:00");
+  await preview.click();
+  await page.getByRole("button", { name: "Gerar próximos 3 de 3", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar lote", exact: true }).click();
+  await expect(page.getByText("3 agendamentos gerados.", { exact: true })).toBeVisible();
+});
+
 test("ordering moves controlled criteria and preserves the full original snapshot", async ({
   page,
 }) => {

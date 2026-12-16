@@ -1,4 +1,5 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import axios from "axios";
 import { useCallback, useState } from "react";
@@ -91,8 +92,10 @@ export function MessagesPerOperatorReport({
               metric="Mensagens"
               directions
               hideXAxis
-              note="O gráfico mostra até 20 operadores. A tabela inclui todos os operadores retornados."
-              points={rows
+              note="O gráfico mostra os 20 operadores com maior volume. A tabela inclui todos os operadores retornados."
+              points={[...rows]
+                .sort((a, b) => b.messagesCount - a.messagesCount ||
+                  a.userName.localeCompare(b.userName, "pt-BR") || a.userId - b.userId)
                 .slice(0, 20)
                 .map((row) => ({
                   label: row.userName,
@@ -114,7 +117,7 @@ export function MessagesPerOperatorReport({
                 search: `${row.userName} ${row.userId}`,
                 cells: [
                   <>
-                    {row.userName} <span className="text-xs text-slate-500">#{row.userId}</span>
+                    <RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink> <span className="text-xs text-slate-500">#{row.userId}</span>
                   </>,
                   row.messagesCount,
                   row.sentMessagesCount,

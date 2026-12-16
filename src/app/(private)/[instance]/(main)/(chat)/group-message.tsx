@@ -1,3 +1,4 @@
+import RecordLink from "@/lib/components/record-link";
 import { MessageMentionEntity, MessageReaction, WppMessageStatus } from "@/lib/sdk-local";
 import MessageMentionText from "@/lib/components/message-mention-text";
 import { Checkbox, ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
@@ -7,14 +8,17 @@ import MessageFile from "./message-file";
 import VCardMessage from "./vcard-message";
 import MessageReactions from "./message-reactions";
 import { UiIcon } from "@/lib/ui-system/icons";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
-import { Copy, CornerUpLeft, Forward, Pencil, Square, RotateCcw } from "lucide-react";
+import { Forward, Square } from "lucide-react";
 
 interface MessageProps {
   mentionEntities?: MessageMentionEntity[];
+  format?: "whatsapp";
   id: number | string;
   style: "received" | "sent" | "system";
   sentBy: string;
+  senderId?: number;
   groupFirst: boolean;
   text: string;
   type: string;
@@ -52,6 +56,7 @@ export default function GroupMessage({
   style,
   text,
   mentionEntities,
+  format,
   type,
   date,
   status,
@@ -62,6 +67,7 @@ export default function GroupMessage({
   fileSize,
   groupFirst,
   sentBy,
+  senderId,
   quotedMessage,
   onQuote,
   isForwarded = false,
@@ -165,6 +171,7 @@ export default function GroupMessage({
                 <MessageMentionText
                   text={quotedMessage.text}
                   mentionEntities={quotedMessage.mentionEntities}
+                  format={format}
                 />
               </div>
 
@@ -180,7 +187,7 @@ export default function GroupMessage({
             </div>
           )}
 
-          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold">{sentBy}</h2>}
+          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold"><RecordLink reference={{ kind: "user", id: senderId }}>{sentBy}</RecordLink></h2>}
           {isForwarded && (
             <div className="flex items-center gap-1.5 opacity-75">
               <UiIcon icon={Forward} scale="metadata" />
@@ -200,7 +207,7 @@ export default function GroupMessage({
             {type === "vcard" ? (
               <VCardMessage vCardString={text} /> // vCard mantém o texto original
             ) : (
-              <MessageMentionText text={text} mentionEntities={mentionEntities} />
+              <MessageMentionText text={text} mentionEntities={mentionEntities} format={format} />
             )}
           </div>
           <MessageReactions
@@ -224,7 +231,7 @@ export default function GroupMessage({
                   onRetry?.();
                 }}
               >
-                <UiIcon icon={RotateCcw} scale="metadata" />
+                <ActionIcon name="arrow-clockwise" scale="metadata" tone="danger" />
                 Reenviar
               </button>
             )}
@@ -253,9 +260,9 @@ export default function GroupMessage({
           />
           <Menu anchorEl={anchorEl} open={open} onClose={handleMenuClose}>
             {canRetry && (
-              <MenuItem onClick={handleRetry}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="danger" onClick={handleRetry}>
                 <ListItemIcon>
-                  <UiIcon icon={RotateCcw} />
+                  <ActionIcon name="arrow-clockwise" />
                 </ListItemIcon>
                 <ListItemText>Reenviar</ListItemText>
               </MenuItem>
@@ -269,32 +276,32 @@ export default function GroupMessage({
               </MenuItem>
             )}
             {onQuote && (
-              <MenuItem onClick={handleQuote}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="info" onClick={handleQuote}>
                 <ListItemIcon>
-                  <UiIcon icon={CornerUpLeft} />
+                  <ActionIcon name="arrow-bend-up-left" />
                 </ListItemIcon>
                 <ListItemText>Responder</ListItemText>
               </MenuItem>
             )}
             {onForward && (
-              <MenuItem onClick={handleForward}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="transfer" onClick={handleForward}>
                 <ListItemIcon>
-                  <UiIcon icon={Forward} />
+                  <ActionIcon name="arrow-bend-up-right" />
                 </ListItemIcon>
                 <ListItemText>Encaminhar</ListItemText>
               </MenuItem>
             )}
             {onEdit && (
-              <MenuItem onClick={handleEdit}>
+              <MenuItem className="ip-action-menu-item" data-action-tone="edit" onClick={handleEdit}>
                 <ListItemIcon>
-                  <UiIcon icon={Pencil} />
+                  <ActionIcon name="note-pencil" />
                 </ListItemIcon>
                 <ListItemText>Editar</ListItemText>
               </MenuItem>
             )}
-            <MenuItem onClick={handleCopy}>
+            <MenuItem className="ip-action-menu-item" data-action-tone="info" onClick={handleCopy}>
               <ListItemIcon>
-                <UiIcon icon={Copy} />
+                <ActionIcon name="copy" />
               </ListItemIcon>
               <ListItemText>Copiar texto original</ListItemText>
             </MenuItem>

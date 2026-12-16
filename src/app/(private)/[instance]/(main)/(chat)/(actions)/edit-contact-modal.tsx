@@ -1,76 +1,224 @@
-import { Button, IconButton, TextField } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import { useContext, useEffect, useState } from "react";
-import { AppContext } from "../../../app-context";
-import { DetailedChat, WhatsappContext } from "../../../whatsapp-context";
-import { toast } from "react-toastify";
-import SelectCustomerInput from "@/lib/components/select-customer-input";
-import { Customer } from "@/lib/sdk-local";
+import { useAuthContext } from "@/app/auth-context";
+import ContactCustomerPicker from "@/lib/components/contact-customer-picker";
+import type { Customer, DataResponse, WppContact } from "@/lib/sdk-local";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
+import CloseIcon from "@mui/icons-material/Close";
+import { Alert, Button, CircularProgress, Dialog, IconButton, TextField } from "@mui/material";
+import { Building2, UserRound } from "lucide-react";
+import { type FormEvent, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { toast } from "react-toastify";
+import { AppContext } from "../../../app-context";
+import { WhatsappContext } from "../../../whatsapp-context";
+import useChatActionScope from "./use-chat-action-scope";
 
-export default function EditContactModal() {
-  const { closeModal } = useContext(AppContext);
-  const { wppApi, currentChat, updateChatContact } = useContext(WhatsappContext);
-  const chat: DetailedChat = currentChat! as DetailedChat;
+interface ContactEditorProps {
+  contact: WppContact;
+  customer?: Customer | null;
+  dialog?: boolean;
+  onClose: () => void;
+  onSaved: (contact: WppContact, linkedCustomer?: Customer) => void;
+}
 
-  const [name, setName] = useState(chat!.contact!.name);
-  const [customer, setCustomer] = useState<Customer | null>(chat.customer);
+export function ContactEditor({ contact, customer, dialog = false, onClose, onSaved }: ContactEditorProps) {
+  const { wppApi } = useContext(WhatsappContext);
+  const { instance } = useAuthContext();
+  const scope = useChatActionScope();
+  const headingId = useId();
+  const [verifiedContact, setVerifiedContact] = useState<WppContact>();
+  const [name, setName] = useState(contact.name);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [registeringCustomer, setRegisteringCustomer] = useState(false);
+  const customerRegistrationOpened = useRef(false);
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const contactId = contact.id;
+  const editingContact = dialog ? verifiedContact : contact;
+  const customerId = editingContact?.customerId;
+  const linkedCustomerId = customerId && customerId > 0 ? customerId : undefined;
 
-  const handleEditContact = async () => {
-    if (!currentChat || !wppApi.current || !chat.contact) return;
-    const { contact } = chat;
+  useEffect(() => {
+    if (!dialog) return;
+    const controller = new AbortController();
+    wppApi.current.ax.get<DataResponse<WppContact>>(`/api/whatsapp/contacts/${contactId}`, {
+      signal: controller.signal,
+    }).then(({ data: { data } }) => {
+      if (controller.signal.aborted) return;
+      if (data?.id !== contactId || data.instance !== instance) {
+        setLoadError("Não foi possível abrir este contato para edição.");
+        return;
+      }
+      setName(data.name);
+      setVerifiedContact(data);
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        setLoadError(sanitizeErrorMessage(error) ?? "Não foi possível abrir este contato para edição.");
+      }
+    });
+    return () => controller.abort();
+  }, [contactId, dialog, instance, wppApi]);
+
+  const handleClose = () => {
+    if (!pending.current && !registeringCustomer) onClose();
+  };
+
+  const handleRegistrationChange = useCallback((open: boolean) => {
+    if (open) customerRegistrationOpened.current = true;
+    setRegisteringCustomer(open);
+  }, []);
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextName = name.trim();
+    if (!scope.isActive() || !editingContact || pending.current || registeringCustomer || !nextName) return;
+    pending.current = true;
+    setSaving(true);
+    setSaveError("");
     try {
-      await wppApi.current.updateContact(contact.id, name, contact.customerId && contact.customerId > 0 ? contact.customerId : customer?.CODIGO || null);
-
+      const newCustomer = linkedCustomerId ? undefined : selectedCustomer ?? undefined;
+      const updated = await wppApi.current.updateContact(contactId, nextName, newCustomer?.CODIGO);
+      if (!scope.isActive()) return;
+      if (updated?.id !== contactId || updated.instance !== instance) {
+        setSaveError("Não foi possível confirmar a atualização do contato.");
+        return;
+      }
+      onSaved(updated, newCustomer?.CODIGO === updated.customerId ? newCustomer : undefined);
       toast.success("Contato atualizado com sucesso!");
-      updateChatContact(contact.id, name, customer);
-      closeModal();
-    } catch (err) {
-      toast.error(sanitizeErrorMessage(err));
-      console.error(err);
+    } catch (error) {
+      if (scope.isActive()) {
+        setSaveError(sanitizeErrorMessage(error) ?? "Não foi possível salvar o contato.");
+      }
+    } finally {
+      pending.current = false;
+      if (scope.isActive()) setSaving(false);
     }
   };
 
+  const form = (
+    <div
+      role={dialog ? undefined : "dialog"}
+      aria-modal={dialog ? undefined : true}
+      aria-labelledby={dialog ? undefined : headingId}
+      className="flex max-h-[calc(100dvh-1.5rem)] w-[min(720px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl bg-[var(--ip-surface,white)] text-[var(--ip-text,#172033)] shadow-xl dark:bg-[var(--ip-surface,#232329)] dark:text-[var(--ip-text,#f3eff9)]"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && (registeringCustomer || pending.current)) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      <header className="flex shrink-0 items-center gap-3 border-b border-[var(--ip-border,#dbe1e8)] px-4 py-3 sm:px-6 sm:py-4">
+        <span
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl"
+          style={{
+            background: "var(--ip-accent-soft, #e8f5ee)",
+            color: "var(--ip-accent, #176748)",
+          }}
+        >
+          {registeringCustomer ? <Building2 size={21} aria-hidden /> : <UserRound size={21} aria-hidden />}
+        </span>
+        <h1 id={headingId} className="flex-1 text-xl font-semibold">
+          {registeringCustomer ? "Novo cliente" : "Editar contato"}
+        </h1>
+        {!registeringCustomer && (
+          <IconButton aria-label="Fechar edição do contato" onClick={handleClose} disabled={saving}>
+            <CloseIcon />
+          </IconButton>
+        )}
+      </header>
+      {loadError ? <Alert className="m-4" severity="error">{loadError}</Alert> : editingContact ? (
+        <form className="flex min-h-0 flex-col" onSubmit={handleSave}>
+          <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
+            {!registeringCustomer && (
+              <div className="grid items-start gap-4 border-b border-[var(--ip-border,#dbe1e8)] pb-4 sm:grid-cols-2">
+                <TextField
+                  label="Nome"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={saving}
+                  autoFocus={!customerRegistrationOpened.current}
+                  required
+                />
+                <TextField
+                  label="WhatsApp"
+                  value={editingContact.phone}
+                  helperText="Somente leitura"
+                  disabled
+                />
+              </div>
+            )}
+            <ContactCustomerPicker
+              value={selectedCustomer}
+              onChange={setSelectedCustomer}
+              contactPhone={editingContact.phone}
+              linkedCustomerId={linkedCustomerId}
+              linkedCustomer={customer?.CODIGO === linkedCustomerId ? customer : null}
+              disabled={saving}
+              onRegistrationChange={handleRegistrationChange}
+            />
+            {saveError && !registeringCustomer && <Alert severity="error">{saveError}</Alert>}
+          </div>
+          {!registeringCustomer && (
+            <footer className="grid shrink-0 grid-cols-2 gap-3 border-t border-[var(--ip-border,#dbe1e8)] px-4 py-3 sm:flex sm:justify-end sm:px-6">
+              <Button
+                type="button"
+                variant="outlined"
+                color="inherit"
+                onClick={handleClose}
+                disabled={saving}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                variant="contained"
+                className="ip-action-solid"
+                data-action-tone="edit"
+                startIcon={<ActionIcon name="check-circle" />}
+                loading={saving}
+                disabled={!name.trim()}
+              >
+                Salvar
+              </Button>
+            </footer>
+          )}
+        </form>
+      ) : (
+        <CircularProgress className="m-4" size={24} aria-label="Carregando contato" />
+      )}
+    </div>
+  );
+
+  return dialog ? (
+    <Dialog open onClose={handleClose} aria-labelledby={headingId} maxWidth={false} slotProps={{ paper: { sx: { m: 1.5 } } }}>
+      {form}
+    </Dialog>
+  ) : form;
+}
+
+export default function EditContactModal() {
+  const { closeModal } = useContext(AppContext);
+  const { currentChat, updateChatContact } = useContext(WhatsappContext);
+  const [chatId] = useState(currentChat?.chatType === "wpp" ? currentChat.id : null);
+  const chat = currentChat?.chatType === "wpp" && currentChat.id === chatId ? currentChat : null;
+  const contact = chat?.contact;
+
   useEffect(() => {
-    if (currentChat?.chatType !== "wpp") {
-      closeModal();
-    }
-  }, [currentChat]);
+    if (!contact) closeModal();
+  }, [closeModal, contact]);
+
+  if (!chat || !contact) return null;
 
   return (
-    <div className="w-[26rem] rounded-md bg-white px-4 py-4 text-gray-800 dark:bg-slate-800 dark:text-white">
-      <header className="flex items-center justify-between pb-8">
-        <h1 className="text-xl">Editar contato</h1>
-        <IconButton onClick={closeModal}>
-          <CloseIcon />
-        </IconButton>
-      </header>
-      <form className="flex flex-col gap-6">
-        <TextField label="Nome" value={name} onChange={(e) => setName(e.target.value)} />
-        <TextField label="Whatsapp" defaultValue={chat!.contact!.phone} disabled />
-        <SelectCustomerInput defaultValue={chat.customer} onChange={(c) => setCustomer(c)} disabled={Number(chat.contact?.customerId) > 0} />
-        {Number(chat.contact?.customerId) > 0 && <p className="text-sm text-slate-500">O cliente vinculado não pode ser trocado nesta edição.</p>}
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            className="w-32"
-            onClick={closeModal}
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            className="w-32"
-            onClick={handleEditContact}
-          >
-            SALVAR
-          </Button>
-        </div>
-      </form>
-    </div>
+    <ContactEditor
+      contact={contact}
+      customer={chat.customer}
+      onClose={closeModal}
+      onSaved={(updated, newCustomer) => {
+        updateChatContact(updated.id, updated.name, newCustomer);
+        closeModal();
+      }}
+    />
   );
 }

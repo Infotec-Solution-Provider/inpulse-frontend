@@ -12,6 +12,7 @@ vi.mock("@/lib/sdk-local", async () => ({
 vi.mock("@/app/auth-context", () => ({
   useAuthContext: () => ({ token: "test-token", user: { CODIGO: 1, NIVEL: session.role }, instance: "homolog", impersonating: false }),
 }));
+vi.mock("@/lib/services/files.service", () => ({ default: { getFileDownloadUrl: vi.fn() } }));
 vi.mock("@/lib/services/auth.service", () => ({ default: { startImpersonation: vi.fn() } }));
 vi.mock("../../../whatsapp-context", () => ({
   useWhatsappContext: () => ({
@@ -53,6 +54,7 @@ describe("users table API and authorization contract", () => {
       session.role = role;
       const html = renderToStaticMarkup(<UsersTable />);
       expect(html).toContain("Maria");
+      expect(html).not.toContain("/homolog/users/42");
       expect(renderToStaticMarkup(<UsersPage />)).not.toContain("Novo usuário");
       expect(html).not.toContain('aria-label="Editar Maria"');
       expect(html).not.toContain('aria-label="Configurar SIP de Maria"');
@@ -64,6 +66,8 @@ describe("users table API and authorization contract", () => {
     const enabled = renderToStaticMarkup(<UsersTable />);
     expect(renderToStaticMarkup(<UsersPage />)).toContain("Novo usuário");
     expect(enabled).toContain('aria-label="Editar Maria"');
+    expect(enabled).toContain('href="/homolog/users/42"');
+    expect(enabled).toContain('target="_blank"');
     expect(enabled).toContain('aria-label="Configurar SIP de Maria"');
     expect(enabled).toContain('aria-label="Entrar como Maria"');
     session.sipEnabled = false;

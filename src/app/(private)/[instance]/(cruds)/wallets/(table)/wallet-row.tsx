@@ -23,7 +23,7 @@ export default function WalletTableRow({ wallet, index }: WalletTableRowProps) {
         <div className="flex justify-center">{wallet.name}</div>
       </StyledTableCell>
       <StyledTableCell data-label="Integrantes" className="px-2 py-3">
-        <div className="flex justify-center">{wallet.userIds?.length}</div>
+        <div className="flex justify-center">{wallet.memberCount ?? wallet.userIds?.length}</div>
       </StyledTableCell>
       <StyledTableCell data-label="Ações" className="px-2 py-3">
         <div className="flex justify-center gap-2">

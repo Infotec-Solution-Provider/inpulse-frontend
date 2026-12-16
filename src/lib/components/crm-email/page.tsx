@@ -23,6 +23,8 @@ import { useAuthContext } from "@/app/auth-context";
 import { EmailClient, addresses, emailError, states } from "./client";
 import type { Content, Importer, ImporterRow, Job, Preview, Settings } from "./types";
 
+const smtpUnavailable = "O envio aguarda a habilitação do SMTP.";
+
 export default function EmailPage() {
   const { token, instance, user } = useAuthContext();
   if (!token || !instance || !user)
@@ -99,6 +101,15 @@ export function EmailWorkspace({
     }
   }
   const sender = settings?.accounts.find((a) => a.scope === settings.mode && a.active);
+  const allowsCampaigns = settings !== null && settings.individualOnly !== true;
+  const smtpEnabled = settings?.smtpEnabled !== false;
+  const senderSmtpIssue = !smtpEnabled
+    ? smtpUnavailable
+    : settings?.senderSmtpEnabled === false
+      ? sender
+        ? "O servidor SMTP do remetente precisa estar autorizado."
+        : "Configure uma conta remetente ativa para enviar mensagens."
+      : null;
   return (
     <Box sx={{ p: { xs: 1, md: 3 }, maxWidth: 1100, width: "100%", mx: "auto", minWidth: 0 }}>
       <Typography variant="h5">Email</Typography>
@@ -131,10 +142,14 @@ export function EmailWorkspace({
         <Tab label="Contas" />
         {isAdmin && <Tab label="Importador" />}
       </Tabs>
+      {tab === 0 && allowsCampaigns && isAdmin && senderSmtpIssue && (!smtpEnabled || sender) && (
+        <Alert severity="warning" sx={{ mb: 2 }}>{senderSmtpIssue}</Alert>
+      )}
       {tab === 0 && (
         <Composer
           client={client}
-          isAdmin={isAdmin}
+          allowsCampaigns={isAdmin && allowsCampaigns}
+          senderSmtpIssue={senderSmtpIssue}
           busy={busy}
           run={run}
           onCreated={(job) => {
@@ -145,7 +160,16 @@ export function EmailWorkspace({
           }}
         />
       )}
-      {tab === 1 && <History client={client} busy={busy} run={run} />}
+      {tab === 1 && (
+        <History
+          client={client}
+          busy={busy}
+          run={run}
+          isAdmin={isAdmin}
+          allowsCampaigns={allowsCampaigns}
+          smtpEnabled={smtpEnabled}
+        />
+      )}
       {tab === 2 && settings && (
         <Accounts
           settings={settings}
@@ -166,18 +190,20 @@ export function EmailWorkspace({
 type Run = (work: () => Promise<void>) => Promise<void>;
 function Composer({
   client,
-  isAdmin,
+  allowsCampaigns,
+  senderSmtpIssue,
   busy,
   run,
   onCreated,
 }: {
   client: EmailClient;
-  isAdmin: boolean;
+  allowsCampaigns: boolean;
+  senderSmtpIssue: string | null;
   busy: boolean;
   run: Run;
   onCreated: (j: Job) => void;
 }) {
-  const [kind, setKind] = useState<"INDIVIDUAL" | "CAMPAIGN">("INDIVIDUAL"),
+  const [selectedKind, setKind] = useState<"INDIVIDUAL" | "CAMPAIGN">("INDIVIDUAL"),
     [to, setTo] = useState(""),
     [cc, setCc] = useState(""),
     [bcc, setBcc] = useState(""),
@@ -190,6 +216,7 @@ function Composer({
     [preview, setPreview] = useState<{ view: Preview; content: Content; key: string } | null>(null),
     [previewIssue, setPreviewIssue] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
+  const kind = allowsCampaigns ? selectedKind : "INDIVIDUAL";
   const content = (): Content => ({
     kind,
     name: name || subject,
@@ -233,7 +260,7 @@ function Composer({
   }
   return (
     <Stack spacing={2}>
-      {isAdmin && (
+      {allowsCampaigns && (
         <TextField
           select
           label="Tipo de envio"
@@ -391,11 +418,15 @@ function Composer({
                   Anexo: {a.name} ({a.bytes} bytes)
                 </Typography>
               ))}
-              <Alert severity="info">
-                {preview.view.kind === "CAMPAIGN"
-                  ? "A campanha será salva em revisão. Inicie pelo acompanhamento após conferir os destinatários."
-                  : "A confirmação coloca a mensagem na fila de envio."}
-              </Alert>
+              {preview.view.kind === "CAMPAIGN" ? (
+                <Alert severity="info">
+                  A campanha será salva em revisão. Inicie pelo acompanhamento após conferir os destinatários.
+                </Alert>
+              ) : senderSmtpIssue ? (
+                <Alert severity="warning">{senderSmtpIssue}</Alert>
+              ) : (
+                <Alert severity="info">A confirmação coloca a mensagem na fila de envio.</Alert>
+              )}
             </Stack>
           )}
         </DialogContent>
@@ -421,7 +452,7 @@ function Composer({
           )}
           <Button
             variant="contained"
-            disabled={busy || !preview}
+            disabled={busy || !preview || (preview.view.kind !== "CAMPAIGN" && !!senderSmtpIssue)}
             onClick={() =>
               void run(async () => {
                 if (!preview) return;
@@ -587,7 +618,21 @@ function Accounts({
     </Stack>
   );
 }
-function History({ client, busy, run }: { client: EmailClient; busy: boolean; run: Run }) {
+function History({
+  client,
+  busy,
+  run,
+  isAdmin,
+  allowsCampaigns,
+  smtpEnabled,
+}: {
+  client: EmailClient;
+  busy: boolean;
+  run: Run;
+  isAdmin: boolean;
+  allowsCampaigns: boolean;
+  smtpEnabled: boolean;
+}) {
   const [jobs, setJobs] = useState<Job[]>([]),
     [selected, setSelected] = useState<Job | null>(null);
   async function refresh() {
@@ -604,6 +649,7 @@ function History({ client, busy, run }: { client: EmailClient; busy: boolean; ru
         incertos nunca são reenviados automaticamente; confirme com o provedor antes de criar outro
         envio.
       </Alert>
+      {!smtpEnabled && <Alert severity="warning">{smtpUnavailable}</Alert>}
       <Button disabled={busy} onClick={() => void run(refresh)}>
         Atualizar acompanhamento
       </Button>
@@ -641,20 +687,25 @@ function History({ client, busy, run }: { client: EmailClient; busy: boolean; ru
                   : selected.state === "ATTENTION"
                     ? [["RETRY_REJECTED", "Tentar rejeitados novamente"]]
                     : []
-            ).map(([action, label]) => (
-              <Button
-                key={action}
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    setSelected(await client.action(selected, action));
-                    setJobs(await client.jobs());
-                  })
-                }
-              >
-                {label}
-              </Button>
-            ))}
+            )
+              .filter(
+                ([action]) =>
+                  selected.kind === "INDIVIDUAL" || (isAdmin && (action === "PAUSE" || allowsCampaigns)),
+              )
+              .map(([action, label]) => (
+                <Button
+                  key={action}
+                  disabled={busy || (action !== "PAUSE" && !smtpEnabled)}
+                  onClick={() =>
+                    void run(async () => {
+                      setSelected(await client.action(selected, action));
+                      setJobs(await client.jobs());
+                    })
+                  }
+                >
+                  {label}
+                </Button>
+              ))}
           </Stack>
           <Typography variant="caption">
             Ao pausar, um envio que já iniciou pode terminar.

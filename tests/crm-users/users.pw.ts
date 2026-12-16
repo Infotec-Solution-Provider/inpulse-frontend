@@ -41,9 +41,7 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
     await expect(page.getByRole("button", { name: "Atualizar lista", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: /^(Novo|Nova) / }).click();
     let dialog = page.getByRole("dialog");
-    await dialog
-      .getByLabel("Código", { exact: true })
-      .fill(catalog === "sales-types" ? "0022" : "22");
+    await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
     await dialog
       .getByLabel(catalog === "sales-types" ? "Nome" : "Descrição", { exact: false })
       .first()
@@ -52,7 +50,7 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
       await dialog.getByLabel("Pagamento", { exact: false }).fill("1,25");
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Registro salvo com sucesso.")).toBeVisible();
-    const id = catalog === "sales-types" ? "0022" : "22";
+    const id = "22";
     await page.getByRole("button", { name: `Editar ${id}`, exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog
@@ -62,10 +60,11 @@ for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByRole("cell", { name: "Cadastro alterado", exact: true })).toBeVisible();
     const writes = await page.evaluate(() => window.userTest.writes);
+    expect(writes[0]?.data).not.toHaveProperty(catalog === "sales-types" ? "ID" : "CODIGO");
     expect(writes.at(-1)?.context).toEqual({ token: "token-a", instance: "tenant-a" });
     expect((writes.at(-1)?.data as { expected: Record<string, unknown> }).expected).toMatchObject(
       catalog === "sales-types"
-        ? { ID: "0022", NOME: "Cadastro novo", PAGAMENTO: "1.25" }
+        ? { ID: "22", NOME: "Cadastro novo", PAGAMENTO: "1.25" }
         : { DESCRICAO: "Cadastro novo" },
     );
     await page.getByRole("button", { name: `Excluir ${id}`, exact: true }).click();
@@ -96,7 +95,7 @@ test("group membership adds a real user and removes only its association", async
   await page.goto(url);
   await page.getByRole("button", { name: "Membros", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Membros · Equipe inicial" });
-  await dialog.getByLabel("Código do vínculo", { exact: true }).fill("55");
+  await expect(dialog.getByLabel("Código do vínculo", { exact: true })).toHaveCount(0);
   await dialog.getByRole("combobox", { name: "Usuário" }).click();
   await page.getByRole("option", { name: "João (#43)", exact: true }).click();
   await dialog.getByRole("button", { name: "Adicionar", exact: true }).click();
@@ -108,7 +107,7 @@ test("group membership adds a real user and removes only its association", async
     .click();
   await expect(dialog.getByText("Nenhum membro neste grupo.")).toBeVisible();
   expect(await page.evaluate(() => window.userTest.writes.map((write) => write.data))).toEqual([
-    { CODIGO: 55, OPERADOR: 43 },
+    { OPERADOR: 43 },
     { expected: { OPERADOR: 43 } },
   ]);
 });
@@ -128,6 +127,30 @@ test("registration edits with an opaque version and never refills or resends a p
   });
   await expect(dialog.getByLabel("Senha", { exact: true })).toHaveValue("");
 });
+test("edits WhatsApp list visibility as Sim or Não and keeps the numeric API values", async ({
+  page,
+}) => {
+  await page.goto(`${url}?registration`);
+  const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
+  const visibility = dialog.getByRole("combobox", {
+    name: /^Ocultar nas listas de WhatsApp/,
+  });
+  const save = dialog.getByRole("button", { name: "Salvar usuário", exact: true });
+
+  await expect(visibility).toHaveText("Não");
+  await expect(save).toBeDisabled();
+
+  for (const [option, value] of [["Sim", 1], ["Não", 0], ["Sem valor", null]] as const) {
+    await visibility.click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect(visibility).toHaveText(option);
+    expect(await page.evaluate(() => window.userTest.writes.at(-1)?.data)).toMatchObject({
+      changes: { DESATIVAR_EXIBICAO_WHATS: value },
+    });
+  }
+});
 test("new registration keeps avatar selection separate from submit and then allows a shift", async ({
   page,
 }) => {
@@ -138,6 +161,8 @@ test("new registration keeps avatar selection separate from submit and then allo
   await dialog.getByLabel("Senha", { exact: false }).fill("senha-de-teste");
   await dialog.getByRole("combobox", { name: /^Perfil de acesso/ }).click();
   await page.getByRole("option", { name: "Administrador", exact: true }).click();
+  await dialog.getByRole("combobox", { name: /^Ocultar nas listas de WhatsApp/ }).click();
+  await page.getByRole("option", { name: "Sim", exact: true }).click();
   const chooserPromise = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Selecionar imagem", exact: true }).click();
   await (
@@ -162,6 +187,7 @@ test("new registration keeps avatar selection separate from submit and then allo
     SENHA: "senha-de-teste",
     NIVEL: "ADMIN",
     AVATAR_ID: 77,
+    DESATIVAR_EXIBICAO_WHATS: 1,
   });
   await dialog.getByRole("combobox", { name: /^Expediente/ }).click();
   await page.getByRole("option", { name: "Diurno (2)", exact: true }).click();

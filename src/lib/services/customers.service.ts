@@ -25,6 +25,8 @@ export interface ScheduleAvailability {
   appointments: string[];
   dailyLimit: number;
   blockDailyLimit: boolean;
+  holidays?: { date: string; description: string | null }[];
+  blockHolidays?: boolean;
 }
 
 class FrontendCustomersService extends CustomersClient {

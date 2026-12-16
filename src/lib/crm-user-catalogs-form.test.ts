@@ -55,11 +55,11 @@ describe("user CRM catalog preservation", () => {
       ).errors.ENTRADA_2,
     ).toBeTruthy();
   });
-  it("keeps sales code zeroes and decimal strings without inventing a unit", () => {
+  it("lets the server assign new sales codes and preserves the zeroes in existing identifiers", () => {
     const sales = CRM_USER_CATALOGS["sales-types"];
     expect(
       validateCatalogDefinition(sales, { ID: "0001", NOME: "Venda", PAGAMENTO: "1,50" }).changes,
-    ).toEqual({ ID: "0001", NOME: "Venda", PAGAMENTO: "1.50" });
+    ).toEqual({ NOME: "Venda", PAGAMENTO: "1.50" });
     expect(
       catalogDefinitionExpected(sales, {
         ID: "0001",

@@ -6,6 +6,7 @@ import reportsService from "@/lib/services/reports.service";
 import {
   ChatsReport,
   ChatsReportFormat,
+  type ChatsReportStatus,
   ReportStatusEventData,
   SocketEventType,
   type User,
@@ -32,6 +33,11 @@ interface IChatsReportContext {
   generateReport: (params: GenerateReportParams) => Promise<void>;
   reports: Array<ChatsReport & { progress: number }>;
   loading: boolean;
+  page: number;
+  hasNext: boolean;
+  status: "all" | ChatsReportStatus;
+  setPage: (next: number) => void;
+  setStatus: (next: "all" | ChatsReportStatus) => void;
   error: string | null;
   reload: () => void;
   users: User[];
@@ -48,33 +54,42 @@ export const ChatsReportContext = createContext<IChatsReportContext>({} as IChat
 
 export default function ChatsReportProvider({ children }: IChatsReportProviderProps) {
   const { socket } = useContext(SocketContext);
-  const { token } = useContext(AuthContext);
+  const { token, user } = useContext(AuthContext);
   const pathname = usePathname();
   const instance = useMemo(() => pathname.split("/")[1], [pathname]);
   const [reports, setReports] = useState<Array<ChatsReport & { progress: number }>>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [history, setHistory] = useState({ key: "", loading: true, error: null as string | null });
   const [version, setVersion] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [status, setSelectedStatus] = useState<"all" | ChatsReportStatus>("all");
+  const setStatus = (next: "all" | ChatsReportStatus) => {
+    setSelectedStatus(next);
+    setPage(1);
+  };
   const reload = useCallback(() => setVersion((previous) => previous + 1), []);
-  const key = String(version) + instance;
+  const scope = instance + ":" + user?.CODIGO;
+  const key = scope + ":" + status + ":" + page + ":" + version;
 
-  const deleteReport = useCallback(async (id: number) => {
-    try {
-      await reportsService.deleteChatsReport(id);
-      setReports((prev) => prev.filter((r) => r.id !== id));
-      toast.success("Relatório excluído com sucesso!");
-    } catch (err) {
-      toast.error("Falha ao excluir relatório!\n" + sanitizeErrorMessage(err));
-    }
-  }, []);
+  const deleteReport = useCallback(
+    async (id: number) => {
+      try {
+        await reportsService.deleteChatsReport(id);
+        setReports((prev) => prev.filter((r) => r.id !== id));
+        reload();
+        toast.success("Relatório excluído com sucesso!");
+      } catch (err) {
+        toast.error("Falha ao excluir relatório!\n" + sanitizeErrorMessage(err));
+      }
+    },
+    [reload],
+  );
 
   const generateReport = useCallback(
     async (params: GenerateReportParams) => {
-      const report = await reportsService.generateChatsReport(params);
-      setReports((previous) => [
-        { ...report, progress: 0 },
-        ...previous.filter((row) => row.id !== report.id),
-      ]);
+      await reportsService.generateChatsReport(params);
+      setStatus("all");
       reload();
     },
     [reload],
@@ -116,34 +131,44 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
 
   useEffect(() => {
     if (!token) return;
-    let active = true;
-    reportsService.setAuth("Bearer " + token.replace(/^Bearer\s+/i, ""));
+    const controller = new AbortController();
+    reportsService.setAuth(token.replace(/^(?:Bearer\s+)+/i, ""));
     reportsService
-      .getChatsReports()
-      .then((results) => {
-        if (!active) return;
+      .getChatsReportsPage(page, status, controller.signal)
+      .then(({ items, hasNext }) => {
+        if (controller.signal.aborted) return;
+        if (!items.length && page > 1) {
+          setPage(page - 1);
+          return;
+        }
+        setHasNext(hasNext);
         setReports((previous) => {
           const observed = new Map(previous.map((report) => [report.id, report]));
-          return results.map((report) => {
+          return items.map((report) => {
             const local = observed.get(report.id);
-            if (report.status === "pending" && local) return local;
-            return { ...report, progress: report.status === "pending" ? 0 : 100 };
+            if ((report.status === "pending" || report.status === "processing") && local) {
+              return { ...report, progress: local.progress };
+            }
+            return { ...report, progress: report.status === "completed" ? 100 : 0 };
           });
         });
         setHistory({ key, loading: false, error: null });
       })
       .catch((error) => {
-        if (active) setHistory({ key, loading: false, error: sanitizeErrorMessage(error) });
+        if (!controller.signal.aborted)
+          setHistory({
+            key,
+            loading: false,
+            error: sanitizeErrorMessage(error) ?? "Falha ao carregar o histórico.",
+          });
       });
-    return () => {
-      active = false;
-    };
-  }, [key, token]);
+    return () => controller.abort();
+  }, [key, page, status, token]);
 
   useEffect(() => {
     if (!token) return;
     let active = true;
-    usersService.setAuth("Bearer " + token.replace(/^Bearer\s+/i, ""));
+    usersService.setAuth(token.replace(/^(?:Bearer\s+)+/i, ""));
     void usersService
       .getUsers()
       .then((response) => {
@@ -156,6 +181,15 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
       active = false;
     };
   }, [instance, token]);
+
+  const inProgress = reports.some(
+    (report) => report.status === "pending" || report.status === "processing",
+  );
+  useEffect(() => {
+    if (!inProgress || !token) return;
+    const timer = window.setInterval(reload, 15_000);
+    return () => window.clearInterval(timer);
+  }, [inProgress, reload, token]);
 
   useEffect(() => {
     const CHATS_REPORT_ROOM = "reports:chats";
@@ -179,7 +213,13 @@ export default function ChatsReportProvider({ children }: IChatsReportProviderPr
       value={{
         deleteReport,
         generateReport,
-        reports,
+        reports:
+          token && history.key.startsWith(scope + ":" + status + ":" + page + ":") ? reports : [],
+        page,
+        hasNext: history.key === key && hasNext,
+        setPage,
+        status,
+        setStatus,
         loading: history.key !== key || history.loading,
         error: history.key === key ? history.error : null,
         reload,

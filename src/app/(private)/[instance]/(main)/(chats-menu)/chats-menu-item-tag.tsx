@@ -1,8 +1,13 @@
-interface ChatsMenuItemTagProps {
-  name: string;
-  color: string;
-}
+import { MessageCircle, MessagesSquare, UsersRound } from "lucide-react";
 
-export default function ChatsMenuItemTag({ name }: ChatsMenuItemTagProps) {
-  return <span className="attendance-conversation-tag">{name}</span>;
+export const conversationKinds = {
+  whatsapp: { label: "WhatsApp", icon: MessageCircle },
+  internal: { label: "Chat interno", icon: MessagesSquare },
+  group: { label: "Grupo interno", icon: UsersRound },
+};
+
+export type ConversationKind = keyof typeof conversationKinds;
+
+export default function ChatsMenuItemSchedule() {
+  return <span className="attendance-conversation-tag" data-kind="scheduled">Agendado</span>;
 }

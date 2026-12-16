@@ -4,9 +4,7 @@ import { InternalWhatsappSenderSummary } from "@/lib/sdk-local";
 import { History as HistoryIcon } from "@/lib/ui-system/crm-icons";
 import { PersonAddAlt1 as PersonAddAlt1Icon } from "@/lib/ui-system/crm-icons";
 import { Button, Chip, TableCell, TableRow } from "@mui/material";
-import { useContext } from "react";
-import { MentionDirectoryContext } from "@/lib/components/message-mention-text";
-import { mentionDisplayText } from "@/lib/utils/message-mentions";
+import MessageMentionText from "@/lib/components/message-mention-text";
 
 interface SenderRowProps {
   sender: InternalWhatsappSenderSummary;
@@ -16,7 +14,6 @@ interface SenderRowProps {
 
 export default function SenderRow({ sender, onHistory, onAssign }: SenderRowProps) {
   const lastMessage = sender.lastMessage;
-  const directory = useContext(MentionDirectoryContext);
 
   return (
     <TableRow hover>
@@ -28,9 +25,16 @@ export default function SenderRow({ sender, onHistory, onAssign }: SenderRowProp
       </TableCell>
       <TableCell data-label="Mensagem mais recente" className="max-w-sm">
         <p className="truncate text-sm">
-          {lastMessage?.body
-            ? mentionDisplayText(lastMessage.body, lastMessage.mentionEntities, directory)
-            : getMessagePreview(lastMessage?.type)}
+          {lastMessage?.body ? (
+            <MessageMentionText
+              text={lastMessage.body}
+              mentionEntities={lastMessage.mentionEntities}
+              format={lastMessage.type !== "vcard" ? "whatsapp" : undefined}
+              compact
+            />
+          ) : (
+            getMessagePreview(lastMessage?.type)
+          )}
         </p>
         {lastMessage && (
           <p className="mt-1 text-xs text-[var(--ip-muted)]">

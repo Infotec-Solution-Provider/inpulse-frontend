@@ -1,4 +1,5 @@
-import type { CallPreparation, CallReport } from "./browser-phone";
+import type { CallPreparation, CallReport, ScheduledCallReservation } from "./browser-phone";
+import type { CustomerTelephonySchedule } from "@/lib/sdk-local";
 import type { OperatorDashboardMetrics } from "./operator-dashboard";
 
 export interface OperatorPauseChannelCapability {
@@ -22,7 +23,30 @@ export interface RuntimeOperatorState {
   reasons:Array<{id:number;name:string;maxSeconds:number;productive:string}>;
   pbx?:{status:string;detail?:string|null}; serverNow:string;
 }
-export interface RuntimeCall {callId:string;operatorId:number;direction:string;number:string;state:string;scheduleId:number|null;preparedAt:string;sentAt:string|null;answeredAt:string|null;endedAt:string|null;rating:"RUIM"|"MÉDIA"|"BOA"|null;comment:string;reviewVersion:number;cursor:string}
+export interface RuntimeCall {callId:string;operatorId:number;direction:string;number:string;dialedNumber?:string;state:string;scheduleId:number|null;preparedAt:string;sentAt:string|null;answeredAt:string|null;endedAt:string|null;rating:"RUIM"|"MÉDIA"|"BOA"|null;comment:string;reviewVersion:number;cursor:string}
+export interface QueuePreview {
+  schedule: CustomerTelephonySchedule;
+  number: string | null;
+  dialedNumber: string | null;
+}
+
+export interface QueueReservation extends QueuePreview, ScheduledCallReservation {
+  resumed: boolean;
+  branch: string;
+  delaySeconds?: number;
+  releaseDelaySeconds?: number;
+  dialingProblem?: string;
+}
+
+type ReserveQueueInput =
+  | { operationId: string; mode: "manual" }
+  | { operationId: string; mode: "automatic"; finishedId: number };
+
+export interface InterruptedQueueCall {
+  mode: "runtime" | "legacy";
+  callId: string;
+  scheduleId: number;
+}
 
 function pausePolicyFingerprint(snapshot:RuntimeOperatorState){
   return JSON.stringify([snapshot.enabled,snapshot.scope,snapshot.requestedScope,snapshot.scopeReady,snapshot.policyRevision,
@@ -49,9 +73,9 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
   const legacyUntracked=new Set<string>();
   const legacy=new Map<string,{scheduleId:number;callId:string}>();
   const unconfirmed=new Set<string>();
-  async function request<T>(path:string,method="GET",body?:unknown):Promise<T>{
+  async function request<T>(path:string,method="GET",body?:unknown,signal?:AbortSignal):Promise<T>{
     const token=options.getToken();if(!token)throw new Error("Entre novamente para sincronizar a telefonia.");
-    const response=await fetch(`${url}/api${path}`,{method,cache:"no-store",headers:{Authorization:/^Bearer\s/i.test(token)?token:`Bearer ${token}`,"Content-Type":"application/json","x-crm-instance":instance},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const response=await fetch(`${url}/api${path}`,{method,cache:"no-store",signal,headers:{Authorization:/^Bearer\s/i.test(token)?token:`Bearer ${token}`,"Content-Type":"application/json","x-crm-instance":instance},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const result=await response.json();if(!response.ok){const error=Object.assign(new Error(result.message||"Não foi possível confirmar a operação telefônica."),{code:result.code,status:response.status,outcome:result.outcome});throw error;}return result.data as T;
   }
   function publishState(next:RuntimeOperatorState){
@@ -125,7 +149,21 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
     if((await pendingPreparations()).length)throw new Error("Há uma preparação sem confirmação. Confira o registro pendente antes de ligar novamente.");
     const current=await refreshState();
     if(!current.enabled){
-      if(input.scheduleId){try{const prepared=await request<{callId:string}>(`/customers/schedules/telephony/${input.scheduleId}/call/start`,"POST",{dialedPhone:input.number});legacy.set(input.callId,{scheduleId:input.scheduleId,callId:prepared.callId});}catch(error){unconfirmed.add(input.callId);throw error;}}
+      if(input.automaticNext && !input.reservationId)throw new Error("A discagem automática está indisponível para esta empresa.");
+      if(input.scheduleId){
+        try{
+          const prepared=await request<{callId:string;dialedNumber?:string;created?:boolean}>(
+            `/customers/schedules/telephony/${input.scheduleId}/call/start`,"POST",{
+              dialedPhone:input.number,
+              ...(input.reservationId?{reservationId:input.reservationId,callId:input.callId}:{}),
+              ...(input.automaticNext?{automaticNext:input.automaticNext}:{}),
+            });
+          if (input.reservationId && prepared.created === false)
+            throw Object.assign(new Error("Esta ligação já foi preparada. Confira o atendimento antes de ligar novamente."), { outcome: "NOT_COMMITTED" });
+          legacy.set(input.callId,{scheduleId:input.scheduleId,callId:prepared.callId});
+          return prepared.dialedNumber === undefined ? undefined : { dialedNumber: prepared.dialedNumber };
+        }catch(error){unconfirmed.add(input.callId);throw error;}
+      }
       if(!input.scheduleId)legacyUntracked.add(input.callId);
       return;
     }
@@ -133,10 +171,16 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
     // A durable probe survives reload, but is NEVER replayed as a new outgoing preparation.
     await enqueue("probe",input as unknown as Record<string,unknown>,input.callId);
     unconfirmed.add(input.callId);
-    try { await request("/telephony/calls","POST",input);await remove(`${options.identity}:${input.callId}`);unconfirmed.delete(input.callId); }
+    try {
+      const prepared = await request<{ dialedNumber?: string; created?: boolean }>("/telephony/calls","POST",input);
+      if (prepared?.created === false || (input.automaticNext && prepared?.created !== true))
+        throw Object.assign(new Error("Esta ligação já foi preparada. Confira o atendimento antes de ligar novamente."), { outcome: "NOT_COMMITTED" });
+      await remove(`${options.identity}:${input.callId}`);unconfirmed.delete(input.callId);
+      return prepared?.dialedNumber === undefined ? undefined : { dialedNumber: prepared.dialedNumber };
+    }
     catch(error) {
       if((error as {outcome?:string}).outcome==="NOT_COMMITTED")await remove(`${options.identity}:${input.callId}`);
-      if(!disposed)options.onSyncError?.("O preparo da ligação não foi confirmado. Confira a preparação pendente antes de ligar novamente.");
+      else if(!disposed)options.onSyncError?.("O preparo da ligação não foi confirmado. Confira a preparação pendente antes de ligar novamente.");
       void refreshState().catch(()=>{});throw error;
     }
   }
@@ -175,6 +219,41 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
   }
   async function pendingPreparations(){await enqueueChain;return(await pending(options.identity)).filter(entry=>entry.kind==="probe").map(entry=>({callId:String(entry.payload.callId),number:String(entry.payload.number),scheduleId:entry.payload.scheduleId as number|undefined}));}
   async function getCall(callId:string){return(await request<{calls:RuntimeCall[]}>(`/telephony/calls/${encodeURIComponent(callId)}`)).calls[0];}
+  async function interruptedQueueCall(scheduleId: number, signal?: AbortSignal): Promise<InterruptedQueueCall | null> {
+    const current = await refreshState();
+    if (signal?.aborted) return null;
+    if (current.enabled) {
+      if (!current.activeCallId) return null;
+      const { calls } = await request<{calls: RuntimeCall[]}>(
+        `/telephony/calls/${encodeURIComponent(current.activeCallId)}`, "GET", undefined, signal,
+      );
+      const call = calls[0];
+      return call?.scheduleId === scheduleId && !call.endedAt
+        ? { mode: "runtime", callId: call.callId, scheduleId } : null;
+    }
+    const call = await request<{ callId: string | null; scheduleId: number; state: string }>(
+      `/customers/schedules/telephony/${scheduleId}/call`, "GET", undefined, signal,
+    );
+    return call?.callId && call.scheduleId === scheduleId && ["dialing", "answered"].includes(call.state)
+      ? { mode: "legacy", callId: call.callId, scheduleId } : null;
+  }
+  async function endInterruptedQueueCall(call: InterruptedQueueCall) {
+    const current = await interruptedQueueCall(call.scheduleId);
+    if (!current) return;
+    if (current.callId !== call.callId || current.mode !== call.mode)
+      throw new Error("O atendimento mudou. Confira a tentativa atual.");
+    if (call.mode === "legacy") {
+      await request(`/customers/schedules/telephony/${call.scheduleId}/call/end`, "PATCH", {
+        callId: call.callId, state: "failed", errorReason: "interrupted_browser",
+      });
+    } else {
+      await request(`/telephony/calls/${encodeURIComponent(call.callId)}/events`, "POST", {
+        callId: call.callId, eventId: crypto.randomUUID(), type: "failed",
+        detail: "interrupted_browser", occurredAt: new Date().toISOString(),
+      });
+    }
+    await refreshState();
+  }
   async function confirmUnsentPreparation(callId:string){
     await enqueueChain;
     const entry=(await pending(options.identity)).find(item=>item.kind==="probe"&&item.payload.callId===callId);if(!entry)return;
@@ -203,6 +282,10 @@ export function createTelephonyRuntimeClient(options:{identity:string;getToken:(
   function dispose(){disposed=true;if(listening&&typeof window!=="undefined"){window.removeEventListener("online",online);listening=false;}}
   activate();
   return {prepareCall,reportCall,refreshState,commandPause,request,review,activate,dispose,pendingPreparations,confirmUnsentPreparation,getCall,
+    interruptedQueueCall,endInterruptedQueueCall,
+    queuePreview:(signal?:AbortSignal)=>request<QueuePreview|null>("/telephony/queue/preview","GET",undefined,signal),
+    queueReservation:(signal?:AbortSignal)=>request<QueueReservation|null>("/telephony/queue/reservation","GET",undefined,signal),
+    reserveQueue:(input:ReserveQueueInput)=>request<QueueReservation|null>("/telephony/queue/reservations","POST",input,AbortSignal.timeout(20_000)),
     listCalls:(operatorId?:number,before?:string)=>{const query=new URLSearchParams();if(operatorId)query.set("operatorId",String(operatorId));if(before)query.set("before",before);return request<{calls:RuntimeCall[]}>(`/telephony/calls${query.size?`?${query}`:""}`);},
     metrics:()=>request<OperatorDashboardMetrics>("/telephony/metrics"),
     session:async(kind:"connect"|"heartbeat"|"disconnect",sessionId:string)=>{if(state?.enabled===false)return{observed:false};return request<{observed:boolean}>("/telephony/session","POST",{kind,sessionId});},

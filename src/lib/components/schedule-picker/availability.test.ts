@@ -16,3 +16,17 @@ describe("seleção de horário", () => {
     expect(availabilityError({...data,periods:[]},"2099-01-01T09:00")).toBeTruthy();
   });
 });
+
+describe("disponibilidade em feriados", () => {
+  const calendar = {
+    ...data,
+    holidays: [{ date: "2099-12-25", description: "Natal" }],
+    blockHolidays: true,
+  };
+
+  it("bloqueia a data do feriado conforme a configuração da empresa", () => {
+    expect(availabilityError(calendar, "2099-12-25T10:00")).toContain("não permite agendamentos em feriados");
+    expect(availabilityError(calendar, "2099-12-26T10:00")).toBeNull();
+    expect(availabilityError({ ...calendar, blockHolidays: false }, "2099-12-25T10:00")).toBeNull();
+  });
+});

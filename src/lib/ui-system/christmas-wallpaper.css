@@ -1,0 +1,104 @@
+[data-ui-wallpaper="lights"] {
+  --ip-wallpaper-tint: color-mix(in srgb, var(--ip-bg) 76%, transparent);
+  --ip-wallpaper-image: linear-gradient(var(--ip-wallpaper-tint), var(--ip-wallpaper-tint)),
+    url("./christmas-lights.webp");
+  --ip-wallpaper-size: cover;
+  --ip-wallpaper-repeat: no-repeat;
+}
+
+[data-ui-theme="dark"][data-ui-wallpaper="lights"] {
+  --ip-wallpaper-tint: color-mix(in srgb, var(--ip-bg) 42%, transparent);
+}
+
+[data-ui-wallpaper="snow"] {
+  --ip-snow-flake: color-mix(in srgb, var(--ip-muted) 25%, transparent);
+  --ip-snow-light: color-mix(in srgb, var(--ip-warning) 22%, transparent);
+  --ip-wallpaper-image: radial-gradient(circle at 8px 13px, var(--ip-snow-flake) 1.5px, transparent 2px),
+    radial-gradient(circle at 26px 8px, var(--ip-snow-light) 1px, transparent 1.6px),
+    radial-gradient(circle at 34px 36px, var(--ip-snow-flake) 1px, transparent 1.6px);
+  --ip-wallpaper-size: 45px 47px, 67px 59px, 73px 71px;
+  --ip-wallpaper-repeat: repeat;
+}
+
+[data-ui-wallpaper="plaid"] {
+  --ip-plaid-red: color-mix(in srgb, var(--ip-accent) 19%, transparent);
+  --ip-plaid-gold: color-mix(in srgb, var(--ip-warning) 13%, transparent);
+  --ip-wallpaper-image: repeating-linear-gradient(0deg,
+    transparent 0 12px, var(--ip-plaid-red) 12px 22px, transparent 22px 28px, var(--ip-plaid-gold) 28px 30px),
+    repeating-linear-gradient(90deg,
+    transparent 0 12px, var(--ip-plaid-red) 12px 22px, transparent 22px 28px, var(--ip-plaid-gold) 28px 30px);
+  --ip-wallpaper-size: auto;
+  --ip-wallpaper-repeat: repeat;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="lights"] {
+  --ip-wallpaper-tint: transparent;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="snow"] {
+  background-size: 12px 13px, 17px 14px, 19px 18px;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="plaid"] {
+  background-image: repeating-linear-gradient(0deg, transparent 0 3px, var(--ip-plaid-red) 3px 6px),
+    repeating-linear-gradient(90deg, transparent 0 3px, var(--ip-plaid-red) 3px 6px);
+}
+
+[data-ui-palette="christmas"] {
+  --ip-christmas-stripe: repeating-linear-gradient(120deg,
+    #a82c1b 0 11px, #fff1dc 11px 17px, #a82c1b 17px 21px, #e8b34e 21px 23px);
+  --ip-christmas-stripe-edge: #a82c1b;
+  --ip-christmas-panel-color: #142c20;
+  --ip-christmas-panel-image: radial-gradient(ellipse at center, #10261b 10%, #10261be0 27%, transparent 61%),
+    url("./christmas-welcome.webp");
+  --ip-christmas-icon-bg: #a82c1b;
+  --ip-christmas-icon-border: #e8b34e;
+}
+
+[data-ui-palette="christmasRed"] {
+  --ip-christmas-stripe: repeating-linear-gradient(120deg,
+    #e9222c 0 16px, #00b657 16px 24px, #fff1dc 24px 27px);
+  --ip-christmas-stripe-edge: #d51e2c;
+  --ip-christmas-panel-color: #5e070c;
+  --ip-christmas-panel-image: radial-gradient(ellipse at center, #3c060ba6 13%, transparent 60%),
+    url("./christmas-red-welcome.webp");
+  --ip-christmas-icon-bg: #006832;
+  --ip-christmas-icon-border: #7df199;
+}
+
+.ip-ui:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) .ip-shell-header,
+.ip-appearance-sample:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) {
+  background-image: var(--ip-christmas-stripe);
+  background-position: bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 4px;
+  border-bottom-color: var(--ip-christmas-stripe-edge);
+}
+
+.ip-appearance-sample:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) {
+  padding-bottom: 4px;
+}
+
+.ip-ui:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) .ip-attendance-welcome {
+  color: #fff4dd;
+  background-color: var(--ip-christmas-panel-color);
+  background-image: var(--ip-christmas-panel-image);
+  background-position: center;
+  background-size: 100% 100%;
+}
+
+.ip-ui:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) .ip-attendance-welcome p {
+  color: #f5e8cc;
+}
+
+.ip-ui:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) .ip-attendance-welcome-icon {
+  color: #fff3d6;
+  background-color: var(--ip-christmas-icon-bg);
+  box-shadow: 0 0 0 1px var(--ip-christmas-icon-border);
+}
+
+@media (max-width: 767px) {
+  .ip-ui:is([data-ui-palette="christmas"], [data-ui-palette="christmasRed"]) .ip-attendance-welcome {
+    background-size: cover;
+  }
+}

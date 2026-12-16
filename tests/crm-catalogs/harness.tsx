@@ -4,6 +4,7 @@ import { CssBaseline, ThemeProvider } from "@mui/material";
 import lightTheme from "../../src/lib/themes/light";
 import darkTheme from "../../src/lib/themes/dark";
 import CrmCatalogManagement from "../../src/lib/components/crm-catalog-management";
+import PhoneDigitRulesPage from "../../src/app/(private)/[instance]/(cruds)/sip-config/phone-digit-rules/page";
 import type { CrmCatalogName } from "../../src/lib/sdk-local/types/crm-catalogs.types";
 import { switchAuth } from "./doubles";
 const params = new URLSearchParams(location.search);
@@ -16,9 +17,9 @@ createRoot(document.getElementById("root")!).render(
           <button onClick={() => switchAuth("tenant-b", "token-b")}>Trocar tenant</button>
           <button onClick={() => switchAuth("tenant-a", "refreshed-token")}>Renovar sessão</button>
         </div>
-        <CrmCatalogManagement
-          catalog={(params.get("catalog") ?? "customer-groups") as CrmCatalogName}
-        />
+        {params.get("catalog") === "phone-digit-rules"
+          ? <PhoneDigitRulesPage />
+          : <CrmCatalogManagement catalog={(params.get("catalog") ?? "customer-groups") as CrmCatalogName} />}
       </div>
     </PilotDesignProvider>
   </ThemeProvider>,

@@ -38,8 +38,14 @@ const authenticatedInternalChatRoutes = [
 
 const nextConfig: NextConfig = {
   ...versionConfig,
+  async redirects() {
+    return [{ source: "/:instance/closed-dates", destination: "/:instance/holidays", permanent: false }];
+  },
   ...((proxyTargets.length > 0 || versionRewrites.length > 0) && {
-    experimental: { proxyTimeout: 300_000 },
+    experimental: {
+      proxyTimeout: 300_000,
+      ...(proxyTargets.some(([name]) => name === "whatsapp") && { proxyClientMaxBodySize: "24mb" }),
+    },
     async rewrites() {
       return {
         beforeFiles: [
@@ -55,6 +61,9 @@ const nextConfig: NextConfig = {
           // rotas internas (onlyLocal/token) nunca saem pelo proxy
           { source: "/_svc/:svc/api/internal/:path*", destination: "/api/service-proxy-blocked" },
           { source: "/_svc/:svc/api/_internal/:path*", destination: "/api/service-proxy-blocked" },
+          // The standalone editor can write live steps and execute real flows. The CRM uses the scoped studio API.
+          { source: "/_svc/whatsapp/api/message-flows/:path*", destination: "/api/service-proxy-blocked" },
+          { source: "/_svc/whatsapp/api/whatsapp/flow-execution/:path*", destination: "/api/service-proxy-blocked" },
           ...proxyTargets.map(([name, target]) =>
             // do instances-service só as rotas de geo: as demais não têm autenticação
             name === "instances"

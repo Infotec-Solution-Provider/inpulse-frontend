@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import type {
   CreateSegmentRequest,
   Customer,
@@ -7,6 +8,7 @@ import type {
   UpdateSegmentRequest,
 } from "../../src/lib/sdk-local";
 import type { CustomerFullDetail } from "../../src/app/(private)/[instance]/(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal.types";
+import WhatsappClient from "../../src/lib/sdk-local/whatsapp.client";
 
 function customerDetail(code: number): CustomerFullDetail {
   const segmentCode = code === 40 ? 1 : 3;
@@ -148,10 +150,20 @@ const fail = (code: string, status: number) => {
   throw { response: { status, data: { code } } };
 };
 export const useAuthContext = () => ({
-  instance: "local-fixture",
+  instance: params.has("manual-attendance") ? params.get("manual-attendance") || "homolog" : "local-fixture",
   token: state.authToken,
   user: { CODIGO: 5, NIVEL: params.has("operator") ? "OPERADOR" : "ADMIN" },
 });
+export const AuthContext = createContext(useAuthContext());
+const whatsappContext = {
+  wppApi: { current: new WhatsappClient(location.origin) },
+  parameters: {
+    feature_crm_customers_enabled: params.has("registration-disabled") ? "false" : "true",
+    feature_crm_administration_enabled: params.has("administration") ? "true" : "false",
+  },
+  updateChatContact() {},
+};
+export const useWhatsappContext = () => whatsappContext;
 export const hybridCache = {
   invalidateResource: async () => {
     state.invalidations += 1;

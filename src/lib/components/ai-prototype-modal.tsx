@@ -40,6 +40,7 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "react-toastify";
+import WhatsAppMessageText from "./whatsapp-message-text";
 
 export type { AIPrototypeMode } from "@/lib/components/ai-prototype-modal.utils";
 
@@ -564,7 +565,9 @@ export default function AIPrototypeModal({ mode, onApplySuggestion, context }: A
                   </Box>
                 ) : null}
               </div>
-              <span className="whitespace-pre-wrap">{suggestion}</span>
+              <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <WhatsAppMessageText text={suggestion} compact />
+              </span>
             </button>
           ))}
         </div>

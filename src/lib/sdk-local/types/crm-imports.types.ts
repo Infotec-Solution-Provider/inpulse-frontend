@@ -7,7 +7,6 @@ export interface ImportField {
 export interface ImportCapabilities {
   limits: {
     bytes: number;
-    rows: number;
     columns: number;
     cell: number;
     batch: number;
@@ -63,6 +62,11 @@ export interface ImportJob {
   headers: string[];
   rows: ImportRow[];
   counts: Record<ImportState, number>;
+  page?: number;
+  totalRows?: number;
+  preparing?: boolean;
+  previewError?: { code: string; message: string } | null;
+  processedRows?: number[];
 }
 export interface ImportPreviewInput {
   text: string;
@@ -71,4 +75,6 @@ export interface ImportPreviewInput {
   mode: "create" | "update";
   identity: string;
   originId?: number;
+  page?: number;
+  background?: boolean;
 }

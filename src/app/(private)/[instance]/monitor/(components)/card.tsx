@@ -1,13 +1,18 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
+import { Fragment } from "react";
 
 import { Users } from "lucide-react";
-import { Avatar, ListItemIcon, Menu, MenuItem } from "@mui/material";
+import { Avatar, Checkbox } from "@mui/material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
-import { useEffect, useId, useRef, useState } from "react";
 import type { MonitorOperational } from "../types";
 import { lastMessageChannelLabel } from "../channel-label";
 import { monitorWaitSeverity, type WaitThresholds } from "../wait-thresholds";
+import { ChatPriorityMark, chatPriorityHighlight } from "@/lib/components/chat-priority";
+import ConversationActionsMenu from "./conversation-actions-menu";
+import type { WppChatPriority } from "@/lib/sdk-local/types/whatsapp.types";
 
 export interface MonitorCardProps {
   type: "external-chat" | "internal-chat" | "internal-group" | "schedule" | "finished-chat";
@@ -18,6 +23,11 @@ export interface MonitorCardProps {
   imageUrl?: string | null;
   chatTitle: string;
   customerName?: string | null;
+  contactId?: number | null;
+  contactAdminOnly?: boolean;
+  customerId?: number;
+  operatorId?: number;
+  participantRecords?: Array<{ id: number; name: string }>;
   contactNumber?: string | null;
   customerDocument?: string | null;
   scheduledAt?: string | null;
@@ -28,13 +38,23 @@ export interface MonitorCardProps {
   isScheduled?: boolean;
   isFinished?: boolean;
   operational?: MonitorOperational;
+  whatsappMessagePreview?: boolean;
+  priority?: WppChatPriority;
+  onPriorityChange?: (priority: WppChatPriority) => Promise<void>;
   compact?: boolean;
   waitThresholds: WaitThresholds;
   now: number;
   handleTransfer?: (() => void) | null;
   handleView?: (() => void) | null;
   handleFinish?: (() => void) | null;
+  assistantHref?: string;
   onMenuOpenChange?: (open: boolean) => void;
+  actionSlots: number;
+  selection?: {
+    checked: boolean;
+    disabled: boolean;
+    onChange: (checked: boolean) => void;
+  };
 }
 
 const typeLabels = {
@@ -98,6 +118,11 @@ export default function MonitorCard({
   imageUrl,
   chatTitle,
   customerName,
+  contactId,
+  contactAdminOnly,
+  customerId,
+  operatorId,
+  participantRecords,
   contactNumber,
   customerDocument,
   scheduledAt,
@@ -107,37 +132,28 @@ export default function MonitorCard({
   groupName,
   groupDescription,
   operational,
+  whatsappMessagePreview,
+  priority,
+  onPriorityChange,
   compact = false,
   waitThresholds,
   now,
   handleTransfer,
   handleView,
   handleFinish,
+  assistantHref,
   onMenuOpenChange,
+  actionSlots,
+  selection,
 }: MonitorCardProps) {
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const menuOpen = useRef(false);
-  useEffect(
-    () => () => {
-      // Release only the interlock owned by this card when its row is removed.
-      if (menuOpen.current) onMenuOpenChange?.(false);
-    },
-    [onMenuOpenChange],
-  );
-  const openMenu = (anchor: HTMLElement) => {
-    menuOpen.current = true;
-    onMenuOpenChange?.(true);
-    setMenuAnchor(anchor);
-  };
-  const closeMenu = () => {
-    menuOpen.current = false;
-    setMenuAnchor(null);
-    onMenuOpenChange?.(false);
-  };
-  const menuId = useId();
+  const isWhatsapp = type === "external-chat" || type === "finished-chat";
+  const priorityColor = isWhatsapp ? chatPriorityHighlight(priority) : undefined;
+  const canChangePriority = type === "external-chat" ? onPriorityChange : undefined;
+  const secondaryActionCount = [canChangePriority, handleTransfer, handleFinish, assistantHref].filter(Boolean).length;
   const title = groupName || chatTitle || "Conversa sem título";
   const status = operational?.status;
   const waiting = status === "waiting_agent";
+  const lastMessagePreview = operational?.lastMessagePreview;
   const waitTime =
     waiting && operational?.waitingSince ? elapsedTime(operational.waitingSince, now) : null;
   const waitSeverity = monitorWaitSeverity(operational, waitThresholds, now);
@@ -154,7 +170,7 @@ export default function MonitorCard({
     ["PENDING", "QUEUED", "SENDING", "PROCESSING", "UNKNOWN"].includes(deliveryStatus);
   const companyName =
     customerName &&
-    customerName.trim().toLocaleLowerCase("pt-BR") !== title.trim().toLocaleLowerCase("pt-BR")
+    (customerId || customerName.trim().toLocaleLowerCase("pt-BR") !== title.trim().toLocaleLowerCase("pt-BR"))
       ? customerName
       : null;
   const documentValue =
@@ -174,17 +190,28 @@ export default function MonitorCard({
         ? null
         : status === "scheduled" || type === "schedule"
           ? scheduleLabel || "Agendado"
-          : status
+          : status && !(status === "finished" && type === "finished-chat")
             ? statusLabels[status]
-            : typeLabels[type];
+            : null;
 
   return (
     <li
       className={`ip-result-card ip-conversation-card ${compact ? "ip-conversation-card--compact" : "ip-conversation-card--expanded"}`}
+      data-conversation-type={type}
+      data-selected={selection?.checked || undefined}
     >
       <article aria-label={`${title}, ${status ? statusLabels[status] : typeLabels[type]}`}>
         <div className="ip-conversation-grid">
           <div className="ip-conversation-identity">
+            {selection && (
+              <Checkbox
+                checked={selection.checked}
+                disabled={selection.disabled}
+                onChange={(_, checked) => selection.onChange(checked)}
+                slotProps={{ input: { "aria-label": `Selecionar conversa de ${title}` } }}
+                sx={{ color: "var(--ip-muted)", flexShrink: 0, "&.Mui-checked": { color: "var(--ip-accent)" } }}
+              />
+            )}
             <Avatar
               alt=""
               src={imageUrl || undefined}
@@ -205,36 +232,45 @@ export default function MonitorCard({
             </Avatar>
             <div className="min-w-0 flex-1">
               <div className="ip-conversation-title">
-                <h3 title={title}>{title}</h3>
+                <h3 title={title} style={{ color: priorityColor }}>{type === "internal-chat" && participantRecords?.length
+                  ? participantRecords.map(({ id, name }, index) => (
+                    <Fragment key={id}>{index > 0 && " e "}<RecordLink reference={{ kind: "user", id }}>{name}</RecordLink></Fragment>
+                  ))
+                  : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{title}</RecordLink>}</h3>
+                {isWhatsapp && (
+                  <ChatPriorityMark value={priority} variant="badge" />
+                )}
                 {unread > 0 && (
                   <span className="ip-conversation-unread" title={unreadLabel}>
                     <span className="sr-only">{unreadLabel}</span>
                   </span>
                 )}
               </div>
-              {companyName && (
-                <p className="ip-conversation-company" title={companyName}>
-                  <span className="sr-only">Cliente: </span>
-                  {companyName}
-                </p>
-              )}
-              <div className="ip-conversation-contact">
-                {contactNumber && <span title={`Telefone: ${contactNumber}`}>{contactNumber}</span>}
-                {documentValue && (
-                  <span title={`CPF/CNPJ: ${documentValue}`}>
-                    <span className="sr-only">CPF/CNPJ: </span>
-                    {documentValue}
-                  </span>
-                )}
-                {!contactNumber && !documentValue && !companyName && (
-                  <span>{typeLabels[type]}</span>
+              <div className="ip-conversation-identity-meta">
+                <span className="ip-conversation-type-label">{typeLabels[type]}</span>
+                {companyName && (
+                  <p className="ip-conversation-company" title={companyName} style={{ color: priorityColor }}>
+                    <span className="sr-only">Cliente: </span>
+                    <RecordLink reference={{ kind: "customer", id: customerId }}>{companyName}</RecordLink>
+                  </p>
                 )}
               </div>
+              {(contactNumber || documentValue) && (
+                <div className="ip-conversation-contact">
+                  {contactNumber && <span title={`Telefone: ${contactNumber}`}>{contactNumber}</span>}
+                  {documentValue && (
+                    <span title={`CPF/CNPJ: ${documentValue}`}>
+                      <span className="sr-only">CPF/CNPJ: </span>
+                      {documentValue}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <div className="ip-conversation-owner">
             <p className="truncate text-sm font-medium" title={userName || undefined}>
-              {userName || "Sem atendente"}
+              <RecordLink reference={{ kind: "user", id: operatorId }}>{userName || "Sem atendente"}</RecordLink>
             </p>
             <p className="ip-muted ip-conversation-sector mt-0.5 truncate">
               {sectorName || "Setor não informado"}
@@ -245,7 +281,7 @@ export default function MonitorCard({
               className="ip-muted ip-conversation-message"
               title={
                 [
-                  operational?.lastMessagePreview,
+                  lastMessagePreview,
                   lastMessageAt ? `Última mensagem: ${lastMessageAt}` : null,
                   operational?.channel,
                 ]
@@ -253,8 +289,12 @@ export default function MonitorCard({
                   .join("\n") || undefined
               }
             >
-              {operational?.lastMessagePreview ||
-                (type === "schedule" ? "Conversa agendada" : "Prévia da mensagem indisponível")}
+              {whatsappMessagePreview && lastMessagePreview?.trim() ? (
+                <WhatsAppMessageText text={lastMessagePreview} compact />
+              ) : (
+                lastMessagePreview ||
+                (type === "schedule" ? "Conversa agendada" : "Prévia da mensagem indisponível")
+              )}
             </p>
             <div className="ip-conversation-activity-meta">
               {(operationalDescription || deliveryLabel) && (
@@ -323,54 +363,17 @@ export default function MonitorCard({
                 <UiIcon name="view" scale="row" />
               </OperationalIconButton>
             )}
-            {(handleTransfer || handleFinish) && (
-              <>
-                <OperationalIconButton
-                  label={`Mais ações de ${title}`}
-                  tooltip="Mais ações"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(menuAnchor)}
-                  aria-controls={menuAnchor ? menuId : undefined}
-                  onClick={(event) => openMenu(event.currentTarget)}
-                >
-                  <UiIcon name="more" scale="row" />
-                </OperationalIconButton>
-                <Menu
-                  id={menuId}
-                  anchorEl={menuAnchor}
-                  open={Boolean(menuAnchor)}
-                  onClose={closeMenu}
-                >
-                  {handleTransfer && (
-                    <MenuItem
-                      aria-label={`Transferir atendimento de ${title}`}
-                      onClick={() => {
-                        closeMenu();
-                        handleTransfer();
-                      }}
-                    >
-                      <ListItemIcon>
-                        <UiIcon name="transfer" scale="row" />
-                      </ListItemIcon>
-                      Transferir atendimento
-                    </MenuItem>
-                  )}
-                  {handleFinish && (
-                    <MenuItem
-                      aria-label={`Finalizar atendimento de ${title}`}
-                      onClick={() => {
-                        closeMenu();
-                        handleFinish();
-                      }}
-                    >
-                      <ListItemIcon>
-                        <UiIcon name="finish" scale="row" />
-                      </ListItemIcon>
-                      Finalizar atendimento
-                    </MenuItem>
-                  )}
-                </Menu>
-              </>
+            {secondaryActionCount > 0 && (
+              <ConversationActionsMenu
+                title={title}
+                inline={secondaryActionCount + Number(Boolean(handleView)) <= actionSlots}
+                priority={priority}
+                onPriorityChange={canChangePriority}
+                handleTransfer={handleTransfer}
+                handleFinish={handleFinish}
+                assistantHref={assistantHref}
+                onMenuOpenChange={onMenuOpenChange}
+              />
             )}
           </div>
         </div>

@@ -23,6 +23,9 @@ describe("monitor preferences", () => {
       ...createInitialFilters(),
       searchText: "sensitive customer",
       user: 17,
+      sectorId: 8,
+      unassignedOnly: true,
+      criticalWaitOnly: true,
       lastMessageChannelId: 21,
       showBots: true,
     };
@@ -34,7 +37,15 @@ describe("monitor preferences", () => {
     });
     expect(encoded).not.toContain("sensitive customer");
     expect(restoreMonitorPreferences(encoded)).toMatchObject({
-      filters: { searchText: "", user: 17, lastMessageChannelId: 21, showBots: true },
+      filters: {
+        searchText: "",
+        user: 17,
+        sectorId: 8,
+        unassignedOnly: true,
+        criticalWaitOnly: true,
+        lastMessageChannelId: 21,
+        showBots: true,
+      },
       pageSize: 50,
       autoRefresh: false,
       viewMode: "compact",
@@ -51,6 +62,8 @@ describe("monitor preferences", () => {
         filters: {
           categories: { showCustomerChats: "false", showSchedules: false },
           user: -1,
+          sectorId: "8",
+          criticalWaitOnly: "true",
           lastMessageChannelId: "21",
           sortBy: "unknown",
           startedAt: { from: "not-a-date" },
@@ -68,6 +81,9 @@ describe("monitor preferences", () => {
       filters: {
         categories: { showCustomerChats: true, showSchedules: false },
         user: "all",
+        sectorId: null,
+        unassignedOnly: false,
+        criticalWaitOnly: false,
         sortBy: "urgency",
         startedAt: { from: null, to: null },
         operationalStatus: "all",
@@ -80,6 +96,16 @@ describe("monitor preferences", () => {
   it("starts with the compact operational list and preserves an explicit card preference", () => {
     expect(restoreMonitorPreferences(null).viewMode).toBe("compact");
     expect(restoreMonitorPreferences(JSON.stringify({ viewMode: "cards" })).viewMode).toBe("cards");
+  });
+
+  it.each([
+    [0, null],
+    [1, 1],
+    [2_147_483_647, 2_147_483_647],
+    [2_147_483_648, null],
+  ])("restores sector IDs within the API range (%s)", (sectorId, expected) => {
+    const saved = JSON.stringify({ filters: { sectorId } });
+    expect(restoreMonitorPreferences(saved).filters.sectorId).toBe(expected);
   });
 
   it("clears the retired SLA filter without discarding other saved preferences", () => {

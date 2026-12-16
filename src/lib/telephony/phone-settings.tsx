@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { Alert, Button, Dialog, DialogContent, FormControlLabel, IconButton, MenuItem, Switch, TextField, Tooltip } from "@mui/material";
-import { Settings } from "lucide-react";
-import { UiIcon } from "@/lib/ui-system/icons";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { useTelephony } from "./telephony-provider";
 import { audioConstraints } from "./audio-preferences";
 import { TelephonyDialogTitle } from "./dialog-title";
@@ -58,8 +57,8 @@ export function PhoneSettings() {
   }
   return <>
     <Tooltip title="Configurações da telefonia">
-      <IconButton size="small" aria-label="Configurações da telefonia" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        <UiIcon icon={Settings} />
+      <IconButton size="small" className="ip-icon-action" data-action-tone="edit" aria-label="Configurações da telefonia" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        <ActionIcon name="gear" />
       </IconButton>
     </Tooltip>
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm" aria-labelledby={titleId}>

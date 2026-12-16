@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { Alert, Button, Chip, CircularProgress, TextField } from "@mui/material";
 import { ArrowLeft, FileChartColumn, RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
-import { reportPeriodShortcut, type ReportPeriod } from "@/lib/reports/filters";
+import { UiIcon } from "@/lib/ui-system/icons";
+import { isReportDestination, useReportNavigation } from "@/lib/reports/report-navigation";
+import "./reports.css";
+import { useState, type ReactNode } from "react";
+import {
+  reportPeriodShortcut,
+  validateReportPeriod,
+  type ReportPeriod,
+} from "@/lib/reports/filters";
 
 export function ReportPageShell({
   instance,
@@ -21,19 +28,22 @@ export function ReportPageShell({
   children: ReactNode;
   actions?: ReactNode;
 }) {
+  const navigation = useReportNavigation();
+  const origin = navigation?.origin;
+  const catalogHref =
+    origin && navigation && isReportDestination(navigation.pathname, origin.target)
+      ? origin.href
+      : "/" + instance + "/reports";
   return (
-    <div className="box-border h-full min-w-0 overflow-y-auto bg-slate-50 p-4 text-slate-950 dark:bg-slate-950 dark:text-slate-100 md:p-6">
-      <div className="mx-auto grid w-full min-w-0 max-w-[1600px] gap-6">
-        <header className="grid gap-4 border-b border-slate-200 pb-5 dark:border-slate-800">
+    <div className="ip-report-page">
+      <div className="ip-report-content">
+        <header className="ip-report-header">
           <nav
             aria-label="Caminho do relatório"
-            className="flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400"
+            className="ip-report-navigation flex flex-wrap items-center gap-2 text-sm"
           >
-            <Link
-              href={`/${instance}/reports`}
-              className="inline-flex items-center gap-1 hover:text-indigo-600"
-            >
-              <ArrowLeft size={15} />
+            <Link href={catalogHref} className="inline-flex items-center gap-1">
+              <UiIcon icon={ArrowLeft} scale="metadata" />
               Relatórios
             </Link>
             <span aria-hidden="true">/</span>
@@ -41,11 +51,9 @@ export function ReportPageShell({
           </nav>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+              <h1 className="ip-report-title">{title}</h1>
               {description && (
-                <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-400">
-                  {description}
-                </p>
+                <p className="ip-report-muted mt-2 max-w-3xl text-sm leading-6">{description}</p>
               )}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -69,6 +77,7 @@ export function ReportFilterPanel({
   submitLabel = "Gerar relatório",
   pendingLabel = "Gerando relatório…",
   disabled = false,
+  onCancel,
 }: {
   period?: ReportPeriod;
   onPeriodChange?: (period: ReportPeriod) => void;
@@ -81,18 +90,29 @@ export function ReportFilterPanel({
   submitLabel?: string;
   pendingLabel?: string;
   disabled?: boolean;
+  onCancel?: () => void;
 }) {
+  const [attempted, setAttempted] = useState(false);
+  const periodError = attempted && period ? validateReportPeriod(period) : null;
   return (
     <form
-      className="grid min-w-0 gap-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:p-5"
+      className="ip-report-panel grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!disabled && !loading) onGenerate();
+        if (disabled || loading) return;
+        setAttempted(true);
+        if (period && validateReportPeriod(period)) {
+          event.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.focus();
+          onGenerate();
+          return;
+        }
+        setAttempted(false);
+        onGenerate();
       }}
     >
-      {(period || children) && <h2 className="font-semibold">Filtros</h2>}
+      {(period || children) && <h2 className="ip-report-section-title">Filtros</h2>}
       {period && onPeriodChange && (
-        <div className="flex flex-wrap gap-2" aria-label="Atalhos de período">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Atalhos de período">
           {[
             ["today", "Hoje"],
             ["yesterday", "Ontem"],
@@ -120,6 +140,7 @@ export function ReportFilterPanel({
                 type="date"
                 size="small"
                 value={period.startDate}
+                error={Boolean(periodError)}
                 onChange={(event) => onPeriodChange({ ...period, startDate: event.target.value })}
                 InputLabelProps={{ shrink: true }}
                 required
@@ -129,6 +150,7 @@ export function ReportFilterPanel({
                 type="date"
                 size="small"
                 value={period.endDate}
+                error={Boolean(periodError)}
                 onChange={(event) => onPeriodChange({ ...period, endDate: event.target.value })}
                 InputLabelProps={{ shrink: true }}
                 required
@@ -141,7 +163,7 @@ export function ReportFilterPanel({
       <div
         className={
           period || children
-            ? "flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800"
+            ? "flex flex-wrap items-center gap-3 border-t pt-4 [border-color:var(--ip-border-subtle)]"
             : "flex flex-wrap items-center gap-3"
         }
       >
@@ -150,17 +172,37 @@ export function ReportFilterPanel({
           variant="contained"
           disabled={loading || disabled}
           startIcon={
-            loading ? <CircularProgress size={16} color="inherit" /> : <FileChartColumn size={17} />
+            loading ? (
+              <CircularProgress size={16} color="inherit" />
+            ) : (
+              <UiIcon icon={FileChartColumn} />
+            )
           }
         >
           {loading ? pendingLabel : submitLabel}
         </Button>
+        {loading && onCancel && <Button onClick={onCancel}>Cancelar consulta</Button>}
         {onClear && (
-          <Button onClick={onClear} startIcon={<RotateCcw size={16} />}>
+          <Button
+            onClick={() => {
+              setAttempted(false);
+              onClear();
+            }}
+            startIcon={<UiIcon icon={RotateCcw} scale="metadata" />}
+          >
             Limpar filtros
           </Button>
         )}
-        {dirty && onRestore && <Button onClick={onRestore}>Descartar alterações</Button>}
+        {dirty && onRestore && (
+          <Button
+            onClick={() => {
+              setAttempted(false);
+              onRestore();
+            }}
+          >
+            Descartar alterações
+          </Button>
+        )}
       </div>
       {dirty && (
         <Alert severity="warning">
@@ -178,6 +220,8 @@ export function ReportExecutionStatus({
   labels,
   hasResult,
   hasFilters = true,
+  notices,
+  onRetry,
 }: {
   loading: boolean;
   error: string | null;
@@ -185,30 +229,41 @@ export function ReportExecutionStatus({
   labels: string[];
   hasResult: boolean;
   hasFilters?: boolean;
+  notices?: string[];
+  onRetry?: () => void;
 }) {
   return (
-    <div className="grid gap-3" aria-live="polite">
+    <div className="grid gap-3">
       {error && (
-        <Alert severity="error">
+        <Alert
+          severity="error"
+          action={onRetry && <Button onClick={onRetry}>Tentar novamente</Button>}
+        >
           {error}
           {hasResult ? " O resultado anterior foi mantido." : ""}
         </Alert>
       )}
       {loading && (
-        <Alert severity="info" icon={<CircularProgress size={18} />}>
+        <Alert role="status" severity="info" icon={<CircularProgress size={18} />}>
           Gerando relatório. Aguarde a conclusão.
         </Alert>
       )}
       {!hasResult && !loading && !error && (
-        <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">
+        <div className="ip-report-empty">
           {hasFilters
             ? "Defina os filtros e clique em Gerar relatório para consultar os dados."
             : "Clique em Gerar relatório para consultar os dados."}
         </div>
       )}
+      {hasResult &&
+        notices?.map((notice) => (
+          <Alert key={notice} severity="warning">
+            {notice}
+          </Alert>
+        ))}
       {hasResult && (
         <div
-          className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+          className="ip-report-muted flex flex-wrap items-center gap-2 text-xs"
           aria-label="Filtros aplicados"
         >
           <span>

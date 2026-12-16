@@ -1,18 +1,28 @@
 "use client";
 
-import CustomerAddressLocality from "@/lib/components/customer-address-locality";
-import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import RecordLink from "@/lib/components/record-link";
+import CustomerWhatsappContacts from "@/lib/components/customer-whatsapp-contacts";
 import CustomerFinancialSummary from "@/lib/components/customer-financial-summary";
-import { crmPhonePayload, crmPhoneSlots } from "@/lib/crm-phone-form";
+import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
+import { crmPhonePayload, operationalCustomerPhoneFields } from "@/lib/crm-phone-form";
+import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import CustomerDocumentInput from "@/lib/components/customer-document-input";
+import CustomerPhoneFields, { customerPhoneKeys } from "@/lib/components/customer-phone-fields";
+import { formatCustomerDocument } from "@/lib/customer-document";
 import { crmErrorDetails } from "@/lib/crm-customer-form";
 import ResultCorrectionDialog from "@/lib/components/result-correction-dialog";
+import ManualAttendanceDialog from "@/lib/components/manual-attendance-dialog";
 import customersService from "@/lib/services/customers.service";
-import NextLink from "next/link";
+import { validateCustomerLocality } from "@/lib/customer-locality-validation";
+import CustomerChangeHistoryAction from "../../../(cruds)/operational-log/customer-change-history-action";
+import CustomerReleaseLink from "@/lib/components/customer-release-link";
 import CustomerSegmentSelector from "@/lib/components/customer-segment-selector";
+import { CrmLookup } from "@/lib/components/crm-customer-management";
+import CustomerCrmClient from "@/lib/sdk-local/customer-crm.client";
 import { hybridCache } from "@/lib/cache/hybrid-cache";
 import { createCacheScope } from "@/lib/cache/cache-scope";
 import { isSystemDefaultCustomer } from "@/lib/utils/customer-guards";
-import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { Customer } from "@/lib/sdk-local";
 import AddIcon from "@mui/icons-material/Add";
 import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
@@ -21,6 +31,8 @@ import ContactsIcon from "@mui/icons-material/Contacts";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DoneIcon from "@mui/icons-material/Done";
 import EditIcon from "@mui/icons-material/Edit";
+import FullscreenIcon from "@mui/icons-material/Fullscreen";
+import FullscreenExitIcon from "@mui/icons-material/FullscreenExit";
 import HeadsetMicIcon from "@mui/icons-material/HeadsetMic";
 import HomeIcon from "@mui/icons-material/Home";
 import MapIcon from "@mui/icons-material/Map";
@@ -33,6 +45,7 @@ import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import {
   Alert,
+  Avatar,
   Autocomplete,
   Box,
   Button,
@@ -42,15 +55,19 @@ import {
   IconButton,
   MenuItem,
   Pagination,
+  Stack,
   Tooltip,
+  type SxProps,
   Tab,
   Tabs,
   TextField,
+  type Theme,
   Typography,
 } from "@mui/material";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { useAuthContext } from "../../../../../auth-context";
+import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import {
   CustomerCallHistoryDetail,
   CustomerContactDetail,
@@ -59,12 +76,23 @@ import {
   CustomerScheduleDetail,
 } from "./customer-crm-detail-modal.types";
 
+const CustomerCrmEditor = lazy(() =>
+  import("@/lib/components/crm-customer-management").then(({ CustomerCrmEditor }) => ({ default: CustomerCrmEditor }))
+);
+
 interface CustomerCrmDetailModalProps {
   customerId: number;
   onClose: () => void;
   canEdit: boolean;
+  canEditRegistration?: boolean;
+  canManageWhatsappContacts?: boolean;
   presentation?: "modal" | "panel";
-  initialTab?: "main" | "observations";
+  initialTab?: "main" | "observations" | "contacts" | "registration";
+  onCustomerChange?: () => void;
+  onRequestEdit?: () => void;
+  canRemoveContacts?: boolean;
+  canEditAdminObservation?: boolean;
+  focusedContactId?: number;
 }
 
 function getWhatsappChatTypeLabel(chatType?: string | null) {
@@ -115,6 +143,25 @@ const CAMPAIGN_TYPE_LABELS: Record<string, string> = {
   ATIVOS: "Ativos",
 };
 
+function customerPhones(customer?: Customer) {
+  return Object.fromEntries(Object.entries(customer ?? {}).filter(([name]) => customerPhoneKeys.has(name))) as Partial<Customer>;
+}
+
+function changedFields<T extends object>(draft: Partial<T>, previous: Partial<T>): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(draft).filter(([field, value]) => value !== undefined && value !== previous[field as keyof T])
+  ) as Partial<T>;
+}
+
+function mergeCustomerDraft(
+  draft: Partial<Customer>,
+  previous: Partial<Customer>,
+  fresh: Partial<Customer>,
+  savedFields: Partial<Customer>
+) {
+  return { ...fresh, ...changedFields(draft, { ...previous, ...savedFields }) };
+}
+
 function parseCampaignName(name?: string | null): { base: string; type: string } {
   if (!name) {
     return { base: "", type: "" };
@@ -133,14 +180,38 @@ function getUniqueOptions(values: Array<string | null | undefined>) {
   ).sort((left, right) => left.localeCompare(right, "pt-BR"));
 }
 
-export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, presentation = "modal", initialTab = "main" }: CustomerCrmDetailModalProps) {
+export default function CustomerCrmDetailModal({
+  customerId, onClose, canEdit, canEditRegistration = true, canManageWhatsappContacts = canEdit,
+  presentation = "modal", initialTab = "main", focusedContactId, onCustomerChange,
+  onRequestEdit, canRemoveContacts = canEdit, canEditAdminObservation = canEdit,
+}: CustomerCrmDetailModalProps) {
   const { token, user, instance } = useAuthContext();
+  const lookupApi = useMemo(() => {
+    const api = new CustomerCrmClient(process.env.NEXT_PUBLIC_CUSTOMERS_URL || "http://localhost:8002");
+    if (token && instance) api.setRegistrationContext(instance, token);
+    return api;
+  }, [instance, token]);
+  const canRegisterManualAttendance =
+    process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" &&
+    ["homolog", "suprimaxxi", "infotec"].includes(instance) && user?.NIVEL === "ADMIN";
+  const { parameters } = useWhatsappContext();
+  const tabId = useId();
+  const recordingSession = useRecordingAdminSession();
   const segmentContext = useRef({ instance, customerId, token });
   segmentContext.current = { instance, customerId, token };
   const [correctResultId, setCorrectResultId] = useState<number | null>(null);
-  const [tab, setTab] = useState<TabValue>(initialTab);
+  const [manualAttendanceOpen, setManualAttendanceOpen] = useState(false);
+  const [tab, setTab] = useState<TabValue>(initialTab === "registration" ? "main" : initialTab);
+  const [expanded, setExpanded] = useState(false);
+  const [registrationVisited, setRegistrationVisited] = useState(false);
+  const [registrationRefresh, setRegistrationRefresh] = useState(0);
+  const requestRegistrationClose = useRef<(() => void) | null>(null);
+  const detailRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [cepLoading, setCepLoading] = useState(false);
+  const cepRequest = useRef(0);
+  useEffect(() => { setCepLoading(false); return () => { cepRequest.current += 1; }; }, [customerId, instance, token]);
   const [deactivationReason, setDeactivationReason] = useState("");
   useEffect(() => { setDeactivationReason(""); }, [customerId, instance]);
   const [detail, setDetail] = useState<CustomerFullDetail | null>(null);
@@ -180,11 +251,15 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const [purchasePage, setPurchasePage] = useState(1);
   const [purchasePerPage, setPurchasePerPage] = useState(10);
 
-  const loadDetail = async () => {
-    if (!token) return;
-    const currentContext = () => segmentContext.current.instance === instance && segmentContext.current.customerId === customerId && segmentContext.current.token === token;
+  const isCurrentCustomerSession = () => segmentContext.current.instance === instance &&
+    segmentContext.current.customerId === customerId && segmentContext.current.token === token;
 
-    setLoading(true);
+  const loadDetail = async (preserveDrafts = false, savedFields: Partial<Customer> = {}) => {
+    if (!token || !isCurrentCustomerSession()) return;
+    const request = ++detailRequest.current;
+    const currentContext = () => request === detailRequest.current && isCurrentCustomerSession();
+
+    if (!preserveDrafts) setLoading(true);
     try {
       customersService.setAuth(token);
       const response = await customersService.ax.get<{ message: string; data: CustomerFullDetail }>(
@@ -196,7 +271,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
 
       setDetail(payload);
       setSegmentReloadRequired(false);
-      setMainDraft({
+      const main = {
         RAZAO: payload.customer.RAZAO,
         FANTASIA: payload.customer.FANTASIA,
         COD_CAMPANHA: payload.customer.COD_CAMPANHA,
@@ -205,44 +280,36 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
         COD_ERP: payload.customer.COD_ERP,
         CPF_CNPJ: payload.customer.CPF_CNPJ,
         IE_RG: payload.customer.IE_RG,
-      });
-      setAddressDraft({
+      };
+      const address = {
         END_RUA: payload.customer.END_RUA,
         CIDADE: payload.customer.CIDADE,
         BAIRRO: payload.customer.BAIRRO,
         ESTADO: payload.customer.ESTADO,
         CEP: payload.customer.CEP,
         COMPLEMENTO: payload.customer.COMPLEMENTO,
-      });
-      setObservationsDraft({
+      };
+      const observations = {
         OBS_ADMIN: payload.customer.OBS_ADMIN,
         OBS_OPERADOR: payload.customer.OBS_OPERADOR,
-      });
-      setPhonesDraft({
-        AREA1: payload.customer.AREA1,
-        FONE1: payload.customer.FONE1,
-        DESC_FONE1: payload.customer.DESC_FONE1,
-        AREA2: payload.customer.AREA2,
-        FONE2: payload.customer.FONE2,
-        DESC_FONE2: payload.customer.DESC_FONE2,
-        AREA3: payload.customer.AREA3,
-        FONE3: payload.customer.FONE3,
-        DESC_FONE3: payload.customer.DESC_FONE3,
-        AREAFAX: payload.customer.AREAFAX,
-        FAX: payload.customer.FAX,
-        DESCFAX: payload.customer.DESCFAX,
-      });
-      setOriginDraft({
+      };
+      const phones = customerPhones(payload.customer);
+      const origin = {
         EMAIL: payload.customer.EMAIL,
         EMAIL2: payload.customer.EMAIL2,
         CONTATO_MAIL: payload.customer.CONTATO_MAIL,
         WEBSITE: payload.customer.WEBSITE,
         NR_FUNCIONARIOS: payload.customer.NR_FUNCIONARIOS,
         OBS_CLIENTES: payload.customer.OBS_CLIENTES,
-      });
+      };
+      setMainDraft(draft => preserveDrafts ? mergeCustomerDraft(draft, baseMainDraft, main, savedFields) : main);
+      setAddressDraft(draft => preserveDrafts ? mergeCustomerDraft(draft, baseAddressDraft, address, savedFields) : address);
+      setObservationsDraft(draft => preserveDrafts ? mergeCustomerDraft(draft, baseObservationsDraft, observations, savedFields) : observations);
+      setPhonesDraft(draft => preserveDrafts ? mergeCustomerDraft(draft, basePhonesDraft, phones, savedFields) : phones);
+      setOriginDraft(draft => preserveDrafts ? mergeCustomerDraft(draft, baseOriginDraft, origin, savedFields) : origin);
     } catch (error) {
       if (!currentContext()) return;
-      setDetail(null);
+      if (!preserveDrafts) setDetail(null);
       toast.error("Não foi possível carregar os detalhes do cliente.");
       console.error(error);
     } finally {
@@ -251,7 +318,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   };
 
   useEffect(() => {
-    loadDetail();
+    void loadDetail();
+    return () => { detailRequest.current += 1; };
   }, [customerId, token, instance]);
 
   const isSystemCustomer = isSystemDefaultCustomer(customerId);
@@ -298,20 +366,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
 
   const resetPhonesDraft = () => {
     if (!detail) return;
-    setPhonesDraft({
-      AREA1: detail.customer.AREA1,
-      FONE1: detail.customer.FONE1,
-      DESC_FONE1: detail.customer.DESC_FONE1,
-      AREA2: detail.customer.AREA2,
-      FONE2: detail.customer.FONE2,
-      DESC_FONE2: detail.customer.DESC_FONE2,
-      AREA3: detail.customer.AREA3,
-      FONE3: detail.customer.FONE3,
-      DESC_FONE3: detail.customer.DESC_FONE3,
-      AREAFAX: detail.customer.AREAFAX,
-      FAX: detail.customer.FAX,
-      DESCFAX: detail.customer.DESCFAX,
-    });
+    setPhonesDraft(customerPhones(detail.customer));
   };
 
   const resetOriginDraft = () => {
@@ -327,7 +382,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   };
 
   const hasDraftChanges = <T extends Partial<Customer>>(draft: T, base: T) =>
-    JSON.stringify(draft) !== JSON.stringify(base);
+    Object.keys({ ...draft, ...base }).some((key) => draft[key as keyof T] !== base[key as keyof T]);
 
   const baseMainDraft = useMemo(
     () => ({
@@ -363,23 +418,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     [detail]
   );
 
-  const basePhonesDraft = useMemo(
-    () => ({
-      AREA1: detail?.customer.AREA1,
-      FONE1: detail?.customer.FONE1,
-      DESC_FONE1: detail?.customer.DESC_FONE1,
-      AREA2: detail?.customer.AREA2,
-      FONE2: detail?.customer.FONE2,
-      DESC_FONE2: detail?.customer.DESC_FONE2,
-      AREA3: detail?.customer.AREA3,
-      FONE3: detail?.customer.FONE3,
-      DESC_FONE3: detail?.customer.DESC_FONE3,
-      AREAFAX: detail?.customer.AREAFAX,
-      FAX: detail?.customer.FAX,
-      DESCFAX: detail?.customer.DESCFAX,
-    }),
-    [detail]
-  );
+  const basePhonesDraft = useMemo(() => customerPhones(detail?.customer), [detail]);
 
   const baseOriginDraft = useMemo(
     () => ({
@@ -425,53 +464,60 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     }
 
     return (
-      <Box className="md:col-span-2 flex justify-end gap-1">
-        <Tooltip title="Descartar alterações">
-          <span>
-            <IconButton onClick={onDiscard} disabled={saving || !hasChanges} color="default">
-              <ReplayIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Confirmar alterações">
-          <span>
-            <IconButton onClick={onConfirm} disabled={saving || !hasChanges} color="primary">
-              <DoneIcon />
-            </IconButton>
-          </span>
-        </Tooltip>
-      </Box>
+      <Stack direction="row" justifyContent="flex-end" spacing={1}
+        sx={{ gridColumn: "1 / -1", pt: 2, borderTop: "1px solid var(--ip-border, #d7dee8)" }}>
+        <Button size="small" onClick={onDiscard} disabled={saving || savingContact || !hasChanges}>
+          Descartar alterações
+        </Button>
+        <Button size="small" variant="contained" startIcon={<DoneIcon />} onClick={onConfirm} disabled={saving || savingContact || cepLoading || !hasChanges}>
+          Salvar
+        </Button>
+      </Stack>
     );
   };
 
   const canEditOrigin = canEditModal;
 
-  const savePatch = async (payload: Partial<Customer>, successMessage: string) => {
-    if (!token || saving || detail?.customer.CODIGO !== customerId) return;
-    if (isSystemCustomer) {
-      toast.info("O cliente padrão do sistema não pode ser editado.");
+  const refreshAfterSave = async (savedFields?: Partial<Customer>) => {
+    if (!isCurrentCustomerSession()) return;
+    setRegistrationRefresh(current => current + 1);
+    if (user) void hybridCache.invalidateResource(createCacheScope(instance, user.CODIGO), "customer-page");
+    onCustomerChange?.();
+    await loadDetail(true, savedFields);
+  };
+
+  const savePatch = async (draft: Partial<Customer>, successMessage: string) => {
+    if (!token || !canEditModal || saving || savingContact || cepLoading || detail?.customer.CODIGO !== customerId) return;
+    const changes = changedFields(draft, detail.customer);
+    if (!Object.keys(changes).length) return;
+
+    if ("ESTADO" in changes || "CIDADE" in changes) {
+      const localityError = await validateCustomerLocality(draft.ESTADO, draft.CIDADE);
+      if (!isCurrentCustomerSession()) return;
+      if (localityError) {
+        toast.error(localityError);
+        return;
+      }
+    }
+
+    const phoneCheck = crmPhonePayload(operationalCustomerPhoneFields, changes, detail.customer as unknown as Record<string, string | number | null>, false);
+    if (Object.keys(phoneCheck.errors).length) {
+      toast.error(Object.values(phoneCheck.errors)[0]);
       return;
     }
 
-    const phoneChanges = Object.fromEntries(Object.entries(payload).filter(([key, value]) => (detail?.customer as unknown as Record<string, unknown>)?.[key] !== value));
-    const phoneFields = crmPhoneSlots.flat().map(name => ({ name, label: name, group: "phones" as const, type: name.startsWith("AREA") ? "integer" as const : "text" as const, nullable: true }));
-    const phoneCheck = crmPhonePayload(phoneFields, phoneChanges, detail?.customer as unknown as Record<string, string | number | null>, false);
-    if (Object.keys(phoneCheck.errors).length) { toast.error(Object.values(phoneCheck.errors)[0]); return; }
+    const deactivating = changes.ATIVO === "NAO";
     setSaving(true);
     try {
-      const changes = { ...payload };
-      if ("CIDADE" in phoneChanges || "ESTADO" in phoneChanges) {
-        const issue = await validateCustomerLocality(payload.ESTADO, payload.CIDADE);
-        if (segmentContext.current.instance !== instance || segmentContext.current.customerId !== customerId || segmentContext.current.token !== token) return;
-        if (issue) { toast.error(issue); return; }
-      } else {
-        delete changes.CIDADE;
-        delete changes.ESTADO;
-      }
       customersService.setAuth(token);
-      await customersService.updateCustomer(customerId, { ...changes, ...(payload.ATIVO === "NAO" && detail?.customer.ATIVO !== "NAO" ? { deactivationReason } : {}) });
+      await customersService.updateCustomer(customerId, {
+        ...changes,
+        ...(deactivating ? { deactivationReason } : {}),
+      });
+      if (!isCurrentCustomerSession()) return;
+      if (deactivating) setDeactivationReason("");
       toast.success(successMessage);
-      await loadDetail();
+      await refreshAfterSave(changes);
     } catch (error) {
       toast.error(crmErrorDetails(error).message);
       console.error(error);
@@ -481,23 +527,28 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   };
 
   const saveEditContact = async () => {
-    if (!token || !editingContactId) return;
-    if (isSystemCustomer) {
-      toast.info("O cliente padrão do sistema não pode ser editado.");
+    if (!token || !canEditModal || saving || savingContact || !editingContactId || detail?.customer.CODIGO !== customerId) return;
+    const original = detail.contacts.find(contact => contact.CODIGO === editingContactId);
+    if (!original) return;
+    const changes = changedFields(contactEditDraft, original);
+    if (!Object.keys(changes).length) {
+      setEditingContactId(null);
       return;
     }
+
     setSavingContact(true);
     try {
       customersService.setAuth(token);
       await customersService.ax.patch(
         `/api/customers/${customerId}/contacts/${editingContactId}`,
-        contactEditDraft
+        changes,
       );
+      if (!isCurrentCustomerSession()) return;
       toast.success("Contato atualizado com sucesso.");
       setEditingContactId(null);
-      await loadDetail();
+      await refreshAfterSave();
     } catch (error) {
-      toast.error("Não foi possível atualizar o contato.");
+      toast.error(crmErrorDetails(error).message);
       console.error(error);
     } finally {
       setSavingContact(false);
@@ -505,11 +556,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   };
 
   const saveNewContact = async () => {
-    if (!token) return;
-    if (isSystemCustomer) {
-      toast.info("O cliente padrão do sistema não pode ser editado.");
-      return;
-    }
+    if (!token || !canEditModal || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
     if (!newContactDraft.NOME?.trim()) {
       toast.error("Nome do contato é obrigatório.");
       return;
@@ -518,12 +565,13 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     try {
       customersService.setAuth(token);
       await customersService.ax.post(`/api/customers/${customerId}/contacts`, newContactDraft);
+      if (!isCurrentCustomerSession()) return;
       toast.success("Contato adicionado com sucesso.");
       setShowNewContact(false);
       setNewContactDraft({});
-      await loadDetail();
+      await refreshAfterSave();
     } catch (error) {
-      toast.error("Não foi possível adicionar o contato.");
+      toast.error(crmErrorDetails(error).message);
       console.error(error);
     } finally {
       setSavingContact(false);
@@ -531,19 +579,16 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   };
 
   const handleDeleteContact = async (contactId: string) => {
-    if (!token) return;
-    if (isSystemCustomer) {
-      toast.info("O cliente padrão do sistema não pode ser editado.");
-      return;
-    }
+    if (!token || !canEditModal || !canRemoveContacts || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
     setSavingContact(true);
     try {
       customersService.setAuth(token);
       await customersService.ax.delete(`/api/customers/${customerId}/contacts/${contactId}`);
+      if (!isCurrentCustomerSession()) return;
       toast.success("Contato removido com sucesso.");
-      await loadDetail();
+      await refreshAfterSave();
     } catch (error) {
-      toast.error("Não foi possível remover o contato.");
+      toast.error(crmErrorDetails(error).message);
       console.error(error);
     } finally {
       setSavingContact(false);
@@ -568,17 +613,30 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
         onChange={(e) => onChange({ TRATAMENTO: e.target.value })}
       />
       <TextField
+        label="Aniversário"
+        type="date"
+        value={draft.ANIVERSARIO?.slice(0, 10) ?? ""}
+        onChange={(e) => onChange({ ANIVERSARIO: e.target.value || null })}
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+      <TextField
+        label="Time de futebol"
+        value={draft.TIME_FUTEBOL ?? ""}
+        onChange={(e) => onChange({ TIME_FUTEBOL: e.target.value || null })}
+      />
+      <TextField
         label="Email"
         value={draft.EMAIL ?? ""}
         onChange={(e) => onChange({ EMAIL: e.target.value })}
       />
-      <TextField
+      <CrmLookup
         label="Cargo"
-        type="number"
-        value={draft.CARGO ?? ""}
-        onChange={(e) =>
-          onChange({ CARGO: e.target.value === "" ? null : Number(e.target.value) })
-        }
+        api={lookupApi}
+        kind="positions"
+        namesOnly
+        value={draft.CARGO}
+        onChange={(value) => onChange({ CARGO: typeof value === "number" ? value : null })}
+        disabled={savingContact}
       />
       <TextField
         label="Área (direto)"
@@ -631,14 +689,14 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
       <Box className="md:col-span-2 flex justify-end gap-1">
         <Tooltip title="Cancelar">
           <span>
-            <IconButton onClick={onCancel} disabled={savingContact} color="default">
+            <IconButton onClick={onCancel} aria-label="Cancelar edição do contato" disabled={savingContact} color="default">
               <ReplayIcon />
             </IconButton>
           </span>
         </Tooltip>
         <Tooltip title="Salvar">
           <span>
-            <IconButton onClick={onSave} disabled={savingContact} color="primary">
+            <IconButton onClick={onSave} aria-label="Salvar contato" disabled={saving || savingContact} color="primary">
               <DoneIcon />
             </IconButton>
           </span>
@@ -788,6 +846,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     const startIndex = (callsPage - 1) * callsPerPage;
     return filteredCallHistory.slice(startIndex, startIndex + callsPerPage);
   }, [callsPage, callsPerPage, filteredCallHistory]);
+  const historyRecordings = useHistoryRecordings(tab === "calls" ? recordingSession : null,
+    paginatedCallHistory.flatMap(call => call.CANAL_ATENDIMENTO === "WhatsApp" ? [] : [call.CODIGO]));
 
   const callPageCount = useMemo(() => {
     return Math.max(1, Math.ceil(filteredCallHistory.length / callsPerPage));
@@ -1000,7 +1060,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
 
     return (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TextField label="Código" value={customer.CODIGO} InputProps={{ readOnly: true }} />
+        {presentation === "panel" && <TextField label="Código" value={customer.CODIGO} InputProps={{ readOnly: true }} />}
         <TextField
           label="Razão Social"
           value={mainDraft.RAZAO ?? ""}
@@ -1048,8 +1108,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setMainDraft((prev) => ({ ...prev, PESSOA: e.target.value as Customer["PESSOA"] }))}
           disabled={!canEditMain}
         >
-          <MenuItem value="FIS">Fisica</MenuItem>
-          <MenuItem value="JUR">Juridica</MenuItem>
+          <MenuItem value="FIS">Pessoa física</MenuItem>
+          <MenuItem value="JUR">Pessoa jurídica</MenuItem>
         </TextField>
         <TextField
           select
@@ -1058,8 +1118,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setMainDraft((prev) => ({ ...prev, ATIVO: e.target.value as Customer["ATIVO"] }))}
           disabled={!canEditMain}
         >
-          <MenuItem value="SIM">SIM</MenuItem>
-          <MenuItem value="NAO">NAO</MenuItem>
+          <MenuItem value="SIM">Sim</MenuItem>
+          <MenuItem value="NAO">Não</MenuItem>
         </TextField>
         {mainDraft.ATIVO === "NAO" && detail?.customer.ATIVO !== "NAO" && <TextField label="Motivo da inativação" multiline value={deactivationReason} onChange={event => setDeactivationReason(event.target.value)} disabled={!canEditMain} inputProps={{ maxLength: 4000 }} helperText="Necessário quando o cliente ainda não possui motivo no histórico." />}
         <TextField
@@ -1068,19 +1128,21 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setMainDraft((prev) => ({ ...prev, COD_ERP: e.target.value }))}
           InputProps={{ readOnly: !canEditMain }}
         />
-        <TextField
-          label="CPF/CNPJ"
-          value={formatCpfCnpj(mainDraft.CPF_CNPJ || "")}
-          onChange={(e) =>
-            setMainDraft((prev) => ({ ...prev, CPF_CNPJ: e.target.value.replace(/\D/g, "") }))
-          }
-          InputProps={{ readOnly: !canEditMain }}
+        <CustomerDocumentInput
+          kind="CPF_CNPJ"
+          value={mainDraft.CPF_CNPJ}
+          onChange={(digits) => setMainDraft((prev) => ({ ...prev, CPF_CNPJ: digits }))}
+          readOnly={!canEditMain}
+          disabled={saving}
         />
-        <TextField
-          label="IE/RG"
-          value={mainDraft.IE_RG ?? ""}
-          onChange={(e) => setMainDraft((prev) => ({ ...prev, IE_RG: e.target.value }))}
-          InputProps={{ readOnly: !canEditMain }}
+        <CustomerDocumentInput
+          kind="IE_RG"
+          value={mainDraft.IE_RG}
+          person={mainDraft.PESSOA}
+          state={addressDraft.ESTADO}
+          onChange={(digits) => setMainDraft((prev) => ({ ...prev, IE_RG: digits }))}
+          readOnly={!canEditMain}
+          disabled={saving}
         />
 
         {renderEditActions(
@@ -1115,6 +1177,12 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, END_RUA: e.target.value }))}
           slotProps={{ input: { readOnly: !canEditAddress } }}
         />
+        <TextField
+          label="Bairro"
+          value={addressDraft.BAIRRO ?? ""}
+          onChange={(e) => setAddressDraft((prev) => ({ ...prev, BAIRRO: e.target.value }))}
+          slotProps={{ input: { readOnly: !canEditAddress } }}
+        />
         <CustomerAddressLocality
           state={addressDraft.ESTADO ?? ""}
           city={addressDraft.CIDADE ?? ""}
@@ -1128,15 +1196,33 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           }))}
         />
         <TextField
-          label="Bairro"
-          value={addressDraft.BAIRRO ?? ""}
-          onChange={(e) => setAddressDraft((prev) => ({ ...prev, BAIRRO: e.target.value }))}
-          slotProps={{ input: { readOnly: !canEditAddress } }}
-        />
-        <TextField
           label="CEP"
           value={addressDraft.CEP ?? ""}
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, CEP: e.target.value }))}
+          onBlur={async () => {
+            const cep = (addressDraft.CEP ?? "").replace(/\D/g, "");
+            if (!canEditAddress || cep.length !== 8 || addressDraft.CEP === detail?.customer.CEP) return;
+            const request = ++cepRequest.current;
+            setCepLoading(true);
+            try {
+              const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(8000) });
+              if (!response.ok) throw new Error("CEP indisponível");
+              const result = await response.json() as { erro?: boolean; logradouro?: string; bairro?: string; localidade?: string; uf?: string };
+              if (!isCurrentCustomerSession() || request !== cepRequest.current) return;
+              if (result.erro) { toast.info("CEP não encontrado. Preencha o endereço manualmente."); return; }
+              setAddressDraft(prev => {
+                if ((prev.CEP ?? "").replace(/\D/g, "") !== cep) return prev;
+                return { ...prev, ...(result.logradouro && prev.END_RUA === addressDraft.END_RUA ? { END_RUA: result.logradouro } : {}),
+                  ...(result.bairro && prev.BAIRRO === addressDraft.BAIRRO ? { BAIRRO: result.bairro } : {}),
+                  ...(result.localidade && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { CIDADE: result.localidade } : {}),
+                  ...(result.uf && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { ESTADO: result.uf } : {}) };
+              });
+            } catch {
+              if (isCurrentCustomerSession() && request === cepRequest.current) toast.info("Não foi possível consultar o CEP. Preencha o endereço manualmente.");
+            } finally {
+              if (isCurrentCustomerSession() && request === cepRequest.current) setCepLoading(false);
+            }
+          }}
           slotProps={{ input: { readOnly: !canEditAddress } }}
         />
         <TextField
@@ -1173,15 +1259,18 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
 
     return (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TextField label="Grupo" value={detail.group.description ?? "-"} InputProps={{ readOnly: true }} />
-        <TextField label="Origem" value={detail.origin.description ?? "-"} InputProps={{ readOnly: true }} />
-        <TextField label="Mídia" value={detail.media.name ?? "-"} InputProps={{ readOnly: true }} />
-        <TextField label="Operador" value={detail.operator.name ?? "-"} InputProps={{ readOnly: true }} />
+        {!showRegistration && <>
+          <TextField label="Grupo" value={detail.group.description?.trim() || "Nenhum"} InputProps={{ readOnly: true }} />
+          <TextField label="Origem" value={detail.origin.description?.trim() || "Nenhum"} InputProps={{ readOnly: true }} />
+          <TextField label="Mídia" value={detail.media.name?.trim() || "Nenhum"} InputProps={{ readOnly: true }} />
+          <TextField label="Operador" value={detail.operator.name?.trim() || "Nenhum"} InputProps={{ readOnly: true }} />
+        </>}
         <CustomerSegmentSelector
           key={`${instance}:${customerId}`}
           customerId={customerId}
           segmentId={detail.customer.SEGMENTO ?? null}
           segmentName={detail.segment.name}
+          namesOnly
           canEdit={canEditOrigin && detail.customer.CODIGO === customerId}
           reloadRequired={segmentReloadRequired}
           onRequireReload={() => setSegmentReloadRequired(true)}
@@ -1207,6 +1296,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
               customer: { ...current.customer, SEGMENTO: assignment.SEGMENTO },
               segment: { code: assignment.SEGMENTO, name: assignment.segment?.NOME ?? null },
             } : current);
+            setRegistrationRefresh(current => current + 1);
             if (user) void hybridCache.invalidateResource(createCacheScope(instance, user.CODIGO), "customer-page");
             toast.success("Segmento do cliente atualizado.");
           }}
@@ -1267,26 +1357,40 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const renderContacts = () => {
     if (!detail) return null;
 
-    const canEditContacts = canEdit;
+    const contacts = focusedContactId === undefined
+      ? detail.contacts
+      : detail.contacts.filter((contact) => String(contact.CODIGO) === String(focusedContactId) && Number(contact.CLIENTE) === customerId);
+    if (focusedContactId !== undefined && contacts.length === 0) {
+      return <Alert severity="info">Contato indisponível para este cliente.</Alert>;
+    }
+    const canEditContacts = canEditModal;
 
     return (
       <div className="space-y-3">
-        {canEditContacts && (
+        {focusedContactId === undefined && customerId > 0 && detail.customer.CODIGO === customerId && (
+          <>
+            <CustomerWhatsappContacts
+              key={`${instance}:${user?.CODIGO}:${customerId}`}
+              customerId={customerId}
+              customer={detail.customer}
+              allowEdit={canManageWhatsappContacts}
+            />
+            <Typography component="h3" fontWeight={700}>Pessoas</Typography>
+          </>
+        )}
+        {canEditContacts && focusedContactId === undefined && (
           <Box className="flex justify-end">
-            <Tooltip title="Adicionar contato">
-              <span>
-                <IconButton
-                  color="primary"
-                  onClick={() => {
-                    setShowNewContact(true);
-                    setNewContactDraft({});
-                  }}
-                  disabled={savingContact || showNewContact}
-                >
-                  <AddIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
+            <Button
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                setShowNewContact(true);
+                setNewContactDraft({});
+              }}
+              disabled={savingContact || showNewContact}
+            >
+              Adicionar pessoa
+            </Button>
           </Box>
         )}
 
@@ -1313,7 +1417,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           <Alert severity="info">Nenhum contato encontrado para este cliente.</Alert>
         )}
 
-        {detail.contacts.map((contact) => {
+        {contacts.map((contact) => {
           const isEditing = editingContactId === contact.CODIGO;
 
           return (
@@ -1324,7 +1428,9 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
               <div className="flex items-center justify-between bg-slate-100 px-4 py-2 dark:bg-slate-800">
                 <div className="flex items-center gap-2">
                   <ContactsIcon fontSize="small" className="text-slate-500" />
-                  <Typography fontWeight={700} className="text-slate-900 dark:text-slate-100">{contact.NOME}</Typography>
+                  <Typography fontWeight={700} className="text-slate-900 dark:text-slate-100">{focusedContactId === undefined ? (
+                    <RecordLink reference={{ kind: "customer-contact", customerId, id: contact.CODIGO }}>{contact.NOME}</RecordLink>
+                  ) : contact.NOME}</Typography>
                   {contact.CARGO ? (
                     <Chip label={String(contact.CARGO)} size="small" variant="outlined" />
                   ) : null}
@@ -1335,6 +1441,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                       <span>
                         <IconButton
                           size="small"
+                          aria-label={`Editar contato ${contact.NOME}`}
                           disabled={savingContact}
                           onClick={() => {
                             setEditingContactId(contact.CODIGO);
@@ -1342,6 +1449,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                               NOME: contact.NOME,
                               EMAIL: contact.EMAIL,
                               TRATAMENTO: contact.TRATAMENTO,
+                              ANIVERSARIO: contact.ANIVERSARIO,
+                              TIME_FUTEBOL: contact.TIME_FUTEBOL,
                               CARGO: contact.CARGO,
                               AREA_DIRETO: contact.AREA_DIRETO,
                               FONE_DIRETO: contact.FONE_DIRETO,
@@ -1358,18 +1467,21 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                         </IconButton>
                       </span>
                     </Tooltip>
-                    <Tooltip title="Remover contato">
-                      <span>
-                        <IconButton
-                          size="small"
-                          color="error"
-                          disabled={savingContact}
-                          onClick={() => handleDeleteContact(contact.CODIGO)}
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
+                    {canRemoveContacts && (
+                      <Tooltip title="Remover contato">
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            disabled={savingContact}
+                            onClick={() => handleDeleteContact(contact.CODIGO)}
+                            aria-label={`Remover contato ${contact.NOME}`}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    )}
                   </Box>
                 )}
               </div>
@@ -1433,7 +1545,7 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           multiline
           minRows={4}
           onChange={(e) => setObservationsDraft((prev) => ({ ...prev, OBS_ADMIN: e.target.value }))}
-          InputProps={{ readOnly: !canEditObservations }}
+          InputProps={{ readOnly: !canEditObservations || !canEditAdminObservation }}
         />
         <TextField
           label="Observação do Operador"
@@ -1459,12 +1571,11 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
   const renderCalls = () => {
     if (!detail) return null;
 
-    if (!detail.callHistory.length) {
-      return <Alert severity="info">Nenhum histórico de ligações encontrado.</Alert>;
-    }
-
     return (
       <div className="space-y-3">
+        {canRegisterManualAttendance && token && <Button variant="outlined" onClick={() => setManualAttendanceOpen(true)}>Registrar atendimento</Button>}
+        {canRegisterManualAttendance && manualAttendanceOpen && token && user && <ManualAttendanceDialog key={`${instance}:${customerId}:${user.CODIGO}:${token}`} instance={instance} token={token} actorId={user.CODIGO} customerId={customerId} campaignId={detail.customer.COD_CAMPANHA} onClose={() => setManualAttendanceOpen(false)} onSaved={() => void loadDetail(true)} />}
+        {!detail.callHistory.length && <Alert severity="info">Nenhum histórico de ligações encontrado.</Alert>}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
           <Autocomplete
             size="small"
@@ -1530,21 +1641,22 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           <Alert severity="info">Nenhum registro encontrado com os filtros atuais.</Alert>
         ) : null}
 
-        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(); }} />}
+        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
         {paginatedCallHistory.map((call: CustomerCallHistoryDetail) => {
           const isWhatsapp = call.CANAL_ATENDIMENTO === "WhatsApp";
+          const tracks = !isWhatsapp ? historyRecordings?.byHistoryId.get(call.CODIGO) : undefined;
           const startedAt = call.WHATSAPP_CHAT_INICIADO_EM ?? call.LIGACAO_RECEBIDA;
           const finishedAt = call.WHATSAPP_CHAT_FINALIZADO_EM ?? call.LIGACAO_FINALIZADA;
           const phone = call.WHATSAPP_CONTATO_FONE ?? call.FONE_RECEPTIVO;
           // @ts-ignore Residual diagnostic from previous dynamic index access in this block.
-          const title = isWhatsapp ? getWhatsappChatTypeLabel(call.WHATSAPP_CHAT_TIPO) : call.TIPO_ACAO || "Ligação";
+          const title = call.MANUAL_AVULSO ? "Atendimento avulso" : isWhatsapp ? getWhatsappChatTypeLabel(call.WHATSAPP_CHAT_TIPO) : call.TIPO_ACAO || "Ligação";
 
           return (
             <Box key={call.CODIGO} className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
               <div className="flex items-center gap-2 bg-slate-100 px-4 py-2 dark:bg-slate-800">
                 <HeadsetMicIcon fontSize="small" className="text-slate-700 dark:text-slate-300" />
                 <Typography fontWeight={600} sx={{ color: "rgb(15 23 42)" }} className="dark:!text-slate-100">{title}</Typography>
-                <Tooltip title={isWhatsapp ? "WhatsApp" : "Ligação"}>
+                <Tooltip title={call.MANUAL_AVULSO ? "Atendimento avulso" : isWhatsapp ? "WhatsApp" : "Ligação"}>
                   <span className="inline-flex items-center">
                     {isWhatsapp ? (
                       <WhatsAppIcon fontSize="small" className="text-green-600" />
@@ -1576,7 +1688,15 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
                   <Typography variant="body2" sx={{ color: "rgb(30 41 59)" }} className="dark:!text-slate-200"><span className="font-medium text-slate-700 dark:text-slate-400">Chat WhatsApp:</span> #{call.WHATSAPP_CHAT_ID ?? "-"}</Typography>
                 ) : null}
                 <Typography variant="body2" className="md:col-span-2 dark:!text-slate-200" sx={{ color: "rgb(30 41 59)" }}><span className="font-medium text-slate-700 dark:text-slate-400">Observação:</span> {call.OBS ?? "-"}</Typography>
+                {call.MANUAL_AVULSO && <Typography variant="body2">Campanha: {call.CAMPANHA || "-"}</Typography>}
               </div>
+              {tracks?.length && historyRecordings && (
+                <div className="border-t border-[var(--ip-border-subtle)] bg-[var(--ip-surface-muted)] px-3 py-2">
+                  <div className="max-w-sm">
+                    <HistoryRecordingPlayer session={historyRecordings.session} recordings={tracks} />
+                  </div>
+                </div>
+              )}
             </Box>
           );
         })}
@@ -1600,94 +1720,25 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     );
   };
 
-  const renderPhones = () => {
-    return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TextField
-          label="Área 1"
-          value={phonesDraft.AREA1 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, AREA1: Number(e.target.value) || null }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Fone 1"
-          value={phonesDraft.FONE1 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, FONE1: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Desc Fone 1"
-          value={phonesDraft.DESC_FONE1 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, DESC_FONE1: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-
-        <TextField
-          label="Área 2"
-          value={phonesDraft.AREA2 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, AREA2: Number(e.target.value) || null }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Fone 2"
-          value={phonesDraft.FONE2 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, FONE2: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Desc Fone 2"
-          value={phonesDraft.DESC_FONE2 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, DESC_FONE2: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-
-        <TextField
-          label="Área 3"
-          value={phonesDraft.AREA3 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, AREA3: Number(e.target.value) || null }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Fone 3"
-          value={phonesDraft.FONE3 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, FONE3: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Desc Fone 3"
-          value={phonesDraft.DESC_FONE3 ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, DESC_FONE3: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-
-        <TextField
-          label="DDD do telefone 4"
-          value={phonesDraft.AREAFAX ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, AREAFAX: Number(e.target.value) || null }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Telefone 4"
-          value={phonesDraft.FAX ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, FAX: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-        <TextField
-          label="Descrição do telefone 4"
-          value={phonesDraft.DESCFAX ?? ""}
-          onChange={(e) => setPhonesDraft((prev) => ({ ...prev, DESCFAX: e.target.value }))}
-          InputProps={{ readOnly: !canEditPhones }}
-        />
-
-        {renderEditActions(
-          canEditPhones,
-          hasPhonesChanges,
-          () => savePatch(phonesDraft, "Telefones atualizados com sucesso."),
-          resetPhonesDraft
+  const renderPhones = () => (
+    <Stack spacing={2}>
+      <CustomerPhoneFields
+        fields={operationalCustomerPhoneFields.filter((field) =>
+          !field.name.startsWith("OBS_") || Object.hasOwn(basePhonesDraft, field.name)
         )}
-      </div>
-    );
-  };
+        draft={phonesDraft}
+        onChange={(patch) => setPhonesDraft((previous) => ({ ...previous, ...patch }))}
+        disabled={saving}
+        readOnly={!canEditPhones}
+      />
+      {renderEditActions(
+        canEditPhones,
+        hasPhonesChanges,
+        () => savePatch(phonesDraft, "Telefones atualizados com sucesso."),
+        resetPhonesDraft
+      )}
+    </Stack>
+  );
 
   const renderPurchases = () => {
     if (!detail) return null;
@@ -1939,13 +1990,14 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
           <Alert severity="info">Nenhum registro de agenda encontrado com os filtros atuais.</Alert>
         ) : null}
 
-        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(); }} />}
+        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
         {paginatedAgenda.map((schedule: CustomerScheduleDetail) => (
           <Box key={schedule.CODIGO} className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div className="flex items-center gap-2 bg-slate-50 px-4 py-2 dark:bg-slate-800">
               <CalendarMonthIcon fontSize="small" className="text-slate-500" />
               <Typography fontWeight={600}>{formatDate(schedule.DT_AGENDAMENTO)}</Typography>
               {schedule.RESULTADO ? <Chip label={String(schedule.RESULTADO)} size="small" variant="outlined" /> : null}
+              {recordingSession && <CallRecordingAction kind="schedule" reference={schedule.CODIGO} session={recordingSession} />}
               {user?.NIVEL === "ADMIN" && schedule.CONCLUIDO === "SIM" && <IconButton title="Alterar resultado da ficha" onClick={() => setCorrectResultId(schedule.CODIGO)}><EditIcon fontSize="small" /></IconButton>}
             </div>
             <Divider />
@@ -1981,8 +2033,8 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     );
   };
 
-  const renderCurrentTab = () => {
-    switch (tab) {
+  const renderCurrentTab = (value: TabValue) => {
+    switch (value) {
       case "main":
         return renderMain();
       case "address":
@@ -2006,52 +2058,203 @@ export default function CustomerCrmDetailModal({ customerId, onClose, canEdit, p
     }
   };
 
+  const isModal = presentation === "modal";
+  const customer = detail?.customer;
+  const name = customer?.RAZAO?.trim() || "Ficha do cliente";
+  const initials = customer?.RAZAO?.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
+  const document = formatCustomerDocument(customer?.CPF_CNPJ ?? "", "CPF_CNPJ");
+  const admin = user?.NIVEL === "ADMIN" ? user : null;
+  const showRegistration = admin && token && focusedContactId === undefined &&
+    isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
+  const showHistory = admin && token && customerId > 0 && customer?.CODIGO === customerId;
+  const currentTab = tab;
+  const registrationActive = currentTab === "origin" && !loading && customer?.CODIGO === customerId;
+  const resizeLabel = expanded ? "Restaurar tamanho da ficha do cliente" : "Expandir ficha do cliente";
+  const closeDetail = () => {
+    if (requestRegistrationClose.current) requestRegistrationClose.current();
+    else onClose();
+  };
+  const tabContentSx: SxProps<Theme> = isModal
+    ? { p: { xs: 1.5, sm: 2.5 }, bgcolor: (theme) => `var(--ip-surface-muted, ${theme.palette.background.default})` }
+    : { pt: 1.5 };
+  const tabCardSx: SxProps<Theme> = isModal ? {
+    minWidth: 0, border: "1px solid var(--ip-border, #d7dee8)", borderRadius: 2,
+    bgcolor: (theme) => `var(--ip-surface, ${theme.palette.background.paper})`, p: { xs: 1.5, sm: 2.5 },
+    "& .MuiOutlinedInput-root": { borderRadius: 1.75 },
+  } : { px: 0.5 };
+  const tabClassName = "scrollbar-whatsapp min-h-0 min-w-0 flex-1 overflow-y-auto";
+  const tabs = [
+    { value: "main", label: "Cliente", Icon: PersonIcon },
+    { value: "address", label: "Endereço", Icon: HomeIcon },
+    { value: "origin", label: "Origem e classificação", Icon: TravelExploreIcon },
+    { value: "phones", label: "Telefones", Icon: PhoneIcon },
+    { value: "contacts", label: "Contatos", Icon: ContactsIcon },
+    { value: "observations", label: "Observações", Icon: NoteAltIcon },
+    { value: "calls", label: "Histórico", Icon: HeadsetMicIcon },
+    ...(detail?.metadata.financialAccess?.canViewPurchases ? [{ value: "purchases", label: "Financeiro e compras", Icon: ReceiptLongIcon }] : []),
+    { value: "agenda", label: "Agenda", Icon: CalendarMonthIcon },
+  ] as const;
+
   return (
-    <aside className={presentation === "panel" ? "ip-customer-detail flex min-h-0 min-w-0 flex-1 flex-col text-[var(--ip-text)]" : "mx-2 my-4 flex h-[90vh] w-[95vw] max-w-6xl flex-col rounded-xl bg-white p-4 shadow-xl dark:bg-slate-900"}>
-      {presentation === "modal" && <header className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-700">
-        <div>
-          <Typography variant="h6" fontWeight={700} sx={{ color: "rgb(15 23 42)" }} className="dark:!text-slate-100">
-            Detalhes do cliente
-          </Typography>
-          <Typography variant="body2" sx={{ color: "rgb(71 85 105)" }} className="dark:!text-slate-400">
-            Código: {customerId}
-          </Typography>
-        </div>
-        <IconButton onClick={onClose}>
-          <CloseIcon />
-        </IconButton>
-      </header>}
+    <Box
+      component="aside"
+      role={isModal ? "dialog" : undefined}
+      aria-modal={isModal || undefined}
+      aria-labelledby={isModal ? `${tabId}-title` : undefined}
+      onKeyDown={isModal ? (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        event.stopPropagation();
+        closeDetail();
+      } : undefined}
+      className={isModal
+        ? `ip-customer-detail-modal${expanded ? " is-expanded" : ""}`
+        : "ip-customer-detail flex min-h-0 min-w-0 flex-1 flex-col text-[var(--ip-text)]"}
+      sx={isModal ? {
+        display: "flex", flexDirection: "column", color: "var(--ip-text, inherit)",
+        bgcolor: (theme) => `var(--ip-surface, ${theme.palette.background.paper})`, borderRadius: { xs: 2, sm: 3 },
+        width: expanded ? { xs: "calc(100vw - 12px)", sm: "calc(100vw - 24px)" } : "min(calc(100vw - 24px), 70rem)",
+        height: expanded ? { xs: "calc(100dvh - 12px)", sm: "calc(100dvh - 24px)" } : "min(90dvh, 54rem)",
+        minWidth: 0, overflow: "hidden", boxShadow: 24,
+      } : undefined}
+    >
+      {isModal && (
+        <Box component="header" sx={{
+          px: { xs: 1.5, sm: 2.5 }, py: { xs: 1.25, sm: 1.5 },
+          borderBottom: "1px solid var(--ip-border, #d7dee8)",
+          bgcolor: (theme) => `var(--ip-surface-muted, ${theme.palette.background.default})`,
+          display: "grid", gridTemplateColumns: "auto minmax(0, 1fr) auto",
+          alignItems: "center", columnGap: { xs: 1, sm: 1.75 }, flexShrink: 0,
+        }}>
+          <Avatar aria-hidden="true" sx={{
+            width: { xs: 36, sm: 44 }, height: { xs: 36, sm: 44 }, fontSize: { xs: 14, sm: 16 }, fontWeight: 700,
+            bgcolor: "var(--ip-accent-soft, #e5eefc)", color: "var(--ip-accent, #1c4f9d)",
+          }}>{initials || <PersonIcon fontSize="small" />}</Avatar>
+          <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+            <Typography component="h2" id={`${tabId}-title`}
+              sx={{ ".ip-ui .ip-crud-modal-host &, &": { fontSize: { xs: "1.05rem", sm: "1.25rem" }, fontWeight: 750 }, lineHeight: 1.25, overflowWrap: "anywhere" }}>
+              {name}
+            </Typography>
+            <Stack direction="row" useFlexGap flexWrap="wrap" alignItems="center" sx={{ columnGap: 1, rowGap: 0.25 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>Cliente #{customerId}</Typography>
+              {document && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{document}</Typography>}
+              {customer?.ATIVO && <Chip size="small" variant="outlined" sx={{ height: 22 }}
+                color={customer.ATIVO === "SIM" ? "success" : "default"}
+                label={customer.ATIVO === "SIM" ? "Ativo" : "Inativo"} />}
+            </Stack>
+          </Stack>
+          <Stack direction="row" spacing={0.25} sx={{ alignSelf: "start" }}>
+            {onRequestEdit && !isSystemCustomer && customer?.CODIGO === customerId && (
+              <Tooltip title="Editar cliente">
+                <IconButton
+                  aria-label="Editar cliente"
+                  color="primary"
+                  onClick={() => {
+                    if (currentTab === "calls" || currentTab === "agenda" || currentTab === "purchases") {
+                      setTab("main");
+                    }
+                    onRequestEdit();
+                  }}
+                >
+                  <EditIcon />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title={resizeLabel}>
+              <IconButton onClick={() => setExpanded(value => !value)} aria-label={resizeLabel} aria-pressed={expanded}>
+                {expanded ? <FullscreenExitIcon /> : <FullscreenIcon />}
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Fechar ficha do cliente">
+              <IconButton onClick={closeDetail} aria-label="Fechar ficha do cliente"><CloseIcon /></IconButton>
+            </Tooltip>
+          </Stack>
+        </Box>
+      )}
 
       {loading ? (
         <div className="flex flex-1 items-center justify-center">
-          <CircularProgress />
+          <CircularProgress aria-label="Carregando ficha do cliente" />
         </div>
+      ) : !detail ? (
+        <Box sx={{ p: 2 }}>
+          <Alert severity="error" action={<Button onClick={() => void loadDetail()}>Tentar novamente</Button>}>
+            Não foi possível carregar a ficha do cliente.
+          </Alert>
+        </Box>
+      ) : focusedContactId !== undefined ? (
+        <div className="min-h-0 flex-1 overflow-auto">{renderContacts()}</div>
       ) : (
         <>
-          {user?.NIVEL === "ADMIN" && <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}><Button component={NextLink} href={`/${instance}/crm-customers/${customerId}`} size="small">Abrir cadastro completo</Button></Box>}
-          <Tabs
-            value={tab}
-            onChange={(_, value) => setTab(value)}
-            variant="scrollable"
-            scrollButtons="auto"
-            className="mb-3"
-          >
-            <Tab value="main" label="Cliente" icon={<PersonIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="address" label="Endereço" icon={<HomeIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="origin" label="Origem" icon={<TravelExploreIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="contacts" label="Contatos" icon={<ContactsIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="observations" label="Observações" icon={<NoteAltIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="calls" label="Histórico" icon={<HeadsetMicIcon fontSize="small" />} iconPosition="start" />
-            <Tab value="phones" label="Telefones" icon={<PhoneIcon fontSize="small" />} iconPosition="start" />
-            {detail?.metadata.financialAccess?.canViewPurchases && <Tab value="purchases" label="Financeiro e compras" icon={<ReceiptLongIcon fontSize="small" />} iconPosition="start" />}
-            <Tab value="agenda" label="Agenda" icon={<CalendarMonthIcon fontSize="small" />} iconPosition="start" />
-          </Tabs>
+          <Stack direction="row" alignItems="center" sx={{
+            flexShrink: 0, minWidth: 0,
+            ...(isModal && { px: { xs: 0.5, sm: 2 }, borderBottom: "1px solid var(--ip-border, #d7dee8)" }),
+          }}>
+            <Tabs
+              value={currentTab}
+              onChange={(_, value: TabValue) => {
+                if (value === "origin") setRegistrationVisited(true);
+                setTab(value);
+              }}
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
+              aria-label="Seções da ficha do cliente"
+              sx={{
+                flex: 1, minWidth: 0,
+                ...(isModal && { "& .MuiTab-root": { minWidth: "auto", minHeight: 49, px: 1.5, textTransform: "none" } }),
+              }}
+            >
+              {tabs.map(({ value, label, Icon }) => (
+                <Tab key={value} value={value} label={label} disableRipple={isModal} icon={<Icon fontSize="small" />} iconPosition="start"
+                  id={`${tabId}-tab-${value}`} aria-controls={`${tabId}-panel-${value}`} />
+              ))}
+            </Tabs>
+            {showHistory && (
+              <Box role="group" aria-label="Ações da ficha do cliente" sx={{
+                ml: { xs: 0.25, sm: 0.75 }, pl: { xs: 0.25, sm: 0.75 },
+                borderLeft: "1px solid var(--ip-border, #d7dee8)", flexShrink: 0, display: "flex", alignItems: "center",
+              }}>
+                <CustomerChangeHistoryAction customerId={customerId} customerName={customer.RAZAO} iconOnly />
+                <CustomerReleaseLink customerId={customerId} iconOnly />
+              </Box>
+            )}
+          </Stack>
 
-          <div className={presentation === "panel" ? "scrollbar-whatsapp min-h-0 min-w-0 flex-1 overflow-y-auto" : "scrollbar-whatsapp min-h-0 flex-1 overflow-y-auto"}>
-            <div className="px-1 py-3">{renderCurrentTab()}</div>
-          </div>
+            <Box
+              role="tabpanel"
+              id={`${tabId}-panel-${currentTab}`}
+              aria-labelledby={`${tabId}-tab-${currentTab}`}
+              className={tabClassName}
+              sx={tabContentSx}
+            >
+              <Box sx={tabCardSx}>
+                {isModal && currentTab !== "phones" && (
+                  <Typography component="h3" fontWeight={700} sx={{ mb: 2 }}>
+                    {currentTab === "main" ? "Dados do cliente" : tabs.find((item) => item.value === currentTab)?.label}
+                  </Typography>
+                )}
+                {renderCurrentTab(currentTab)}
+                {registrationVisited && showRegistration && customer?.CODIGO === customerId && (
+                  <Box hidden={!registrationActive} sx={{ mt: 2 }}>
+                    <Suspense fallback={<CircularProgress aria-label="Carregando classificação" />}>
+                      <CustomerCrmEditor
+                        key={`${instance}:${admin.CODIGO}:${customerId}`}
+                        instance={instance} userId={admin.CODIGO} token={token} customerId={customerId}
+                        embedded={{ supplement: true, active: registrationActive,
+                          canEdit: canEditModal && canEditRegistration,
+                          closeRequestRef: isModal ? requestRegistrationClose : undefined,
+                          onClose: isModal ? onClose : undefined, refreshVersion: registrationRefresh,
+                          onChange: () => { void loadDetail(true); onCustomerChange?.(); },
+                        }}
+                      />
+                    </Suspense>
+                  </Box>
+                )}
+              </Box>
+            </Box>
         </>
       )}
-    </aside>
+
+    </Box>
   );
 }

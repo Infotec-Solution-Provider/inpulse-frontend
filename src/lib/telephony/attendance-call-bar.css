@@ -37,10 +37,6 @@
 .attendance-call-actions button {
   min-height: 34px;
 }
-.attendance-call-actions [aria-pressed="true"] {
-  color: var(--ip-accent);
-  background: var(--ip-accent-soft);
-}
 .attendance-call-feedback {
   margin-top: 4px;
 }

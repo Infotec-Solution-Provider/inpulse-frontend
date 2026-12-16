@@ -46,7 +46,7 @@ export function normalizeCancelledProposalDraft(draft: CrmDraft): CrmDraft {
   return { ...draft, ...Object.fromEntries(cancelledProposalFields.filter(key => Object.hasOwn(draft, key)).map(key => [key, "NAO"])) };
 }
 export function crmDraft(fields: CrmMarketingField[], row?: CrmMarketingRecord): CrmDraft {
-  const draft: CrmDraft = { CODIGO: row ? String(row.CODIGO) : "" };
+  const draft: CrmDraft = {};
   for (const field of fields) {
     const value = row
       ? row[field.key]
@@ -72,11 +72,6 @@ export function crmPayload(
 ) {
   draft = normalizeCancelledProposalDraft(draft);
   const data: Record<string, CrmMarketingValue> = {};
-  if (!original) {
-    if (!/^[1-9]\d*$/.test(draft["CODIGO"] ?? "") || Number(draft["CODIGO"]) > 2147483647)
-      throw new Error("Informe um código inteiro positivo.");
-    data["CODIGO"] = Number(draft["CODIGO"]);
-  }
   for (const field of fields.filter((value) => !value.readOnly)) {
     const raw = draft[field.key];
     if (

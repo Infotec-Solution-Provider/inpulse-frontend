@@ -111,16 +111,78 @@
   padding: 0;
   list-style: none;
 }
+.ip-ui .ip-conversation-results {
+  position: relative;
+  container: monitor-conversations / inline-size;
+  --ip-conversation-action-size: 36px;
+  --ip-conversation-action-limit: 4;
+  --ip-conversation-actions-width: clamp(
+    calc(2 * var(--ip-conversation-action-size)),
+    calc(100cqi - var(--ip-conversation-actions-reserved, 252px)),
+    calc(var(--ip-conversation-action-limit) * var(--ip-conversation-action-size))
+  );
+}
+.ip-ui .ip-conversation-results[data-assistant-actions="true"] {
+  --ip-conversation-action-limit: 5;
+}
+.ip-ui .ip-conversation-action-capacity {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ip-conversation-actions-width);
+  block-size: var(--ip-conversation-action-size);
+  visibility: hidden;
+}
 .ip-ui .ip-conversation-results.ip-results:not(.ip-conversation-results--compact) {
   border: 0;
   background: transparent;
 }
 .ip-ui .ip-conversation-card {
+  --ip-conversation-type-color: var(--ip-conversation-type-light);
+  position: relative;
   min-width: 0;
   padding: 12px;
   list-style: none;
 }
-.ip-ui .ip-conversation-card:focus-within {
+.ip-ui[data-ui-theme="dark"] .ip-conversation-card {
+  --ip-conversation-type-color: var(--ip-conversation-type-dark);
+}
+.ip-ui .ip-conversation-card[data-conversation-type="external-chat"] {
+  --ip-conversation-type-light: #1d4ed8;
+  --ip-conversation-type-dark: #93c5fd;
+}
+.ip-ui .ip-conversation-card[data-conversation-type="internal-chat"] {
+  --ip-conversation-type-light: #7e22ce;
+  --ip-conversation-type-dark: #d8b4fe;
+}
+.ip-ui .ip-conversation-card[data-conversation-type="internal-group"] {
+  --ip-conversation-type-light: #115e59;
+  --ip-conversation-type-dark: #5eead4;
+}
+.ip-ui .ip-conversation-card[data-conversation-type="schedule"] {
+  --ip-conversation-type-light: #9d174d;
+  --ip-conversation-type-dark: #f9a8d4;
+}
+.ip-ui .ip-conversation-card[data-conversation-type="finished-chat"] {
+  --ip-conversation-type-light: #475569;
+  --ip-conversation-type-dark: #cbd5e1;
+}
+.ip-ui .ip-conversation-card::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  background-color: var(--ip-conversation-type-color);
+  pointer-events: none;
+  content: "";
+}
+.ip-ui .ip-conversation-card[data-selected="true"] {
+  border-color: var(--ip-accent);
+  background: var(--ip-accent-soft);
+}
+.ip-ui .ip-conversation-card:focus-within:not([data-selected="true"]) {
   background: var(--ip-surface-muted);
 }
 .ip-ui .ip-conversation-card + .ip-conversation-card {
@@ -153,13 +215,22 @@
   line-height: 1.4;
   font-weight: 600;
 }
-.ip-ui .ip-conversation-company {
-  overflow: hidden;
-  margin: 2px 0 0;
-  color: var(--ip-muted);
+.ip-ui .ip-conversation-identity-meta {
+  min-width: 0;
+  margin-top: 2px;
   font-size: 13px;
-  font-weight: 400;
   line-height: 18px;
+}
+.ip-ui .ip-conversation-type-label {
+  flex-shrink: 0;
+  color: var(--ip-conversation-type-color);
+  font-weight: 600;
+}
+.ip-ui .ip-conversation-company {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ip-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -366,58 +437,73 @@
 .ip-ui .ip-conversation-context-wide {
   grid-column: 1 / -1;
 }
+@media (min-width: 768px) {
+  .ip-ui .ip-conversation-identity-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+}
 @media (min-width: 1024px) {
-  .ip-ui .ip-conversation-card--compact .ip-conversation-grid,
-  .ip-ui .ip-conversation-columns {
-    grid-template-columns: minmax(180px, 1.2fr) minmax(110px, 0.5fr) minmax(250px, 1.5fr) 72px;
-    column-gap: 16px;
-    align-items: center;
-  }
-  .ip-ui .ip-conversation-columns {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    display: grid;
-    padding: 8px 16px;
-    border-bottom: 1px solid var(--ip-border-subtle);
-    background: var(--ip-surface-muted);
-    font-size: 13px;
-    font-weight: 500;
-  }
-  .ip-ui .ip-conversation-list--compact .ip-conversation-card {
-    min-height: 72px;
-    margin: 0;
-    padding: 8px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--ip-border-subtle);
-    border-radius: 0;
-  }
-  .ip-ui .ip-conversation-list--compact .ip-conversation-card:last-child {
-    border-bottom: 0;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-title h3 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-contact {
-    margin-top: 0;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-owner {
-    display: block;
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-owner p + p {
-    margin-top: 2px;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-activity {
-    grid-column: 3;
-    grid-row: 1;
-    gap: 2px;
-  }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-actions {
-    grid-column: 4;
+  @container monitor-conversations (min-width: 710px) {
+    .ip-ui .ip-conversation-results--compact .ip-conversation-action-capacity,
+    .ip-ui .ip-conversation-card--compact .ip-conversation-grid,
+    .ip-ui .ip-conversation-columns {
+      /* Three content columns, column gaps, card padding and borders. */
+      --ip-conversation-actions-reserved: 622px;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-grid,
+    .ip-ui .ip-conversation-columns {
+      grid-template-columns: minmax(180px, 1.35fr) minmax(110px, 0.5fr) minmax(250px, 1.35fr) var(--ip-conversation-actions-width);
+      column-gap: 16px;
+      align-items: center;
+    }
+    .ip-ui .ip-conversation-columns {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: grid;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--ip-border-subtle);
+      background: var(--ip-surface-muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .ip-ui .ip-conversation-list--compact .ip-conversation-card {
+      min-height: 72px;
+      margin: 0;
+      padding: 8px 16px;
+      border: 0;
+      border-bottom: 1px solid var(--ip-border-subtle);
+      border-radius: 0;
+    }
+    .ip-ui .ip-conversation-list--compact .ip-conversation-card:last-child {
+      border-bottom: 0;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-title h3 {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-contact {
+      margin-top: 0;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-owner {
+      display: block;
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-owner p + p {
+      margin-top: 2px;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-activity {
+      grid-column: 3;
+      grid-row: 1;
+      gap: 2px;
+    }
+    .ip-ui .ip-conversation-card--compact .ip-conversation-actions {
+      grid-column: 4;
+    }
   }
 }
 @media (max-width: 1023px) {
@@ -485,9 +571,10 @@
   .ip-ui .ip-conversation-query.ip-toolbar {
     grid-template-columns: minmax(180px, 1fr) 190px 44px auto;
   }
-  .ip-ui .ip-conversation-card--compact .ip-conversation-grid,
-  .ip-ui .ip-conversation-columns {
-    grid-template-columns: minmax(180px, 1.2fr) minmax(110px, 0.5fr) minmax(250px, 1.5fr) 88px;
+}
+@media (pointer: coarse) {
+  .ip-ui .ip-conversation-results {
+    --ip-conversation-action-size: 44px;
   }
 }
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1023px) {

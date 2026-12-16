@@ -1,4 +1,16 @@
-import { useSyncExternalStore } from "react";
+import { createContext, useSyncExternalStore } from "react";
+import type { LocalityOrderingCommand } from "../../src/lib/sdk-local/types/crm-marketing.types";
+
+export const geoClient = {
+  async getStates() { return [{ code: "SC", name: "Santa Catarina" }, { code: "PR", name: "Paraná" }]; },
+  async getMunicipalities() {
+    return [
+      { id: 4209102, name: "Joinville", uf: "SC" },
+      { id: 4202404, name: "Blumenau", uf: "SC" },
+      { id: 4106902, name: "Curitiba", uf: "PR" },
+    ];
+  },
+};
 const listeners = new Set<() => void>();
 let auth = {
   instance: "tenant-a",
@@ -6,6 +18,7 @@ let auth = {
   status: "authenticated",
   user: { CODIGO: 7, NIVEL: "ADMIN" },
 };
+export const AuthContext = createContext(auth);
 export function useAuthContext() {
   return useSyncExternalStore(
     (callback) => {
@@ -181,6 +194,9 @@ async function mutate<T>(
       },
     };
   if (mode === "conflict") throw error(409, "O registro foi alterado. Recarregue os dados.");
+  if (mode === "holiday") throw { response: { status: 409, data: {
+    message: "A empresa não permite agendamentos em feriados.", code: "SCHEDULE_HOLIDAY_BLOCKED",
+  } } };
   if (mode === "delay")
     await new Promise<void>((resolve) => {
       release = resolve;
@@ -296,6 +312,21 @@ export class MarketingClient {
   }
   async schema(catalog: string) {
     return { fields: copy(schemas[catalog]) };
+  }
+  async repairCampaign(routine: string, customerId: number, revision?: string) {
+    const preview = {
+      customer: { id: customerId, name: "Cliente Exemplo" },
+      changes: [{ scheduleId: null, from: null, to: { id: 10, name: "Prospecção" } }],
+      fidelityChanges: [],
+      issues: [],
+      canApply: true,
+      revision: "a".repeat(64),
+      applied: 0,
+    };
+    if (!revision) return preview;
+    return mutate("repairCampaign", this.instance, this.token, { routine, customerId, revision }, () => ({
+      ...preview, applied: 1,
+    }));
   }
   async list(catalog: string, params: any) {
     listQueries.push({ catalog, instance: this.instance, ...copy(params) });
@@ -461,6 +492,8 @@ export class MarketingClient {
     return mutate("addCampaignMember", this.instance, this.token, { id, ...payload }, () => {
       const row = {
         ...payload,
+        CODIGO: payload.CODIGO ??
+          Math.max(0, ...data[this.instance].campaignMembers.map((member: any) => member.CODIGO)) + 1,
         CAMPANHA: id,
         OPERADOR_NOME: `Usuário ${payload.OPERADOR}`,
         OPERADOR_ATIVO: "SIM",
@@ -512,6 +545,28 @@ export class MarketingClient {
   }
   async ordering() {
     return copy(data[this.instance].ordering);
+  }
+  async localityOrdering(command?: LocalityOrderingCommand) {
+    const tenant = data[this.instance];
+    tenant.localities ??= { available: true, prepared: false, active: false, managed: true, cityMode: "N", revision: "geo-1", ranks: [] };
+    if (!command) return copy(tenant.localities);
+    return mutate("localityOrdering", this.instance, this.token, command, () => {
+      const snapshot = tenant.localities;
+      if (command.action === "prepare") {
+        snapshot.prepared = true;
+        snapshot.ranks = [{ scope: "SC", locality: "4209102", priority: 1 }];
+      }
+      if (command.action === "save") {
+        snapshot.ranks = [
+          ...snapshot.ranks.filter((rank: { scope: string }) => rank.scope !== command.scope),
+          ...command.ids.map((locality, index) => ({ scope: command.scope, locality, priority: index + 1 })),
+        ];
+      }
+      if (command.action === "review") snapshot.review = { revision: "review-1", changed: [], unmapped: [] };
+      else delete snapshot.review;
+      if (command.action === "activate") snapshot.active = true;
+      return snapshot;
+    });
   }
   async saveOrdering(criteria: any, expected: any, cityMode?: string) {
     return mutate(

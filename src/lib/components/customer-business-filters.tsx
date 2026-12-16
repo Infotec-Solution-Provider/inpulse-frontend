@@ -16,6 +16,8 @@ interface CustomerBusinessFiltersProps {
   hiddenFields?: ReadonlyArray<"campaignIds" | "segmentIds" | "loyaltyOperatorIds">;
   /** Additional server capability; this never overrides the authenticated user's permission. */
   financialAllowed?: boolean;
+  purchasePresetApplied?: boolean;
+  loyaltyPresetApplied?: boolean;
   lazyLookups?: boolean;
 }
 
@@ -31,6 +33,8 @@ export default function CustomerBusinessFiltersPanel({
   phoneLabel = "Telefone contém",
   hiddenFields = [],
   financialAllowed = true,
+  purchasePresetApplied = false,
+  loyaltyPresetApplied = false,
   lazyLookups = false,
 }: CustomerBusinessFiltersProps) {
   const { user } = useAuthContext();
@@ -51,6 +55,7 @@ export default function CustomerBusinessFiltersPanel({
     hiddenFields.includes(key) ? null : (
       <Autocomplete
         multiple
+        disabled={key === "loyaltyOperatorIds" && loyaltyPresetApplied}
         disableCloseOnSelect
         options={lookupOptions}
         value={getSelectedOptions(lookupOptions, filters[key])}
@@ -72,7 +77,7 @@ export default function CustomerBusinessFiltersPanel({
         select
         size="small"
         label="Compras"
-        disabled={!canFilterFinancial}
+        disabled={!canFilterFinancial || purchasePresetApplied}
         value={filters.purchaseStatus}
         onChange={(event) => {
           const purchaseStatus = event.target.value as CustomerPurchaseStatus;
@@ -94,7 +99,7 @@ export default function CustomerBusinessFiltersPanel({
           type="date"
           label="Compra de"
           value={filters.purchaseFrom}
-          disabled={!canFilterFinancial || filters.purchaseStatus === "without_purchases"}
+          disabled={!canFilterFinancial || purchasePresetApplied || filters.purchaseStatus === "without_purchases"}
           onChange={(event) => update("purchaseFrom", event.target.value)}
           InputLabelProps={{ shrink: true }}
         />
@@ -103,7 +108,7 @@ export default function CustomerBusinessFiltersPanel({
           type="date"
           label="Compra até"
           value={filters.purchaseTo}
-          disabled={!canFilterFinancial || filters.purchaseStatus === "without_purchases"}
+          disabled={!canFilterFinancial || purchasePresetApplied || filters.purchaseStatus === "without_purchases"}
           onChange={(event) => update("purchaseTo", event.target.value)}
           InputLabelProps={{ shrink: true }}
         />

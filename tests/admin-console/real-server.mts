@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { resolve, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { healthFixture } from "./health-fixture.mjs";
 const source = process.env.ADMIN_SERVICE_SOURCE!;
 const require = createRequire(join(source, "package.json"));
 const load = async (file: string) => require(join(source, file));
@@ -11,7 +12,7 @@ const [
   { SecretBox },
   { MemoryStore, actor },
   { AdminProtocolError },
-  { AdapterUncertainError },
+  { AdapterUncertainError, HealthAdapterError },
 ] = await Promise.all([
   load("src/app.ts"),
   load("src/operations.ts"),
@@ -168,6 +169,16 @@ const adapters = {
       return receipts.get(command.operationId) ?? { found: false };
     if (command.action === "getLogs")
       return { entries: [{ id: "processing1", message: "Processamento redigido" }] };
+    if (command.action === "getTenantHealth") {
+      const fixture = healthFixture(command.environment, command.tenant);
+      if (command.source === "database") return { database: fixture.database };
+      if (command.source === "storage") {
+        if (command.tenant === "cliente") throw new HealthAdapterError("SOURCE_NO_RESPONSE");
+        return fixture.files;
+      }
+      if (command.source === "channels") return fixture.whatsapp;
+      throw new AdminProtocolError(400, "Fonte inválida no teste");
+    }
     calls.push({ path: command.source, method: command.action, body: command });
     if (command.revision !== `r${revision}`)
       throw new AdminProtocolError(409, "A configuração mudou. Recarregue antes de salvar.");

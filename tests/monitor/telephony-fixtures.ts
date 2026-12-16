@@ -81,7 +81,10 @@ export async function setupTelephony(
     search?: (route: Route, query: TelephonyQuery) => Promise<boolean>;
     options?: (route: Route, query: OptionsQuery) => Promise<boolean>;
     schedules?: (route: Route) => Promise<boolean>;
+    batchEnabled?: (instance: string) => boolean;
+    queueConsultations?: (route: Route) => Promise<void>;
   } = {},
+  search = "",
 ) {
   const queries: TelephonyQuery[] = [];
   const optionQueries: OptionsQuery[] = [];
@@ -104,7 +107,17 @@ export async function setupTelephony(
     await route.fulfill({ json: { data } });
   });
   await page.route("**/api/customers/monitor/telephony/**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/queue-consultations")) {
+      if (handlers.queueConsultations) await handlers.queueConsultations(route);
+      else await route.fulfill({ json: { data: { items: [], next: null } } });
+      return;
+    }
     if (route.request().url().includes("/schedules/")) {
+      if (route.request().method() === "GET" && route.request().url().endsWith("/schedules/batch/options")) {
+        const instance = route.request().headers()["x-crm-instance"];
+        await route.fulfill({ json: { data: { enabled: handlers.batchEnabled?.(instance) ?? false, publicAvailable: false } } });
+        return;
+      }
       if (handlers.schedules && (await handlers.schedules(route))) return;
       // Never let a mutation fall through to a fake successful search response.
       await route.fulfill({
@@ -187,8 +200,9 @@ export async function setupTelephony(
       },
     });
   });
-  await page.goto("/tests/monitor/index.html");
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.goto(`/tests/monitor/index.html${search}`);
+  await page.waitForFunction(() => Boolean(window.monitorHarness?.navigate));
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
   return { queries, optionQueries, errors, conversationQueries: () => conversationQueries };
 }

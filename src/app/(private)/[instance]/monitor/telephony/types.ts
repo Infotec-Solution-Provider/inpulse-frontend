@@ -5,7 +5,10 @@ export type TelephonyDateRange = { from: string | null; to: string | null };
 export interface TelephonyMonitorFilters {
   mode: TelephonyMonitorMode;
   searchText: string;
+  customerName: string;
+  erpCode: string;
   scheduledAt: TelephonyDateRange;
+  overdueOnly: boolean;
   calledAt: TelephonyDateRange;
   repurchaseAt: TelephonyDateRange;
   lastPurchaseAt: TelephonyDateRange;
@@ -46,6 +49,7 @@ export interface TelephonyMonitorItem {
     at: string | null;
     campaignId: number | null;
     campaignName: string | null;
+    operatorId?: number | null;
     operatorName: string | null;
   } | null;
   call: {
@@ -79,6 +83,20 @@ export interface TelephonyMonitorResult {
   page: number;
   pageSize: number;
   summary: TelephonyMonitorSummary;
+}
+
+export type TelephonyConsultationSource = "monitor" | "attendance" | "next-dial";
+
+export interface TelephonyConsultationPage {
+  items: {
+    id: string;
+    at: string;
+    source: TelephonyConsultationSource;
+    actorId: number;
+    resultCount: number;
+    filterKinds: string[];
+  }[];
+  next: string | null;
 }
 
 export type TelephonyLookupKind =

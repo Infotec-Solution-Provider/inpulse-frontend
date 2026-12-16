@@ -8,15 +8,33 @@ import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { AuthContextProps, AuthSignForm } from "@/lib/types/auth-context.types";
 import { ProviderProps } from "@/lib/types/generic.types";
 import { User } from "@/lib/sdk-local";
+import { recordReturnPath } from "@/lib/record-links";
 import { authSession } from "@/lib/auth-session";
+import useAppPresence from "@/lib/hooks/use-app-presence";
+import { isUserMonitorEnabled } from "@/lib/user-monitor-config";
 import authService from "../lib/services/auth.service";
 import usersService from "../lib/services/users.service";
+import {
+  clearDevicePushForAnotherAccount,
+  getPushChatId,
+  unsubscribeFromPushNotifications,
+} from "@/lib/utils/push-notifications";
 
 import { activateSessionFrontendScope, clearSessionFrontendChoices } from "@/lib/frontend-selection";
+
+function postLoginPath(instance: string) {
+  const target = new URLSearchParams(window.location.search).get("record");
+  return recordReturnPath(target, instance) ?? `/${instance}${pushChatSearch()}`;
+}
 
 const LAST_TENANT_STORAGE_KEY = "@inpulse/last-tenant";
 const IMPERSONATION_STORAGE_KEY = "@inpulse/impersonation";
 const REFRESH_RETRY_DELAYS_MS = [0, 1_000, 2_000];
+
+function pushChatSearch() {
+  const chatId = getPushChatId(window.location.search);
+  return chatId ? "?pushChat=" + chatId : "";
+}
 
 type AuthStatus = AuthContextProps["status"];
 
@@ -53,6 +71,13 @@ export default function AuthProvider({ children }: ProviderProps) {
   const releaseImpersonationLockRef = useRef<(() => void) | null>(null);
   const impersonationClaimRef = useRef<Promise<boolean> | null>(null);
   const impersonationRedeemRef = useRef<ReturnType<typeof authService.impersonation> | null>(null);
+  const leavePresence = useAppPresence(
+    status === "authenticated" && token && user && !impersonating && isUserMonitorEnabled(instanceRef.current)
+      ? instanceRef.current
+      : null,
+    token,
+    tokenRef,
+  );
 
   const claimImpersonationTab = useCallback(async (credential: string): Promise<boolean> => {
     if (impersonationClaimRef.current) return impersonationClaimRef.current;
@@ -69,6 +94,7 @@ export default function AuthProvider({ children }: ProviderProps) {
   }, []);
 
   const clearLocalSession = useCallback((redirect = true) => {
+    leavePresence.current?.();
     clearSessionFrontendChoices();
     sessionEpochRef.current += 1;
     refreshAbortRef.current?.abort();
@@ -87,7 +113,7 @@ export default function AuthProvider({ children }: ProviderProps) {
     } else if (redirect) {
       router.replace("/");
     }
-  }, [router]);
+  }, [router, leavePresence]);
 
   const applySession = useCallback((session: { token: string; user: User }) => {
     activateSessionFrontendScope(instanceRef.current, session.user.CODIGO);
@@ -166,6 +192,7 @@ export default function AuthProvider({ children }: ProviderProps) {
     authSession.clearConfiguration();
     try {
       const session = await authService.login(instance, login, password);
+      await clearDevicePushForAnotherAccount({ instance, userId: session.user.CODIGO }).catch(() => undefined);
       localStorage.setItem(LAST_TENANT_STORAGE_KEY, instance);
       instanceRef.current = instance;
       authSession.configure({
@@ -174,7 +201,7 @@ export default function AuthProvider({ children }: ProviderProps) {
         onInvalid: () => { if (tokenRef.current) clearLocalSession(true); },
       });
       applySession(session);
-      router.replace(`/${instance}`);
+      router.replace(postLoginPath(instance));
     } catch (err) {
       toast.error("Falha ao logar!\n" + sanitizeErrorMessage(err));
     }
@@ -193,8 +220,13 @@ export default function AuthProvider({ children }: ProviderProps) {
       router.replace(`/${instance}/login`);
       return;
     }
+    const token = tokenRef.current;
+    const userId = user?.CODIGO;
     clearLocalSession(false);
     try {
+      if (instance && token && userId) {
+        await unsubscribeFromPushNotifications({ instance, token, userId }).catch(() => undefined);
+      }
       if (instance) await authService.logout(instance);
     } catch {
       // Local logout must still complete when the API is unavailable.
@@ -202,7 +234,7 @@ export default function AuthProvider({ children }: ProviderProps) {
       channelRef.current?.postMessage({ type: "logout", instance });
       router.replace(instance ? `/${instance}/login` : "/");
     }
-  }, [clearLocalSession, router]);
+  }, [clearLocalSession, router, user?.CODIGO]);
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -232,7 +264,7 @@ export default function AuthProvider({ children }: ProviderProps) {
     }
 
     if (instanceRef.current === instance && tokenRef.current) {
-      if (isLoginPath) router.replace(`/${instance}`);
+      if (isLoginPath) router.replace(postLoginPath(instance));
       return;
     }
 
@@ -297,7 +329,7 @@ export default function AuthProvider({ children }: ProviderProps) {
         }
         await authSession.forceRefresh();
         if (isStaleBootstrap()) return;
-        if (isLoginPath) router.replace(`/${instance}`);
+        if (isLoginPath) router.replace(postLoginPath(instance));
         return;
       } catch (refreshError) {
         if (isStaleBootstrap()) return;
@@ -319,7 +351,7 @@ export default function AuthProvider({ children }: ProviderProps) {
             const legacyUser = await usersService.getUserById(sessionData.userId);
             if (isStaleBootstrap()) return;
             applySession({ token: legacyToken, user: legacyUser });
-            if (isLoginPath) router.replace(`/${instance}`);
+            if (isLoginPath) router.replace(postLoginPath(instance));
             return;
           } catch {
             tokenRef.current = null;
@@ -336,7 +368,11 @@ export default function AuthProvider({ children }: ProviderProps) {
           }
         }
         setStatus("anonymous");
-        if (requiresAuth) router.replace(`/${instance}/login`);
+        if (requiresAuth) {
+          const destination = recordReturnPath(pathname, instance);
+          const search = destination ? "?record=" + encodeURIComponent(destination) : pushChatSearch();
+          router.replace("/" + instance + "/login" + search);
+        }
       }
     };
 

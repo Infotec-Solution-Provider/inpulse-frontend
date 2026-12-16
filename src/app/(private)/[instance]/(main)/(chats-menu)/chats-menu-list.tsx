@@ -1,23 +1,50 @@
 import { AuthContext } from "@/app/auth-context";
+import MessageMentionText from "@/lib/components/message-mention-text";
 import filesService from "@/lib/services/files.service";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
-import { mentionDisplayText } from "@/lib/utils/message-mentions";
+import { availableWalletFilter } from "@/lib/reducers/chats-filter.reducer";
+import { mentionDisplayText, type MentionDirectory } from "@/lib/utils/message-mentions";
 import { useContext, useMemo } from "react";
 import { toast } from "react-toastify";
 import { DetailedInternalChat, InternalChatContext } from "../../internal-context";
 import { DetailedChat, WhatsappContext } from "../../whatsapp-context";
-import ChatsMenuItem from "./chats-menu-item";
+import ChatsMenuItem, { type ConversationOwner } from "./chats-menu-item";
 import { Virtuoso } from "react-virtuoso";
 import { MonitorEmptyState } from "@/lib/ui-system/components";
 import ChatListMessagePreview from "./chat-list-message-preview";
 
 type CombinedChat = DetailedChat | DetailedInternalChat;
 
+function getMessagePreview(chat: CombinedChat, directory: MentionDirectory) {
+  const lastMessage = chat.lastMessage;
+  if (!lastMessage) return { message: "Nenhuma mensagem" };
+  if (lastMessage.type === "vcard" || !lastMessage.body?.trim()) {
+    return { message: <ChatListMessagePreview type={lastMessage.type} /> };
+  }
+
+  const messageText = mentionDisplayText(lastMessage.body, lastMessage.mentionEntities, directory);
+  if (chat.chatType === "wpp" || chat.wppGroupId) {
+    return {
+      message: (
+        <MessageMentionText
+          text={lastMessage.body}
+          mentionEntities={lastMessage.mentionEntities}
+          format="whatsapp"
+          compact
+        />
+      ),
+      mentionText: messageText,
+    };
+  }
+  return { message: messageText };
+}
+
 const matchesFilter = (chat: CombinedChat, search: string) => {
   if (chat.chatType === "wpp") {
     const onlyDigits = search.replace(/\D/g, "");
     const matchCnpj = chat.customer?.CPF_CNPJ?.includes(search);
     const matchCompanyName = chat.customer?.RAZAO?.toLowerCase().includes(search.toLowerCase());
+    const matchTradeName = chat.customer?.FANTASIA?.toLowerCase().includes(search.toLowerCase());
     const matchCustomerErp = chat.customer?.COD_ERP === search;
     const matchCustomerId = chat.customer?.CODIGO?.toString() === search;
     const matchName = chat.contact?.name?.toLowerCase().includes(search.toLowerCase());
@@ -27,6 +54,7 @@ const matchesFilter = (chat: CombinedChat, search: string) => {
     return (
       matchCnpj ||
       matchCompanyName ||
+      matchTradeName ||
       matchCustomerErp ||
       matchCustomerId ||
       matchName ||
@@ -43,8 +71,8 @@ const matchesFilter = (chat: CombinedChat, search: string) => {
   return false;
 };
 
-export default function ChatsMenuList() {
-  const { user } = useContext(AuthContext);
+export default function ChatsMenuList({ walletNames }: { walletNames?: ReadonlyMap<number, string> | null }) {
+  const { instance, user } = useContext(AuthContext);
   const isExternal = isExternalOperator(user?.NIVEL);
   const {
     chats,
@@ -61,6 +89,9 @@ export default function ChatsMenuList() {
     mentionDirectory,
     updateChatPreference: updateInternalPreference,
   } = useContext(InternalChatContext);
+  const operatorId = user?.CODIGO;
+  const canViewSupervision = user?.NIVEL === "ADMIN";
+  const walletFilter = availableWalletFilter(chatFilters.walletFilter, walletNames, canViewSupervision);
 
   const updatePreference = async (
     type: "wpp" | "internal",
@@ -106,10 +137,25 @@ export default function ChatsMenuList() {
       if (chatFilters.showingType === "unread" && !chat.isUnread) {
         return false;
       }
+      if (chatFilters.showingType === "mine" &&
+          (chat.chatType !== "wpp" || chat.instance !== instance || !operatorId || chat.userId !== operatorId || chat.walletId)) {
+        return false;
+      }
+      if (chatFilters.showingType === "wallets") {
+        if (chat.chatType !== "wpp") return false;
+        const supervised = canViewSupervision && chat.instance === instance && chat.userId === -1;
+        if (walletFilter === "supervision") {
+          if (!supervised) return false;
+        } else if (walletFilter != null) {
+          if (chat.instance !== instance || chat.walletId !== walletFilter) return false;
+        } else if (!chat.walletId && !supervised) {
+          return false;
+        }
+      }
       return chatFilters.search.length === 0 || matchesFilter(chat, chatFilters.search);
     });
     return result;
-  }, [chats, internalChats, chatFilters, isExternal]);
+  }, [chats, internalChats, chatFilters, isExternal, instance, operatorId, canViewSupervision, walletFilter]);
 
   const sortedChats = useMemo(() => {
     const getUserCreatorName = (chat: CombinedChat): string => {
@@ -209,10 +255,9 @@ export default function ChatsMenuList() {
       increaseViewportBy={240}
       computeItemKey={(_, chat) => `${chat.chatType}:${chat.id}`}
       itemContent={(_, chat) => {
+        const preview = getMessagePreview(chat, mentionDirectory);
         if (chat.chatType === "internal") {
           const names = chat.isGroup ? chat.groupName! : chat.users.map((u) => u.NOME).join(" e ");
-          const tagName = chat.isGroup ? "Grupo Interno" : "Chat Interno";
-          const tagColor = chat.isGroup ? "green" : "blue";
           let avatar: string | undefined = undefined;
 
           if (chat.isGroup && chat.groupImageFileId) {
@@ -239,30 +284,30 @@ export default function ChatsMenuList() {
               isOpen={currentChat?.id === chat.id && currentChat?.chatType === "internal"}
               key={`internal-chat:${chat.id}`}
               name={names}
-              message={
-                chat.lastMessage ? (
-                  chat.lastMessage.type !== "vcard" && chat.lastMessage.body?.trim() ? (
-                    mentionDisplayText(
-                      chat.lastMessage.body,
-                      chat.lastMessage.mentionEntities,
-                      mentionDirectory,
-                    )
-                  ) : (
-                    <ChatListMessagePreview type={chat.lastMessage.type} />
-                  )
-                ) : (
-                  "Nenhuma mensagem"
-                )
-              }
+              {...preview}
               messageDate={chat.lastMessage ? new Date(+chat.lastMessage.timestamp) : null}
-              tags={[{ color: tagColor, name: tagName }]}
+              kind={chat.isGroup ? "group" : "internal"}
               onClick={() => openInternalChat(chat)}
               avatar={avatar}
             />
           );
         }
+        const sameTenant = chat.instance === instance;
+        const walletName = sameTenant && chat.walletId
+          ? walletNames?.get(chat.walletId)
+          : undefined;
+        let owner: ConversationOwner | undefined;
+        if (chat.walletId) {
+          owner = { kind: "wallet", label: walletName || "Carteira compartilhada" };
+        } else if (chat.userId === -1) {
+          owner = { kind: "supervision", label: "Supervisão" };
+        } else if (sameTenant && operatorId && chat.userId === operatorId) {
+          owner = { kind: "personal", label: "Minha" };
+        }
         return (
           <ChatsMenuItem
+            priority={chat.priority}
+            owner={owner}
             isUnread={chat.isUnread}
             isPinned={chat.isPinned}
             onTogglePin={() =>
@@ -274,25 +319,13 @@ export default function ChatsMenuList() {
             isOpen={currentChat?.id === chat.id && currentChat?.chatType === "wpp"}
             key={`chat:${chat.id}`}
             name={chat.contact?.name || "Contato excluído"}
-            customer={chat.customer?.RAZAO || chat.customer?.FANTASIA || undefined}
-            avatar={chat.avatarUrl ?? undefined}
-            message={
-              chat.lastMessage ? (
-                chat.lastMessage.type !== "vcard" && chat.lastMessage.body?.trim() ? (
-                  mentionDisplayText(
-                    chat.lastMessage.body,
-                    chat.lastMessage.mentionEntities,
-                    mentionDirectory,
-                  )
-                ) : (
-                  <ChatListMessagePreview type={chat.lastMessage.type} />
-                )
-              ) : (
-                "Nenhuma mensagem"
-              )
-            }
+            customer={chat.customer?.FANTASIA?.trim() || chat.customer?.RAZAO?.trim() || undefined}
+            avatar={chat.avatarEligible && chat.instance !== instance ? undefined : chat.avatarUrl ?? undefined}
+            lazyAvatar={chat.avatarEligible}
+            {...preview}
             messageDate={chat.lastMessage ? new Date(+chat.lastMessage.timestamp) : null}
-            tags={[]}
+            kind="whatsapp"
+            isScheduled={Boolean(chat.schedule)}
             onClick={() => openChat(chat)}
           />
         );

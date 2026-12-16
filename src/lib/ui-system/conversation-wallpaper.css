@@ -1,0 +1,140 @@
+[data-ui-wallpaper="none"] {
+  --ip-wallpaper-image: none;
+  --ip-wallpaper-size: auto;
+  --ip-wallpaper-repeat: no-repeat;
+}
+
+[data-ui-wallpaper="custom"] {
+  --ip-custom-wallpaper-tint: color-mix(in srgb, var(--ip-bg) 45%, transparent);
+  --ip-wallpaper-image: linear-gradient(var(--ip-custom-wallpaper-tint), var(--ip-custom-wallpaper-tint)),
+    var(--ip-custom-wallpaper, none);
+  --ip-wallpaper-size: cover;
+  --ip-wallpaper-repeat: no-repeat;
+  --ip-wallpaper-status-surface: var(--ip-surface);
+}
+
+[data-ui-theme="dark"][data-ui-wallpaper="custom"] {
+  --ip-custom-wallpaper-tint: color-mix(in srgb, var(--ip-bg) 64%, transparent);
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="custom"] {
+  --ip-custom-wallpaper-tint: transparent;
+}
+
+[data-ui-wallpaper="mountains"] {
+  --ip-mountain-tint: color-mix(in srgb, var(--ip-bg) 77%, transparent);
+  --ip-wallpaper-image: linear-gradient(var(--ip-mountain-tint), var(--ip-mountain-tint)),
+    url("./conversation-mountains.webp");
+  --ip-wallpaper-size: cover;
+  --ip-wallpaper-repeat: no-repeat;
+}
+
+[data-ui-theme="dark"][data-ui-wallpaper="mountains"] {
+  --ip-mountain-tint: color-mix(in srgb, var(--ip-bg) 48%, transparent);
+}
+
+[data-ui-wallpaper="sakura"] {
+  --ip-wallpaper-artwork: url("./conversation-sakura.webp");
+}
+
+[data-ui-wallpaper="fuji"] {
+  --ip-wallpaper-artwork: url("./conversation-fuji.webp");
+}
+
+[data-ui-wallpaper="floral"] {
+  --ip-wallpaper-artwork: url("./conversation-floral.webp");
+}
+
+[data-ui-wallpaper="lavender"] {
+  --ip-wallpaper-artwork: url("./conversation-lavender.webp");
+}
+
+[data-ui-wallpaper="winter"] {
+  --ip-wallpaper-artwork: url("./conversation-winter.webp");
+}
+
+[data-ui-wallpaper="rocks"] {
+  --ip-wallpaper-artwork: url("./conversation-rocks.webp");
+}
+
+[data-ui-wallpaper="meadow"] {
+  --ip-wallpaper-artwork: url("./conversation-meadow.webp");
+}
+
+[data-ui-wallpaper="autumn"] {
+  --ip-wallpaper-artwork: url("./conversation-autumn.webp");
+}
+
+[data-ui-theme="light"] {
+  --ip-artwork-tint: color-mix(in srgb, var(--ip-bg) 53%, transparent);
+}
+
+[data-ui-theme="dark"] {
+  --ip-artwork-tint: color-mix(in srgb, var(--ip-bg) 66%, transparent);
+}
+
+.ip-appearance-wallpaper-swatch {
+  --ip-artwork-tint: transparent;
+}
+
+:is(
+  [data-ui-wallpaper="sakura"], [data-ui-wallpaper="fuji"], [data-ui-wallpaper="floral"], [data-ui-wallpaper="lavender"],
+  [data-ui-wallpaper="winter"], [data-ui-wallpaper="rocks"], [data-ui-wallpaper="meadow"], [data-ui-wallpaper="autumn"]
+) {
+  --ip-wallpaper-image: linear-gradient(var(--ip-artwork-tint), var(--ip-artwork-tint)),
+    var(--ip-wallpaper-artwork);
+  --ip-wallpaper-size: cover;
+  --ip-wallpaper-repeat: no-repeat;
+  --ip-wallpaper-status-surface: var(--ip-surface);
+}
+
+.ip-message-history .attendance-history-status {
+  background-color: var(--ip-wallpaper-status-surface, transparent);
+}
+
+[data-ui-wallpaper="paper"] {
+  --ip-paper-tint: color-mix(in srgb, var(--ip-muted) 14%, transparent);
+  --ip-wallpaper-image: radial-gradient(circle at 1px 2px, var(--ip-paper-tint) 0.5px, transparent 1.1px),
+    radial-gradient(circle at 4px 5px, var(--ip-paper-tint) 0.6px, transparent 1.1px);
+  --ip-wallpaper-size: 7px 9px, 11px 13px;
+  --ip-wallpaper-repeat: repeat;
+}
+
+[data-ui-wallpaper="grid"] {
+  --ip-grid-tint: color-mix(in srgb, var(--ip-muted) 15%, transparent);
+  --ip-wallpaper-image: linear-gradient(var(--ip-grid-tint) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ip-grid-tint) 1px, transparent 1px);
+  --ip-wallpaper-size: 22px 22px;
+  --ip-wallpaper-repeat: repeat;
+}
+
+[data-ui-wallpaper="waves"] {
+  --ip-waves-tint: color-mix(in srgb, var(--ip-accent) 13%, transparent);
+  --ip-wallpaper-image: radial-gradient(ellipse 24px 12px at 50% 100%,
+    transparent 80%, var(--ip-waves-tint) 86% 91%, transparent 97%);
+  --ip-wallpaper-size: 42px 16px;
+  --ip-wallpaper-repeat: repeat;
+}
+
+.ip-attendance .ip-message-history,
+.ip-sample-history,
+.ip-appearance-wallpaper-swatch {
+  background-image: var(--ip-wallpaper-image, none);
+  background-size: var(--ip-wallpaper-size, auto);
+  background-repeat: var(--ip-wallpaper-repeat, no-repeat);
+  background-position: center;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="mountains"] {
+  --ip-mountain-tint: transparent;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="grid"] {
+  --ip-wallpaper-size: 6px 6px;
+}
+
+.ip-appearance-wallpaper-swatch[data-ui-wallpaper="waves"] {
+  --ip-wallpaper-image: radial-gradient(ellipse 7px 4px at 50% 100%,
+    transparent 72%, var(--ip-waves-tint) 78% 99%, transparent);
+  --ip-wallpaper-size: 13px 6px;
+}

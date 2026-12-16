@@ -100,6 +100,7 @@ export default function SenderMessagesDialog({
                   <MessageMentionText
                     text={message.body || message.fileName || getMessageTypeLabel(message.type)}
                     mentionEntities={message.body ? message.mentionEntities : []}
+                    format={message.body && message.type !== "vcard" ? "whatsapp" : undefined}
                   />
                 </div>
               </article>

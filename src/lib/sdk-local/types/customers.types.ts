@@ -52,6 +52,7 @@ export interface Customer {
 	OBS_FONE1: string | null;
 	OBS_FONE2: string | null;
 	OBS_FONE3: string | null;
+	OBS_FAX?: string | null;
 	NR_FUNCIONARIOS: number | null;
 	EMAIL2: string | null;
 	OBS_CLIENTES: string | null;
@@ -64,12 +65,28 @@ export interface Customer {
 	SETOR: number | null;
 }
 
-export interface CreateCustomerDTO {
+export type CustomerListRow = Pick<Customer,
+	"CODIGO" | "RAZAO" | "FANTASIA" | "PESSOA" | "ATIVO" | "CPF_CNPJ" | "IE_RG" | "CIDADE" | "ESTADO" | "COD_ERP"
+> & Partial<Pick<Customer, "DATACAD">> & {
+	GRUPO_NOME?: string | null;
+	SEGMENTO_NOME?: string | null;
+	ORIGEM_NOME?: string | null;
+	MIDIA_NOME?: string | null;
+	UNIDADE_NOME?: string | null;
+	CAMPANHA_NOME?: string | null;
+	OPERADOR_NOME?: string | null;
+};
+
+type AdditionalCustomerPhone = "AREA2" | "AREA3" | "AREAFAX" | "FONE2" | "FONE3" | "FAX"
+  | "DESC_FONE1" | "DESC_FONE2" | "DESC_FONE3" | "DESCFAX";
+
+export interface CreateCustomerDTO extends Partial<Pick<Customer, AdditionalCustomerPhone>> {
   AREA1?: number | null;
   FONE1?: string | null;
   deactivationReason?: string;
 	RAZAO: string;
 	CPF_CNPJ?: string | null;
+	IE_RG?: string | null;
 	FANTASIA?: string | null;
 	PESSOA?: "FIS" | "JUR" | null;
 	ATIVO?: "SIM" | "NAO" | null;
@@ -78,7 +95,7 @@ export interface CreateCustomerDTO {
 	COD_ERP?: string | null;
 	SETOR?: number | null;
 }
-export type UpdateCustomerDTO = Partial<CreateCustomerDTO>;
+export type UpdateCustomerDTO = Partial<Omit<CreateCustomerDTO, AdditionalCustomerPhone>>;
 
 export interface CustomerLookupOption {
 	CODIGO: number;
@@ -207,6 +224,15 @@ export interface CustomerScheduleDetail {
 export interface CustomerTelephonySchedule extends CustomerScheduleDetail {
   FONE4?: string | null;
   DESC_FONE4?: string | null;
+  CLIENTE_FONE1?: string | null;
+  CLIENTE_FONE2?: string | null;
+  CLIENTE_FONE3?: string | null;
+  CLIENTE_FONE4?: string | null;
+  CLIENTE_DESC_FONE1?: string | null;
+  CLIENTE_DESC_FONE2?: string | null;
+  CLIENTE_DESC_FONE3?: string | null;
+  CLIENTE_DESC_FONE4?: string | null;
+  CLIENTE_FONE_PREFERIDO?: string | null;
 	CAMPANHA_NOME: string | null;
 	OPERADOR_NOME: string | null;
 	OPERADOR_LIGACAO_NOME: string | null;
@@ -215,6 +241,10 @@ export interface CustomerTelephonySchedule extends CustomerScheduleDetail {
 }
 
 export interface FinishTelephonyScheduleDTO {
+  callId?: string;
+  redialPhone?: string;
+  delegateOperatorId?: number;
+  blockApprovalRequired?: boolean;
 	survey?: import("@/lib/satisfaction").CallSurvey;
 	operationId: string;
 	resultId: number;

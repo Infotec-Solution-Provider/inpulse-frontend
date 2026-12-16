@@ -1,5 +1,7 @@
 "use client";
 
+import { inpulseMessageVariables } from "@/lib/utils/message-variables";
+
 import { AuthContext } from "@/app/auth-context";
 import {
   CreateReadyMessageDto,
@@ -50,6 +52,11 @@ interface Variable {
   replaceFor: keyof ReplaceVariablesOptions["values"];
 }
 
+const variables: Variable[] = inpulseMessageVariables.map(({ source, readyValue }) => ({
+  name: source === "atendente_nome_exibição" ? "@atendente_nome_exibicao" : `@${source}`,
+  replaceFor: readyValue,
+}));
+
 interface IReadyMessagesContext {
   state: ReadyMessagesContextState;
   dispatch: ActionDispatch<[action: ChangeReadyMessagesStateAction | MultipleActions]>;
@@ -94,16 +101,6 @@ export default function ReadyMessagesProvider({ children }: IReadyMessagesProvid
     },
     isLoading: false,
   });
-
-  const variables: Variable[] = [
-    { name: "@saudação_tempo", replaceFor: "currentSaudation" },
-    { name: "@cliente_razao", replaceFor: "customerRazao" },
-    { name: "@cliente_cnpj", replaceFor: "customerCnpj" },
-    { name: "@atendente_nome", replaceFor: "operatorName" },
-    { name: "@atendente_nome_exibicao", replaceFor: "operatorNameExibition" },
-    { name: "@contato_primeiro_nome", replaceFor: "customerFirstName" },
-    { name: "@contato_nome_completo", replaceFor: "customerFullName" },
-  ];
 
   function replaceVariables({ message, values }: ReplaceVariablesOptions): string {
     let replaced = message;

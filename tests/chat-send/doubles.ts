@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { User, WppMessage } from "../../src/lib/sdk-local";
+import type { CreateCustomerDTO, Customer, User, WppMessage } from "../../src/lib/sdk-local";
+import type { ContactCustomerSearchField } from "../../src/app/(private)/[instance]/(cruds)/customers/customers-context";
 import type { SendMessageDataState } from "../../src/app/(private)/[instance]/(main)/(chat)/chat-reducer";
 import {
   DefinitiveMessageSendError,
@@ -20,7 +21,23 @@ export const state = {
   sends: [] as Send[],
   lookups: [] as Lookup[],
   toasts: [] as string[],
+  customerQueries: [] as Array<{ term: string; field: ContactCustomerSearchField }>,
+  customerCreations: [] as CreateCustomerDTO[],
 };
+const pickerCustomers = [{
+  CODIGO: 24, RAZAO: "Comércio de teste", FANTASIA: "Loja da conversa", COD_ERP: "ERP-24",
+} as Customer];
+const searchContactCustomers = async (term: string, field: ContactCustomerSearchField) => {
+  state.customerQueries.push({ term, field });
+  return pickerCustomers.filter((customer) =>
+    String(customer[field] ?? "").toLowerCase().includes(term.toLowerCase()),
+  );
+};
+const createCustomerForContact = async (data: CreateCustomerDTO) => {
+  state.customerCreations.push(data);
+  return { ...data, CODIGO: 25 } as Customer;
+};
+const searchCustomers = async () => [];
 const makeChat = (id: number, chatType: "wpp" | "internal" = "wpp") => ({
   id,
   chatType,
@@ -116,6 +133,13 @@ export const WhatsappContext = createContext({ ...whatsapp, ...environment });
 export const InternalChatContext = createContext(internal);
 export const useAuthContext = () => useContext(AuthContext);
 export const useWhatsappContext = () => useContext(WhatsappContext);
+export const useInternalChatContext = () => useContext(InternalChatContext);
+export const useCustomersContext = () => ({
+  searchCustomers,
+  searchContactCustomers,
+  createCustomerForContact,
+  canCreateCustomer: useAuthContext().user?.NIVEL === "ADMIN",
+});
 export const toast = {
   error: (message: string) => { state.toasts.push(message); },
   info: (message: string) => { state.toasts.push(message); },

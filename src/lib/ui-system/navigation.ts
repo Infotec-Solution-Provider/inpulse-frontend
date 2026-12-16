@@ -1,7 +1,11 @@
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
+import { isUserMonitorEnabled } from "@/lib/user-monitor-config";
 import { canAccessInternalGroups, isExternalOperator } from "@/lib/permissions/operator-access";
+import { canAccessCallOrder } from "@/lib/reports/call-order-access";
 import { UserRole } from "@/lib/sdk-local";
 import { canAccessFeaturePath } from "@/lib/module-feature-access";
+import { centralRecordingPath } from "@/lib/telephony/central-recordings-api";
 
 export interface NavigationRoute {
   title: string;
@@ -10,13 +14,12 @@ export interface NavigationRoute {
 export type NavigationIcon =
   | "headset"
   | "monitor"
-  | "channels"
   | "records"
   | "customers"
   | "users"
   | "communication"
   | "settings"
-  | "dispatch"
+  | "tools"
   | "pipelines"
   | "ai"
   | "campaign"
@@ -38,9 +41,13 @@ export const crudsRoutes = (
   isAdmin: boolean,
   role: UserRole | null | undefined,
   instance?: string,
+  triageDelegated = false,
 ) => {
   const isExternal = isExternalOperator(role);
   const arr: { title: string; href: string }[] = [];
+  if ((isAdmin || triageDelegated) && isFeatureEnabled(params, FEATURE_FLAGS.triage)) {
+    arr.push({ title: "Bots de atendimento", href: "/triage" });
+  }
 
   if (!isExternal) {
     arr.push({ title: "Clientes", href: "/customers" });
@@ -51,7 +58,10 @@ export const crudsRoutes = (
     arr.push({ title: "Clientes · Segmentos", href: "/customer-segments" });
     arr.push({ title: "Clientes · Administração", href: "/crm-administration" });
     arr.push({ title: "Parâmetros", href: "/parameters" });
+    arr.push({ title: "Feriados", href: "/holidays" });
     arr.push({ title: "Usuários", href: "/users" });
+    if (instance && userGoalsEnabled(instance)) arr.push({ title: "Usuários · Metas", href: "/users/goals" });
+    arr.push({ title: "Carteiras", href: "/wallets" });
     arr.push({ title: "Usuários · Cadastros auxiliares", href: "/user-catalogs" });
     arr.push({ title: "Usuários · Lançamentos de vendas", href: "/crm-purchases" });
     if (isFeatureEnabled(params, FEATURE_FLAGS.sipConfig)) {
@@ -96,14 +106,30 @@ export const reportsRoutes = (_params: Record<string, string>, _instance: string
   { title: "Central de relatórios", href: "/reports" },
 ];
 
+export function monitorRoutes(params: Record<string, string>, isAdmin: boolean, recordingsAllowed: boolean, instance: string) {
+  return [
+    ...(isAdmin ? [
+      { id: "monitor-conversations", title: "Conversas", href: "/monitor/conversations" },
+      ...(isUserMonitorEnabled(instance) ? [{ id: "monitor-users", title: "Usuários", href: "/monitor/users" }] : []),
+      ...(isFeatureEnabled(params, FEATURE_FLAGS.telephonyMonitoring)
+        ? [{ id: "monitor-telephony", title: "Telefonia", href: "/monitor/telephony" }] : []),
+    ] : []),
+    ...(recordingsAllowed ? [{ id: "telephony-recordings", title: "Gravações telefônicas", href: centralRecordingPath }] : []),
+  ];
+}
+
 /** One permission-aware catalog used by the pilot and legacy navigation. */
 export function getNavigationItems(
   parameters: Record<string, string>,
   role: UserRole | null | undefined,
   instance: string,
+  triageDelegated = false,
+  recordingsAllowed = false,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
   const ai = aiRoutes(parameters);
+  const aiSettings = ai.find((route) => route.href === "/ai-settings");
+  const aiMenu = ai.filter((route) => route !== aiSettings);
   const link = (id: string, title: string, href: string, aliases?: string[]): NavigationItem => ({
     id,
     title,
@@ -120,7 +146,11 @@ export function getNavigationItems(
   const items: NavigationItem[] = [
     { ...link("attendance", "Área de Atendimento", "/"), icon: "headset" },
   ];
-  if (isAdmin) items.push({ ...link("monitor", "Monitoria", "/monitor"), icon: "monitor" });
+  const goals = userGoalsEnabled(instance);
+  if (role && !isExternalOperator(role) && goals)
+    items.push({ ...link("my-goals", "Minhas metas", "/my-goals"), icon: "reports" });
+  const monitor = monitorRoutes(parameters, isAdmin, recordingsAllowed, instance);
+  if (monitor.length) items.push(group("monitor", "Monitoria", monitor.map(({ id, title, href }) => link(id, title, href)), "monitor"));
   if (!isExternalOperator(role)) {
     items.push(
       group(
@@ -132,6 +162,7 @@ export function getNavigationItems(
             ? [
                 link("customer-groups", "Grupos", "/crm-catalogs/customer-groups"),
                 link("crm-administration", "Administração", "/crm-administration"),
+                link("operational-log", "Log de alterações", "/operational-log"),
                 link("segments", "Segmentos", "/customer-segments"),
                 link("positions", "Cargos", "/crm-catalogs/positions"),
                 link("origins", "Origens", "/crm-catalogs/origins"),
@@ -144,17 +175,14 @@ export function getNavigationItems(
     );
   }
   if (isAdmin) {
-    items.push(group("imports", "Importar", [
-      link("crm-imports", "Mail List", "/crm-imports"),
-      link("crm-erp-customers", "Clientes do ERP", "/crm-imports/erp-customers"),
-      link("crm-erp-purchases", "Compras do ERP", "/crm-imports/erp-purchases"),
-    ]));
     items.push(
       group(
         "users",
         "Usuários",
         [
           link("users-register", "Cadastro", "/users"),
+          ...(goals ? [link("user-goals", "Metas", "/users/goals")] : []),
+          link("wallets", "Carteiras", "/wallets"),
           link("user-groups", "Grupos", "/user-catalogs/user-groups"),
           link("shifts", "Expedientes", "/user-catalogs/shifts"),
           link("pauses", "Motivos de pausa", "/user-catalogs/pause-reasons"),
@@ -187,15 +215,18 @@ export function getNavigationItems(
     );
     items.push(
       group("general", "Outros", [
-        link("cities", "Cidades", "/crm-catalogs/cities"),
-        link("phone-areas", "Áreas telefônicas e DDD", "/crm-catalogs/phone-areas"),
+        link("holidays", "Feriados", "/holidays", ["/closed-dates"]),
         link("states", "Estados", "/crm-catalogs/states"),
+        link("phone-areas", "Áreas telefônicas e DDD", "/crm-catalogs/phone-areas"),
         link("medias", "Mídias", "/crm-catalogs/medias"),
         link("satisfaction", "Pesquisa da ligação", "/crm-satisfaction"),
       ]),
     );
   }
   const communication: NavigationItem[] = [];
+  if ((isAdmin || triageDelegated) && isFeatureEnabled(parameters, FEATURE_FLAGS.triage)) {
+    communication.push(link("triage", "Bots de atendimento", "/triage"));
+  }
   if (!isExternalOperator(role))
     communication.push(
       group("crm-email", "Email", [
@@ -216,11 +247,20 @@ export function getNavigationItems(
   if (isAdmin) internalGroups.push(link("senders", "Identificar Remetentes", "/whatsapp-senders"));
   if (internalGroups.length)
     communication.push(group("communication-internal-groups", "Grupos Internos", internalGroups));
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
+    communication.push(link("channels", "Canais", "/channels"));
+  }
   if (isAdmin)
     communication.push(
       link("ready-messages", "Mensagens prontas", "/ready-messages"),
       link("auto-response", "Resposta automática", "/auto-response"),
     );
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement)) {
+    communication.push(link("meta", "Meta", "/meta"));
+  }
+  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.messageFlowEditor)) {
+    communication.push(link("message-flows", "Fluxos de mensagens", "/message-flows"));
+  }
   if (communication.length)
     items.push(group("communication", "Comunicação", communication, "communication"));
   if (isAdmin)
@@ -230,6 +270,7 @@ export function getNavigationItems(
         "Configurações",
         [
           link("parameters", "Parâmetros", "/parameters"),
+          ...(aiSettings ? [link("ai-settings", aiSettings.title, aiSettings.href)] : []),
           ...(isFeatureEnabled(parameters, FEATURE_FLAGS.sipConfig)
             ? [link("sip-config", "Configuração SIP", "/sip-config")]
             : []),
@@ -237,26 +278,41 @@ export function getNavigationItems(
         "settings",
       ),
     );
-  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring)) {
-    items.push({ ...link("channels", "Canais WhatsApp", "/channels"), icon: "channels" });
-  }
   if (isAdmin && !isExternalOperator(role) && isFeatureEnabled(parameters, FEATURE_FLAGS.funnels)) {
     items.push({ ...link("pipelines", "Pipelines", "/funnel"), icon: "pipelines" });
   }
-  if (isAdmin && ai.length)
+  if (isAdmin && aiMenu.length)
     items.push(
       group(
         "ai",
         "IA",
-        ai.map((route) => link(route.href.slice(1), route.title, route.href)),
+        aiMenu.map((route) => link(route.href.slice(1), route.title, route.href)),
         "ai",
       ),
     );
-  if (isAdmin && isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)) {
-    items.push({ ...link("mass-messages", "Disparos", "/tools/mass-messages"), icon: "dispatch" });
+  if (isAdmin) {
+    items.push(
+      group(
+        "tools",
+        "Ferramentas",
+        [
+          group("imports", "Importar", [
+            link("crm-imports", "Mail List", "/crm-imports"),
+            link("crm-erp-customers", "Clientes do ERP", "/crm-imports/erp-customers"),
+            link("crm-erp-purchases", "Compras do ERP", "/crm-imports/erp-purchases"),
+          ]),
+          ...(isFeatureEnabled(parameters, FEATURE_FLAGS.massMessages)
+            ? [link("mass-messages", "Disparos", "/tools/mass-messages")]
+            : []),
+        ],
+        "tools",
+      ),
+    );
+  }
+  if (isAdmin || (role && !isExternalOperator(role) && canAccessCallOrder(instance))) {
+    items.push({ ...link("reports", "Relatórios", "/reports"), icon: "reports" });
   }
   if (isAdmin) {
-    items.push({ ...link("reports", "Relatórios", "/reports"), icon: "reports" });
     items.push({ ...link("news", "Novidades", "/changelog"), icon: "news" });
   }
   const visible = (nodes: NavigationItem[]): NavigationItem[] =>
@@ -339,14 +395,19 @@ export function isModernCrmPath(pathname: string): boolean {
   if (route === "reports") return true;
   return [
     "monitor",
+    "telephony-recordings",
     "customers",
     "users",
     "crm-customers",
     "crm-imports",
     "crm-administration",
+    "operational-log",
+    "changelog",
     "crm-satisfaction",
     "customer-segments",
     "crm-catalogs",
+    "holidays",
+    "closed-dates",
     "user-catalogs",
     "crm-purchases",
     "crm-proposals",
@@ -365,10 +426,14 @@ export function isModernCrmPath(pathname: string): boolean {
     "parameters",
     "sip-config",
     "wallets",
+    "my-goals",
     "ai-agents",
     "ai-settings",
     "ai-supervisor",
     "channels",
+    "triage",
+    "meta",
+    "message-flows",
     "funnel",
   ].includes(route);
 }

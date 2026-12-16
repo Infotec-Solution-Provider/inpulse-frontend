@@ -6,7 +6,8 @@ import type useTelephonyMonitor from "../use-telephony-monitor";
 export default function TelephonyPagination({
   state,
 }: {
-  state: ReturnType<typeof useTelephonyMonitor>;
+  state: Pick<ReturnType<typeof useTelephonyMonitor>,
+    "page" | "pageSize" | "totalCount" | "isLoading" | "setPage" | "setPageSize">;
 }) {
   const totalPages = Math.max(1, Math.ceil(state.totalCount / state.pageSize));
   return (

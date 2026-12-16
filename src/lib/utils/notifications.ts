@@ -4,6 +4,13 @@ export function safeNotification(title: string, options?: NotificationOptions) {
     "Notification" in window &&
     Notification.permission === "granted"
   ) {
-    new Notification(title, options);
+    try {
+      new Notification(title, options);
+    } catch {
+      // Some mobile browsers only display notifications through a service worker.
+      void navigator.serviceWorker?.getRegistration().then((registration) =>
+        registration?.showNotification(title, options),
+      ).catch(() => undefined);
+    }
   }
 }

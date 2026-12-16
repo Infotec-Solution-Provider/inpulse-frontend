@@ -16,16 +16,9 @@ export function crmFormPayload(
   fields: CustomerCrmField[],
   draft: CustomerCrmDraft,
   original?: CustomerCrmRecord,
-  manualCode = false,
 ) {
   const values: CustomerCrmRecord = {},
     errors: Record<string, string> = {};
-  if (!original && manualCode) {
-    const code = draft.CODIGO;
-    if (typeof code !== "number" || !Number.isInteger(code) || code < 1 || code > 2147483647)
-      errors.CODIGO = "Informe um código positivo ainda não utilizado.";
-    else values.CODIGO = code;
-  }
   for (const field of fields) {
     const raw = draft[field.name];
     if (original && raw === original[field.name]) continue;

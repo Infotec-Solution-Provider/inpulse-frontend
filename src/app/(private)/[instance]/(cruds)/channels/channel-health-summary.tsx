@@ -1,3 +1,4 @@
+import { dateLabel as formatDate } from "./channel-sessions";
 export interface ChannelFunctionalHealth {
   completedAt: string;
   expiresAt: string;
@@ -26,119 +27,81 @@ export interface ChannelMessageHealth {
 
 const labels = { PASSED: "Aprovado", FAILED: "Falhou", SKIPPED: "Não executado" };
 
-function date(value?: string | null) {
-  if (!value || !Number.isFinite(Date.parse(value))) return "Sem registro";
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(
-    new Date(value),
-  );
-}
-
-export default function ChannelHealthSummary({
+export default function ChannelMessageSummary({
   functionalHealth,
   messageHealth,
-  reason,
-  now,
-  detailed = false,
 }: {
   functionalHealth?: ChannelFunctionalHealth | null;
   messageHealth?: ChannelMessageHealth | null;
-  reason: string;
-  now: number;
-  detailed?: boolean;
 }) {
-  const expired =
-    functionalHealth &&
-    (!Number.isFinite(Date.parse(functionalHealth.expiresAt)) ||
-      Date.parse(functionalHealth.expiresAt) <= now);
-  const stages = functionalHealth
-    ? ([
-        ["Envio do grupo", functionalHealth.dispatchStatus],
-        ["Recebimento no WABA de teste", functionalHealth.officialReceiveStatus],
-        ["Resposta do WABA de teste", functionalHealth.responseDispatchStatus],
-        ["Recebimento na sessão", functionalHealth.receiveStatus],
-      ] as const)
-    : [];
-  const probeLabel = !functionalHealth
-    ? "Sem teste"
-    : expired
-      ? "Teste vencido"
-      : stages.some(([, status]) => status === "FAILED")
-        ? "Teste com falha"
-        : stages.some(([, status]) => !status || status === "SKIPPED")
-          ? "Teste incompleto"
-          : "Teste aprovado";
   const partial = messageHealth?.dataStatus === "LIMITED";
-  const count = (value: number) => (partial ? `≥ ${value}` : value);
+  const counts =
+    messageHealth &&
+    ([
+      ["Falhas técnicas de envio", messageHealth.sendTechnicalFailed],
+      ["Falhas de mensagem ou destinatário", messageHealth.sendMessageFailed],
+      ["Falhas de envio sem causa identificada", messageHealth.sendUnclassifiedFailed],
+      ["Envios sem confirmação", messageHealth.sendUnknown],
+      ["Envios atrasados", messageHealth.sendDelayed],
+      ["Falhas no recebimento", messageHealth.receiveFailed],
+      ["Recebidas aguardando processamento", messageHealth.receiveDelayed],
+    ] as const);
   return (
-    <div
-      className={
-        detailed
-          ? "my-4 space-y-3 text-sm"
-          : "mt-2 max-w-sm space-y-1 text-xs text-[var(--ip-text)]"
-      }
-    >
-      <p>{reason}</p>
-      <p title={`Validade: ${date(functionalHealth?.expiresAt)}`}>
-        {probeLabel} · {date(functionalHealth?.completedAt)}
-        {functionalHealth?.latencyMs != null && ` · ${functionalHealth.latencyMs} ms`}
+    <section className="wa-messages">
+      <h3>Mensagens do canal</h3>
+      <p className="wa-muted">
+        Contagens de todas as sessões nos últimos {messageHealth?.windowMinutes ?? 15} minutos.
       </p>
-      {detailed && (
+      {messageHealth && counts && messageHealth.dataStatus !== "UNAVAILABLE" ? (
         <>
-          <h3 className="font-semibold">Healthcheck funcional</h3>
-          {stages.length > 0 && (
-            <dl className="grid gap-2 sm:grid-cols-2">
-              {stages.map(([name, status]) => (
+          {partial && <p>Contagens parciais. Os valores indicam o mínimo observado.</p>}
+          <dl>
+            {counts.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>
+                  {partial ? "≥ " : ""}
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {messageHealth.oldestSendPendingAt && (
+            <p>Envio pendente mais antigo · {formatDate(messageHealth.oldestSendPendingAt)}</p>
+          )}
+          {messageHealth.oldestReceivePendingAt && (
+            <p>
+              Recebimento pendente mais antigo · {formatDate(messageHealth.oldestReceivePendingAt)}
+            </p>
+          )}
+        </>
+      ) : (
+        <p>Dados de mensagens indisponíveis.</p>
+      )}
+      <details>
+        <summary>Teste funcional do grupo</summary>
+        {functionalHealth ? (
+          <>
+            <p>Último teste · {formatDate(functionalHealth.completedAt)}</p>
+            <dl>
+              {(
+                [
+                  ["Envio do grupo", functionalHealth.dispatchStatus],
+                  ["Recebimento no WABA de teste", functionalHealth.officialReceiveStatus],
+                  ["Resposta do WABA de teste", functionalHealth.responseDispatchStatus],
+                ] as const
+              ).map(([name, status]) => (
                 <div key={name}>
-                  <dt className="text-[var(--ip-muted)]">{name}</dt>
+                  <dt>{name}</dt>
                   <dd>{status ? labels[status] : "Sem registro"}</dd>
                 </div>
               ))}
             </dl>
-          )}
-          <p className="text-xs text-[var(--ip-muted)]">
-            Validade do teste: {date(functionalHealth?.expiresAt)}
-          </p>
-          <h3 className="font-semibold">
-            Mensagens · últimos {messageHealth?.windowMinutes ?? 15} minutos
-          </h3>
-          {!messageHealth || messageHealth.dataStatus === "UNAVAILABLE" ? (
-            <p>Dados de mensagens indisponíveis.</p>
-          ) : (
-            <>
-              {partial && <p>Contagens parciais: a consulta atingiu o limite de registros.</p>}
-              <dl className="grid gap-2 sm:grid-cols-2">
-                {[
-                  ["Falhas técnicas de envio", messageHealth.sendTechnicalFailed],
-                  ["Falhas específicas de mensagem/destinatário", messageHealth.sendMessageFailed],
-                  ["Falhas de envio sem causa identificada", messageHealth.sendUnclassifiedFailed],
-                  ["Envios sem confirmação", messageHealth.sendUnknown],
-                  ["Envios atrasados", messageHealth.sendDelayed],
-                  ["Falhas de processamento de recebimento", messageHealth.receiveFailed],
-                  ["Recebidas aguardando processamento", messageHealth.receiveDelayed],
-                ].map(([name, value]) => (
-                  <div key={name}>
-                    <dt className="text-[var(--ip-muted)]">{name}</dt>
-                    <dd>{count(Number(value))}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="text-xs text-[var(--ip-muted)]">
-                Consulta: {date(messageHealth.observedAt)}. Cada mensagem é contada uma vez por
-                sinal. Atrasos incluem pendências anteriores à janela: atenção após 1 minuto;
-                instável após 5 minutos.
-              </p>
-              {messageHealth.oldestSendPendingAt && (
-                <p>Envio pendente mais antigo: {date(messageHealth.oldestSendPendingAt)}</p>
-              )}
-              {messageHealth.oldestReceivePendingAt && (
-                <p>
-                  Recebimento pendente mais antigo: {date(messageHealth.oldestReceivePendingAt)}
-                </p>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </div>
+          </>
+        ) : (
+          <p>Sem teste registrado.</p>
+        )}
+      </details>
+    </section>
   );
 }

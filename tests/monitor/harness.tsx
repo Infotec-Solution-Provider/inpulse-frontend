@@ -8,7 +8,10 @@ import Header from "../../src/app/(private)/[instance]/header";
 import { isMonitorPath } from "../../src/lib/ui-system/navigation";
 import { navigate, usePathname } from "./navigation-doubles";
 import MonitorPage from "../../src/app/(private)/[instance]/monitor/page";
+import MonitorRoute from "../../src/app/(private)/[instance]/monitor/monitor-route";
 import MonitorLayout from "../../src/app/(private)/[instance]/monitor/layout";
+import CentralRecordingsPage from "../../src/app/(private)/[instance]/telephony-recordings/page";
+import { CentralRecordingAccessProvider } from "../../src/lib/telephony/central-recordings-access";
 import { AuthContext, AppContext, WhatsappContext, socket, state } from "./doubles";
 import { authSession } from "../../src/lib/auth-session";
 import "./harness.css";
@@ -16,7 +19,8 @@ import "./harness.css";
 function Harness() {
   const [instance, setInstance] = useState("tenant-a");
   const [token, setToken] = useState("test-token");
-  const [role, setRole] = useState("ADMIN");
+  const recordingsPilot = new URLSearchParams(location.search).has("recording-central");
+  const [role, setRole] = useState(recordingsPilot ? "ATIVO" : "ADMIN");
   const [impersonating, setImpersonating] = useState(false);
   const [userId, setUserId] = useState(1);
   const [reportSales, setReportSales] = useState(
@@ -30,6 +34,7 @@ function Harness() {
       loaded: reportsReady,
       parameters: {
         ...whatsapp.parameters,
+        feature_telephony_recordings_center_access: String(recordingsPilot),
         feature_sales_reports_enabled: String(reportSales),
         feature_reports_advanced_enabled: new URLSearchParams(location.search).has(
           "report-navigation",
@@ -38,7 +43,7 @@ function Harness() {
           : "false",
       },
     }),
-    [reportSales, reportsReady, whatsapp],
+    [recordingsPilot, reportSales, reportsReady, whatsapp],
   );
   const [modal, setModal] = useState<ReactNode>(null);
   const { setPreference } = useThemeContext();
@@ -62,7 +67,7 @@ function Harness() {
       setImpersonating,
       emit: socket.emit,
       listeners: socket.listenerCount,
-      actions: () => state.actions.map(({ type, chatId }) => ({ type, chatId })),
+      actions: () => state.actions.map(({ type, chatId, reason }) => ({ type, chatId, ...(reason ? { reason } : {}) })),
       complete: () => state.actions.at(-1)?.resolve(),
       fail: () => state.actions.at(-1)?.reject(),
       opened: () => state.opened,
@@ -83,6 +88,25 @@ function Harness() {
       <div>{modal}</div>
     </Modal>
   );
+  const shell = (
+    <MonitorShell>
+      {pathname.endsWith("/telephony-recordings") ? (
+        <PilotDesignProvider><CentralRecordingsPage /></PilotDesignProvider>
+      ) : isMonitorPath(pathname) ? (
+        <PilotDesignProvider>
+          <MonitorLayout>
+            {pathname.endsWith("/monitor/conversations") ? <MonitorRoute channel="conversations" /> :
+              pathname.endsWith("/monitor/telephony") ? <MonitorRoute channel="telephony" /> : <MonitorPage />}
+          </MonitorLayout>
+          {appModal}
+        </PilotDesignProvider>
+      ) : (
+        <div aria-label="Conteúdo legado" data-pathname={pathname} style={{ padding: 24 }}>
+          Página demonstrativa no layout anterior.{appModal}
+        </div>
+      )}
+    </MonitorShell>
+  );
   return (
     <AuthContext.Provider
       value={{
@@ -100,20 +124,7 @@ function Harness() {
         <AppContext.Provider
           value={{ modal, openModal: setModal, closeModal: () => setModal(null) }}
         >
-          <MonitorShell>
-            {isMonitorPath(pathname) ? (
-              <PilotDesignProvider>
-                <MonitorLayout>
-                  <MonitorPage />
-                </MonitorLayout>
-                {appModal}
-              </PilotDesignProvider>
-            ) : (
-              <div aria-label="Conteúdo legado" data-pathname={pathname} style={{ padding: 24 }}>
-                Página demonstrativa no layout anterior.{appModal}
-              </div>
-            )}
-          </MonitorShell>
+          {recordingsPilot ? <CentralRecordingAccessProvider>{shell}</CentralRecordingAccessProvider> : shell}
         </AppContext.Provider>
       </WhatsappContext.Provider>
     </AuthContext.Provider>

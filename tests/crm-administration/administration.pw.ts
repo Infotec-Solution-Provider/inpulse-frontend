@@ -17,9 +17,9 @@ const snapshot = {
   ],
   operators: [],
 };
-async function fixture(page: Page, unknown = false) {
+async function fixture(page: Page, unknown?: "transfer" | "release") {
   const calls: { path: string; headers: Record<string, string>; body: any }[] = [],
-    state = { confirmed: false };
+    state = { confirmed: false, active: "SIM", blockPending: true };
   await page.route("**/api/crm-administration/**", async (route) => {
     const request = route.request(),
       path = new URL(request.url()).pathname,
@@ -42,13 +42,16 @@ async function fixture(page: Page, unknown = false) {
       data = { items: [{ id: 3, name: "Campanha A" }], hasMore: false, nextAfter: null };
     else if (path.endsWith("/customers"))
       data = {
-        items: [{ id: 1, name: "Cliente Alfa", operatorId: 10, campaignId: 3 }],
+        items: [
+          { id: 1, name: "Cliente Alfa", operatorId: 10, campaignId: 3 },
+          { id: 2, name: "Cliente Beta", operatorId: 11, campaignId: 3 },
+        ],
         hasMore: false,
         nextAfter: null,
       };
     else if (path.endsWith("/blocks"))
       data = {
-        items: [
+        items: state.blockPending ? [
           {
             id: 4,
             blocked: "N",
@@ -60,14 +63,14 @@ async function fixture(page: Page, unknown = false) {
             campaignName: "Campanha A",
             result: 12,
           },
-        ],
+        ] : [],
         hasMore: false,
         nextAfter: null,
       };
     else if (path.endsWith("/transfers/preview"))
       data = {
         mode: "transfer",
-        customerIds: [1],
+        customerIds: body.customerIds,
         source: 10,
         destination: 20,
         version: "a".repeat(64),
@@ -87,24 +90,33 @@ async function fixture(page: Page, unknown = false) {
         mode: "release",
         customerIds: [1],
         snapshot,
-        executionAvailable: false,
-        blockedReason: "Execução aguarda definição dos vínculos e agendas.",
-        effects: { history: "PRESERVED" },
+        version: "b".repeat(64),
+        executionAvailable: true,
+        blockedReason: null,
+        effects: { loyalties: snapshot.loyalties, schedules: snapshot.schedules },
       };
     else if (path.endsWith("/blocks/preview"))
       data = {
         items: [{ id: 4 }],
         decision: body.decision,
-        executionAvailable: false,
-        blockedReason: "Aprovar e reprovar aguardam definição do bloqueio e resultado de campanha.",
-        effects: { history: "PRESERVED" },
+        version: (body.decision === "approve" ? "c" : "d").repeat(64),
+        executionAvailable: state.blockPending,
+        blockedReason: state.blockPending ? null : "Solicitação já concluída.",
+        effects: { changes: [
+          {
+            customerId: 1,
+            customerName: "Cliente Alfa",
+            beforeActive: state.active,
+            afterActive: body.decision === "approve" ? "NAO" : state.active,
+          },
+        ] },
       };
     else if (path.includes("/operations/"))
       data = {
         operationId: path.split("/").at(-1),
         status: state.confirmed ? "applied" : "unconfirmed",
         ...(state.confirmed
-          ? { transferId: 41 }
+          ? (path.includes("/transfers/") ? { transferId: 41 } : { affected: 1 })
           : { message: "Comprovante ainda não encontrado. Aguarde." }),
       };
     else if (path.endsWith("/items"))
@@ -130,7 +142,7 @@ async function fixture(page: Page, unknown = false) {
         nextAfter: null,
       };
     else if (path.endsWith("/transfers")) {
-      if (unknown) {
+      if (unknown === "transfer") {
         await route.fulfill({
           status: 503,
           json: { outcome: "UNKNOWN", message: "Sem confirmação" },
@@ -138,6 +150,19 @@ async function fixture(page: Page, unknown = false) {
         return;
       }
       data = { operationId: body.operationId, status: "applied", transferId: 41 };
+    } else if (path.endsWith("/releases") || /\/blocks\/(approve|reject)$/.test(path)) {
+      if (unknown === "release") {
+        await route.fulfill({
+          status: 503,
+          json: { outcome: "UNKNOWN", message: "Sem confirmação" },
+        });
+        return;
+      }
+      if (path.includes("/blocks/")) {
+        state.blockPending = false;
+        if (path.endsWith("/approve")) state.active = "NAO";
+      }
+      data = { operationId: body.operationId, status: "applied", affected: (body.customerIds ?? body.requestIds).length };
     } else throw new Error(`Unexpected API ${path}`);
     await route.fulfill({ json: { data } });
   });
@@ -179,7 +204,7 @@ test("desktop transfer reviews exact links and sends one command with captured c
   });
   expect(writes[0].body.actorId).toBeUndefined();
 });
-test("mobile release and block previews expose policy limits without mutation controls", async ({
+test("mobile release reviews and executes a batch after one explicit confirmation", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -188,34 +213,77 @@ test("mobile release and block previews expose policy limits without mutation co
   await page.getByRole("tab", { name: "Desfidelização", exact: true }).click();
   await page.getByRole("button", { name: "Consultar", exact: true }).click();
   await page.getByRole("checkbox", { name: "Selecionar Cliente Alfa", exact: true }).check();
-  await page.getByRole("button", { name: "Revisar 1 selecionados" }).click();
-  await expect(page.getByRole("button", { name: "Desfidelizar (indisponível)" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Selecionar Cliente Beta", exact: true }).check();
+  await page.getByRole("button", { name: "Revisar 2 clientes" }).click();
+  await expect(page.getByRole("table", { name: "Contadores de fidelização a zerar" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Agendas pendentes a mover para a agenda pública" })).toBeVisible();
   await page.screenshot({
     path: "test-results-crm-administration/mobile-release.png",
     fullPage: true,
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole("tab", { name: "Clientes a bloquear", exact: true }).click();
-  await page.getByRole("button", { name: "Consultar", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Selecionar Cliente Alfa", exact: true }).check();
-  await page.getByRole("button", { name: "Prévia de reprovação", exact: true }).click();
-  await page.getByRole("button", { name: "Revisar 1 selecionados" }).click();
-  await expect(
-    page.getByRole("button", { name: "Executar decisão (indisponível)" }),
-  ).toBeDisabled();
-  expect(
-    calls.filter(
-      (call) =>
-        call.path.endsWith("/releases") ||
-        call.path.endsWith("/approve") ||
-        call.path.endsWith("/reject"),
-    ),
-  ).toHaveLength(0);
+  const writes = () => calls.filter((call) => call.path.endsWith("/releases"));
+  await page.getByRole("button", { name: "Desfidelizar", exact: true }).click();
+  await expect(page.getByRole("dialog").getByText(/As agendas pendentes listadas vão para a agenda pública/)).toBeVisible();
+  expect(writes()).toHaveLength(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar desfidelização" }).dblclick({ force: true });
+  await expect(page.getByText(/Desfidelização concluída\. 2 registros processados/)).toBeVisible();
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0].body).toMatchObject({ customerIds: [1, 2], version: "b".repeat(64) });
+});
+
+for (const decision of [
+  { path: "approve", noun: "aprovação", action: "Aprovar", afterActive: "NAO", afterLabel: "Inativo", version: "c" },
+  { path: "reject", noun: "reprovação", action: "Reprovar", afterActive: "SIM", afterLabel: "Ativo", version: "d" },
+]) {
+  test(`a ${decision.noun} conclui o pedido e mostra a situação do cliente antes e depois`, async ({ page }) => {
+    const { calls, state } = await fixture(page);
+    await page.goto(url);
+    await page.getByRole("tab", { name: "Clientes a bloquear", exact: true }).click();
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Selecionar Cliente Alfa", exact: true }).check();
+    await page.getByRole("button", { name: `Prévia de ${decision.noun}`, exact: true }).click();
+    await page.getByRole("button", { name: "Revisar 1 solicitação" }).click();
+    const changes = page.getByRole("table", { name: "Situação dos clientes" }).getByRole("cell");
+    await expect(changes.nth(1)).toHaveText("Ativo");
+    await expect(changes.nth(2)).toHaveText(decision.afterLabel);
+    await page.getByRole("button", { name: decision.action, exact: true }).click();
+    const writes = () => calls.filter((call) => /\/blocks\/(approve|reject)$/.test(call.path));
+    expect(writes()).toHaveLength(0);
+    await page.getByRole("dialog").getByRole("button", { name: `Confirmar ${decision.noun}` }).click();
+    await expect(page.getByText(new RegExp(`${decision.noun} concluída\\. 1 registro processado`, "i"))).toBeVisible();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0].path).toBe(`/api/crm-administration/blocks/${decision.path}`);
+    expect(writes()[0].body).toMatchObject({ requestIds: [4], version: decision.version.repeat(64) });
+    expect(state.active).toBe(decision.afterActive);
+    await page.getByRole("button", { name: "Consultar", exact: true }).click();
+    await expect(page.getByText("Nenhum registro encontrado.")).toBeVisible();
+  });
+}
+
+test("the individual release deep link only includes its customer and recovers a receipt after reload", async ({ page }) => {
+  const { calls, state } = await fixture(page, "release");
+  await page.goto(`${url}?desfidelizar=1`);
+  await expect(page.getByRole("tab", { name: "Desfidelização" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Cliente #1 selecionado para desfidelização.")).toBeVisible();
+  await page.getByRole("button", { name: "Revisar 1 cliente", exact: true }).click();
+  await page.getByRole("button", { name: "Desfidelizar", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar desfidelização" }).click();
+  await expect(page.getByText(/operação ficou sem confirmação/)).toBeVisible();
+  const writes = calls.filter((call) => call.path.endsWith("/releases"));
+  expect(writes).toHaveLength(1);
+  expect(writes[0].body).toMatchObject({ customerIds: [1] });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Revisar 1 cliente", exact: true })).toBeDisabled();
+  state.confirmed = true;
+  await page.getByRole("button", { name: "Consultar comprovante" }).click();
+  await expect(page.getByText(/Desfidelização concluída\. 1 registro processado/)).toBeVisible();
+  expect(calls.at(-1)?.path).toBe(`/api/crm-administration/releases/operations/${writes[0].body.operationId}`);
 });
 test("an unknown result survives reload and absent receipt never permits a new transfer", async ({
   page,
 }) => {
-  const { calls, state } = await fixture(page, true);
+  const { calls, state } = await fixture(page, "transfer");
   await page.goto(url);
   await prepare(page);
   await page.getByRole("button", { name: "Confirmar transferência" }).click();

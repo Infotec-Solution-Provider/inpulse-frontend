@@ -14,7 +14,10 @@ import RenderWhatsappChatMessages from "./render-whatsapp-chat-messages";
 import { ChatContext } from "./chat-context";
 import type { AttendanceHistory } from "../integrated-call-history";
 
-export default function ChatMessagesList({ attendanceHistory }: { attendanceHistory?: AttendanceHistory }) {
+export default function ChatMessagesList({ attendanceHistory, showAttendanceActions = true }: {
+  attendanceHistory?: AttendanceHistory;
+  showAttendanceActions?: boolean;
+}) {
   const { currentChat, currentChatMessages, chats, forwardMessages } = useContext(WhatsappContext);
   const { users, internalChats, currentInternalChatMessages } = useContext(InternalChatContext);
   const { isReadOnlyMode } = useContext(ChatContext);
@@ -158,6 +161,7 @@ export default function ChatMessagesList({ attendanceHistory }: { attendanceHist
             openManualForward={openManualForward}
             isReadOnlyMode={isReadOnlyMode}
             attendanceHistory={attendanceHistory}
+            showAttendanceActions={showAttendanceActions}
           />
         )}
         {isInternalChat && (

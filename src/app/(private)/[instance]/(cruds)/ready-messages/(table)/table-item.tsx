@@ -1,4 +1,5 @@
 import { Button as CrmDeleteButton } from "@mui/material";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { ReadyMessage } from "@/lib/sdk-local";
 import { Formatter } from "@in.pulse-crm/utils";
 import { Delete, Edit } from "@/lib/ui-system/crm-icons";
@@ -70,7 +71,9 @@ export default function ReadyMessagesTableItem({
         }}
         title={readyMessage.message || "N/D"}
       >
-        <p className="truncate text-sm">{readyMessage.message || "N/D"}</p>
+        <p className="truncate text-sm">
+          {readyMessage.message ? <WhatsAppMessageText text={readyMessage.message} compact /> : "N/D"}
+        </p>
       </TableCell>
       <TableCell
         data-label="Setor"

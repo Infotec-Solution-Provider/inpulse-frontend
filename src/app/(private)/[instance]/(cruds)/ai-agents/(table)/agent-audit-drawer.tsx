@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuthContext } from "@/app/auth-context";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import aiService from "@/lib/services/ai.service";
 import type { AiAgent, AiAgentActionLog, AiAgentChatSession } from "@/lib/types/sdk-local.types";
 import {
@@ -41,7 +42,8 @@ function getPayloadSummary(log: AiAgentActionLog) {
   }
 
   if ("replyText" in log.payload && typeof log.payload["replyText"] === "string") {
-    return String(log.payload["replyText"]);
+    const { replyText } = log.payload;
+    return replyText ? <WhatsAppMessageText text={replyText} /> : null;
   }
 
   if ("templateName" in log.payload && typeof log.payload["templateName"] === "string") {
@@ -328,6 +330,7 @@ export default function AgentAuditDrawer({ agent, onClose }: Props) {
 
                       {payloadSummary && (
                         <Typography
+                          component="div"
                           variant="body2"
                           color="text.secondary"
                           sx={{ mt: 1.25, whiteSpace: "pre-wrap" }}

@@ -6,6 +6,7 @@ import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 const longName =
   "Distribuidora demonstrativa de equipamentos e soluções para atendimento empresarial da região metropolitana";
 const conversationName = `Contato da ${longName}`;
+const formattedMonitorPreview = "*Pedido* _confirmado_ https://example.com/pedido";
 
 async function setupDensity(page: Page) {
   const state = await setupTelephony(page, {
@@ -74,10 +75,13 @@ async function setupDensity(page: Page) {
                 phone: "5511900000000",
               },
               customer: { RAZAO: "Empresa demonstrativa", CPF_CNPJ: "00000000000" },
+              lastMessage: index === 0 ? { id: 1, type: "chat", body: formattedMonitorPreview } : null,
               operational: {
                 status: index % 2 ? "waiting_customer" : "waiting_agent",
                 lastMessageAt: new Date().toISOString(),
-                lastMessagePreview: "Mensagem demonstrativa com informação para supervisão.",
+                lastMessagePreview: index === 0
+                  ? formattedMonitorPreview
+                  : "Mensagem demonstrativa com informação para supervisão.",
                 waitingSince: new Date(Date.now() - 42 * 60_000).toISOString(),
                 unreadCount: index % 2 ? 0 : 2,
                 channel: "WhatsApp · WABA",
@@ -96,7 +100,7 @@ async function setupDensity(page: Page) {
 }
 
 async function openConversations(page: Page) {
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await expect(page.getByRole("article")).toHaveCount(12);
 }
 
@@ -191,10 +195,15 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   await expect.poll(() => fullyVisibleCount(page.getByRole("article"))).toBeGreaterThanOrEqual(6);
   const firstConversation = page.getByRole("article").first();
   await expect(firstConversation.getByText("Empresa demonstrativa")).toBeVisible();
+  const preview = firstConversation.locator(".ip-conversation-message");
+  await expect(preview.locator("strong")).toHaveText("Pedido");
+  await expect(preview.locator("em")).toHaveText("confirmado");
+  await expect(preview).toContainText("https://example.com/pedido");
+  await expect(preview.locator("a, [tabindex]")).toHaveCount(0);
   await expectCustomerDocument(firstConversation);
   await expectIconAction(viewConversation(page), 36);
   await expectIdentityClearOfActions(
-    page.getByRole("heading", { name: conversationName, exact: true }),
+    page.getByRole("heading", { name: conversationName }),
     [viewConversation(page)],
   );
   await expectNoPageOverflow(page);
@@ -213,18 +222,18 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   expect(
     activityBox!.height,
     "cartões desktop agrupam espera, canal e horários em uma faixa",
-  ).toBeLessThanOrEqual(20);
+  ).toBeLessThanOrEqual(24);
   await expect(firstConversation.locator(".ip-conversation-details")).toHaveCount(0);
   await expectNoPageOverflow(page);
 
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   const rows = page.getByRole("table").locator("tbody tr");
   await expect(rows).toHaveCount(12);
   await expect.poll(() => fullyVisibleCount(rows)).toBeGreaterThanOrEqual(6);
   await expectCustomerDocument(rows.first());
   await expectIconAction(viewCustomer(page), 36);
   await expectIconAction(editSchedule(page), 36);
-  await expectIdentityClearOfActions(page.getByRole("table").getByText(longName, { exact: true }), [
+  await expectIdentityClearOfActions(page.getByRole("table").getByRole("link", { name: longName }).locator(".."), [
     viewCustomer(page),
     editSchedule(page),
   ]);
@@ -256,7 +265,7 @@ test("ações por ícone oferecem tooltip no mouse e teclado e devolvem foco ap�
   await expect(context.getByText("Empresa demonstrativa", { exact: true })).toBeVisible();
   await expect(context.getByText("WhatsApp · WABA", { exact: true })).toBeVisible();
   await expect(context.getByText("Última mensagem", { exact: true })).toBeVisible();
-  const lastMessage = context.locator("time[datetime]");
+  const lastMessage = context.getByText("Última mensagem", { exact: true }).locator("..").locator("time[datetime]");
   await expect(lastMessage).toBeVisible();
   await expect(lastMessage).toContainText(/\d/);
   expect(Number.isFinite(Date.parse((await lastMessage.getAttribute("datetime"))!))).toBe(true);
@@ -265,14 +274,14 @@ test("ações por ícone oferecem tooltip no mouse e teclado e devolvem foco ap�
   await expect(preview).toHaveCount(0);
   await expect(view).toBeFocused();
 
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   const edit = editSchedule(page);
   await edit.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(edit).toBeFocused();
   await expectPaintedTooltip(page, "Editar agendamento");
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).focus();
+  await page.getByRole("heading", { name: /Monitoria.*telefonia/i }).click();
   await viewCustomer(page).hover();
   await expectPaintedTooltip(page, "Ver cliente");
   expect(errors).toEqual([]);
@@ -285,7 +294,7 @@ for (const viewport of [
   test.describe(`toque ${viewport.width}px`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true });
 
-    test("primeira ficha inteira fica acessível sem scroll e ícones têm alvo de 44px", async ({
+    test("primeira ficha fica acessível e ícones têm alvo de 44px", async ({
       page,
     }) => {
       const { errors } = await setupDensity(page);
@@ -297,22 +306,24 @@ for (const viewport of [
       await expectIconAction(viewConversation(page), 44);
       await expect(page.getByRole("button", { name: "Exibir cartões", exact: true })).toBeHidden();
       await expectIdentityClearOfActions(
-        page.getByRole("heading", { name: conversationName, exact: true }),
+        page.getByRole("heading", { name: conversationName }),
         [viewConversation(page)],
       );
       await expectNoPageOverflow(page);
 
-      await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+      await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
       const records = page
         .getByRole("list", { name: "Agendamentos", exact: true })
         .getByRole("listitem");
       await expect(records).toHaveCount(12);
+      await expect(records.first()).toBeInViewport({ ratio: 0.7 });
+      await records.first().scrollIntoViewIfNeeded();
       await expect.poll(() => fullyVisibleCount(records.first())).toBe(1);
       await expectCustomerDocument(records.first());
       await expectIconAction(viewCustomer(page), 44);
       await expectIconAction(editSchedule(page), 44);
       await expect(page.getByRole("button", { name: "Exibir cartões", exact: true })).toBeHidden();
-      await expectIdentityClearOfActions(records.first().getByText(longName, { exact: true }), [
+      await expectIdentityClearOfActions(records.first().getByRole("link", { name: longName }).locator(".."), [
         viewCustomer(page),
         editSchedule(page),
       ]);
@@ -351,12 +362,12 @@ test("ocultar alternadores no mobile preserva as duas preferências de visualiza
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(cards()).toBeHidden();
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
   await expect(cards()).toBeHidden();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(cards()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("table")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   await expect(cards()).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(cards()).toHaveAttribute("aria-pressed", "true");

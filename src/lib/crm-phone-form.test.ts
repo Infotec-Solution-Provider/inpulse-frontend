@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { crmPhoneSlots, crmPhonePayload } from "./crm-phone-form";
 import { crmFormPayload } from "./crm-customer-form";
+import { parseCustomerPrimaryPhone } from "./crm-contact-phone";
 import type { CustomerCrmField } from "./sdk-local/types/customer-crm.types";
 const fields: CustomerCrmField[] = crmPhoneSlots.flat().map(name => ({ name, label: name, group: "phones", type: name.startsWith("AREA") ? "integer" : "text", nullable: true, maxLength: 100 }));
 const original = { AREA1: 11, FONE1: "33333333", DESC_FONE1: "Primeiro", OBS_FONE1: "obs-1", AREA2: 21, FONE2: "44444444", DESC_FONE2: "Segundo", OBS_FONE2: "obs-2", AREAFAX: 31, FAX: "55555555", DESCFAX: "Quarto", OBS_FAX: null };
@@ -29,5 +30,18 @@ describe("N01 form rules shared by full registration and operational ficha", () 
   it("refuses metadata that cannot fit the destination, rather than truncating it", () => {
     const narrow = fields.map(field => field.name === "DESC_FONE1" ? { ...field, maxLength: 2 } : field);
     expect(crmPhonePayload(narrow, { AREA1: null, FONE1: null }, original).errors.DESC_FONE1).toBeTruthy();
+  });
+});
+
+describe("telefone do cadastro rápido de cliente", () => {
+  it.each([
+    ["554733314300", { AREA1: 47, FONE1: "33314300" }],
+    ["+55 (51) 98765-4321", { AREA1: 51, FONE1: "987654321" }],
+    ["(55) 3333-0123", { AREA1: 55, FONE1: "33330123" }],
+    ["+1 (202) 555-0101", null],
+    ["(51) 3333-01", null],
+    ["", null],
+  ])("converte %j em campos de telefone do CRM", (input, expected) => {
+    expect(parseCustomerPrimaryPhone(input)).toEqual(expected);
   });
 });

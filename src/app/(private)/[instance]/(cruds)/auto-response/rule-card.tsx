@@ -2,6 +2,7 @@
 import { Tooltip, IconButton, Switch } from "@mui/material";
 import { Edit, Trash2, Globe, Users, Clock } from "lucide-react";
 import { useAutoResponseContext } from "./auto-response.context";
+import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { AutomaticResponseRule } from "@/lib/sdk-local";
 
 export default function RuleCard({ rule }: { rule: AutomaticResponseRule }) {
@@ -96,7 +97,9 @@ export default function RuleCard({ rule }: { rule: AutomaticResponseRule }) {
           />
         </div>
 
-        <p className="mt-2 line-clamp-2 h-10 text-sm text-[var(--ip-muted)]">{rule.message}</p>
+        <p className="mt-2 line-clamp-2 h-10 whitespace-pre-line break-words text-sm text-[var(--ip-muted)]">
+          <WhatsAppMessageText text={rule.message} compact />
+        </p>
 
         <div className="mt-4 space-y-3">
           <div className="flex items-center gap-3 text-sm">

@@ -11,12 +11,18 @@ export interface ParameterTargets {
   hasMoreUsers: boolean;
 }
 
+export interface HandoffDestinationOptions {
+  options: { id: number; name: string }[];
+  hasMore: boolean;
+  selected: { id: number; name: string; available: boolean } | null;
+}
+
 export interface ParameterSetting {
   key: string;
   label: string;
   description: string;
   group: string;
-  type: "boolean" | "number";
+  type: "boolean" | "number" | "handoff-destination" | "transfer-reason";
   defaultValue: string | null;
   trueValue?: string;
   falseValue?: string;

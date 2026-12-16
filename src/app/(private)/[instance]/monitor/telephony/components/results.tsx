@@ -1,6 +1,8 @@
 "use client";
+import RecordLink from "@/lib/components/record-link";
 
 import { Checkbox, Tooltip } from "@mui/material";
+import { Headphones } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import type { TelephonyMonitorItem, TelephonyMonitorMode, TelephonyMonitorView } from "../types";
@@ -14,8 +16,17 @@ interface TelephonyResultsProps {
   referenceMonth: string;
   onPreview: (customerId: number) => void;
   onEditSchedule: (scheduleId: number) => void;
+  onCreateSchedule: (customer: TelephonyMonitorItem["customer"]) => void;
   onCorrectResult: (scheduleId: number) => void;
   selection?: { ids: ReadonlySet<number>; toggle: (id: number) => void; disabled: boolean };
+  recordingHistoryIds?: ReadonlyMap<number, unknown>;
+  onListen: (historyId: number) => void;
+}
+
+export function monitorCallHistoryId(item: TelephonyMonitorItem) {
+  if (item.call?.source !== "historico_cli") return null;
+  const match = /^history:([1-9]\d{0,9})$/.exec(item.call.id);
+  return match ? Number(match[1]) : null;
 }
 
 function Activity({ item }: { item: TelephonyMonitorItem }) {
@@ -34,7 +45,10 @@ function Activity({ item }: { item: TelephonyMonitorItem }) {
 }
 
 function EventInfo({ item, mode }: { item: TelephonyMonitorItem; mode: TelephonyMonitorMode }) {
-  if (mode === "schedules")
+  if (mode === "schedules") {
+    const id = item.schedule?.operatorId;
+    const name = item.schedule?.operatorName;
+    const operator = [id != null ? `#${id}` : null, name].filter(Boolean).join(" · ") || "Sem operador";
     return (
       <div className="ip-telephony-event space-y-0.5">
         <p className="flex items-start gap-1.5 font-semibold tabular-nums">
@@ -49,13 +63,14 @@ function EventInfo({ item, mode }: { item: TelephonyMonitorItem; mode: Telephony
         </p>
         <p
           className="ip-telephony-event-detail ip-telephony-metadata"
-          title={`Operador da agenda: ${item.schedule?.operatorName || "Sem operador"}`}
+          title={`Operador da agenda: ${operator}`}
         >
           <span className="ip-muted">Operador da agenda: </span>
-          {item.schedule?.operatorName || "Sem operador"}
+          {operator}
         </p>
       </div>
     );
+  }
   if (mode === "calls")
     return (
       <div className="ip-telephony-event space-y-0.5">
@@ -110,7 +125,7 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
   return (
     <div className="ip-telephony-identity min-w-0 space-y-0.5">
       <p className="ip-telephony-customer-name font-semibold" title={name}>
-        {name}
+        <RecordLink reference={{ kind: "customer", id: customer.id }}>{name}</RecordLink>
       </p>
       {identityContext && (
         <p
@@ -139,7 +154,10 @@ export default function TelephonyResults({
   referenceMonth,
   onPreview,
   onEditSchedule,
+  onCreateSchedule,
   onCorrectResult,
+  recordingHistoryIds,
+  onListen,
   selection,
 }: TelephonyResultsProps) {
   const select = (item: TelephonyMonitorItem) => selection && (
@@ -151,7 +169,9 @@ export default function TelephonyResults({
   );
   const eventLabel =
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
-  const actions = (item: TelephonyMonitorItem) => (
+  const actions = (item: TelephonyMonitorItem) => {
+    const historyId = mode === "calls" ? monitorCallHistoryId(item) : null;
+    return (
     <div
       className="ip-telephony-actions flex shrink-0 items-center gap-0.5"
       role="group"
@@ -165,6 +185,21 @@ export default function TelephonyResults({
       >
         <UiIcon name="view" scale="row" />
       </OperationalIconButton>
+      {mode === "unscheduled" && (
+        <OperationalIconButton
+          size="small"
+          label={`Agendar ligação para ${item.customer.name || `cliente ${item.customer.id}`}`}
+          tooltip="Agendar"
+          onClick={() => onCreateSchedule(item.customer)}
+        >
+          <UiIcon name="calendar" scale="row" />
+        </OperationalIconButton>
+      )}
+      {historyId && recordingHistoryIds?.has(historyId) && (
+        <OperationalIconButton size="small" label="Escutar ligação" tooltip="Escutar ligação" onClick={() => onListen(historyId)}>
+          <Headphones size={16} aria-hidden />
+        </OperationalIconButton>
+      )}
       {mode === "calls" && item.schedule?.concluded && item.call?.finishedAt && <OperationalIconButton label="Alterar resultado da ficha" tooltip="Alterar resultado da ficha" onClick={() => onCorrectResult(item.schedule!.id)}><UiIcon name="edit" scale="row" /></OperationalIconButton>}
       {mode === "schedules" && item.schedule && (
         <OperationalIconButton
@@ -177,7 +212,8 @@ export default function TelephonyResults({
         </OperationalIconButton>
       )}
     </div>
-  );
+    );
+  };
   return (
     <>
       {view === "compact" && (
@@ -215,7 +251,7 @@ export default function TelephonyResults({
                     <EventInfo item={item} mode={mode} />
                   </td>
                   <td className="ip-telephony-metadata">
-                    {item.customer.operatorName || "Sem operador"}
+                    <RecordLink reference={{ kind: "user", id: item.customer.operatorId }}>{item.customer.operatorName || "Sem operador"}</RecordLink>
                   </td>
                   <td>
                     <Activity item={item} />
@@ -255,7 +291,7 @@ export default function TelephonyResults({
             <dl className="ip-telephony-metadata grid grid-cols-2 gap-3">
               <div>
                 <dt className="ip-muted">Operador do cliente</dt>
-                <dd className="mt-1 break-words">{item.customer.operatorName || "Sem operador"}</dd>
+                <dd className="mt-1 break-words"><RecordLink reference={{ kind: "user", id: item.customer.operatorId }}>{item.customer.operatorName || "Sem operador"}</RecordLink></dd>
               </div>
               <div>
                 <dt className="ip-muted">Previsão de recompra</dt>

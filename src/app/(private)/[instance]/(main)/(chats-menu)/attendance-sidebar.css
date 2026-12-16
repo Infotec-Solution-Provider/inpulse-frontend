@@ -6,8 +6,9 @@
   overflow: hidden;
   color: var(--ip-text);
   background: var(--ip-surface);
-  border: 1px solid var(--ip-border);
-  border-radius: 12px;
+  border: 1px solid var(--ip-panel-border);
+  border-radius: var(--ip-panel-radius);
+  box-shadow: var(--ip-panel-shadow);
 }
 .ip-ui .attendance-sidebar-telephony {
   max-height: 45%;
@@ -27,10 +28,11 @@
   flex-direction: column;
 }
 .ip-ui .attendance-sidebar-filters {
+  background: var(--ip-header-bg);
   max-height: 65%;
   flex-shrink: 0;
   overflow-y: auto;
-  border-bottom: 1px solid var(--ip-border-subtle);
+  border-bottom: 1px solid var(--ip-header-divider);
 }
 .ip-ui .attendance-sidebar-list {
   min-height: 0;
@@ -98,7 +100,7 @@
   flex-shrink: 0;
   padding: 4px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
   background: transparent;
   color: var(--ip-muted);
   font-size: 13px;
@@ -111,6 +113,9 @@
 .ip-ui .attendance-conversation-types button:hover {
   background: var(--ip-surface-muted);
   color: var(--ip-text);
+}
+.ip-ui .attendance-conversation-types button:is([data-value="all"], [data-value="mine"], [data-value="wallets"]) {
+  padding-inline: 6px;
 }
 .ip-ui .attendance-conversation-types button[aria-pressed="true"] {
   color: var(--ip-accent);
@@ -131,8 +136,7 @@
 .ip-ui .attendance-filter-fields {
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  padding-top: 8px;
+  gap: 16px;
 }
 .ip-ui .attendance-conversation-list {
   height: 100%;
@@ -143,9 +147,23 @@
   background: var(--ip-border);
 }
 .ip-ui .attendance-conversation-item {
+  --ip-attendance-unread: #1d4ed8;
   position: relative;
-  border-bottom: 1px solid var(--ip-border-subtle);
+  border-bottom: 1px solid var(--ip-row-divider);
+  border-inline-start: 3px solid var(--ip-attendance-kind-color);
   background: var(--ip-surface);
+}
+.ip-ui .attendance-conversation-item[data-conversation-kind="whatsapp"] {
+  --ip-attendance-kind-color: light-dark(#15744d, #75dcaa);
+}
+.ip-ui .attendance-conversation-item[data-conversation-kind="internal"] {
+  --ip-attendance-kind-color: light-dark(#285cb6, #94b8ff);
+}
+.ip-ui .attendance-conversation-item[data-conversation-kind="group"] {
+  --ip-attendance-kind-color: light-dark(#6d429e, #d0adff);
+}
+.ip-ui[data-ui-theme="dark"] .attendance-conversation-item {
+  --ip-attendance-unread: #93c5fd;
 }
 .ip-ui .attendance-conversation-open {
   display: grid;
@@ -153,7 +171,7 @@
   grid-template-columns: 40px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
-  padding: 16px 48px 16px 16px;
+  padding: var(--ip-queue-padding-y) 48px var(--ip-queue-padding-y) 13px;
   border: 0;
   background: transparent;
   color: var(--ip-text);
@@ -169,13 +187,29 @@
   background: var(--ip-pressed);
 }
 .ip-ui .attendance-conversation-open:focus-visible {
-  position: relative;
-  z-index: 1;
   outline-offset: -4px;
+}
+.ip-ui .attendance-conversation-item[data-unread="true"] {
+  background: color-mix(in srgb, var(--ip-attendance-unread) 6%, var(--ip-surface));
 }
 .ip-ui .attendance-conversation-item[data-selected="true"] {
   background: var(--ip-accent-soft);
-  box-shadow: inset 3px 0 var(--ip-accent);
+}
+.ip-ui .attendance-conversation-kind {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  color: var(--ip-attendance-kind-color);
+}
+.ip-ui .attendance-conversation-kind svg {
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.ip-ui [data-conversation-kind="internal"] .attendance-conversation-kind svg path:first-child {
+  fill: none;
+  stroke-width: 2;
 }
 .ip-ui .attendance-conversation-item[data-selected="true"] .attendance-conversation-open:hover {
   background: transparent;
@@ -190,15 +224,22 @@
   background: var(--ip-surface-muted);
   color: var(--ip-muted);
 }
+.ip-ui .attendance-conversation-avatar-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .ip-ui .attendance-unread-dot {
   position: absolute;
   right: -1px;
-  bottom: -1px;
-  width: 10px;
-  height: 10px;
+  top: 0;
+  width: 12px;
+  height: 12px;
   border: 2px solid var(--ip-surface);
   border-radius: 50%;
-  background: var(--ip-accent);
+  background: var(--ip-attendance-unread);
 }
 .ip-ui .attendance-conversation-copy {
   display: flex;
@@ -228,13 +269,22 @@
 .ip-ui .attendance-conversation-identity > .ip-icon {
   color: var(--ip-muted);
 }
-.ip-ui .attendance-conversation-time {
-  margin-left: auto;
+.ip-ui .attendance-conversation-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
   flex-shrink: 0;
+}
+.ip-ui .attendance-conversation-time {
   color: var(--ip-muted);
   font-size: 12px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
+}
+.ip-ui .attendance-conversation-item[data-unread="true"] .attendance-conversation-time {
+  color: var(--ip-attendance-unread);
+  font-weight: 600;
 }
 .ip-ui .attendance-conversation-customer,
 .ip-ui .attendance-conversation-preview {
@@ -248,6 +298,13 @@
 }
 .ip-ui .attendance-conversation-customer {
   font-size: 12px;
+  min-width: 0;
+}
+.ip-ui .attendance-conversation-owner {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--ip-muted);
 }
 .ip-ui .attendance-message-type {
   display: inline-flex;
@@ -260,15 +317,35 @@
   flex-wrap: wrap;
   gap: 4px 8px;
 }
-.ip-ui .attendance-conversation-tag {
-  color: var(--ip-muted);
+.ip-ui .attendance-conversation-snippet {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.ip-ui .attendance-conversation-tag,
+.ip-ui .attendance-conversation-mention {
+  flex-shrink: 0;
+  border-radius: 4px;
+  padding-inline: 4px;
   font-size: 12px;
+  font-weight: 600;
   line-height: 16px;
 }
+.ip-ui .attendance-conversation-tag {
+  color: var(--ip-attendance-tag-light);
+  background: color-mix(in srgb, currentColor 9%, var(--ip-surface));
+}
+.ip-ui[data-ui-theme="dark"] .attendance-conversation-tag {
+  color: var(--ip-attendance-tag-dark);
+}
+.ip-ui .attendance-conversation-tag[data-kind="scheduled"] {
+  --ip-attendance-tag-light: #9d174d;
+  --ip-attendance-tag-dark: #f9a8d4;
+}
 .ip-ui .attendance-conversation-mention {
-  color: var(--ip-accent);
-  font-size: 12px;
-  line-height: 16px;
+  color: var(--ip-warning);
+  background: var(--ip-warning-soft);
 }
 .ip-ui .attendance-conversation-more {
   position: absolute;
@@ -293,6 +370,7 @@
   .ip-ui .attendance-sidebar {
     border: 0;
     border-radius: 0;
+    box-shadow: none;
   }
   .ip-ui .attendance-conversation-filters {
     padding: 12px 16px;

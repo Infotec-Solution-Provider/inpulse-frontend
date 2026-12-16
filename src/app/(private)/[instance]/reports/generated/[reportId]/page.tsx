@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Autocomplete,
@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { Download, Save, Copy } from "lucide-react";
 import { toast } from "react-toastify";
+import { AuthContext } from "@/app/auth-context";
 import { GeneratedReportRenderer } from "@/components/reports/GeneratedReportRenderer";
 import { ReportFormControls, ReportQueryStatus } from "@/components/reports/ReportFormControls";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
@@ -174,7 +175,14 @@ function FilterField({
 
 export default function GeneratedReportPage() {
   const { instance, reportId } = useParams<{ instance: string; reportId: string }>();
-  return <GeneratedReportLoader key={reportId} instance={instance} reportId={reportId} />;
+  const { user } = useContext(AuthContext);
+  return (
+    <GeneratedReportLoader
+      key={`${instance}:${user?.CODIGO}:${reportId}`}
+      instance={instance}
+      reportId={reportId}
+    />
+  );
 }
 
 function GeneratedReportLoader({ instance, reportId }: { instance: string; reportId: string }) {
@@ -210,11 +218,18 @@ function GeneratedReportContent({
   initialArtifact: GeneratedReportArtifact;
 }) {
   const router = useRouter();
+  const { user } = useContext(AuthContext);
+  const publishing = useRef(false);
+  const exporting = useRef(false);
+  const [exportInProgress, setExportInProgress] = useState(false);
   const [artifact, setArtifact] = useState(initialArtifact);
   const [blocks, setBlocks] = useState(artifact.blocks);
   const [working, setWorking] = useState(false);
   const layoutChanged = JSON.stringify(blocks) !== JSON.stringify(artifact.blocks);
   const { id } = artifact;
+  const role = String(user?.NIVEL ?? "").toUpperCase();
+  const editable =
+    user?.CODIGO === artifact.createdByUserId || ["ADMIN", "ADMINISTRATOR"].includes(role);
   const form = useReportForm({
     scope: instance + ":" + id,
     defaults: (): Values =>
@@ -228,20 +243,21 @@ function GeneratedReportContent({
   });
 
   async function save() {
+    if (!editable || publishing.current) return;
+    publishing.current = true;
     setWorking(true);
     try {
-      let report = artifact;
-      if (report.status === "DRAFT") {
-        report = await saveGeneratedReport(id);
-        setArtifact(report);
-      }
-      if (layoutChanged) report = await updateGeneratedReportLayout(id, blocks);
+      const report =
+        artifact.status === "DRAFT"
+          ? await saveGeneratedReport(id, layoutChanged ? blocks : undefined)
+          : await updateGeneratedReportLayout(id, blocks);
       setArtifact(report);
       setBlocks(report.blocks);
       toast.success("Relatório salvo.");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Falha ao salvar relatório.");
     } finally {
+      publishing.current = false;
       setWorking(false);
     }
   }
@@ -258,12 +274,17 @@ function GeneratedReportContent({
     }
   }
 
-  async function download(format: "pdf" | "csv" | "png", datasetId?: string, blockId?: string) {
-    if (!form.applied || form.locked) return;
+  async function download(format: "pdf" | "csv", datasetId?: string) {
+    if (!form.applied || form.locked || exporting.current) return;
+    exporting.current = true;
+    setExportInProgress(true);
     try {
-      await exportGeneratedReport(id, { format, filters: form.applied, datasetId, blockId });
+      await exportGeneratedReport(id, { format, filters: form.applied, datasetId });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Falha ao exportar relatório.");
+    } finally {
+      exporting.current = false;
+      setExportInProgress(false);
     }
   }
 
@@ -283,25 +304,27 @@ function GeneratedReportContent({
           <Button
             variant="outlined"
             startIcon={<Download size={16} />}
-            disabled={form.locked}
+            disabled={form.locked || layoutChanged || exportInProgress}
             onClick={() => void download("pdf")}
           >
-            Exportar PDF
+            {exportInProgress ? "Exportando…" : "Exportar PDF"}
           </Button>
           <Button startIcon={<Copy size={16} />} disabled={working} onClick={() => void copy()}>
             Salvar cópia
           </Button>
-          <Button
-            startIcon={<Save size={16} />}
-            disabled={working || (artifact.status === "SAVED" && !layoutChanged)}
-            onClick={() => void save()}
-          >
-            {artifact.status === "DRAFT" ? "Salvar relatório" : "Salvar alterações"}
-          </Button>
+          {editable && (
+            <Button
+              startIcon={<Save size={16} />}
+              disabled={working || (artifact.status === "SAVED" && !layoutChanged)}
+              onClick={() => void save()}
+            >
+              {artifact.status === "DRAFT" ? "Salvar relatório" : "Salvar alterações"}
+            </Button>
+          )}
         </>
       }
     >
-      <ReportFormControls form={form}>
+      <ReportFormControls form={form} cancelable>
         {artifact.filters.length > 0
           ? artifact.filters.map((filter) => (
               <FilterField
@@ -320,7 +343,23 @@ function GeneratedReportContent({
             ))
           : null}
       </ReportFormControls>
-      <ReportQueryStatus query={form} labels={filterLabels(artifact.filters, form.applied)} />
+      <ReportQueryStatus
+        query={form}
+        labels={filterLabels(artifact.filters, form.applied)}
+        notices={
+          form.result?.datasets.some((dataset) => dataset.error)
+            ? [
+                "Parte das fontes falhou. Confira os detalhes de cada bloco antes de usar o resultado.",
+              ]
+            : undefined
+        }
+      />
+      {form.result && (
+        <p className="ip-report-muted text-xs">
+          PDF e CSV repetem a consulta com os filtros aplicados. O PDF reúne tabelas e gráficos por
+          fonte, na ordem do layout salvo.
+        </p>
+      )}
       {form.result && (
         <>
           {artifact.summary && (
@@ -334,10 +373,9 @@ function GeneratedReportContent({
           <GeneratedReportRenderer
             execution={form.result}
             blocks={blocks}
-            editable
+            editable={editable && !working}
             onBlocksChange={setBlocks}
             exportDisabled={form.locked}
-            onExportPng={(block) => download("png", undefined, block.id)}
           />
           <div className="grid gap-4 md:grid-cols-3">
             {(["Achados", "Limitações", "Fontes"] as const).map((label, index) => {
@@ -366,7 +404,11 @@ function GeneratedReportContent({
                       key={dataset.id}
                       size="small"
                       variant="outlined"
-                      disabled={form.locked}
+                      disabled={
+                        form.locked ||
+                        exportInProgress ||
+                        form.result?.datasets.find((item) => item.id === dataset.id)?.error != null
+                      }
                       onClick={() => void download("csv", dataset.id)}
                     >
                       {dataset.label} · CSV

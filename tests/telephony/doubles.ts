@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { WebrtcSettingsDTO } from "../../src/lib/services/users.service";
+import type { DialingParameters, WebrtcSettingsDTO } from "../../src/lib/services/users.service";
 type Listener = (...args: any[]) => void; // Test transport mimics the event emitter used by JsSIP.
 class Emitter {
   listeners = new Map<string, Listener[]>();
@@ -15,10 +15,27 @@ export const harness = {
   settingsSaveCount: 0,
   settingsLoadError: new URLSearchParams(location.search).has("settings-load-error"),
   settingsSaveError: false,
+  dialingParameters: { localDdd: "51", carrier: null, intervalSeconds: 5 } as DialingParameters,
   gatewayAvailable: new URLSearchParams(location.search).has("gateway"),
   runtimeEnabled: new URLSearchParams(location.search).has("runtime"),
   dialerEnabled: !query.has("dialer-off"),
   webrtcConfigReads: 0, uaStarts: 0,
+  autoConnect: query.has("auto-connect"),
+  nextDelay: query.has("next-now") ? 0 : 5,
+  nextChanged: query.has("next-changed"),
+  nextEmpty: query.has("next-empty"),
+  emptyQueuePreview: query.has("empty-queue-preview"),
+  queueOrderingUnavailable: query.has("queue-ordering-unavailable"),
+  queueCandidate: { CODIGO: 44, FONE1: "5133334455" } as null | { CODIGO: number; FONE1?: string | null },
+  queueReservation: null as null | {
+    reservationId: string; schedule: { CODIGO: number }; resumed: boolean; branch: string;
+    number: string | null; dialedNumber: string | null;
+    delaySeconds?: number; minimumConversationSeconds?: number; releaseDelaySeconds?: number;
+    dialingProblem?: string;
+  },
+  reservationRequests: [] as Record<string, unknown>[],
+  legacyCall: null as null | { callId: string; scheduleId: number; state: string },
+  legacyStartRequests: [] as Record<string, unknown>[],
   runtimeCapabilities: query.has("all-channels") ? {
     scope: query.has("mixed-capability") ? "telephony" : "all_channels",
     requestedScope: "all_channels", scopeReady: !query.has("mixed-capability"),
@@ -32,11 +49,20 @@ export const harness = {
 };
 export function useAuthContext() {
   const active = useSyncExternalStore(callback => { authListeners.add(callback); return () => { authListeners.delete(callback); }; }, () => authenticated);
-  return { token: active ? "test-token" : null, instance: "tenant-a", user: { CODIGO: 7, NIVEL: "ADMIN" } };
+  return { token: active ? "test.eyJzaWQiOiJmaXh0dXJlIn0.test" : null, instance: "tenant-a", user: { CODIGO: 7, NIVEL: "ADMIN" },
+    status: active ? "authenticated" : "unauthenticated", impersonating: query.has("impersonating") };
 }
 export const useWhatsappContext = () => ({ parameters: { feature_telephony_dialer_enabled: harness.dialerEnabled ? "true" : "false" } });
 export const usersService = {
   setAuth() {},
+  async getAutomaticPhoneConnection() { return harness.autoConnect; },
+  async getDialingPolicy() { return { available: true, delphiDialing: false, outsidePrefix: "", ninthDigit: false, autoConnect: false, autoNext: false }; },
+  async getDialingParameters() { return structuredClone(harness.dialingParameters); },
+  async saveDialingParameters(_token: string, parameters: DialingParameters, previous: DialingParameters) {
+    if (JSON.stringify(previous) !== JSON.stringify(harness.dialingParameters)) throw new Error("Edição desatualizada");
+    harness.dialingParameters = structuredClone(parameters);
+    return structuredClone(harness.dialingParameters);
+  },
   async getWebrtcSettings() {
     if (harness.settingsLoadError) throw new Error("test read failure");
     return { ...structuredClone(harness.settings), gatewayAvailable: harness.gatewayAvailable };
@@ -84,7 +110,7 @@ window.phoneHarness = harness;
 const originalFetch=window.fetch.bind(window);
 window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
  const target=typeof input==="string"?input:input instanceof URL?input.href:input.url;
- if(!target.startsWith("http://runtime.fixture"))return originalFetch(input,init);
+ if(!target.startsWith("http://runtime.fixture") || target.startsWith("http://runtime.fixture/api/telephony/recordings/conversation/"))return originalFetch(input,init);
  const path=new URL(target).pathname.replace(/^\/api/,""),method=init?.method||"GET",body=init?.body?JSON.parse(String(init.body)):{};
  const reply=(data:unknown)=>new Response(JSON.stringify({data}),{status:200,headers:{"Content-Type":"application/json"}});
  const status=()=>({enabled:harness.runtimeEnabled,...harness.runtimeState,...harness.runtimeCapabilities,reason:harness.runtimeState.reasonId===1?"Café":harness.runtimeState.reasonId===2?"Reunião":null,allowChangeReason:true,reasons:[{id:1,name:"Café",maxSeconds:60,productive:"NAO"},{id:2,name:"Reunião",maxSeconds:0,productive:"SIM"}],serverNow:new Date().toISOString(),pbx:{status:"unknown"}});
@@ -97,10 +123,44 @@ window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
   harness.runtimeState.version++;return reply(status());
  }
  if(path==="/telephony/session")return reply({observed:true});
+ if(path==="/telephony/next-dial")return reply(harness.nextEmpty ? null : {
+  scheduleId: 44, number: "5133334455", dialedNumber: "033334455", delaySeconds: harness.nextDelay,
+  schedule: { CODIGO: 44 },
+ });
+ if(path==="/telephony/queue/reservation")return reply(harness.queueReservation
+  ? {...harness.queueReservation,resumed:true} : null);
+ if(path==="/telephony/queue/preview"){
+  if(harness.queueOrderingUnavailable)return new Response(JSON.stringify({
+   code:"TELEPHONY_QUEUE_ORDER_UNAVAILABLE",message:"Confira a ordenação da fila antes de ligar.",
+  }),{status:409});
+  const schedule=harness.emptyQueuePreview ? null : harness.queueCandidate;
+  const digits=schedule?.FONE1?.replace(/\D/g,"") ?? "";
+  const number=/^\d{10,12}$/.test(digits) ? digits : null;
+  return reply(schedule ? {schedule,scheduleId:schedule.CODIGO,number,dialedNumber:number} : null);
+ }
+ if(path==="/telephony/queue/reservations" && method==="POST"){
+  harness.reservationRequests.push(body);
+  if(harness.queueReservation)return reply({...harness.queueReservation,resumed:true});
+  if(!harness.queueCandidate || (body.mode==="automatic" && harness.nextEmpty))return reply(null);
+  const digits=harness.queueCandidate.FONE1?.replace(/\D/g,"") ?? "";
+  const number=/^\d{10,12}$/.test(digits) ? digits : null;
+  harness.queueReservation={reservationId:"reservation-" + harness.queueCandidate.CODIGO,
+   schedule:harness.queueCandidate,resumed:false,branch:"scheduled",number,
+   dialedNumber:query.has("invalid-dialing-target") ? null : body.mode==="automatic" && number ? "033334455" : number,
+   ...(query.has("invalid-dialing-target") ? { dialingProblem: "Confira o DDD do telefone reservado." } : {}),
+   delaySeconds:body.mode==="automatic" ? harness.nextDelay : query.has("manual-delay") ? 2 : 0,
+   minimumConversationSeconds:query.has("release-timers") ? 4 : 0,
+   releaseDelaySeconds:query.has("release-timers") ? 1 : 0};
+  return reply(harness.queueReservation);
+ }
  if(path==="/telephony/metrics")return reply({serverNow:new Date().toISOString(),crmDay:"2026-11-13",conversationSeconds:125,attempts:harness.runtimeCalls.length,pauseSeconds:60,productivePauseSeconds:0,connectedSeconds:7200,contacts:3,closedOrders:1,closedOrderValue:"125.50",productivityPercent:12,quotesToClose:2,scheduledCustomers:4,overdueSchedules:1,expectedSeconds:180,expectedSource:"campaign",minimumConversationSeconds:10,incompleteCalls:0,visibility:{orders:true,productivity:true},availability:{}});
  if(path==="/telephony/calls"&&method==="POST"){
+  if(body.automaticNext && harness.nextChanged)return new Response(JSON.stringify({
+    code:"DIAL_NEXT_CHANGED", outcome:"NOT_COMMITTED", message:"A próxima ligação mudou.",
+  }), {status:409});
+  const created=!harness.runtimeCalls.some(call=>call.callId===body.callId);
   if(!harness.runtimeCalls.some(call=>call.callId===body.callId))harness.runtimeCalls.push({...body,operatorId:7,state:"prepared",preparedAt:new Date().toISOString(),sentAt:null,answeredAt:null,endedAt:null,rating:null,comment:"",reviewVersion:0,cursor:"1"});
-  harness.runtimeState.activeCallId=body.callId;return reply({callId:body.callId});
+  harness.runtimeState.activeCallId=body.callId;return reply({callId:body.callId,created,...(body.automaticNext?{dialedNumber:"033334455"}:{})});
  }
  if(path.endsWith("/events")){
   harness.runtimeEvents.push(body);const call=harness.runtimeCalls.find(call=>call.callId===body.callId);
@@ -110,7 +170,18 @@ window.fetch=async(input:RequestInfo|URL,init?:RequestInit)=>{
  if(path.endsWith("/quality")){const call=harness.runtimeCalls.find(call=>path.includes(call.callId));if(call){call.rating=body.rating;call.comment=body.comment;call.reviewVersion++;}return reply({version:call?.reviewVersion||1});}
  if(path==="/telephony/calls")return reply({calls:harness.runtimeCalls});
  if(path.startsWith("/telephony/calls/"))return reply({calls:harness.runtimeCalls.filter(call=>path.endsWith(call.callId))});
- if(path.endsWith("/call/start"))return reply({callId:"test-crm-id"});
- if(path.endsWith("/call/end")){harness.reports.push(body.state);return reply({});}
+ if(path.endsWith("/call/start")){
+  if(!body.reservationId)return reply({callId:"test-crm-id"});
+  harness.legacyStartRequests.push(body);
+  harness.legacyCall={callId:body.callId,scheduleId:Number(path.split("/").at(-3)),state:"dialing"};
+  return reply({callId:body.callId,created:true,dialedNumber:body.automaticNext?.dialedNumber ?? body.dialedPhone});
+ }
+ if(path.endsWith("/call"))return reply(harness.legacyCall ?? {callId:null,state:"idle"});
+ if(path.endsWith("/call/end")){
+  harness.reports.push(body.state);
+  const ending=harness.legacyCall;
+  if(ending && ending.callId===body.callId) harness.legacyCall={...ending,state:body.state};
+  return reply({});
+ }
  return reply({});
 };

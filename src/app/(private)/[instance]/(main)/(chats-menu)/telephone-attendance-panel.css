@@ -143,7 +143,15 @@
   font-weight: 650;
 }
 
-.telephone-attendance-panel-heading > .MuiButton-root {
+.telephone-attendance-panel-customer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-inline-size: 0;
+}
+
+.telephone-attendance-panel-customer-actions > .MuiButton-root {
   min-inline-size: 0;
   padding-inline: 4px;
   font-size: 12px;

@@ -1,7 +1,8 @@
 import SendTemplateModal from "@/lib/components/send-template-modal";
 import { WppMessage } from "@/lib/sdk-local";
-import { Button, CircularProgress, Modal, Popover, TextField } from "@mui/material";
-import { FileText, Paperclip, Send, Smile } from "lucide-react";
+import { Button, CircularProgress, Popover, TextField } from "@mui/material";
+import { Smile } from "lucide-react";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
 import type { EmojiClickData, EmojiStyle, SuggestionMode, Theme } from "emoji-picker-react";
@@ -77,7 +78,6 @@ export default function ChatSendMessageArea() {
   const isDisabled = !currentChat || isReadOnlyMode;
 
   const [quickMessageOpen, setQuickMessageOpen] = useState(false);
-  const [quickTemplateOpen, setQuickTemplateOpen] = useState(false);
   const recordedAudioUrl = useMemo(
     () => (state.sendAsAudio && state.file ? URL.createObjectURL(state.file) : undefined),
     [state.sendAsAudio, state.file],
@@ -150,26 +150,6 @@ export default function ChatSendMessageArea() {
   };
 
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === "file") {
-          const file = item.getAsFile();
-          if (file && !isDisabled) dispatch({ type: "attach-file", file });
-        }
-      }
-    };
-
-    textarea.addEventListener("paste", handlePaste);
-    return () => textarea.removeEventListener("paste", handlePaste);
-  }, [isDisabled]);
-
-  useEffect(() => {
     const handleFocusComposer = () => {
       const textarea = textareaRef.current;
       if (!textarea) {
@@ -224,6 +204,7 @@ export default function ChatSendMessageArea() {
     if (isDisabled) return;
     const file = e.target.files?.[0];
     if (file) dispatch({ type: "attach-file", file });
+    e.currentTarget.value = "";
   };
 
   const handleEmojiClick = useCallback(
@@ -254,17 +235,14 @@ export default function ChatSendMessageArea() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target !== textareaRef.current || e.isComposing) return;
-      const isAuxKeyPressed = e.shiftKey || e.altKey || e.ctrlKey;
-      if (e.key !== "Enter") return;
+      if (
+        e.target !== textareaRef.current || e.isComposing || e.key !== "Enter" ||
+        e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
+        window.matchMedia("(pointer: coarse)").matches
+      ) return;
+
       e.preventDefault();
-
-      if (isAuxKeyPressed) {
-        dispatch({ type: "change-text", text: state?.text + "\n" });
-        return;
-      }
-
-      if (!isDisabled) sendMessages();
+      if (!isDisabled) void sendMessages();
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -272,6 +250,9 @@ export default function ChatSendMessageArea() {
   }, [isDisabled, isSending, state.text, state.file, state.fileId, sendMessageContext]);
 
   const refMessage = isReadOnlyMode ? null : quotedMessage || editingMessage || null;
+  const formatReference =
+    currentChat?.chatType === "wpp" ||
+    (currentChat?.chatType === "internal" && !!currentChat.wppGroupId);
   const mentionCount = state.mentions?.length || 0;
 
   useEffect(() => {
@@ -301,6 +282,8 @@ export default function ChatSendMessageArea() {
               <MessageMentionText
                 text={refMessage.body}
                 mentionEntities={refMessage.mentionEntities}
+                format={formatReference && refMessage.type !== "vcard" ? "whatsapp" : undefined}
+                clickableLinks={false}
               />
             </div>
             {refMessage.fileId && <span>{refMessage.fileName || "Arquivo anexado"}</span>}
@@ -327,14 +310,16 @@ export default function ChatSendMessageArea() {
               <audio controls src={recordedAudioUrl} aria-label="Prévia do áudio gravado" />
               <OperationalIconButton
                 label="Remover áudio"
+                tone="danger"
                 onClick={() => dispatch({ type: "remove-file" })}
               >
-                <UiIcon name="close" scale="toolbar" />
+                <ActionIcon name="trash" scale="toolbar" />
               </OperationalIconButton>
             </div>
           ) : (
             <>
               <TextField
+                data-chat-composer
                 multiline
                 fullWidth
                 maxRows={5}
@@ -343,7 +328,10 @@ export default function ChatSendMessageArea() {
                 value={textWithNames}
                 onChange={(e) => handleTextChange(e.target.value)}
                 disabled={isDisabled}
-                inputProps={{ "aria-label": editingMessage ? "Editar mensagem" : "Mensagem" }}
+                inputProps={{
+                  "aria-label": editingMessage ? "Editar mensagem" : "Mensagem",
+                  enterKeyHint: "enter",
+                }}
                 inputRef={(ref) => {
                   textareaRef.current = ref;
                 }}
@@ -386,7 +374,8 @@ export default function ChatSendMessageArea() {
           )}
         </div>
         <Button
-          className="ip-composer-send"
+          className="ip-composer-send ip-action-solid"
+          data-action-tone={editingMessage ? "edit" : "success"}
           variant="contained"
           disableElevation
           disabled={
@@ -404,7 +393,7 @@ export default function ChatSendMessageArea() {
             isSending ? (
               <CircularProgress size={16} color="inherit" />
             ) : (
-              <UiIcon icon={Send} scale="row" />
+              <ActionIcon name={editingMessage ? "check-circle" : "paper-plane-tilt"} />
             )
           }
         >
@@ -414,28 +403,31 @@ export default function ChatSendMessageArea() {
 
       <div className="ip-composer-toolbar">
         <div className="ip-composer-tools" role="group" aria-label="Recursos da mensagem">
-          {parameters["is_official"] === "true" && (
+          {currentChat?.chatType === "wpp" && parameters["is_official"] === "true" && (
             <OperationalIconButton
               label="Enviar template"
+              tone="success"
               onClick={openQuickTemplate}
               disabled={isDisabled}
             >
-              <UiIcon icon={FileText} scale="toolbar" />
+              <ActionIcon name="file-text" scale="toolbar" />
             </OperationalIconButton>
           )}
           <OperationalIconButton
             label="Enviar mensagem rápida"
+            tone="success"
             onClick={openQuickMessages}
             disabled={isDisabled}
           >
-            <UiIcon name="conversations" scale="toolbar" />
+            <ActionIcon name="chat-circle-dots" scale="toolbar" />
           </OperationalIconButton>
           <OperationalIconButton
             label="Anexar arquivo"
+            tone="info"
             onClick={openAttachFile}
             disabled={isDisabled}
           >
-            <UiIcon icon={Paperclip} scale="toolbar" />
+            <ActionIcon name="paperclip" scale="toolbar" />
           </OperationalIconButton>
           <OperationalIconButton
             ref={emojiButtonRef}
@@ -497,19 +489,8 @@ export default function ChatSendMessageArea() {
           height="min(360px, 55dvh)"
         />
       </Popover>
-      {quickMessageOpen && !isDisabled && (
-        <Modal open onClose={() => setQuickMessageOpen(false)}>
-          <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
-            {currentChat && (
-              <QuickMessage chat={currentChat} onClose={() => setQuickMessageOpen(false)} />
-            )}
-          </div>
-        </Modal>
-      )}
-      {quickTemplateOpen && !isDisabled && (
-        <Modal open onClose={() => setQuickTemplateOpen(false)}>
-          <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50" />
-        </Modal>
+      {quickMessageOpen && currentChat && !isDisabled && (
+        <QuickMessage chat={currentChat} onClose={() => setQuickMessageOpen(false)} />
       )}
     </section>
   );

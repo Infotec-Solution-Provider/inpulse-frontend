@@ -46,25 +46,43 @@ describe("shared mention UI", () => {
     expect(html).toContain("@Participante não identificado");
     expect(html).toContain("Identidade: 777@lid");
   });
-  it("uses the same display resolver in WhatsApp captions and quoted bodies", () => {
+  it("resolves mentions in a compact formatted preview without creating additional tab stops", () => {
+    const html = render(
+      <button type="button">
+        <MessageMentionText
+          text="Olá _@777_ https://example.com"
+          mentionEntities={entities}
+          format="whatsapp"
+          compact
+        />
+      </button>,
+    );
+    expect(html).toContain("<em>@Nome manual</em>");
+    expect(html).toContain("https://example.com");
+    expect(html).not.toMatch(/<(?:a|p|div)\b|tabindex=|aria-label=/i);
+  });
+  it("renders WhatsApp formatting and mentions in captions and quoted bodies", () => {
     const html = render(
       <Message
         id={1}
         style="received"
-        text="Legenda @777"
+        text="*Legenda* @777 https://example.com"
         mentionEntities={entities}
+        format="whatsapp"
         type="image"
         date={new Date(0)}
         quotedMessage={{
           id: 2,
           style: "received",
-          text: "Citação @777",
+          text: "_Citação_ @777",
           mentionEntities: entities,
           author: "Autor original",
         }}
       />,
     );
-    expect(html).toContain("Legenda ");
+    expect(html).toContain("<strong>Legenda</strong>");
+    expect(html).toContain("<em>Citação</em>");
+    expect(html).toContain('href="https://example.com"');
     expect(html.match(/>@Nome manual</g)).toHaveLength(2);
     expect(html).toContain("Autor original");
   });
@@ -84,7 +102,7 @@ describe("shared mention UI", () => {
         style="received"
         sentBy="Autor do grupo"
         groupFirst
-        text="Grupo @777"
+        text="*Grupo* @777"
         mentionEntities={entities}
         type="chat"
         date={new Date(0)}
@@ -92,6 +110,7 @@ describe("shared mention UI", () => {
       />,
     );
     expect(html.match(/>@Nome manual</g)).toHaveLength(2);
+    expect(html).toContain("*Grupo*");
     expect(html).toContain("Autor do grupo");
     expect(message.body).toBe("Citação @777");
   });

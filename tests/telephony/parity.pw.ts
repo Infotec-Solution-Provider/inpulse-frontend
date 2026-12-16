@@ -41,7 +41,6 @@ test("audio settings, direct transfer, pause and indicators use the operator con
   await expect(disconnectedPause).toContainText("Disponível");
   expect(await page.evaluate(() => ({ calls: window.phoneHarness.calls, session: window.phoneHarness.session }))).toEqual({ calls: [], session: null });
   await expect(page.getByRole("status", { name: "Desconectado" })).toBeVisible();
-  await page.getByRole("button", { name: "Abrir telefone" }).click();
   await page.getByRole("button", { name: "Conectar telefonia" }).click();
   await expect(page.getByRole("status", { name: "Ramal conectado" })).toBeVisible();
   await page.getByRole("button", { name: "Configurações da telefonia" }).click();
@@ -53,6 +52,7 @@ test("audio settings, direct transfer, pause and indicators use the operator con
   await page.getByLabel("Atender automaticamente", { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/telephony-parity-audio-advanced.png", fullPage: true });
   await closeInHeader(page, "Aparelhos e áudio");
+  await page.getByRole("button", { name: "Abrir discador" }).click();
   await page.getByLabel("Telefone ou ramal", { exact: true }).fill("103");
   await page.getByRole("button", { name: "Ligar", exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!window.phoneHarness.session)).toBe(true);

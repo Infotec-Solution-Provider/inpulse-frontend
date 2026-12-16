@@ -1,6 +1,11 @@
+import { normalizeSearchText } from "@/lib/utils/normalize-search-text";
 import { attendanceReportPaths } from "./attendance-routes";
+import { canAccessCallOrder } from "./call-order-access";
+import { canAccessMonthlyRuler } from "./monthly-ruler";
 import { FEATURE_FLAGS as F, isFeatureEnabled } from "@/lib/feature-flags";
 import { UserRole } from "@/lib/sdk-local";
+
+export { normalizeSearchText as normalizeReportSearch };
 
 export const REPORT_CATEGORIES = [
   { id: "attendance", title: "Atendimento e WhatsApp" },
@@ -17,12 +22,22 @@ export interface ReportDefinition {
   category: (typeof REPORT_CATEGORIES)[number]["id"];
   href: string;
   keywords: string[];
-  output: "Tabela e gráfico" | "Painel" | "Arquivo";
+  output: "Tabela e gráfico" | "Painel" | "Arquivo" | "Impressão";
   feature?: (typeof F)[keyof typeof F];
   instance?: string;
+  operatorAccess?: boolean;
 }
 
 export const REPORT_CATALOG: readonly ReportDefinition[] = [
+  {
+    id: "active-users",
+    title: "Usuários ativos",
+    description: "Operadores com mensagens enviadas no período no WhatsApp ou no Chat Interno.",
+    category: "attendance",
+    href: "/reports/active-users",
+    keywords: ["whatsapp", "operador", "usuário", "atividade"],
+    output: "Painel",
+  },
   {
     id: "messages-per-user",
     title: "Mensagens por Operador",
@@ -68,6 +83,43 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
     keywords: ["g29", "telefonia", "ranking", "receptivo", "ativo"],
     output: "Tabela e gráfico",
     feature: F.reportsAdvanced,
+  },
+  {
+    id: "operator-pauses",
+    title: "Pausas Realizadas",
+    description: "Consulte pausas por operador e motivo, com duração e excesso.",
+    category: "attendance",
+    href: "/reports/operator-pauses",
+    keywords: ["g32", "telefonia", "operador", "motivos", "intervalos"],
+    output: "Painel",
+  },
+  {
+    id: "call-order",
+    title: "Ordem prevista de ligações",
+    description: "Consulte e imprima as ligações previstas na ordem da fila por operador.",
+    category: "attendance",
+    href: "/reports/call-order",
+    keywords: ["g30", "telefonia", "agenda", "fila"],
+    output: "Impressão",
+    operatorAccess: true,
+  },
+  {
+    id: "operator-connections",
+    title: "Conexão telefônica observada",
+    description: "Consulte intervalos e lacunas registrados pelo softphone web por operador.",
+    category: "attendance",
+    href: "/reports/operator-connections",
+    keywords: ["g32", "telefonia", "operador", "login", "sessão", "heartbeat"],
+    output: "Painel",
+  },
+  {
+    id: "operator-logins",
+    title: "Histórico de login do Delphi",
+    description: "Consulte entradas e saídas nos módulos Ativo e Receptivo do Delphi por operador.",
+    category: "attendance",
+    href: "/reports/operator-logins",
+    keywords: ["g32", "login", "sessão", "delphi", "legado", "operador", "csv"],
+    output: "Painel",
   },
   {
     id: "general-performance",
@@ -189,6 +241,16 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
     feature: F.reportsAdvanced,
   },
   {
+    id: "monthly-ruler",
+    title: "Régua mensal e diária",
+    description: "Compare as metas e os resultados por operador e carteira com um calendário ajustável e exportação Excel.",
+    category: "portfolios",
+    href: "/reports/monthly-ruler",
+    keywords: ["g28", "metas", "feriados", "vendas", "calendário", "excel"],
+    output: "Tabela e gráfico",
+    feature: F.reportsAdvanced,
+  },
+  {
     id: "generated",
     title: "Relatórios personalizados",
     description: "Relatórios salvos pela equipe e seus rascunhos privados.",
@@ -210,22 +272,19 @@ export const REPORT_CATALOG: readonly ReportDefinition[] = [
   },
 ];
 
-export function normalizeReportSearch(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .trim();
-}
-
 export function availableReports(
   parameters: Record<string, string>,
   role: UserRole | null | undefined,
   instance: string,
+  delphiHistoryEnabled = false,
 ) {
-  if (role !== UserRole.ADMIN) return [];
+  if (!role || role === UserRole.EXTERNAL) return [];
   return REPORT_CATALOG.filter(
     (report) =>
+      (role === UserRole.ADMIN || report.operatorAccess) &&
+      (report.id !== "call-order" || canAccessCallOrder(instance)) &&
+      (report.id !== "monthly-ruler" || canAccessMonthlyRuler(instance)) &&
+      (report.id !== "operator-logins" || delphiHistoryEnabled) &&
       (!report.feature || isFeatureEnabled(parameters, report.feature)) &&
       (!report.instance || report.instance === instance),
   );
@@ -236,11 +295,11 @@ export function searchReports(
   query: string,
   category = "all",
 ) {
-  const terms = normalizeReportSearch(query).split(/\s+/).filter(Boolean);
+  const terms = normalizeSearchText(query).split(/\s+/).filter(Boolean);
   return reports.filter((report) => {
     const categoryTitle =
       REPORT_CATEGORIES.find((item) => item.id === report.category)?.title ?? "";
-    const text = normalizeReportSearch(
+    const text = normalizeSearchText(
       [report.title, report.description, categoryTitle, ...report.keywords].join(" "),
     );
     return (

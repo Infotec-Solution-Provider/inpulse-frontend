@@ -1,25 +1,30 @@
 "use client";
 
-import { Button, Chip, Drawer, IconButton } from "@mui/material";
-import { useId, type ReactNode } from "react";
+import { Button, Chip, Drawer, IconButton, Popover } from "@mui/material";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import { usePilotPortal } from "./provider";
 import { UiIcon } from "./icons";
 
 export interface OperationalPanelProps {
   open: boolean;
   title: string;
-  description?: string;
+  titleColor?: string;
+  titleAdornment?: ReactNode;
+  description?: ReactNode;
   onClose: () => void;
   width?: number;
   children: ReactNode;
   footer?: ReactNode;
   headerAction?: ReactNode;
   embedded?: boolean;
+  anchorEl?: HTMLElement | null;
   closeLabel?: string;
 }
 export function OperationalPanel({
   open,
   title,
+  titleColor,
+  titleAdornment,
   description,
   onClose,
   width = 480,
@@ -27,19 +32,31 @@ export function OperationalPanel({
   footer,
   headerAction,
   embedded = false,
+  anchorEl,
   closeLabel,
 }: OperationalPanelProps) {
   const titleId = useId();
   const descriptionId = useId();
   const container = usePilotPortal();
+  const [anchorBottom, setAnchorBottom] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!anchorEl || !open) return;
+    const measureAnchor = () => setAnchorBottom(anchorEl.getBoundingClientRect().bottom);
+    measureAnchor();
+    window.addEventListener("resize", measureAnchor);
+    return () => window.removeEventListener("resize", measureAnchor);
+  }, [anchorEl, open]);
+
+  const heading = <h2 id={titleId} className="ip-panel-title" style={{ color: titleColor }}>{title}</h2>;
   const content = (
     <>
       <header className="ip-panel-header">
         <div className="min-w-0 flex-1">
           {headerAction && <div className="mb-2">{headerAction}</div>}
-          <h2 id={titleId} className="ip-panel-title">
-            {title}
-          </h2>
+          {titleAdornment
+            ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1">{heading}{titleAdornment}</div>
+            : heading}
           {description && (
             <p id={descriptionId} className="ip-panel-description">
               {description}
@@ -58,6 +75,39 @@ export function OperationalPanel({
       {footer && <footer className="ip-panel-footer">{footer}</footer>}
     </>
   );
+  if (anchorEl !== undefined) {
+    const gap = 6;
+    const margin = 8;
+    return (
+      <Popover
+        open={open}
+        anchorEl={anchorEl}
+        container={container}
+        onClose={onClose}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: -gap, horizontal: "right" }}
+        marginThreshold={margin}
+        slotProps={{
+          paper: {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-labelledby": titleId,
+            "aria-describedby": description ? descriptionId : undefined,
+            className: "ip-panel ip-panel-compact",
+            style: {
+              maxHeight: `calc(100dvh - ${anchorBottom + gap + margin}px)`,
+            },
+            sx: {
+              width,
+              maxWidth: `calc(100vw - ${2 * margin}px)`,
+            },
+          },
+        }}
+      >
+        {content}
+      </Popover>
+    );
+  }
   if (!open) return null;
   if (embedded)
     return (
@@ -75,7 +125,7 @@ export function OperationalPanel({
     );
   return (
     <Drawer
-      open
+      open={open}
       anchor="right"
       onClose={(_event, reason) => {
         if (reason !== "backdropClick") onClose();

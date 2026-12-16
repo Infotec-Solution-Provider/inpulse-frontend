@@ -19,7 +19,8 @@ function sortOptions(options: CustomerLookupOption[]) {
 
 export default function useCustomerBusinessFilterOptions({
   includeCampaigns = true,
-}: { includeCampaigns?: boolean } = {}) {
+  enabled = true,
+}: { includeCampaigns?: boolean; enabled?: boolean } = {}) {
   const { token, instance, user } = useAuthContext();
   const scope = `${instance}:${user?.CODIGO ?? "anonymous"}:${token ?? ""}:${includeCampaigns}`;
   const client = useRef(new CustomersClient(CUSTOMERS_BASE_URL));
@@ -40,6 +41,7 @@ export default function useCustomerBusinessFilterOptions({
   );
 
   useEffect(() => {
+    if (!enabled) return;
     if (!token) {
       setState({ scope, options: EMPTY_OPTIONS, loading: false, error: false });
       return;
@@ -85,11 +87,11 @@ export default function useCustomerBusinessFilterOptions({
     return () => {
       active = false;
     };
-  }, [token, instance, scope, includeCampaigns, catalogVersion]);
+  }, [token, instance, scope, includeCampaigns, catalogVersion, enabled]);
 
   return {
     options: state.scope === scope ? state.options : EMPTY_OPTIONS,
-    loading: Boolean(token) && (state.scope !== scope || state.loading),
+    loading: enabled && Boolean(token) && (state.scope !== scope || state.loading),
     error: state.scope === scope && state.error,
     refetch: () => setCatalogVersion((version) => version + 1),
   };

@@ -5,6 +5,24 @@ import { describe, expect, it, vi } from "vitest";
 import CustomersClient from "./customers.client";
 
 describe("CRM catalog transport", () => {
+  it("pins the tenant for phone digit rules and patches only the expected revision and mode", async () => {
+    const client = new CustomersClient("http://localhost:8002");
+    const rules = { active: false, rules: [] };
+    const result = { ddd: "61", mode: "apply-nine", revision: 4 };
+    const get = vi.spyOn(client.ax, "get").mockResolvedValue({ data: { data: rules } });
+    const patch = vi.spyOn(client.ax, "patch").mockResolvedValue({ data: { data: result } });
+    const changes = { mode: "apply-nine" as const, expectedRevision: 3 };
+
+    await expect(client.listPhoneDigitRules(context)).resolves.toEqual(rules);
+    await expect(client.updatePhoneDigitRule("61/../", changes, context)).resolves.toEqual(result);
+    expect(get).toHaveBeenCalledExactlyOnceWith("/api/crm-catalogs/phone-digit-rules", crmMutationConfig(context));
+    expect(patch).toHaveBeenCalledExactlyOnceWith(
+      "/api/crm-catalogs/phone-digit-rules/61%2F..%2F",
+      changes,
+      crmMutationConfig(context),
+    );
+  });
+
   it("sends explicit reviewed mappings with pinned tenant and never retries an uncertain coverage write", async () => {
     const client = new CustomersClient("http://localhost:8002");
     const input = { uf: "SP", reviewed: true as const, links: [{ cityId: 1, expectedName: "São Paulo", providerCity: "SÃO PAULO" }] };

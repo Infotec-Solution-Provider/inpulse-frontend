@@ -1,5 +1,6 @@
 "use client";
 
+import { useThemeContext } from "@/app/theme-context";
 import {
   Box,
   Collapse,
@@ -11,47 +12,16 @@ import {
   MenuItem,
   Tooltip,
 } from "@mui/material";
-import {
-  Monitor,
-  BriefcaseBusiness,
-  UserRound,
-  MessageCircle,
-  Settings,
-  Send,
-  Newspaper,
-  Blocks,
-  ChartNoAxesCombined,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Headset,
-  Megaphone,
-  RadioTower,
-  Sparkles,
-  Workflow,
-} from "lucide-react";
+import { useTheme } from "@mui/material/styles";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { UiIcon } from "./icons";
+import { UiIcon, uiIconMetrics } from "./icons";
+import { navigationGroupTrail, type NavigationItem } from "./navigation";
+import { getNavigationGlyph } from "./navigation-icons";
 import { ReportsNavigationEntry, type ReportShortcuts } from "./reports-navigation-entry";
-import { navigationGroupTrail, type NavigationIcon, type NavigationItem } from "./navigation";
+import { getUiPalette } from "./tokens";
 
-const icons: Record<NavigationIcon, typeof Headset> = {
-  headset: Headset,
-  monitor: Monitor,
-  channels: RadioTower,
-  records: Blocks,
-  customers: BriefcaseBusiness,
-  users: UserRound,
-  communication: MessageCircle,
-  settings: Settings,
-  dispatch: Send,
-  pipelines: Workflow,
-  ai: Sparkles,
-  campaign: Megaphone,
-  reports: ChartNoAxesCombined,
-  news: Newspaper,
-};
 type Props = {
   items: NavigationItem[];
   expanded: boolean;
@@ -71,6 +41,10 @@ export function NavigationTree({
   reportShortcuts,
   onNavigate,
 }: Props) {
+  const mode = useTheme().palette.mode;
+  const { profile, customPalette } = useThemeContext();
+  const palette = getUiPalette(mode, profile, customPalette);
+
   return (
     <List disablePadding>
       {items.map((item) => (
@@ -82,6 +56,7 @@ export function NavigationTree({
           onNavigate={onNavigate}
           activeIds={activeIds}
           locationKey={locationKey}
+          glyph={getNavigationGlyph(item.icon ?? "records", mode, palette)}
           reportShortcuts={item.id === "reports" ? reportShortcuts : undefined}
         />
       ))}
@@ -96,6 +71,7 @@ function Entry({
   onNavigate,
   activeIds,
   locationKey,
+  glyph,
   reportShortcuts,
   depth = 0,
 }: {
@@ -105,6 +81,7 @@ function Entry({
   onNavigate: () => void;
   activeIds: string[];
   locationKey: string;
+  glyph?: ReturnType<typeof getNavigationGlyph>;
   reportShortcuts?: ReportShortcuts;
   depth?: number;
 }) {
@@ -125,31 +102,47 @@ function Entry({
     setAnchor(null);
     setTrail([]);
   }, [locationKey, active]);
-  const Icon = item.icon ? icons[item.icon] : Blocks;
   const groupId = `navigation-${item.id}`;
   const sx = {
-    minHeight: { xs: 44, lg: 36 },
+    minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
+    "@media (pointer: coarse)": { minHeight: 44 },
     mx: 1,
     mb: 0.25,
-    py: 0.75,
+    py: "var(--ip-nav-padding-y)",
     px: expanded ? 1.5 : 1.25,
     ml: expanded ? 1 + depth * 1.5 : 1,
-    borderRadius: "8px",
+    borderRadius: "var(--ip-control-radius)",
     minWidth: 0,
     color: active ? "var(--ip-text)" : "var(--ip-muted)",
-    "&.Mui-selected, &.Mui-selected:hover": {
+    "--ip-navigation-icon": glyph?.normal,
+    "&.Mui-selected, &.Mui-selected:hover, &.Mui-selected.Mui-focusVisible": {
       bgcolor: "var(--ip-accent-soft)",
       color: "var(--ip-accent)",
       boxShadow: "inset 3px 0 0 var(--ip-accent)",
+      "--ip-navigation-icon": glyph?.highlighted,
     },
-    "&:hover": { bgcolor: "var(--ip-surface-muted)", color: "var(--ip-text)" },
-    "&:active": { bgcolor: "var(--ip-pressed)" },
+    "&.Mui-focusVisible": { "--ip-navigation-icon": glyph?.highlighted },
+    "&:hover": {
+      bgcolor: "var(--ip-surface-muted)",
+      color: "var(--ip-text)",
+      "--ip-navigation-icon": glyph?.hover,
+    },
+    "&:active": { bgcolor: "var(--ip-pressed)", "--ip-navigation-icon": glyph?.pressed },
   };
   const content = (
     <>
-      {depth === 0 && (
+      {glyph && (
         <ListItemIcon sx={{ minWidth: expanded ? 30 : 20, color: "inherit" }}>
-          <UiIcon icon={Icon} scale="navigation" />
+          <glyph.Icon
+            data-navigation-icon={glyph.name}
+            aria-hidden="true"
+            focusable="false"
+            sx={{
+              fontSize: uiIconMetrics.sizes.navigation,
+              color: "var(--ip-navigation-icon)",
+              "@media (forced-colors: active)": { color: "inherit" },
+            }}
+          />
         </ListItemIcon>
       )}
       {expanded && (
@@ -179,11 +172,10 @@ function Entry({
               ? {
                   ...sx,
                   mx: 0,
+                  ml: 0,
                   mb: 0,
-                  px: expanded ? 1.5 : 0,
+                  pr: expanded ? 1.5 : 0,
                   flex: 1,
-                  justifyContent: expanded ? "flex-start" : "center",
-                  "& > .MuiListItemIcon-root": { minWidth: expanded ? 30 : 0 },
                 }
               : sx
           }

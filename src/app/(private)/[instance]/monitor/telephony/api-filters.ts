@@ -34,9 +34,22 @@ export function telephonyApiFilters(filters: TelephonyMonitorFilters) {
       return [key, { from, to }];
     }),
   );
+  const { erpCode, customerName, ...commonFilters } = filters;
+  const { from, to } = filters.scheduledAt;
+  const scheduledDays =
+    filters.mode === "schedules" &&
+    (from || to) &&
+    [from, to].every((day) => day === null || day.length === 10)
+      ? { from, to }
+      : undefined;
   return {
-    ...filters,
+    ...commonFilters,
     ...ranges,
+    ...(filters.mode === "schedules" && erpCode.trim() ? { erpCode: erpCode.trim() } : {}),
+    ...(filters.mode === "schedules" && customerName.trim()
+      ? { customerName: customerName.trim() }
+      : {}),
+    ...(scheduledDays ? { scheduledDays } : {}),
     referencePeriod: {
       from: new Date(year, month - 1, 1, 0, 0, 0, 0).toISOString(),
       to: new Date(year, month, 0, 23, 59, 59, 999).toISOString(),

@@ -2,6 +2,15 @@ import type { AiAgentAudienceFilters as BaseAiAgentAudienceFilters } from "../..
 
 export type {
   AiAgent,
+  AiAgentActivationCondition,
+  AiAgentActivationRule,
+  AiAgentTriggerOption,
+  AiAgentTriggerOptions,
+  CreateAiAgentInput,
+  UpdateAiAgentInput,
+} from "../sdk-local/types/ai.types";
+
+export type {
   AiAgentActionLog,
   AiAgentActionLogFilters,
   AiAgentActionType,
@@ -24,16 +33,10 @@ export type {
   AiOpenAiKeyStatus,
   AiTenantConfig,
   AiUsageSummary,
-  CreateAiAgentInput,
   CreateSupervisorAiSessionRequest,
-  DecideSupervisorAiActionRequest,
   PaginatedActionLogs,
   SendSupervisorAiMessageRequest,
-  SendSupervisorAiMessageResponse,
   SupervisorAiContextInput,
-  SupervisorAiAction,
-  SupervisorAiActionStatus,
-  SupervisorAiActionType,
   SupervisorAiErrorCode,
   SupervisorAiMessage,
   SupervisorAiMessageError,
@@ -50,12 +53,20 @@ export type {
   SupervisorAiReasoningEffort,
   SupervisorAiSession,
   SupervisorAiChatMode,
-  SupervisorAiSessionDetail,
   SupervisorAiSessionStatus,
   SupervisorAiSource,
   UpdateSupervisorAiSessionRequest,
-  UpdateAiAgentInput,
 } from "../../../lib/sdk-dist/types/ai.types";
+
+export type {
+  DecideSupervisorAiActionRequest,
+  SendSupervisorAiMessageResponse,
+  SupervisorAiAction,
+  SupervisorAiActionPreview,
+  SupervisorAiActionStatus,
+  SupervisorAiActionType,
+  SupervisorAiSessionDetail,
+} from "@/lib/sdk-local/types/ai.types";
 
 export interface AiAgentAudienceFilters extends BaseAiAgentAudienceFilters {
   state?: string;

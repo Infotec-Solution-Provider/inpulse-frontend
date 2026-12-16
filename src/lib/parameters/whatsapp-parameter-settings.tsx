@@ -17,6 +17,7 @@ import {
 } from "@mui/material";
 import parameterSettingsService from "@/lib/services/parameter-settings.service";
 import { ParameterSettingsPanel } from "./parameter-settings-panel";
+import { WhatsappClosedDates } from "./whatsapp-closed-dates";
 import type { ParameterScope, ParameterTarget, ParameterTargets } from "./parameter-settings.types";
 
 const identity = (target: ParameterTarget) =>
@@ -171,6 +172,7 @@ export function WhatsappParameterSettings({ onSaved }: { onSaved: () => Promise<
           </Alert>
         )}
       </section>
+      {target.scope === "INSTANCE" && <WhatsappClosedDates />}
       {ready ? (
         <ParameterSettingsPanel
           key={identity(target)}

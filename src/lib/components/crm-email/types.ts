@@ -24,6 +24,9 @@ export type Settings = {
   mode: "GENERAL" | "INDIVIDUAL" | null;
   version: number;
   accounts: Account[];
+  individualOnly?: boolean;
+  smtpEnabled?: boolean;
+  senderSmtpEnabled?: boolean;
 };
 export type Preview = Omit<Content, "attachments"> & {
   attachments: { name: string; bytes: number }[];

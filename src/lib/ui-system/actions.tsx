@@ -4,14 +4,17 @@ import { IconButton, Tooltip, type IconButtonProps } from "@mui/material";
 import { forwardRef, type ReactNode } from "react";
 import { UiIcon } from "./icons";
 
+export type ActionTone = "info" | "edit" | "schedule" | "transfer" | "success" | "danger";
+
 export interface OperationalIconButtonProps extends Omit<IconButtonProps, "aria-label"> {
   label: string;
   tooltip?: ReactNode;
+  tone?: ActionTone;
 }
 
 /** Routine actions stay quiet, while their names remain available to keyboard and screen readers. */
 export const OperationalIconButton = forwardRef<HTMLButtonElement, OperationalIconButtonProps>(
-  function OperationalIconButton({ label, tooltip, className, children, ...props }, ref) {
+  function OperationalIconButton({ label, tooltip, tone, className, children, ...props }, ref) {
     return (
       <Tooltip title={tooltip ?? label} describeChild>
         <span className="ip-icon-action-host">
@@ -19,6 +22,7 @@ export const OperationalIconButton = forwardRef<HTMLButtonElement, OperationalIc
             {...props}
             ref={ref}
             aria-label={label}
+            data-action-tone={tone}
             className={`ip-icon-action ${className ?? ""}`}
           >
             {children}

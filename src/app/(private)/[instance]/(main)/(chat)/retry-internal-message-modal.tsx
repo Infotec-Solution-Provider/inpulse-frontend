@@ -2,6 +2,7 @@
 
 import CloseIcon from "@mui/icons-material/Close";
 import { Button, CircularProgress, IconButton } from "@mui/material";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { useState } from "react";
 
 interface RetryInternalMessageModalProps {
@@ -66,9 +67,11 @@ export default function RetryInternalMessageModal({
           type="button"
           variant="contained"
           color="error"
+          className="ip-action-solid"
+          data-action-tone="danger"
           onClick={handleConfirm}
           disabled={inFlight}
-          startIcon={inFlight ? <CircularProgress size={14} color="inherit" /> : undefined}
+          startIcon={inFlight ? <CircularProgress size={14} color="inherit" /> : <ActionIcon name="arrow-clockwise" />}
         >
           Reenviar
         </Button>

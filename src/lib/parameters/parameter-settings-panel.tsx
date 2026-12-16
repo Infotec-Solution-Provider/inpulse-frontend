@@ -15,6 +15,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import ReplayIcon from "@mui/icons-material/Replay";
 import { toast } from "react-toastify";
 import parameterSettingsService from "@/lib/services/parameter-settings.service";
+import { handoffDestinationError, sameHandoffDestination } from "./handoff-destination";
 import { ParameterSettingControl } from "./parameter-setting-control";
 import type {
   ParameterChange,
@@ -95,14 +96,24 @@ export function ParameterSettingsPanel({
     snapshot?.catalog.flatMap((setting) => {
       const value = draft[setting.key] ?? null;
       const previousValue = snapshot.values[setting.key] ?? null;
-      return resets.has(setting.key) || value !== previousValue
+      const unchanged =
+        setting.type === "handoff-destination"
+          ? sameHandoffDestination(value, previousValue)
+          : value === previousValue;
+      return resets.has(setting.key) || !unchanged
         ? [{ key: setting.key, value: resets.has(setting.key) ? null : value, previousValue }]
         : [];
     }) ?? [];
   const errors: Record<string, string> = {};
   for (const change of changes) {
     const setting = snapshot!.catalog.find((entry) => entry.key === change.key)!;
-    if (setting.type !== "number" || change.value === null) continue;
+    if (change.value === null) continue;
+    if (setting.type === "handoff-destination") {
+      const error = handoffDestinationError(change.value);
+      if (error) errors[change.key] = error;
+      continue;
+    }
+    if (setting.type !== "number") continue;
     const value = Number(change.value);
     const multiplier = setting.multiplier ?? 1;
     if (
@@ -259,6 +270,7 @@ export function ParameterSettingsPanel({
                           target.scope !== "INSTANCE"
                         }
                         inherited={snapshot.inherited?.[setting.key]}
+                        sourceUserId={target?.scope === "USER" ? target.userId : undefined}
                         value={draft[setting.key] ?? null}
                         disabled={disabled}
                         changed={changes.some((change) => change.key === setting.key)}

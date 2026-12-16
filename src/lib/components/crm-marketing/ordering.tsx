@@ -2,6 +2,7 @@
 import { UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { CatalogOrderingPanel } from "./catalog-ordering";
+import { LocalityOrderingPanel } from "./locality-ordering";
 import { VisualOrderList } from "./visual-order-list";
 import { Tabs, Tab } from "@mui/material";
 import { crmError } from "@/lib/crm-marketing-form";
@@ -18,6 +19,8 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAuthContext } from "@/app/auth-context";
+import { canAccessCallOrder } from "@/lib/reports/call-order-access";
 import { CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
 export const orderLabels: Record<CrmOrderCriterion, string> = {
   TIPODEAGENDAMENTO: "Tipo de agendamento",
@@ -30,13 +33,20 @@ export const orderLabels: Record<CrmOrderCriterion, string> = {
   CADASTRO: "Ordem de cadastro na campanha",
 };
 export default function CrmOrderingPage() {
+  const { instance } = useAuthContext();
   const [tab, setTab] = useState("criteria");
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("list");
-    if (["campaigns", "segments", "states", "cities"].includes(requested ?? "")) setTab(requested!);
+    if (requested === "campaigns" || requested === "segments") setTab(requested);
+    if (requested && ["localities", "states", "cities"].includes(requested)) setTab("localities");
   }, []);
   return (
     <CrmMarketingFrame title="Ordenar campanhas">
+      {canAccessCallOrder(instance) && (
+        <Button component={Link} href={`/${instance}/reports/call-order`} size="small">
+          Ver ordem prevista de ligações
+        </Button>
+      )}
       <Tabs
         value={tab}
         onChange={(_, value) => setTab(value)}
@@ -48,8 +58,7 @@ export default function CrmOrderingPage() {
           ["criteria", "Critérios"],
           ["campaigns", "Campanhas"],
           ["segments", "Segmentos"],
-          ["states", "Estados"],
-          ["cities", "Cidades"],
+          ["localities", "Localidades"],
         ].map(([value, label]) => (
           <Tab
             key={value}
@@ -67,9 +76,9 @@ export default function CrmOrderingPage() {
         hidden={tab !== "criteria"}
         sx={{ pt: 2 }}
       >
-        <OrderingPanel />
+        <OrderingPanel onSelectLocalities={() => setTab("localities")} />
       </Box>
-      {(["campaigns", "segments", "states", "cities"] as const).map((kind) => (
+      {(["campaigns", "segments"] as const).map((kind) => (
         <Box
           key={kind}
           role="tabpanel"
@@ -81,10 +90,14 @@ export default function CrmOrderingPage() {
           <CatalogOrderingPanel kind={kind} active={tab === kind} />
         </Box>
       ))}
+      <Box role="tabpanel" id="ordering-panel-localities" aria-labelledby="ordering-tab-localities"
+        hidden={tab !== "localities"} sx={{ pt: 2 }}>
+        <LocalityOrderingPanel active={tab === "localities"} />
+      </Box>
     </CrmMarketingFrame>
   );
 }
-export function OrderingPanel() {
+function OrderingPanel({ onSelectLocalities }: { onSelectLocalities: () => void }) {
   const { client, instance } = useCrmSession(),
     mutation = useCrmMutation(),
     [original, setOriginal] = useState<CrmOrdering | null>(null),
@@ -267,14 +280,13 @@ export function OrderingPanel() {
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
           {[
             ["Campanhas", "/crm-campaigns"],
-            ["Cidades", "/crm-catalogs/cities"],
-            ["Estados", "/crm-catalogs/states"],
             ["Segmentos", "/customer-segments"],
           ].map(([label, href]) => (
             <Button key={href} component={Link} href={`/${instance}${href}`} size="small">
               {label}
             </Button>
           ))}
+          <Button onClick={onSelectLocalities} size="small">Localidades</Button>
         </Stack>
       </Box>
     </Stack>

@@ -37,9 +37,28 @@ export type SupervisorAiChatMode = "STANDARD" | "REPORTS";
 
 export type SupervisorAiMessageRole = "USER" | "ASSISTANT";
 
-export type SupervisorAiActionType = "START_WHATSAPP_CHAT";
+export type SupervisorAiActionType =
+	| "START_WHATSAPP_CHAT"
+	| "TRANSFER_WHATSAPP_CHAT"
+	| "FINISH_WHATSAPP_CHAT"
+	| "CREATE_WHATSAPP_SCHEDULE"
+	| "UPDATE_WHATSAPP_SCHEDULE"
+	| "CANCEL_WHATSAPP_SCHEDULE"
+	| "SEND_WHATSAPP_TEXT"
+	| "SEND_INTERNAL_NOTICE"
+	| "UPDATE_CRM_PROPOSAL"
+	| "CANCEL_CRM_PROPOSAL"
+	| "TRANSFER_CRM_PORTFOLIO";
 
-export type SupervisorAiActionStatus = "PENDING" | "EXECUTING" | "EXECUTED" | "CANCELLED" | "FAILED";
+export type SupervisorAiActionStatus =
+	| "PENDING"
+	| "EXECUTING"
+	| "EXECUTED"
+	| "CANCELLED"
+	| "FAILED"
+	| "EXPIRED"
+	| "CONFLICT"
+	| "UNKNOWN";
 
 export type SupervisorAiReportFormat = "csv" | "pdf" | "png" | "txt";
 
@@ -158,6 +177,12 @@ export interface SupervisorAiMessage {
 	createdAt: string;
 }
 
+export interface SupervisorAiActionPreview {
+	title: string;
+	details: Array<{ label: string; value: string }>;
+	target?: { kind: string; id: number };
+}
+
 export interface SupervisorAiAction {
 	id: number;
 	sessionId: number;
@@ -169,6 +194,10 @@ export interface SupervisorAiAction {
 	type: SupervisorAiActionType;
 	status: SupervisorAiActionStatus;
 	label: string;
+	revision?: string;
+	expiresAt?: string;
+	preview?: SupervisorAiActionPreview;
+	operationId?: string;
 	payload: Record<string, unknown>;
 	result: Record<string, unknown> | null;
 	errorMessage: string | null;
@@ -234,6 +263,7 @@ export interface SupervisorAiSessionDetail {
 
 export interface DecideSupervisorAiActionRequest {
 	decision: "CONFIRM" | "CANCEL";
+	revision?: string;
 }
 
 export interface AiFeatureModels {
@@ -307,6 +337,27 @@ export interface AiAgentConfig {
 // ─── AI Agents (full CRUD) ────────────────────────────────────────────────────
 
 export type AiAgentTriggerType = "MESSAGE_DURING_HOURS" | "RESPONSE_TIMEOUT" | "KEYWORD" | "ALWAYS";
+
+export type AiAgentActivationCondition =
+	| { type: "KEYWORD"; keywords: string[] }
+	| { type: "SCHEDULE"; daysOfWeek: number[]; timezone: string; startTime?: string; endTime?: string }
+	| { type: "CHANNEL"; channelIds: number[] }
+	| { type: "SECTOR"; sectorIds: number[] };
+
+export interface AiAgentActivationRule {
+	operator: "ALL" | "ANY";
+	conditions: AiAgentActivationCondition[];
+}
+
+export interface AiAgentTriggerOption {
+	id: number;
+	name: string;
+}
+
+export interface AiAgentTriggerOptions {
+	channels: AiAgentTriggerOption[];
+	sectors: AiAgentTriggerOption[];
+}
 
 export type AiAgentProactiveFrequency = "DAILY" | "WEEKDAYS" | "CUSTOM_DAYS";
 
@@ -389,6 +440,7 @@ export interface AiAgent {
 	createdAt: string;
 	updatedAt: string;
 	triggers: AiAgentTrigger[];
+	activationRules?: AiAgentActivationRule[] | null;
 	audience: AiAgentAudienceDefinition | null;
 	knowledgeEntries: AiAgentKnowledgeEntry[];
 }
@@ -494,6 +546,7 @@ export interface CreateAiAgentInput {
 	escalateToUserId?: number;
 	escalateToUserIds?: number[];
 	triggers?: AiAgentTriggerInput[];
+	activationRules?: AiAgentActivationRule[] | null;
 	knowledgeEntries?: AiAgentKnowledgeEntryInput[];
 	audience?: AiAgentAudienceInput;
 }

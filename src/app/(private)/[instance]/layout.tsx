@@ -16,6 +16,8 @@ import ChatProvider from "./(main)/(chat)/chat-context";
 import InternalGroupsProvider from "./(cruds)/internal-groups/internal-groups-context";
 import { AuthContext } from "@/app/auth-context";
 import { TelephonyProvider } from "@/lib/telephony/telephony-provider";
+import { WhatsAppIncomingCallsProvider } from "@/lib/whatsapp-calling/incoming-calls";
+import { CentralRecordingAccessProvider } from "@/lib/telephony/central-recordings-access";
 import CacheWarmup from "./cache-warmup";
 import FrontendSessionGate from "@/lib/components/frontend-session-gate";
 import { CrmQueryProvider, PilotDesignProvider } from "@/lib/ui-system";
@@ -68,15 +70,17 @@ function AppFrame({
         scope={`${instance}:${user?.CODIGO ?? "anonymous"}`}
         navigate={(url) => router.push(url)}
       >
-        <MonitorShell>
-          {isModernCrmPath(pathname) ? (
-            <PilotDesignProvider style={{ height: "100%", minWidth: 0 }}>
-              {content}
-            </PilotDesignProvider>
-          ) : (
-            content
-          )}
-        </MonitorShell>
+        <CentralRecordingAccessProvider>
+          <MonitorShell>
+            {isModernCrmPath(pathname) ? (
+              <PilotDesignProvider style={{ height: "100%", minWidth: 0 }}>
+                {content}
+              </PilotDesignProvider>
+            ) : (
+              content
+            )}
+          </MonitorShell>
+        </CentralRecordingAccessProvider>
       </CrmLeaveGuardProvider>
     </CrmQueryProvider>
   );
@@ -101,9 +105,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
                         {/* Accepted sends and active calls outlive either page chrome. */}
                         <ChatProvider>
                           <TelephonyProvider>
-                            <AppFrame modal={modal} setModal={setModal}>
-                              {children}
-                            </AppFrame>
+                            <WhatsAppIncomingCallsProvider>
+                              <AppFrame modal={modal} setModal={setModal}>
+                                {children}
+                              </AppFrame>
+                            </WhatsAppIncomingCallsProvider>
                           </TelephonyProvider>
                         </ChatProvider>
                       </ThemeProvider>

@@ -206,14 +206,9 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
     event.preventDefault();
     if (!editor) return;
     const errors: Record<string, string> = {};
-    try {
-      crmPayload([], editor.draft, editor.original);
-    } catch (error) {
-      errors.CODIGO = (error as Error).message;
-    }
     for (const field of fields.filter((value) => !value.readOnly)) {
       try {
-        crmPayload([field], { ...editor.draft, CODIGO: "1" }, editor.original);
+        crmPayload([field], editor.draft, editor.original);
       } catch (error) {
         errors[field.key] = (error as Error).message;
       }
@@ -235,7 +230,7 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
       mutation.setError(error instanceof Error ? error.message : "Confira os campos.");
       return;
     }
-    lastCode.current = editor.original?.CODIGO ?? Number(payload["CODIGO"]);
+    lastCode.current = editor.original?.CODIGO ?? null;
     const result = await mutation.write(() =>
       editor.original
         ? client.patch(catalog, editor.original.CODIGO, {
@@ -620,22 +615,6 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
                     </Button>
                   </>
                 )}
-                <TextField
-                  label="Código"
-                  required={!editor?.original}
-                  error={Boolean(fieldErrors.CODIGO)}
-                  value={editor.draft["CODIGO"]}
-                  disabled={!!editor.original || locked}
-                  onChange={(event) =>
-                    setEditor({ ...editor, draft: { ...editor.draft, CODIGO: event.target.value } })
-                  }
-                  helperText={
-                    fieldErrors.CODIGO ||
-                    (editor.original
-                      ? "Identificação do cadastro"
-                      : "Informe um código livre do CRM.")
-                  }
-                />
                 <Box
                   sx={{
                     display: "grid",

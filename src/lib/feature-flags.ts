@@ -12,10 +12,13 @@ export const FEATURE_FLAGS = {
   crmAdministration: "feature_crm_administration_enabled",
   telephonyMonitoring: "feature_telephony_monitoring_enabled",
   contactRequests: "feature_contact_requests_enabled",
+  contactMerge: "contacts:merge_enabled",
   parameterSettings: "feature_parameter_settings_enabled",
+  changelogCorrections: "feature_changelog_corrections_enabled",
   ai: "feature_ai_enabled",
   aiAgents: "feature_ai_agents_enabled",
   aiSupervisor: "feature_ai_supervisor_enabled",
+  aiSupervisorActions: "feature_ai_supervisor_actions_enabled",
   aiSettings: "feature_ai_settings_enabled",
   chatExport: "feature_chat_export_enabled",
   customerProfileTags: "feature_customer_profile_tags_enabled",
@@ -27,6 +30,9 @@ export const FEATURE_FLAGS = {
   sipConfig: "feature_sip_config_enabled",
   telephonyDialer: "feature_telephony_dialer_enabled",
   whatsappSessionMonitoring: "feature_whatsapp_session_monitoring_enabled",
+  metaManagement: "feature_meta_management_enabled",
+  messageFlowEditor: "feature_message_flow_editor_enabled",
+  triage: "enable_whatsapp_triage",
 } as const;
 
 export type FeatureFlag = (typeof FEATURE_FLAGS)[keyof typeof FEATURE_FLAGS];

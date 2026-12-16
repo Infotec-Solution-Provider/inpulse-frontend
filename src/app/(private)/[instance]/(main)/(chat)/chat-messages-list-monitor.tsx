@@ -5,6 +5,7 @@ import { InternalMessage, User, WppMessage } from "@/lib/sdk-local";
 import { InternalChatContext } from "../../internal-context";
 import { AuthContext } from "@/app/auth-context";
 import GroupMessage from "./group-message";
+import { parseAttendanceTransferNotice } from "@/lib/components/attendance-transfer-notice";
 
 function getWppMessageStyle(msg: WppMessage) {
   if (msg.from.startsWith("system")) {
@@ -78,6 +79,7 @@ export default function ChatMessagesListMonitor() {
             type={m.type}
             style={getWppMessageStyle(m)}
             text={m.body}
+            attendanceTransfer={parseAttendanceTransferNotice(m)}
             mentionEntities={m.mentionEntities}
             date={new Date(+m.timestamp)}
             status={m.status}
@@ -104,6 +106,7 @@ export default function ChatMessagesListMonitor() {
               style={getInternalMessageStyle(m, user!.CODIGO)}
               groupFirst={groupFirst}
               sentBy={findUser ? findUser.NOME : "Desconhecido"}
+              senderId={m.from.startsWith("user:") ? findUser?.CODIGO : undefined}
               text={m.body}
               mentionEntities={m.mentionEntities}
               type={m.type}

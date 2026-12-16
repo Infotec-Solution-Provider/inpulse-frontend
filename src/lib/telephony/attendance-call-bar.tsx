@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Alert, Button, Popover } from "@mui/material";
-import { Grid3X3, Mic, MicOff, Pause, Phone, PhoneOff, Play } from "lucide-react";
+import { Phone } from "lucide-react";
+import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { useTelephony } from "./telephony-provider";
@@ -33,6 +34,7 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
           <strong>{phase}</strong>
           <span>
             {state.number}
+            {state.dialedNumber && <span> · Número discado: {state.dialedNumber}</span>}
             {state.answeredAt && <CallDuration startedAt={state.answeredAt} />}
           </span>
         </div>
@@ -41,18 +43,20 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
             <>
               <OperationalIconButton
                 label={state.muted ? "Ativar microfone" : "Mudo"}
+                tone="edit"
                 aria-pressed={state.muted}
                 onClick={phone.toggleMute}
               >
-                <UiIcon icon={state.muted ? MicOff : Mic} scale="toolbar" />
+                <ActionIcon name={state.muted ? "microphone-slash" : "microphone"} scale="toolbar" />
               </OperationalIconButton>
               <OperationalIconButton
                 label={state.held ? "Retomar ligação" : "Colocar em espera"}
+                tone="edit"
                 aria-pressed={!!state.held}
                 disabled={state.holdPending || state.transferPending}
                 onClick={phone.toggleHold}
               >
-                <UiIcon icon={state.held ? Play : Pause} scale="toolbar" />
+                <ActionIcon name={state.held ? "play" : "pause"} scale="toolbar" />
               </OperationalIconButton>
             </>
           )}
@@ -69,23 +73,28 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
           )}
           {incoming && (
             <Button
+              className="ip-action-solid"
+              data-action-tone="success"
               size="small"
               variant="contained"
               color="success"
+              startIcon={<ActionIcon name="phone-incoming" />}
               onClick={() => void phone.answer()}
             >
               {paused ? "Retomar e atender" : "Atender"}
             </Button>
           )}
           <Button
-            className="attendance-call-end"
+            className={incoming ? "ip-action-secondary" : "ip-action-solid"}
+            data-action-tone="danger"
             size="small"
             color="error"
             variant={incoming ? "text" : "contained"}
-            startIcon={<UiIcon icon={PhoneOff} />}
+            startIcon={<ActionIcon name="phone-disconnect" />}
+            disabled={phone.releaseWaitSeconds > 0}
             onClick={phone.hangup}
           >
-            {incoming ? "Recusar" : "Desligar"}
+            {incoming ? "Recusar" : phone.releaseWaitSeconds > 0 ? `Desligar em ${phone.releaseWaitSeconds} s` : "Desligar"}
           </Button>
         </div>
       </div>
@@ -129,7 +138,7 @@ export function AttendanceCallBar({ callContext }: { callContext?: ReactNode }) 
             <Button
               size="small"
               aria-expanded={keypadOpen}
-              startIcon={<Grid3X3 size={15} />}
+              startIcon={<ActionIcon name="phone-keypad" tone="info" />}
               onClick={() => setKeypadOpen((open) => !open)}
             >
               Teclado DTMF

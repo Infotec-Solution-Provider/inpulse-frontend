@@ -16,6 +16,7 @@ const stubs = {
   "internal-context": `export {InternalChatContext,useInternalChatContext as default} from '${doubles}'`,
   "contacts-context": `export {ContactsContext,useContactsContext} from '${doubles}'`,
   "files.service": `export {filesService as default} from '${doubles}'`,
+  "wallets.service": `export {walletsService as default} from '${doubles}'`,
   "customers.service": `export {customersService as default} from '${doubles}'`,
   "users.service": `export {usersService as default} from '/tests/telephony/doubles.ts'`,
   jssip: `export {UA,WebSocketInterface,debug} from '/tests/telephony/doubles.ts'`,

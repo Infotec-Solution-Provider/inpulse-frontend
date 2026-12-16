@@ -38,6 +38,7 @@ interface CallAbcRow extends Counts {
 }
 
 export interface CallAbcResult {
+  truncated?: boolean;
   rows: CallAbcRow[];
   totals: Counts;
 }

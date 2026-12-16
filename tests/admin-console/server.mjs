@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { healthFixture } from "./health-fixture.mjs";
 const root = fileURLToPath(new URL("../../dist-admin/", import.meta.url));
 const api = "/infotec/admin/api";
 let revision = 1,
@@ -128,6 +129,11 @@ http
           return json(res, 403, { message: "CSRF ausente." });
         if (route === "/session/renew") return json(res, 200, session());
         if (route === "/session" && req.method === "DELETE") return json(res, 200, {});
+        const health = /^\/environments\/(homolog|production)\/tenants\/([^/]+)\/health$/.exec(
+          route,
+        );
+        if (req.method === "GET" && health)
+          return json(res, 200, healthFixture(health[1], decodeURIComponent(health[2])));
         if (route.endsWith("/tenants"))
           return json(res, 200, {
             tenants: [

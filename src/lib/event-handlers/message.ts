@@ -15,6 +15,7 @@ import mergeMessagesById, { compareMessageChronology } from "../merge-messages-b
 
 interface ReceiveMessageCallbackProps {
   message: WppMessage;
+  pushUserId?: number;
 }
 
 const types: Record<string, string> = {
@@ -38,10 +39,11 @@ export default function ReceiveMessageHandler(
     title: string;
     body: string;
     isChatFocused: boolean;
+    pushUserId?: number;
   }) => void,
   getMentionDirectory: () => MentionDirectory = () => EMPTY_MENTION_DIRECTORY,
 ) {
-  return ({ message }: ReceiveMessageCallbackProps) => {
+  return ({ message, pushUserId }: ReceiveMessageCallbackProps) => {
     if (!message.from.startsWith("me") && !message.from.startsWith("system")) {
       const matchedChat = chats.find((chat) => {
         return chat.contactId === message.contactId;
@@ -77,6 +79,7 @@ export default function ReceiveMessageHandler(
             ? mentionDisplayText(message.body || "", message.mentionEntities, getMentionDirectory())
             : types[message.type] || "Enviou um arquivo",
         isChatFocused: !!isCurrentWppChat,
+        pushUserId,
       });
     }
 

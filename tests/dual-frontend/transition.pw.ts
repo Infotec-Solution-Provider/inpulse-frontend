@@ -2,20 +2,21 @@ import { expect, test, type Page } from "@playwright/test";
 
 const user = { CODIGO: 23, NOME: "Operador sintético", NOME_EXIBICAO: "Operador sintético", NIVEL: "ADMIN", SETOR: 1, LOGIN: "fixture", ATIVO: "SIM" };
 const token = `fixture.${Buffer.from(JSON.stringify({ exp: 4102444800, instance: "odim", userId: 23 })).toString("base64url")}.fixture`;
-async function fixtures(page: Page, parameters: Record<string, string>, authenticated = true, historyChat = false, legacyContacts = false, mappedSectors = false) {
+async function fixtures(page: Page, parameters: Record<string, string>, authenticated = true, historyChat = false, legacyContacts = false, mappedSectors = false, contextScoped = false, role = "ADMIN") {
   const errors: string[] = [], failedAssets: string[] = [], calls: string[] = [];
   const chat = { id: 41, instance: "odim", contactId: 149, userId: 23, sectorId: 1, type: "ACTIVE", priority: "NORMAL", isFinished: false, startedAt: "2026-11-09T12:00:00Z", isSchedule: false, contact: { id: 149, name: "Contato sintético", phone: "5511999999999", instance: "odim", isBlocked: false, isOnlyAdmin: false }, customer: null, schedule: null };
   page.on("pageerror", error => errors.push(error.message));
   page.on("response", response => { if (response.url().includes("/_next/") && response.status() >= 400) failedAssets.push(response.url()); });
-  await page.route("**/*", async route => {
+  const router = contextScoped ? page.context() : page;
+  await router.route("**/*", async route => {
     const request = route.request(), url = new URL(request.url());
     const path = url.pathname;
     if (path.includes("/_fixture/") || /localhost:80(00|01|02|03|04|05|06|07|08)/.test(url.host)) {
       calls.push(`${request.method()} ${path}`);
       const send = (data: unknown, status = 200) => route.fulfill({ status, json: data });
       if (request.method() === "OPTIONS") return send({});
-      if (/\/api\/auth\/(refresh|login)$/.test(path)) return authenticated ? send({ data: { token, user } }) : send({ message: "Fixture anonymous" }, 401);
-      if (path.endsWith("/api/auth/session")) return send({ data: { userId: 23, instance: "odim", sectorId: 1, role: "ADMIN" } });
+      if (/\/api\/auth\/(refresh|login)$/.test(path)) return authenticated ? send({ data: { token, user: { ...user, NIVEL: role } } }) : send({ message: "Fixture anonymous" }, 401);
+      if (path.endsWith("/api/auth/session")) return send({ data: { userId: 23, instance: "odim", sectorId: 1, role } });
       if (path.endsWith("/session/parameters")) return send({ parameters, tenantPolicy: mappedSectors ? { revision: "fixture-reviewed-v2", sharedUserIds: [], excludedOperatorIds: [], canTransferAttendance: true, canUseAdminTransferTarget: false, crmSectorId: 1, whatsappSectorId: 12, crmSectorByWhatsappSector: { "12": 1 } } : null });
       if (path.endsWith("/sectors")) return send({ data: mappedSectors ? [{ id: 1, name: "INFOTEC foreign", defaultClientId: null }, { id: 12, name: "ODIM aprovado", defaultClientId: null }] : [{ id: 1, name: "Atendimento sintético", defaultClientId: null }] });
       if (/\/sector\/1\/clients$/.test(path)) return send({ data: [] });
@@ -26,7 +27,20 @@ async function fixtures(page: Page, parameters: Record<string, string>, authenti
       if (path.endsWith("/session/chats")) return send({ data: { chats: historyChat && path.includes("/whatsapp/") ? [chat] : [], messages: [], syncCursor: "fixture-cursor" } });
       if (path.endsWith("/chats/41/legacy-history")) return send({ data: { entries: [{ id: 100, body: "Registro antigo preservado", occurredAt: "2026-11-08T12:00:00Z" }], nextBeforeId: null } });
       if (path.endsWith("/contacts/149/legacy-messages")) return send({ data: { entries: [{ id: 201, contactId: 149, chatId: null, body: "Mensagem antiga sem atendimento", type: "chat", sentAt: null, userId: -5000, agentId: null, from: "origem sintética", to: "destino sintético", status: "READ", fileId: null, fileName: null }], nextBeforeId: null } });
+      const customer = /\/api\/customers\/(140|141)\/full$/.exec(path);
+      if (customer) {
+        const id = Number(customer[1]);
+        return send({ data: {
+          customer: { CODIGO: id, RAZAO: "Empresa sintética", COD_ERP: "ERP-" + id, ATIVO: "SIM" },
+          contacts: id === 140 ? [{ CODIGO: "149", CLIENTE: id, NOME: "Contato do cadastro CRM", EMAIL: "fixture@example.test" }] : [],
+          metadata: {}, campaign: {}, campaigns: [], callHistory: [], purchases: [], schedules: [],
+        } });
+      }
+      if (path.endsWith("/api/whatsapp/contacts/149")) return send({ data: { ...chat.contact, sectors: [] } });
+      if (path.endsWith("/api/whatsapp/contacts/150") || path.endsWith("/api/whatsapp/contacts/151")) return send({ message: "Cadastro indisponível" }, 404);
+      if (path.endsWith("/api/users/23")) return send({ data: user });
       if (path.endsWith("/chats/41")) return send({ data: { chat, messages: [] } });
+      if (path.endsWith("/contacts/customer") && legacyContacts) return send({ data: [{ ...chat.contact, sectors: [] }], pagination: { total: 1 } });
       if (path.endsWith("/contacts") && legacyContacts) return send({ data: [{ ...chat.contact, sectors: [] }], page: { totalRows: 1, current: 1, totalPages: 1 } });
       if (path.endsWith("/contacts") || path.endsWith("/customers") || path.endsWith("/users")) return send({ data: [], page: { totalRows: 0, current: 1, totalPages: 1 } });
       return send({ data: [] });
@@ -42,6 +56,7 @@ for (const next of [false, true]) for (const switching of [false, true])
     const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_frontend_switch_enabled: String(switching) });
     await page.goto("/odim");
     await expect(page.locator(".chats-menu")).toBeVisible();
+    await expect(page).toHaveTitle("Área de Atendimento");
     await expect(page).toHaveURL(next ? /\/nova\/odim$/ : /\/odim$/);
     const toggle = page.getByRole("link", { name: next ? "Voltar à versão anterior" : "Experimentar nova versão", exact: true });
     if (switching) {
@@ -64,6 +79,11 @@ test("both public logins have no version switch and the nova manifest/assets use
   for (const path of ["/odim/login", "/nova/odim/login"]) {
     await page.goto(path);
     await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+    await expect(page).toHaveTitle("Login");
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+      "href",
+      path.startsWith("/nova/") ? /^\/nova\/icon\.png\?/ : /^\/icon\.png\?/,
+    );
     await expect(page.getByRole("link", { name: /Experimentar nova versão|Voltar à versão anterior/ })).toHaveCount(0);
   }
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/nova/manifest.webmanifest");
@@ -89,11 +109,9 @@ test("direct nova CRM URL follows session selection and rejects a disabled modul
 for (const next of [false, true]) test(`legacy history has a working entry in the ${next ? "new" : "current"} Next application`, async ({ page }) => {
   const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_legacy_history_enabled: "true" }, true, true);
   await page.goto("/odim");
-  await page.getByText("Contato sintético", { exact: true }).click();
-  if (next) {
-    await page.getByRole("button", { name: "Ações da conversa com Contato sintético", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Histórico do sistema antigo", exact: true }).click();
-  } else await page.getByRole("button", { name: "Histórico do sistema antigo", exact: true }).click();
+  await page.getByRole("button", { name: "Abrir conversa com Contato sintético", exact: true }).click();
+  await page.getByRole("button", { name: "Ações da conversa com Contato sintético", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Histórico do sistema antigo", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Histórico do sistema antigo", exact: true })).toBeVisible();
   await expect(page.getByText("Registro antigo preservado", { exact: true })).toBeVisible();
   expect(proof.calls.some(call => call.endsWith("/chats/41/legacy-history"))).toBe(true);
@@ -103,7 +121,7 @@ for (const next of [false, true]) test(`legacy history has a working entry in th
 for (const next of [false, true]) test(`disabled legacy history makes no requests in the ${next ? "new" : "current"} Next application`, async ({ page }) => {
   const proof = await fixtures(page, { feature_new_frontend_enabled: String(next) }, true, true, true);
   await page.goto("/odim");
-  await page.getByText("Contato sintético", { exact: true }).click();
+  await page.getByRole("button", { name: "Abrir conversa com Contato sintético", exact: true }).click();
   if (next) {
     await page.getByRole("button", { name: "Ações da conversa com Contato sintético", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Histórico do sistema antigo", exact: true })).toHaveCount(0);
@@ -134,4 +152,60 @@ for (const next of [false, true]) test(`CRM sector 1 boots through approved WA s
   expect(proof.calls.some(call => call.endsWith("/sector/1/clients"))).toBe(false);
   expect(proof.calls.findIndex(call => call.endsWith("/session/parameters"))).toBeLessThan(proof.calls.findIndex(call => call.endsWith("/sector/12/clients")));
   expect(proof.errors).toEqual([]);
+});
+
+for (const next of [false, true]) test("links de cadastro mantêm a conversa aberta · nova=" + next, async ({ page }) => {
+  const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_frontend_switch_enabled: "true" }, true, true, false, false, true);
+  const prefix = next ? "/nova" : "";
+  await page.goto(prefix + "/odim");
+  await page.getByRole("button", { name: "Abrir conversa com Contato sintético", exact: true }).click();
+  const draft = page.getByRole("textbox", { name: "Mensagem", exact: true });
+  await draft.fill("Rascunho preservado");
+  const header = page.getByRole("heading", { name: /Contato sintético/ });
+  const record = header.getByRole("link", { name: /Contato sintético/ });
+  await record.focus();
+  const [popup] = await Promise.all([page.waitForEvent("popup"), record.press("Enter")]);
+  await expect(popup.getByRole("heading", { name: "Cadastro do contato" })).toBeVisible();
+  await expect(popup.getByText("5511999999999", { exact: true })).toBeVisible();
+  expect(new URL(popup.url()).pathname).toBe("/nova/odim/contacts/149");
+  expect(new URL(popup.url()).hash).toBe("");
+  await popup.reload();
+  await expect(popup).toHaveURL(/\/nova\/odim\/contacts\/149$/);
+  await expect(popup.getByText("Contato sintético", { exact: true })).toBeVisible();
+  await popup.close();
+  await expect(draft).toHaveValue("Rascunho preservado");
+  await expect(page).toHaveURL(new RegExp(prefix + "/odim$"));
+  expect(proof.errors).toEqual([]);
+});
+
+test("cadastros diretos respeitam o perfil e a disponibilidade do contato", async ({ page }) => {
+  const proof = await fixtures(page, {}, true, false, false, false, false, "ATIVO");
+  await page.goto("/odim/users/23");
+  await expect(page.getByText("Perfil sem acesso a este cadastro.")).toBeVisible();
+  expect(proof.calls.some(call => call.endsWith("/api/users/23"))).toBe(false);
+  await page.goto("/odim/contacts/150");
+  await expect(page.getByText("Cadastro indisponível para este perfil ou empresa.")).toBeVisible();
+});
+
+test("cadastro direto abre na interface nova apesar da preferência pela anterior", async ({ page }) => {
+  await fixtures(page, { feature_new_frontend_enabled: "false" });
+  await page.goto("/odim/users/23#frontend-choice=legacy");
+  await expect(page).toHaveURL(/127\.0\.0\.1:13011\/nova\/odim\/users\/23$/);
+  await expect(page.getByRole("heading", { name: "Cadastro do usuário" })).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/nova\/odim\/users\/23$/);
+});
+
+test("cliente e contato do CRM mantêm o vínculo mesmo com códigos compartilhados", async ({ page }) => {
+  await fixtures(page, {}, true, false, false, false, true, "ATIVO");
+  await page.goto("/odim/customers/140");
+  await expect(page.getByRole("textbox", { name: "Razão Social", exact: true })).toHaveValue("Empresa sintética");
+  await expect(page.getByRole("textbox", { name: "Código ERP", exact: true })).toHaveValue("ERP-140");
+  await page.getByRole("tab", { name: "Contatos", exact: true }).click();
+  const link = page.getByRole("link", { name: /Contato do cadastro CRM/ });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(popup).toHaveURL(/\/odim\/customers\/140\/contacts\/149/);
+  await expect(popup.getByText("fixture@example.test")).toBeVisible();
+  await popup.goto("/odim/customers/141/contacts/149");
+  await expect(popup.getByText("Contato indisponível para este cliente.")).toBeVisible();
 });

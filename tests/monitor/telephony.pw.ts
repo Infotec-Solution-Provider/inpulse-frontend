@@ -3,6 +3,229 @@ import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 
 const openFilters = (page: Page) => page.getByRole("button", { name: /^Filtros/ }).click();
 
+test("agendamentos consultam por razão social, código CRM, código ERP e data civil", async ({ page }) => {
+  const { queries } = await setupTelephony(page);
+  await expect.poll(() => queries.at(-1)?.filters.scheduledAt).toEqual({ from: null, to: null });
+  expect(queries.at(-1)?.filters).not.toHaveProperty("scheduledDays");
+
+  await openFilters(page);
+  const dialog = page.getByRole("dialog", { name: "Filtros da telefonia" });
+  await dialog.getByRole("textbox", { name: "Razão social" }).fill("Comercial Soares");
+  await dialog.getByRole("textbox", { name: "Código CRM" }).fill("231");
+  await dialog.getByRole("textbox", { name: "Código ERP" }).fill("0007");
+  await dialog.getByLabel("Data do agendamento: de", { exact: true }).fill("2026-12-10");
+  await dialog.getByLabel("Data do agendamento: até", { exact: true }).fill("2026-12-10");
+  await dialog.getByRole("button", { name: "Aplicar filtros" }).click();
+
+  await expect.poll(() => queries.at(-1)?.filters).toMatchObject({
+    mode: "schedules",
+    customerId: 231,
+    customerName: "Comercial Soares",
+    erpCode: "0007",
+    scheduledDays: { from: "2026-12-10", to: "2026-12-10" },
+  });
+});
+
+test("histórico da fila reúne consultas pela origem e usa paginação do servidor", async ({ page }) => {
+  const cursors: (string | null)[] = [];
+  await setupTelephony(page, {
+    queueConsultations: async (route) => {
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      expect(route.request().headers()["x-crm-instance"]).toBe("tenant-a");
+      const before = new URL(route.request().url()).searchParams.get("before");
+      cursors.push(before);
+      const items = before
+        ? [{ id: "90", at: "2026-12-10T12:00:00Z", actorId: 7, resultCount: 1,
+          source: "next-dial", filterKinds: ["finishedId"] }]
+        : [{ id: "91", at: "2026-12-10T12:15:00Z", actorId: 6, resultCount: 9,
+          source: "monitor", filterKinds: ["erpCode"] }];
+      await route.fulfill({ json: { data: { items, next: before ? null : "cursor-91" } } });
+    },
+  });
+  const open = page.getByRole("button", { name: "Histórico de consultas", exact: true });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Histórico de consultas da fila" });
+  await expect(dialog.getByText("Consultas realizadas nos últimos 7 dias.")).toBeVisible();
+  await expect(dialog.getByRole("cell", { name: "Código ERP", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(dialog.getByRole("cell", { name: "Próxima ligação automática", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Anterior", exact: true }).click();
+  await expect(dialog.getByRole("cell", { name: "Monitoria", exact: true })).toBeVisible();
+  expect(cursors).toEqual([null, "cursor-91", null]);
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(open).toBeFocused();
+  await page.evaluate(() => window.monitorHarness.setRole("ATIVO"));
+  await expect(open).toHaveCount(0);
+});
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 320, height: 720 },
+  { width: 844, height: 390 },
+]) {
+  test.describe(`discagens em ${viewport.width}px`, () => {
+    const mobile = viewport.width < 1024;
+    test.use({ viewport, isMobile: mobile, hasTouch: mobile });
+
+    test("exibe tentativas e reproduz gravações", async ({ page }) => {
+      const id = "e39162ef-c47d-8815-8927-711f6ad45255";
+      const calls: URLSearchParams[] = [];
+      const wav = Buffer.alloc(64_044);
+      wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4);
+      wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+      wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8_000, 24); wav.writeUInt32LE(16_000, 28);
+      wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+      wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+      await page.route(`**/api/telephony/recordings/${id}`, route => {
+        expect(route.request().headers()["authorization"]).toMatch(/^Bearer /);
+        return route.fulfill({ body: wav, contentType: "audio/wav" });
+      });
+      await page.route("**/api/telephony/recordings/dialer?*", route => {
+        const { searchParams } = new URL(route.request().url());
+        calls.push(searchParams);
+        const sample = {
+          id, number: "51987654321", dialedNumber: "0987654321", extension: "2000", operatorId: 7, operatorName: "Ana",
+          scheduleId: null, sentAt: "2026-11-26T12:00:00Z", endedAt: "2026-11-26T12:01:00Z",
+          answeredAt: "2026-11-26T12:00:30Z", durationSeconds: 30, state: "ended",
+        };
+        return route.fulfill({ json: { available: true, totalCount: 2, items: [
+          { ...sample, recordings: [{ id, direction: "outgoing", answeredAt: sample.answeredAt }] },
+          { ...sample, id: "other-call", number: "2010", dialedNumber: null, scheduleId: 8, answeredAt: null, durationSeconds: null, recordings: [] },
+        ] } });
+      });
+      await setupTelephony(page);
+      const mode = page.getByRole("button", { name: "Discagens", exact: true });
+      await expect(mode).toBeInViewport({ ratio: 0.95 });
+      await mode.click();
+      const results = page.getByRole(mobile ? "list" : "table", { name: "Discagens do CRM" });
+      await expect(results.getByText("Ramal 2000", { exact: true })).toHaveCount(2);
+      await expect(results.getByText("Discado como 0987654321")).toBeVisible();
+      await expect(results.getByText("Sem atendimento")).toBeVisible();
+      await expect(results.getByText("Sem áudio")).toBeVisible();
+      const listen = results.getByRole("button", { name: "Escutar discagem para 51987654321" });
+      await listen.scrollIntoViewIfNeeded();
+      await expect(listen).toBeInViewport({ ratio: 0.95 });
+      if (mobile) {
+        expect((await listen.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        expect(await results.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await listen.tap();
+      } else {
+        await listen.click();
+      }
+      const dialog = page.getByRole("dialog", { name: "Gravação da discagem" });
+      await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+      await dialog.getByRole("button", { name: "Escutar ligação" }).click();
+      await expect.poll(() => dialog.locator("audio").evaluate(audio => (audio as HTMLAudioElement).currentTime)).toBeGreaterThan(0);
+      await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+      await page.getByLabel("Data inicial").fill("2026-11-26");
+      await page.getByLabel("Data final").fill("2026-11-26");
+      await page.getByRole("button", { name: "Aplicar período" }).click();
+      await expect.poll(() => calls.at(-1)?.get("from")).toBe("2026-11-26T03:00:00.000Z");
+      expect(calls.at(-1)?.get("to")).toBe("2026-11-27T03:00:00.000Z");
+    });
+  });
+}
+
+test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação", async ({ page }) => {
+  let saved = false;
+  let writes = 0;
+  await setupTelephony(page, {
+    batchEnabled: instance => instance === "tenant-a",
+    search: async (route, query) => {
+      if (query.filters.mode !== "unscheduled") return false;
+      const items = saved ? [] : [telephonyItem(25, "unscheduled")];
+      await route.fulfill({ json: { data: {
+        items, totalCount: items.length, page: 1, pageSize: 20,
+        summary: { customerCount: items.length, overdueCount: null },
+      } } });
+      return true;
+    },
+    schedules: async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/create-options")) {
+        const campaign = route.request().postDataJSON().kind === "campaigns";
+        await route.fulfill({ json: { data: {
+          items: [campaign ? { id: "4", label: "Retenção" } : { id: "8", label: "Operadora Ana" }],
+          totalCount: 1, page: 1, pageSize: 20,
+        } } });
+        return true;
+      }
+      expect(url).toMatch(/\/schedules\/customers\/25$/);
+      expect(route.request().headers()["x-crm-instance"]).toBeTruthy();
+      expect(route.request().postDataJSON()).toEqual({
+        scheduledAt: "2026-12-02T09:30:00", campaignId: 4, operatorId: 8,
+      });
+      writes++;
+      if (writes === 1) {
+        await route.fulfill({ status: 409, json: { message: "O operador selecionado está indisponível." } });
+      } else {
+        saved = true;
+        await route.fulfill({ status: 201, json: { data: { scheduleId: 100 } } });
+      }
+      return true;
+    },
+  });
+  await expect(page.getByRole("button", { name: /^Agendar ligação para/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Selecionar cliente Cliente telefonia 25", exact: true }).check();
+  await expect(page.getByText("1 de 50 selecionados")).toBeVisible();
+  const scheduleAction = page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" });
+  await expect(scheduleAction).toHaveText("");
+  await expect(scheduleAction.locator("svg")).toBeVisible();
+  await scheduleAction.hover();
+  await expect(page.getByRole("tooltip", { name: "Agendar", exact: true })).toBeVisible();
+  await scheduleAction.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Cliente telefonia 25", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Data e hora").fill("2026-12-02T09:30");
+  await dialog.getByRole("button", { name: "Selecionar campanha" }).click();
+  await dialog.getByRole("radio", { name: "Retenção" }).check();
+  await dialog.getByRole("button", { name: "Confirmar seleção" }).click();
+  await dialog.getByRole("button", { name: "Selecionar operador" }).click();
+  await dialog.getByRole("radio", { name: "Operadora Ana" }).check();
+  await dialog.getByRole("button", { name: "Confirmar seleção" }).click();
+  const submit = dialog.getByRole("button", { name: "Agendar", exact: true });
+  await submit.click();
+  await expect(dialog.getByText("O operador selecionado está indisponível.")).toBeVisible();
+  await expect(dialog.getByLabel("Data e hora")).toHaveValue("2026-12-02T09:30");
+  await submit.click();
+  await expect(page.getByText("Agendamento criado.")).toBeVisible();
+  await expect(page.getByText("Nenhum resultado em sem agendamento")).toBeVisible();
+  await expect(page.getByText("0 de 50 selecionados")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeDisabled();
+  expect(writes).toBe(2);
+});
+
+test("telefonia oferece escuta na linha com gravação e mantém o player durante atualizações", async ({ page }) => {
+  const id = "127967ec-126c-88d7-8731-65abd6337390";
+  let empty = false;
+  await page.route("**/api/telephony/recordings/status", route => route.fulfill({ json: { enabled: true } }));
+  await page.route("**/api/telephony/recordings/history?*", route => {
+    expect(new URL(route.request().url()).searchParams.get("historyIds")?.split(",")).toContain("1");
+    return route.fulfill({ json: [{ id, historyId: 1, direction: "outgoing", answeredAt: "2026-09-25T09:01:00Z" }] });
+  });
+  await setupTelephony(page, { search: async (route, query) => {
+    if (!empty || query.filters.mode !== "calls") return false;
+    await route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: query.pageSize,
+      summary: { customerCount: 0, overdueCount: null } } } });
+    return true;
+  } });
+  await page.getByRole("button", { name: "Ligações", exact: true }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 1", exact: true }) });
+  const other = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Ver cliente Cliente telefonia 2", exact: true }) });
+  await expect(other.getByRole("button", { name: "Escutar ligação" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Escutar ligação", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Gravação da ligação" });
+  await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+  empty = true;
+  await page.locator('button[aria-label="Atualizar"]').evaluate(button => (button as HTMLButtonElement).click());
+  await expect(page.getByText("Nenhum resultado em ligações")).toBeAttached();
+  await expect(dialog.getByRole("slider", { name: "Progresso da ligação" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test("telefonia aplica seleções múltiplas paginadas apenas após confirmar e aplicar", async ({
   page,
 }) => {
@@ -162,10 +385,26 @@ test("telefonia descarta resposta lenta e fecha detalhes ao trocar instância", 
   await expect(page.getByText("Cliente 1 · Somente leitura", { exact: true })).toBeVisible();
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Telefonia", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-b/monitor/telephony"));
   await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
   await expect.poll(() => queries.at(-1)?.filters.searchText).toBe("");
   expect(errors).toEqual([]);
+});
+
+test("abre o Assistente apenas para a ficha de telefonia selecionada e no piloto autorizado", async ({ page }) => {
+  await setupTelephony(page, {}, "?assistant-navigation");
+  await page.getByRole("button", { name: "Ver cliente Cliente telefonia 2", exact: true }).click();
+  let panel = page.getByRole("dialog", { name: "Detalhes do cliente" });
+  await expect(panel.getByRole("link", { name: "Abrir no Assistente" })).toHaveCount(0);
+
+  await page.goto("/tests/monitor/index.html?assistant-navigation&assistant-actions");
+  await page.getByRole("button", { name: "Ver cliente Cliente telefonia 2", exact: true }).click();
+  panel = page.getByRole("dialog", { name: "Detalhes do cliente" });
+  const link = panel.getByRole("link", { name: "Abrir no Assistente" });
+  await expect(link).toHaveAttribute("href", "/tenant-a/ai-supervisor?customerId=2");
+  await link.click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("monitor-test:path")))
+    .toBe("/tenant-a/ai-supervisor?customerId=2");
 });
 
 test("telefonia conserva erro, respeita Retry-After e recupera consulta", async ({ page }) => {
@@ -226,11 +465,11 @@ test("telefonia tem layout desktop e móvel sem overflow de página", async ({ p
   await page.evaluate(() => window.monitorHarness.dark());
   await expect(page.getByRole("table").locator("..")).toHaveCSS(
     "background-color",
-    "rgb(25, 26, 31)",
+    "rgb(35, 36, 41)",
   );
   await expect(page.locator("label").filter({ hasText: /^Pesquisar$/ })).toHaveCSS(
     "color",
-    "rgb(176, 176, 191)",
+    "rgb(178, 175, 189)",
   );
   await page.screenshot({ path: "test-results/monitor-telephony-dark.png" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -288,10 +527,7 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   );
   expect(stored).not.toContain("rascunho privado");
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
   await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
 });
 
@@ -318,7 +554,7 @@ test("telefonia pausa eventos, atualiza manualmente e limpa listeners da aba ina
   await page.clock.runFor(50);
   await expect.poll(() => queries.length).toBe(pausedCount + 2);
   expect(await page.evaluate(() => window.monitorHarness.listeners())).toBe(listenerCount);
-  await page.getByRole("tab", { name: "Conversas", exact: true }).click();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/conversations"));
   const inactiveCount = queries.length;
   await page.evaluate(() => window.monitorHarness.emit());
   await page.clock.runFor(61_000);
@@ -343,6 +579,75 @@ test("remover filtro aplicado não submete rascunho de outro campo", async ({ pa
   await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue(
     "não aplicar ainda",
   );
+});
+
+test("Vencidos filtra agendas na API e preserva campanha e rascunho", async ({ page }) => {
+  const { queries } = await setupTelephony(page, {
+    search: async (route, query) => {
+      if (query.filters.mode !== "schedules") return false;
+      const overdue = query.filters.overdueOnly === true;
+      const totalCount = overdue ? 2 : 35;
+      const start = (query.page - 1) * query.pageSize;
+      const items = Array.from(
+        { length: Math.min(query.pageSize, totalCount - start) },
+        (_, index) => telephonyItem(start + index + 1, "schedules"),
+      );
+      await route.fulfill({
+        json: {
+          data: {
+            items,
+            totalCount,
+            page: query.page,
+            pageSize: query.pageSize,
+            summary: { customerCount: totalCount, overdueCount: 2 },
+          },
+        },
+      });
+      return true;
+    },
+  });
+  await openFilters(page);
+  await page.getByRole("button", { name: "Selecionar campanhas", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Campanha 1", exact: true }).check();
+  await page.getByRole("button", { name: "Confirmar seleção" }).click();
+  await page.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
+  await expect.poll(() => queries.at(-1)?.filters.campaignIds).toEqual([1]);
+  await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
+  await expect.poll(() => queries.at(-1)?.page).toBe(2);
+
+  const search = page.getByLabel("Pesquisar cliente ou telefone", { exact: true });
+  await search.fill("rascunho");
+  const overdue = page.getByRole("button", { name: "2 Vencidos", exact: true });
+  const chip = page.getByRole("button", { name: /Filtro aplicado Vencidos/ });
+  await expect(overdue).toHaveAttribute("aria-pressed", "false");
+  await overdue.click();
+  await expect.poll(() => queries.at(-1)).toMatchObject({
+    page: 1,
+    filters: { overdueOnly: true, campaignIds: [1], searchText: "" },
+  });
+  await expect(overdue).toHaveAttribute("aria-pressed", "true");
+  await expect(chip).toBeVisible();
+  const results = page.getByRole("table", { name: /^Agendamentos pendentes/ });
+  await expect(results.getByRole("row")).toHaveCount(3);
+  await expect(search).toHaveValue("rascunho");
+
+  await chip.press("Delete");
+  await expect.poll(() => queries.at(-1)?.filters).toMatchObject({
+    overdueOnly: false, campaignIds: [1], searchText: "",
+  });
+  await expect(overdue).toHaveAttribute("aria-pressed", "false");
+  await expect(chip).toHaveCount(0);
+  await expect(search).toHaveValue("rascunho");
+
+  await overdue.click();
+  await expect.poll(() => queries.at(-1)?.filters.overdueOnly).toBe(true);
+  await overdue.click();
+  await expect.poll(() => queries.at(-1)?.filters.overdueOnly).toBe(false);
+  await page.getByRole("button", { name: "Ligações", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Vencidos/ })).toHaveCount(0);
+  await expect.poll(() => queries.at(-1)?.filters).toMatchObject({
+    mode: "calls", overdueOnly: false,
+  });
 });
 
 test("opções avançadas recuperam erro e preservam seleção durante nova pesquisa", async ({
@@ -505,8 +810,9 @@ test("disabled telephony monitoring ignores a restored tab and performs no telep
   await page.route("**/api/customers/monitor/telephony/**", route => { reads++; return route.fulfill({ json: { data: {} } }); });
   await page.route("**/api/whatsapp/monitor/**", route => route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20 } } }));
   await page.goto("/tests/monitor/index.html?telephony-off=1");
-  await expect(page.getByRole("tab", { name: "Conversas", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Monitoria de conversas" })).toBeVisible();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
+  await expect(page.getByRole("alert")).toContainText("indisponível");
   expect(reads).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem("monitor_tab:v1:tenant-a:1"))).toBe("conversations");
 });
@@ -514,5 +820,6 @@ test("disabled telephony monitoring ignores a restored tab and performs no telep
 
 test("homolog without rollout flags retains telephony monitoring", async ({ page }) => {
   await page.goto("/tests/monitor/index.html?homolog-no-flags=1");
-  await expect(page.getByRole("tab", { name: "Telefonia", exact: true })).toBeVisible();
+  await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
+  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
 });

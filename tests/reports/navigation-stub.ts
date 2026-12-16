@@ -1,5 +1,7 @@
+import { useAuthContext } from "./auth-stub";
+
 export const useParams = () => ({
-  instance: "tenant-a",
+  instance: useAuthContext().instance,
   id: "fixture-dashboard",
   reportId: "fixture-report",
 });

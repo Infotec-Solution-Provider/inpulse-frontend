@@ -18,6 +18,7 @@ import {
   internal,
   makeWhatsapp,
   rejectUnknown,
+  resolvePhoneChat,
   resolveSend,
   state,
   useEnvironment,
@@ -25,7 +26,8 @@ import {
 } from "./doubles";
 
 navigate("/tenant-a/");
-const fixture = { state, resolveSend, rejectUnknown, theme: (_mode: "light" | "dark") => {} };
+const fixture = { state, resolveSend, rejectUnknown, resolvePhoneChat, theme: (_mode: "light" | "dark") => {},
+  renewToken: () => {} };
 declare global {
   interface Window {
     attendanceFixture: typeof fixture;
@@ -46,8 +48,10 @@ function Content() {
 function Harness() {
   const env = useEnvironment();
   const [modal, setModal] = useState<React.ReactNode>(null);
+  const [authState, setAuth] = useState(auth);
+  fixture.renewToken = () => setAuth({ ...auth, token: "fixture-renewed" });
   return (
-    <AuthContext.Provider value={auth}>
+    <AuthContext.Provider value={authState}>
       <AppContext.Provider value={{ openModal: setModal, closeModal: () => setModal(null) }}>
         <ContactsContext.Provider value={{ state: { contacts: [] } }}>
           <InternalChatContext.Provider value={internal}>

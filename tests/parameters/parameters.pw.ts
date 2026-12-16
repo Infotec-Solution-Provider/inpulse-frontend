@@ -125,6 +125,28 @@ test("denies non-admin access without loading settings", async ({ page }) => {
   await page.goto("/tests/parameters/index.html?operator");
   await expect(page.getByRole("alert")).toContainText("Acesso restrito a administradores");
   await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Feriados do WhatsApp" })).toHaveCount(0);
+});
+
+test("manages WhatsApp holidays only in the company scope", async ({ page }) => {
+  const calendar = page.getByRole("region", { name: "Feriados do WhatsApp" });
+  await expect(calendar.getByText("Nenhum feriado cadastrado.")).toBeVisible();
+  const date = calendar.getByLabel("Data do feriado");
+  await date.fill("2026-12-25");
+  await page.evaluate(() => { window.parameterTest.failSave = true; });
+  await calendar.getByRole("button", { name: "Adicionar feriado" }).click();
+  await expect(calendar.getByRole("alert")).toContainText("Não foi possível adicionar o feriado");
+  await expect(date).toHaveValue("2026-12-25");
+  await page.evaluate(() => { window.parameterTest.failSave = false; });
+  await calendar.getByRole("button", { name: "Adicionar feriado" }).click();
+  await expect(calendar.getByText("25/12/2026", { exact: true })).toBeVisible();
+
+  await scope(page, "Setor");
+  await expect(calendar).toHaveCount(0);
+  await scope(page, "Instância");
+  await expect(calendar.getByText("25/12/2026", { exact: true })).toBeVisible();
+  await calendar.getByRole("button", { name: "Remover feriado de 25/12/2026" }).click();
+  await expect(calendar.getByText("Nenhum feriado cadastrado.")).toBeVisible();
 });
 
 test("offers a retry after a failed load without showing editable defaults", async ({ page }) => {
@@ -265,4 +287,68 @@ test("ignores a delayed response from the previously selected sector", async ({ 
     scope: "SECTOR",
     sectorId: 12,
   });
+});
+
+test("configures and disables an inbound handoff for one operator", async ({ page }) => {
+  const rule = page.getByTestId("parameter-chat_reassign_on_inbound");
+  const destination = rule.getByRole("combobox", { name: "Destino do encaminhamento" });
+  const save = page.getByRole("button", { name: "Salvar alterações" });
+  const choose = async (name: string) => {
+    await destination.click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  await expect(rule).toHaveCount(0);
+  await scope(page, "Setor");
+  await selectTarget(page, "Setor", "Comercial (#11)");
+  await expect(page.getByText("Configurando:")).toContainText("Comercial");
+  await expect(rule).toHaveCount(0);
+  await scope(page, "Usuário");
+  await selectTarget(page, "Usuário", "Bruno (#8) · Inativo");
+  await expect(destination).toHaveText("Desativado");
+
+  await choose("Carteira compartilhada");
+  await expect(save).toBeDisabled();
+  await rule.getByRole("combobox", { name: "Carteira de destino" }).fill("Vend");
+  await page.getByRole("option", { name: "Vendas (#24)" }).click();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  await page.evaluate(() => {
+    window.parameterTest.unavailableWallet = true;
+  });
+  await page.getByRole("button", { name: "Recarregar" }).click();
+  await expect(rule).toContainText("A supervisão do setor recebe o atendimento nesse caso");
+  await expect(rule.getByRole("combobox", { name: "Carteira de destino" })).toHaveValue(
+    "Vendas (#24)",
+  );
+
+  await choose("Usuário específico");
+  await expect(save).toBeDisabled();
+  await rule.getByRole("combobox", { name: "Usuário de destino" }).fill("Ana");
+  await page.getByRole("option", { name: "Ana (#7)" }).click();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  await choose("Supervisão do setor do chat");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await choose("Desativado");
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  const calls = await page.evaluate(() => window.parameterTest.calls);
+  expect(calls.map((call) => call.target)).toEqual(Array(4).fill({ scope: "USER", userId: 8 }));
+  const changes = calls.map((call) => call.changes[0]);
+  expect(changes.map(({ value }) => (value === null ? null : JSON.parse(value)))).toEqual([
+    { type: "wallet", walletId: 24 },
+    { type: "user", userId: 7 },
+    { type: "supervision" },
+    null,
+  ]);
+  expect(changes[0].previousValue).toBeNull();
+  expect(changes.slice(1).map(({ previousValue }) => JSON.parse(previousValue!))).toEqual([
+    { type: "wallet", walletId: 24, effectiveFrom: "2026-12-03T15:00:00.000Z" },
+    { type: "user", userId: 7, effectiveFrom: "2026-12-03T15:00:00.000Z" },
+    { type: "supervision", effectiveFrom: "2026-12-03T15:00:00.000Z" },
+  ]);
 });

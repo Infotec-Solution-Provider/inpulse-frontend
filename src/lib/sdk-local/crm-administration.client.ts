@@ -28,12 +28,20 @@ export interface AdminPage<T> {
   nextAfter: number | null;
 }
 export type AdminRow = Record<string, string | number | null>;
+export type BlockDecision = "approve" | "reject";
+export interface BlockChange {
+  customerId: number;
+  customerName: string;
+  beforeActive: string;
+  afterActive: string;
+}
+
 export interface AdminPreview {
   mode?: "transfer" | "release";
   customerIds?: number[];
   source?: number;
   destination?: number;
-  version?: string;
+  version?: string | null;
   executionAvailable: boolean;
   blockedReason: string | null;
   scope?: string;
@@ -44,9 +52,14 @@ export interface AdminPreview {
     loyalties: AdminRow[];
     operators: AdminRow[];
   };
-  effects: Record<string, AdminRow[] | string>;
+  effects: {
+    customers?: AdminRow[];
+    schedules?: AdminRow[] | string;
+    loyalties?: AdminRow[];
+    changes?: BlockChange[];
+  };
   items?: BlockRequest[];
-  decision?: "approve" | "reject";
+  decision?: BlockDecision;
 }
 export interface TransferRequest {
   operationId: string;
@@ -63,6 +76,13 @@ export interface AdminReceipt {
   createdAt?: string;
   message?: string;
 }
+interface AdminConfirmation {
+  operationId: string;
+  version: string;
+}
+export type AdminDecisionReceipt =
+  | { operationId: string; status: "applied"; affected: number }
+  | { operationId: string; status: "unconfirmed" };
 export interface TransferHistory {
   id: number;
   occurredAt: string;
@@ -72,6 +92,48 @@ export interface TransferHistory {
   destinationId: number;
   destinationName: string | null;
 }
+export interface NoActionFilters {
+  customerId?: number;
+  erp?: string;
+  name?: string;
+  from?: string;
+  to?: string;
+}
+export interface NoActionCustomer {
+  id: number;
+  name: string;
+  erp: string | null;
+  campaignId: number | null;
+  scheduleId: number;
+  operatorId: number;
+  operatorName: string;
+  resultId: number;
+  resultName: string;
+  scheduledAt: string | null;
+  resultAt: string | null;
+}
+export interface NoActionPreview {
+  items: (NoActionCustomer & { pendingCount: number; inProgress: boolean })[];
+  version: string | null;
+  blocker: "IN_PROGRESS" | "SCHEMA" | "TRIGGERS" | null;
+}
+export interface NoActionConfirmation {
+  operationId: string;
+  version: string;
+  reason: string;
+  customerIds: number[];
+}
+export type NoActionReceipt = {
+  status: "applied";
+  operationId: string;
+  customerIds: number[];
+  reason: string;
+  createdAt: string;
+} | {
+  status: "unconfirmed";
+  operationId: string;
+};
+const noActionPath = "/api/crm-administration/no-action";
 /** Credentials and tenant are immutable. No retry or session refresh for administration commands. */
 export default class CrmAdministrationClient extends ApiClient {
   private readonly context: Readonly<CrmRequestContext>;
@@ -81,6 +143,20 @@ export default class CrmAdministrationClient extends ApiClient {
   }
   private config() {
     return crmMutationConfig(this.context);
+  }
+  async noActionSearch(
+    filters: NoActionFilters, after: number,
+  ): Promise<{ items: NoActionCustomer[]; nextAfter: number | null }> {
+    return (await this.ax.post(noActionPath + "/search", { filters, after }, this.config())).data.data;
+  }
+  async noActionPreview(filters: NoActionFilters, customerIds: number[]): Promise<NoActionPreview> {
+    return (await this.ax.post(noActionPath + "/preview", { filters, customerIds }, this.config())).data.data;
+  }
+  async noActionConfirm(input: NoActionConfirmation): Promise<NoActionReceipt> {
+    return (await this.ax.post(noActionPath + "/confirm", input, this.config())).data.data;
+  }
+  async noActionReceipt(operationId: string): Promise<NoActionReceipt> {
+    return (await this.ax.get(noActionPath + "/operations/" + encodeURIComponent(operationId), this.config())).data.data;
   }
   async options(
     kind: "operators" | "campaigns",
@@ -116,7 +192,7 @@ export default class CrmAdministrationClient extends ApiClient {
       )
     ).data.data;
   }
-  async blockPreview(requestIds: number[], decision: "approve" | "reject"): Promise<AdminPreview> {
+  async blockPreview(requestIds: number[], decision: BlockDecision): Promise<AdminPreview> {
     return (
       await this.ax.post(
         "/api/crm-administration/blocks/preview",
@@ -133,6 +209,26 @@ export default class CrmAdministrationClient extends ApiClient {
     return (
       await this.ax.get(
         `/api/crm-administration/transfers/operations/${encodeURIComponent(operationId)}`,
+        this.config(),
+      )
+    ).data.data;
+  }
+  async release(input: AdminConfirmation & { customerIds: number[] }): Promise<AdminDecisionReceipt> {
+    return (await this.ax.post("/api/crm-administration/releases", input, this.config())).data.data;
+  }
+  async decideBlock(
+    decision: BlockDecision,
+    input: AdminConfirmation & { requestIds: number[] },
+  ): Promise<AdminDecisionReceipt> {
+    return (
+      await this.ax.post(`/api/crm-administration/blocks/${decision}`, input, this.config())
+    ).data.data;
+  }
+  async decisionReceipt(mode: "release" | "blocks", operationId: string): Promise<AdminDecisionReceipt> {
+    const resource = mode === "release" ? "releases" : "blocks";
+    return (
+      await this.ax.get(
+        `/api/crm-administration/${resource}/operations/${encodeURIComponent(operationId)}`,
         this.config(),
       )
     ).data.data;

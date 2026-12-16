@@ -202,15 +202,20 @@ describe("advanced phone controls", () => {
     const phone = new BrowserPhone({ createAgent: () => agent as unknown as UA, getMicrophone: async () => stream().value, createStream: () => stream().value, onState: next => { observed = next; }, onAudio: () => {}, prepareCall, reportCall }); phones.push(phone); phone.connect(config);
     await phone.dial("102");
     const outgoingId = prepareCall.mock.calls[0]![0].callId;
-    expect(prepareCall.mock.calls[0]![0]).toMatchObject({ direction: "outgoing", number: "102" });
-    agent.session.emit("sending");
-    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ callId: outgoingId, type: "sent" }));
+    expect(prepareCall.mock.calls[0]![0]).toMatchObject({ direction: "outgoing", number: "102", extension: "101" });
+    agent.session.emit("sending", { request: { call_id: "Exact-Call-ID@sip.test" } });
+    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({
+      callId: outgoingId, type: "sent", sipCallId: "Exact-Call-ID@sip.test",
+    }));
     agent.session.emit("confirmed");
     const incoming = new Session(); incoming.direction = "incoming";
-    agent.emit("newRTCSession", { originator: "remote", session: incoming });
+    agent.emit("newRTCSession", { originator: "remote", session: incoming, request: { getHeader: () => "Incoming@Sip.test" } });
     expect(prepareCall.mock.calls[1]![0].callId).not.toBe(outgoingId);
-    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ type: "rejected", detail: "busy" }));
-    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ type: "ringing", callId: prepareCall.mock.calls[1]![0].callId }));
+    expect(prepareCall.mock.calls[1]![0]).toMatchObject({ direction: "incoming", extension: "101" });
+    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ type: "rejected", detail: "busy", sipCallId: "Incoming@Sip.test" }));
+    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ type: "ringing", callId: prepareCall.mock.calls[1]![0].callId, sipCallId: "Incoming@Sip.test" }));
     expect(observed).toMatchObject({ phase: "active", callId: outgoingId });
+    agent.session.emit("ended");
+    expect(reportCall).toHaveBeenCalledWith(expect.objectContaining({ type: "ended", callId: outgoingId, sipCallId: "Exact-Call-ID@sip.test" }));
   });
 });

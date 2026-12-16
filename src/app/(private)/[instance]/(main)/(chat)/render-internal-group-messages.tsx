@@ -55,6 +55,8 @@ export default function RenderInternalGroupMessages({
   } = useContext(InternalChatContext);
   const { openModal, closeModal } = useContext(AppContext);
   const { currentChat, channels } = useWhatsappContext();
+  const format =
+    currentChat?.chatType === "internal" && currentChat.wppGroupId ? "whatsapp" : undefined;
   const { getMessageById, handleQuoteMessage, handleEditMessage, pendingSends } =
     useContext(ChatContext);
   const { user } = useAuthContext();
@@ -198,8 +200,10 @@ export default function RenderInternalGroupMessages({
               style={getInternalMessageStyle(m, user?.CODIGO)}
               groupFirst={groupFirst}
               sentBy={senderName}
+              senderId={m.from.startsWith("user:") ? Number(m.from.slice(5)) : undefined}
               text={m.body ?? ""}
               mentionEntities={m.mentionEntities}
+              format={format}
               type={m.type}
               date={new Date(Number(m.timestamp))}
               status={m.status}
@@ -255,6 +259,7 @@ export default function RenderInternalGroupMessages({
         <ChatPendingSends
           renderedMessages={visibleMessages}
           readOnly={isReadOnlyMode || isSelectionMode}
+          format={format}
         />
         <div className="h-1" />
       </ul>

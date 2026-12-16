@@ -83,7 +83,7 @@ const PROACTIVE_FREQUENCY_LABELS: Record<string, string> = {
 };
 
 function getModeFlags(agent: AiAgent) {
-  const receptiveEnabled = agent.triggers.length > 0;
+  const receptiveEnabled = (agent.activationRules?.length ?? agent.triggers.length) > 0;
   const proactiveEnabled = Boolean(agent.proactiveConfig?.enabled);
 
   return {
@@ -115,7 +115,7 @@ export default function AiAgentsTable() {
 
   const summary = useMemo(() => {
     const active = agents.filter((agent) => agent.enabled).length;
-    const receptive = agents.filter((agent) => agent.triggers.length > 0).length;
+    const receptive = agents.filter((agent) => getModeFlags(agent).receptiveEnabled).length;
     const proactive = agents.filter((agent) => Boolean(agent.proactiveConfig?.enabled)).length;
 
     return {
@@ -301,7 +301,15 @@ export default function AiAgentsTable() {
 
                       <TableCell data-label="Gatilhos">
                         <div className="flex flex-wrap gap-1">
-                          {agent.triggers.map((t) => (
+                          {agent.activationRules && receptiveEnabled && (
+                            <Chip
+                              label={`${agent.activationRules.length} ${agent.activationRules.length === 1 ? "regra combinada" : "regras combinadas"}`}
+                              size="small"
+                              variant="outlined"
+                              sx={subtleChipSx}
+                            />
+                          )}
+                          {agent.activationRules == null && agent.triggers.map((t) => (
                             <Chip
                               key={t.id}
                               label={TRIGGER_LABELS[t.type] ?? t.type}
@@ -310,7 +318,7 @@ export default function AiAgentsTable() {
                               sx={subtleChipSx}
                             />
                           ))}
-                          {agent.triggers.length === 0 && (
+                          {!receptiveEnabled && (
                             <span className="text-xs text-[var(--ip-muted)]">
                               Modo receptivo desligado
                             </span>

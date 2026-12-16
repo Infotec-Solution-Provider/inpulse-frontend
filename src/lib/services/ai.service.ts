@@ -5,6 +5,7 @@ import type {
   AiAgentAudiencePreview,
   AiAgentChatSession,
   AiAgentKnowledgeEntryInput,
+  AiAgentTriggerOptions,
   AiFeatureModels,
   AiOpenAiKeyStatus,
   AiTenantConfig,
@@ -85,6 +86,15 @@ class FrontendAiService extends AiClient {
     const response = await this.ax.get<{ message: string; data: AiAgent[] }>(
       "/api/ai/agents",
       this.buildAuthConfig(token),
+    );
+
+    return response.data.data;
+  }
+
+  public async getAgentTriggerOptions(token: string, signal: AbortSignal) {
+    const response = await this.ax.get<{ data: AiAgentTriggerOptions }>(
+      "/api/ai/agents/trigger-options",
+      { ...this.buildAuthConfig(token), signal },
     );
 
     return response.data.data;

@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 const vitestRequire = createRequire(require.resolve("vitest/package.json"));
 const { createServer } = await import(pathToFileURL(vitestRequire.resolve("vite")).href);
 const root = fileURLToPath(new URL("../../", import.meta.url));
+process.chdir(root);
 const doubles = "/tests/crm-users/doubles.ts";
 const stubs = {
   "@/app/auth-context": `export { AuthContext, useAuthContext } from '${doubles}'`,
@@ -12,6 +13,10 @@ const stubs = {
   "@/lib/sdk-local":
     "export const UserRole = { ADMIN: 'ADMIN' }; export const FileDirType = { PUBLIC: 'PUBLIC' }",
   "@/lib/services/customers.service": `export { customersService as default } from '${doubles}'`,
+  "@/lib/sdk-local/telephony-finish.client":
+    "export default class { async options() { return { enabled: false }; } }",
+  "@/lib/sdk-local/crm-proposals.client":
+    `import { finishResults } from '${doubles}'; export default class { async results() { return finishResults; } }`,
   "@/lib/services/crm-users.service": `export { crmUsersService as default } from '${doubles}'`,
   "@/lib/services/files.service": `export { filesService as default } from '${doubles}'`,
   "users-context": `export { useUsersContext } from '${doubles}'`,
@@ -37,6 +42,10 @@ const server = await createServer({
         if (source.endsWith("/sdk-local")) return "\0catalogs:@/lib/sdk-local";
         if (source.endsWith("/customers.service"))
           return "\0catalogs:@/lib/services/customers.service";
+        if (source.endsWith("/telephony-finish.client"))
+          return "\0catalogs:@/lib/sdk-local/telephony-finish.client";
+        if (source.endsWith("/crm-proposals.client"))
+          return "\0catalogs:@/lib/sdk-local/crm-proposals.client";
         if (source.endsWith("/crm-users.service"))
           return "\0catalogs:@/lib/services/crm-users.service";
         if (source.endsWith("/files.service")) return "\0catalogs:@/lib/services/files.service";

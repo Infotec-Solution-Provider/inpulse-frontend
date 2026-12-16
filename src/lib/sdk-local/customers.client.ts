@@ -1,6 +1,6 @@
 import type { SatisfactionQuestion, SurveyQuestion } from "@/lib/satisfaction";
 import ApiClient from "./api-client";
-import type { DddCitiesReview, DddCitiesAssociationRequest } from "./types/crm-catalogs.types";
+import type { DddCitiesReview, DddCitiesAssociationRequest, PhoneDigitRule, PhoneDigitRules } from "./types/crm-catalogs.types";
 import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 import type { CrmCatalogName, CrmCatalogRecords, CrmCatalogExpected, CrmCatalogListParams, CreateCrmCatalogRequest, UpdateCrmCatalogRequest, CrmUnitOption, CrmStateOption } from "./types/crm-catalogs.types";
 import { DataResponse, MessageResponse, PaginatedResponse, RequestFilters } from "./types";
@@ -8,6 +8,7 @@ import {
 	CreateCustomerDTO,
 	CreateSegmentRequest,
 	Customer,
+	CustomerListRow,
 	CustomerFullDetail,
 	CustomerLookupOption,
 	CustomerSegmentAssignment,
@@ -21,6 +22,27 @@ import {
 } from "./types/customers.types";
 
 class CustomersClient extends ApiClient {
+  public async listPhoneDigitRules(context: CrmRequestContext): Promise<PhoneDigitRules> {
+    const response = await this.ax.get<DataResponse<PhoneDigitRules>>(
+      "/api/crm-catalogs/phone-digit-rules",
+      crmMutationConfig(context),
+    );
+    return response.data.data;
+  }
+
+  public async updatePhoneDigitRule(
+    ddd: string,
+    input: { mode: PhoneDigitRule["mode"]; expectedRevision: number },
+    context: CrmRequestContext,
+  ): Promise<Pick<PhoneDigitRule, "ddd" | "mode" | "revision">> {
+    const response = await this.ax.patch<DataResponse<Pick<PhoneDigitRule, "ddd" | "mode" | "revision">>>(
+      `/api/crm-catalogs/phone-digit-rules/${encodeURIComponent(ddd)}`,
+      input,
+      crmMutationConfig(context),
+    );
+    return response.data.data;
+  }
+
   public async associateDddCities(ddd: string, data: DddCitiesAssociationRequest, context: CrmRequestContext): Promise<DataResponse<{ added: number; existing: number }>> {
     const response = await this.ax.post<DataResponse<{ added: number; existing: number }>>(`/api/crm-catalogs/phone-areas/${encodeURIComponent(ddd)}/cities`, data, crmMutationConfig(context));
     return response.data;
@@ -102,8 +124,12 @@ class CustomersClient extends ApiClient {
 	 * @param data - Os dados do cliente a serem criados.
 	 * @returns Uma Promise que resolve para o cliente criado.
 	 */
-	public async createCustomer(data: CreateCustomerDTO) {
-		const response = await this.ax.post(`/api/customers`, data);
+	public async createCustomer(data: CreateCustomerDTO, context?: CrmRequestContext) {
+		const response = await this.ax.post<DataResponse<Customer>>(
+			"/api/customers",
+			data,
+			context ? crmMutationConfig(context) : undefined,
+		);
 
 		return response.data;
 	}
@@ -154,7 +180,10 @@ class CustomersClient extends ApiClient {
 	 * @todo Implementar tipagem para os filtros.
 	 * @returns Uma Promise que resolve para uma lista de clientes.
 	 */
-	public async getCustomers(filters?: RequestFilters<Customer>) {
+	public async getCustomers(
+		filters?: RequestFilters<Customer>,
+		options?: { context: CrmRequestContext; signal?: AbortSignal },
+	) {
 		let baseUrl = `/api/customers`;
 
 		if (filters) {
@@ -162,9 +191,18 @@ class CustomersClient extends ApiClient {
 			baseUrl += `?${params.toString()}`;
 		}
 
-		const response =
-			await this.ax.get<PaginatedResponse<Customer>>(baseUrl);
+		const response = await this.ax.get<PaginatedResponse<Customer>>(
+			baseUrl,
+			options ? { ...crmMutationConfig(options.context), signal: options.signal } : undefined,
+		);
 
+		return response.data;
+	}
+
+	public async getCustomerList(filters: RequestFilters<Customer>, columns: readonly (keyof CustomerListRow)[]) {
+		const params = new URLSearchParams(filters);
+		params.set("columns", columns.join(","));
+		const response = await this.ax.get<PaginatedResponse<CustomerListRow>>(`/api/customers?${params}`);
 		return response.data;
 	}
 
@@ -240,7 +278,7 @@ class CustomersClient extends ApiClient {
 	}
 
 	public async getTelephonySchedules(
-		filters?: RequestFilters<CustomerTelephonySchedule>,
+		filters?: RequestFilters<CustomerTelephonySchedule> & { dueOnly?: "true" },
 	) {
 		let baseUrl = `/api/customers/schedules/telephony`;
 

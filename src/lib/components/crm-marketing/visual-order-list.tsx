@@ -10,7 +10,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { Alert, Box, Button, IconButton, Stack, TextField, Typography } from "@mui/material";
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, GripVertical, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 export interface VisualOrderItem {
@@ -37,6 +37,7 @@ function OrderRow({
   disabled,
   highlighted,
   move,
+  remove,
 }: {
   item: VisualOrderItem;
   index: number;
@@ -44,6 +45,7 @@ function OrderRow({
   disabled: boolean;
   highlighted: boolean;
   move: (from: number, to: number) => void;
+  remove?: (id: VisualOrderItem["id"]) => void;
 }) {
   const id = String(item.id);
   const drag = useDraggable({ id, disabled }),
@@ -136,6 +138,11 @@ function OrderRow({
           );
         })}
       </Box>
+      {remove && (
+        <IconButton aria-label={`Retirar prioridade de ${label}`} disabled={disabled} onClick={() => remove(item.id)}>
+          <X size={18} />
+        </IconButton>
+      )}
     </Box>
   );
 }
@@ -143,10 +150,12 @@ export function VisualOrderList({
   items,
   onChange,
   disabled = false,
+  onRemove,
 }: {
   items: VisualOrderItem[];
   onChange: (items: VisualOrderItem[]) => void;
   disabled?: boolean;
+  onRemove?: (id: VisualOrderItem["id"]) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0),
@@ -257,6 +266,7 @@ export function VisualOrderList({
                 disabled={disabled}
                 highlighted={highlight === item.id}
                 move={move}
+                remove={onRemove}
               />
             ))}
           </Box>

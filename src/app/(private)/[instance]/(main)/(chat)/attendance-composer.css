@@ -2,8 +2,8 @@
   container-type: inline-size;
   flex-shrink: 0;
   color: var(--ip-text);
-  background: var(--ip-surface);
-  border-bottom: 1px solid var(--ip-border-subtle);
+  background: var(--ip-header-bg);
+  border-bottom: 1px solid var(--ip-header-divider);
 }
 .ip-ui .ip-attendance-header-row {
   display: flex;
@@ -21,6 +21,22 @@
   background: var(--ip-accent-soft);
   font-size: 16px;
   font-weight: 600;
+}
+.ip-ui .ip-attendance-avatar-trigger.MuiButtonBase-root {
+  flex-shrink: 0;
+  border-radius: 10px;
+  cursor: zoom-in;
+}
+.ip-ui .ip-attendance-avatar-trigger:focus-visible {
+  outline: 2px solid var(--ip-accent);
+  outline-offset: 2px;
+}
+.ip-attendance-avatar-photo {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  max-height: 65dvh;
+  object-fit: contain;
 }
 .ip-ui .ip-attendance-identity {
   flex: 1;
@@ -48,8 +64,35 @@
 .ip-ui .ip-attendance-contact-meta {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 12px;
+  gap: 2px 12px;
+  align-items: baseline;
   overflow-wrap: anywhere;
+}
+.ip-ui .ip-attendance-chat .ip-attendance-readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-inline-start: 3px solid var(--ip-warning);
+  color: var(--ip-warning);
+  background: var(--ip-warning-soft);
+}
+.ip-ui .ip-attendance-readonly svg {
+  flex-shrink: 0;
+}
+.ip-ui .ip-attendance-chat .ip-delivery-feedback {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding-inline: 4px;
+  border-radius: 5px;
+}
+.ip-ui .ip-attendance-chat .ip-delivery-feedback--warning {
+  color: var(--ip-warning);
+  background: var(--ip-warning-soft);
+}
+.ip-ui .ip-attendance-chat .ip-delivery-feedback--danger {
+  color: var(--ip-danger);
+  background: var(--ip-danger-soft);
 }
 .ip-ui .ip-attendance-header-actions {
   display: flex;
@@ -58,9 +101,6 @@
   flex-shrink: 0;
 }
 .ip-ui .ip-attendance-header-back {
-  display: none;
-}
-.ip-ui .ip-attendance-header-menu-compact {
   display: none;
 }
 .ip-ui .ip-attendance-header .ip-icon-action.MuiIconButton-root,
@@ -348,9 +388,6 @@
   .ip-ui .ip-attendance-header-actions {
     display: none;
   }
-  .ip-ui .ip-attendance-header-menu-compact {
-    display: block;
-  }
 }
 @container (max-width: 480px) {
   .ip-ui .ip-attendance-header-row {
@@ -384,6 +421,13 @@
   }
 }
 @media (pointer: coarse) {
+  .ip-ui .ip-composer-field .MuiInputBase-root,
+  .ip-ui .ip-attachment-caption .MuiInputBase-root {
+    font-size: 16px;
+  }
+  .ip-ui .ip-attachment-header .MuiButton-root {
+    min-height: 44px;
+  }
   .ip-ui .ip-composer-keyboard-hint:not([role="status"]) {
     display: none;
   }

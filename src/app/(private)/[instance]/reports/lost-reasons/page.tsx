@@ -1,9 +1,15 @@
 "use client";
 
 import { AuthContext } from "@/app/auth-context";
+import { ReportResultTable } from "@/components/reports/ReportResults";
 import { ReportPageShell } from "@/components/reports/ReportWorkflow";
 import { ReportFormControls, ReportQueryStatus } from "@/components/reports/ReportFormControls";
-import { reportPeriodLabel, validateReportPeriod, type ReportPeriod } from "@/lib/reports/filters";
+import {
+  downloadReportCsv,
+  reportPeriodLabel,
+  validateReportPeriod,
+  type ReportPeriod,
+} from "@/lib/reports/filters";
 import { useReportForm } from "@/lib/reports/use-report-form";
 import { getLostReasons } from "@/lib/services/marketing.service";
 import { MenuItem, TextField } from "@mui/material";
@@ -56,7 +62,7 @@ export default function LostReasonsPage() {
       instance={instance}
       category="Comercial"
       title="Motivos de Perda"
-      description="Identifique os motivos dos encerramentos sem avanço comercial."
+      description="Identifique os resultados de perda nos atendimentos encerrados no período."
     >
       <ReportFormControls
         form={form}
@@ -95,17 +101,31 @@ export default function LostReasonsPage() {
       />
       {data && (
         <>
+          <p className="ip-report-muted text-sm">
+            Perdas incluem resultados marcados como cancelamento ou não compra e resultados
+            cadastrados sem sinalização de avanço comercial. O canal segue a indicação de WhatsApp
+            no histórico do CRM.
+          </p>
           <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <MetricCard
               loading={loading && !data}
               label="Atendimentos finalizados"
-              value={formatNumber(data?.summary.totalFinishedAttendances)}
+              value={formatNumber(data.summary.totalFinishedAttendances)}
+              detail={
+                data.summary.unclassifiedAttendances === undefined
+                  ? undefined
+                  : `${formatNumber(data.summary.unclassifiedAttendances)} sem resultado identificado`
+              }
             />
             <MetricCard
               loading={loading && !data}
               label="Perdas"
               value={formatNumber(data?.summary.totalLosses)}
-              detail={formatPercent(data?.summary.lossRate)}
+              detail={
+                data.summary.totalFinishedAttendances
+                  ? `${formatPercent(data.summary.lossRate)} dos encerramentos`
+                  : "Nenhum atendimento encerrado"
+              }
               tone="red"
             />
             <MetricCard
@@ -123,7 +143,7 @@ export default function LostReasonsPage() {
           </section>
 
           <section className="grid gap-6 xl:grid-cols-[1.3fr_0.7fr]">
-            <ChartPanel title="Ranking de motivos">
+            <ChartPanel title="Até 10 motivos com mais perdas">
               <div className="h-[340px]">
                 {reasonRows.length ? (
                   <ResponsiveContainer width="100%" height="100%">
@@ -212,7 +232,7 @@ export default function LostReasonsPage() {
               </div>
             </ChartPanel>
 
-            <ChartPanel title="Operadores">
+            <ChartPanel title="Até 10 operadores com mais perdas">
               <div className="h-[300px]">
                 {operatorRows.length ? (
                   <ResponsiveContainer width="100%" height="100%">
@@ -244,40 +264,51 @@ export default function LostReasonsPage() {
             </ChartPanel>
           </section>
 
-          <ChartPanel title="Tabela de motivos">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-950/40">
-                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800">
-                    <th className="px-3 py-3">Motivo</th>
-                    <th className="px-3 py-3 text-right">Perdas</th>
-                    <th className="px-3 py-3 text-right">Participação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(data?.byReason || []).map((row) => (
-                    <tr
-                      key={`${row.resultId ?? "none"}-${row.resultName}`}
-                      className="border-b border-slate-100 hover:bg-slate-50/80 dark:border-slate-800 dark:hover:bg-slate-950/40"
-                    >
-                      <td className="px-3 py-3 font-medium text-slate-900 dark:text-slate-100">
-                        {row.resultName}
-                      </td>
-                      <td className="px-3 py-3 text-right">{formatNumber(row.lossesCount)}</td>
-                      <td className="px-3 py-3 text-right">{formatPercent(row.share)}</td>
-                    </tr>
-                  ))}
-                  {!data?.byReason.length && (
-                    <tr>
-                      <td colSpan={3} className="px-3 py-10 text-center text-slate-500">
-                        Sem perdas classificadas no período.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </ChartPanel>
+          <ReportResultTable
+            title="Perdas por motivo"
+            searchHint="Nome do motivo"
+            exportDisabled={form.locked || !data.byReason.length}
+            columns={[
+              { label: "Motivo" },
+              { label: "Perdas", numeric: true },
+              { label: "Participação (%)", numeric: true },
+            ]}
+            rows={data.byReason.map((row) => ({
+              key: `${row.resultId ?? "none"}-${row.resultName}`,
+              search: row.resultName,
+              cells: [row.resultName, row.lossesCount, row.share],
+            }))}
+            onExport={() =>
+              downloadReportCsv(
+                `perdas-por-motivo-${data.periodStart}-${data.periodEnd}.csv`,
+                ["Motivo", "Perdas", "Participação (%)"],
+                data.byReason.map((row) => [row.resultName, row.lossesCount, row.share]),
+              )
+            }
+          />
+
+          <ReportResultTable
+            title="Perdas por operador"
+            searchHint="Identificação do operador no histórico"
+            exportDisabled={form.locked || !data.byOperator.length}
+            columns={[
+              { label: "Operador" },
+              { label: "Perdas", numeric: true },
+              { label: "Participação (%)", numeric: true },
+            ]}
+            rows={data.byOperator.map((row) => ({
+              key: row.operatorName,
+              search: row.operatorName,
+              cells: [row.operatorName, row.lossesCount, row.share],
+            }))}
+            onExport={() =>
+              downloadReportCsv(
+                `perdas-por-operador-${data.periodStart}-${data.periodEnd}.csv`,
+                ["Operador", "Perdas", "Participação (%)"],
+                data.byOperator.map((row) => [row.operatorName, row.lossesCount, row.share]),
+              )
+            }
+          />
         </>
       )}
     </ReportPageShell>

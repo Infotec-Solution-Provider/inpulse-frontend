@@ -1,7 +1,12 @@
 "use client";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { AuthContext } from "@/app/auth-context";
+import { isExternalOperator } from "@/lib/permissions/operator-access";
+import walletsService from "@/lib/services/wallets.service";
+import { showingMessagesTypes } from "@/lib/reducers/chats-filter.reducer";
 import ChatsMenuFilters from "./chats-menu-filters";
 import ChatsMenuList from "./chats-menu-list";
-import TelephoneDialerCard from "./telephone-dialer-card";
+import TelephoneDialerCard, { type TelephoneAppointmentWorkspace } from "./telephone-dialer-card";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { useWhatsappChatList } from "../../whatsapp-chat-list-context";
 import { TelephonyPanelSlot } from "@/lib/telephony/telephony-panel";
@@ -12,8 +17,7 @@ interface ChatsMenuProps {
   integrated?: boolean;
   dockCall?: boolean;
   viewOptions?: AttendanceViewOptions;
-  appointmentHost?: HTMLDivElement | null;
-  onAppointmentOpenChange?: (open: boolean) => void;
+  appointmentWorkspace?: TelephoneAppointmentWorkspace;
   onAppointmentFinished?: () => void;
 }
 
@@ -21,32 +25,89 @@ export default function ChatsMenu({
   integrated = false,
   dockCall = false,
   viewOptions,
-  appointmentHost,
-  onAppointmentOpenChange,
+  appointmentWorkspace,
   onAppointmentFinished,
 }: ChatsMenuProps) {
-  const { parameters } = useWhatsappChatList();
+  const { chats, chatFilters, changeChatFilters, parameters } = useWhatsappChatList();
+  const { instance, user } = useContext(AuthContext);
+  const walletScope = instance && user?.CODIGO && !isExternalOperator(user.NIVEL)
+    ? `${instance}:${user.CODIGO}`
+    : null;
+  const walletIds = useMemo(() => [...new Set((Array.isArray(chats) ? chats : []).flatMap((chat) =>
+    chat.instance === instance && chat.walletId ? [chat.walletId] : [],
+  ))].sort((a, b) => a - b).join(","), [chats, instance]);
+  const [walletDirectory, setWalletDirectory] = useState<{ scope: string; names: Map<number, string> | null }>();
+  const walletNames = walletDirectory?.scope === walletScope ? walletDirectory.names : undefined;
+  const filterStorageKey = walletScope ? `inpulse.ui.attendance.filters:${walletScope}` : null;
+  const [restoredFilterKey, setRestoredFilterKey] = useState<string | null>(null);
+  const { showingType, walletFilter } = chatFilters;
+
+  useEffect(() => {
+    if (!filterStorageKey) {
+      setRestoredFilterKey(null);
+      return;
+    }
+    let saved: { showingType?: unknown; walletFilter?: unknown } | null = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(filterStorageKey) ?? "null");
+    } catch {
+      // A preferência é opcional quando o navegador bloqueia o armazenamento.
+    }
+    const savedWallet = saved?.walletFilter;
+    changeChatFilters({
+      type: "change-showing-type",
+      showingType: showingMessagesTypes.find((type) => type === saved?.showingType) ?? "all",
+      walletFilter: savedWallet === "supervision" ||
+        (typeof savedWallet === "number" && Number.isSafeInteger(savedWallet) && savedWallet > 0)
+        ? savedWallet
+        : undefined,
+    });
+    setRestoredFilterKey(filterStorageKey);
+  }, [filterStorageKey, changeChatFilters]);
+
+  useEffect(() => {
+    if (!filterStorageKey || restoredFilterKey !== filterStorageKey) return;
+    try {
+      localStorage.setItem(filterStorageKey, JSON.stringify({ showingType, walletFilter }));
+    } catch {
+      // A lista continua utilizável quando não há armazenamento.
+    }
+  }, [filterStorageKey, restoredFilterKey, showingType, walletFilter]);
+
+  useEffect(() => {
+    if (!walletScope) return;
+    const controller = new AbortController();
+    void walletsService.getMyWallets(controller.signal).then((wallets) => {
+      if (controller.signal.aborted) return;
+      const entries = wallets.map(({ id, name }) => [id, name.trim()] as const)
+        .filter(([, name]) => name)
+        .sort(([, first], [, second]) => first.localeCompare(second, "pt-BR"));
+      setWalletDirectory({ scope: walletScope, names: new Map(entries) });
+    }).catch(() => {
+      if (!controller.signal.aborted) setWalletDirectory({ scope: walletScope, names: null });
+    });
+    return () => controller.abort();
+  }, [walletScope, walletIds]);
   const showTelephonyDialer = isFeatureEnabled(parameters, FEATURE_FLAGS.telephonyDialer);
 
   return (
     <ConversationSidebar
       integrated={integrated}
       viewOptions={viewOptions}
-      filters={<ChatsMenuFilters />}
+      filters={<ChatsMenuFilters walletNames={walletNames} />}
       telephony={
         showTelephonyDialer ? (
           <>
             {!dockCall && <TelephonyPanelSlot className="attendance-telephony-phone-slot" />}
             <TelephoneDialerCard
-              inlineHost={integrated ? appointmentHost : undefined}
-              onOpenChange={onAppointmentOpenChange}
+              workspace={appointmentWorkspace}
               onFinished={onAppointmentFinished}
             />
           </>
         ) : undefined
       }
     >
-      <ChatsMenuList />
+      <ChatsMenuList walletNames={walletNames} />
     </ConversationSidebar>
   );
 }

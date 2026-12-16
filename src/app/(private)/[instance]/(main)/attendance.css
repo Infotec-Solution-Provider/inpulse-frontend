@@ -21,8 +21,9 @@
   justify-content: center;
   padding: 32px;
   text-align: center;
-  border: 1px solid var(--ip-border-subtle);
-  border-radius: 12px;
+  border: 1px solid var(--ip-row-divider);
+  border-radius: var(--ip-panel-radius);
+  box-shadow: var(--ip-panel-shadow);
   background: var(--ip-surface);
 }
 .ip-attendance-welcome-icon {
@@ -60,7 +61,7 @@
   color: var(--ip-text);
   background: var(--ip-surface);
   border: 1px solid var(--ip-border-subtle);
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
   box-shadow: none;
   backdrop-filter: none;
 }
@@ -97,12 +98,12 @@
 }
 .ip-attendance .ip-message-history {
   padding: 20px clamp(12px, 2.4vw, 36px);
-  background: var(--ip-bg);
+  background-color: var(--ip-bg);
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 .ip-attendance .ip-message-history > ul {
-  gap: 12px;
+  gap: var(--ip-message-gap);
 }
 .ip-attendance .ip-message-row {
   gap: 4px;
@@ -110,33 +111,33 @@
 }
 .ip-attendance .ip-message-row.is-selected {
   background: var(--ip-accent-soft);
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
 }
 .ip-attendance .ip-message-bubble {
   min-width: 0;
   max-width: min(76%, 640px);
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: var(--ip-bubble-padding-y) 12px;
+  border-radius: var(--ip-bubble-radius);
   color: var(--ip-text);
   background: var(--ip-surface);
-  border: 1px solid var(--ip-border-subtle);
+  border: 1px solid var(--ip-row-divider);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .ip-attendance .ip-message-bubble--sent,
 .ip-attendance .ip-message-bubble--agent {
-  background: var(--ip-accent-soft);
+  background: var(--ip-message-sent, var(--ip-accent-soft));
   border-color: transparent;
-  border-bottom-right-radius: 4px;
+  border-bottom-right-radius: var(--ip-bubble-tail-radius);
 }
 .ip-attendance .ip-message-bubble--received {
-  border-bottom-left-radius: 4px;
+  border-bottom-left-radius: var(--ip-bubble-tail-radius);
 }
 .ip-attendance .ip-message-bubble--system {
-  background: var(--ip-surface-muted);
+  background: var(--ip-system-notice-background);
   border: 0;
   max-width: 90%;
-  color: var(--ip-muted);
+  color: var(--ip-system-notice-foreground);
   font-size: 12px;
   text-align: center;
 }
@@ -211,26 +212,28 @@
 .ip-attendance .ip-send-status-action {
   min-width: 36px;
   min-height: 36px;
-  border-radius: 8px;
+  border-radius: var(--ip-control-radius);
 }
 .ip-attendance .ip-send-status-action:hover {
   background: var(--ip-pressed);
 }
 @media (min-width: 768px) {
   .ip-attendance {
-    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
-    gap: 12px;
+    --attendance-gap: 12px;
+    grid-template-columns: var(--attendance-navigation-width, 320px) minmax(0, 1fr);
+    gap: var(--attendance-gap);
     padding: 12px;
   }
   .ip-attendance-chat {
-    border: 1px solid var(--ip-border-subtle);
-    border-radius: 12px;
+    border: 1px solid var(--ip-row-divider);
+    border-radius: var(--ip-panel-radius);
+    box-shadow: var(--ip-panel-shadow);
   }
 }
 @media (min-width: 1440px) {
   .ip-attendance {
-    grid-template-columns: 344px minmax(0, 1fr);
-    gap: 16px;
+    --attendance-gap: 16px;
+    grid-template-columns: var(--attendance-navigation-width, 344px) minmax(0, 1fr);
     padding: 16px;
   }
 }
@@ -240,7 +243,7 @@
   }
   .ip-attendance .ip-message-bubble {
     max-width: 80%;
-    padding: 8px 10px;
+    padding: var(--ip-mobile-bubble-padding-y) 10px;
   }
   .ip-attendance .ip-message-bubble--system {
     max-width: 100%;
@@ -259,6 +262,45 @@
   height: 100%;
   min-height: 0;
   flex-direction: column;
+}
+.ip-attendance .chats-menu,
+.attendance-workspace {
+  position: relative;
+}
+.attendance-divider {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.attendance-divider[data-edge="right"] {
+  inset-inline-start: 100%;
+  width: var(--attendance-gap);
+}
+.attendance-divider[data-edge="left"] {
+  inset-inline-end: var(--attendance-details-width);
+  width: var(--attendance-column-gap);
+}
+.attendance-divider::before {
+  content: "";
+  width: 3px;
+  height: 40px;
+  border-radius: 3px;
+  background: var(--ip-muted);
+  opacity: 0.55;
+}
+.attendance-divider:is(:hover, :focus-visible)::before {
+  background: var(--ip-accent);
+  opacity: 1;
+}
+.attendance-divider:focus-visible {
+  outline: 2px solid var(--ip-accent);
+  outline-offset: -2px;
+  border-radius: 3px;
 }
 .ip-attendance .attendance-queue-stack > .attendance-sidebar {
   height: auto;
@@ -323,28 +365,13 @@
   min-height: 0;
   min-width: 0;
 }
+.attendance-appointment-whatsapp-host {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
 .attendance-integrated-details[data-appointment-open="true"] {
   overflow: hidden;
-}
-.attendance-customer {
-  display: grid;
-  gap: 6px;
-  padding: 12px;
-  overflow-wrap: anywhere;
-}
-.attendance-customer h2 {
-  font-size: 14px;
-  font-weight: 700;
-}
-.attendance-customer p {
-  color: var(--ip-muted);
-  font-size: 12px;
-}
-.attendance-customer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 .attendance-channel-filter {
   display: flex;
@@ -374,7 +401,7 @@
 }
 @media (min-width: 1140px) {
   .ip-attendance[data-attendance-view="integrated"] {
-    grid-template-columns: clamp(278px, 23%, 312px) minmax(0, 1fr);
+    grid-template-columns: var(--attendance-navigation-width, clamp(278px, 23%, 312px)) minmax(0, 1fr);
   }
   .ip-attendance[data-attendance-view="integrated"] .attendance-workspace {
     --attendance-column-gap: 10px;
@@ -382,18 +409,25 @@
     gap: var(--attendance-column-gap);
   }
   .attendance-integrated-details:not([hidden]) {
-    flex: 0 0 clamp(208px, 19vw, 258px);
+    flex: 0 0 var(--attendance-details-width, clamp(208px, 19vw, 258px));
     max-height: none;
   }
   .attendance-integrated-details[data-appointment-open="true"] {
     --attendance-chat-min-width: 300px;
-    flex-basis: min(
-      clamp(270px, 38%, 360px),
-      calc(100% - var(--attendance-chat-min-width) - var(--attendance-column-gap))
+    flex-basis: var(
+      --attendance-details-width,
+      min(clamp(270px, 38%, 360px), calc(100% - var(--attendance-chat-min-width) - var(--attendance-column-gap)))
     );
   }
 }
 @media (max-width: 1139px) {
+  .attendance-workspace > [data-appointment-whatsapp="true"] {
+    flex: 0 1 auto;
+    max-height: 43%;
+  }
+  .attendance-appointment-whatsapp-host {
+    max-height: min(36dvh, 320px);
+  }
   .attendance-integrated-details[data-appointment-open="true"] {
     flex: 1 1 0;
   }
@@ -403,4 +437,11 @@
 }
 @media (pointer: coarse) {
   .attendance-channel-filter button { min-height: 44px; }
+}
+
+@media (pointer: coarse) {
+  .ip-attendance .ip-message-row .ip-icon-action.MuiIconButton-root {
+    width: 44px;
+    height: 44px;
+  }
 }

@@ -1,4 +1,5 @@
 import { resolveFeatureParameters } from "@/lib/feature-flags";
+import { AttendanceTransferNoticeText, type AttendanceTransferNotice } from "@/lib/components/attendance-transfer-notice";
 import { createContext, createElement, useContext, useState } from "react";
 import {
   Button,
@@ -11,8 +12,9 @@ import {
 } from "@mui/material";
 import { Bell } from "lucide-react";
 import type { ReactNode } from "react";
-import type { User } from "../../src/lib/sdk-local";
+import type { StartChatDestination, User } from "../../src/lib/sdk-local";
 import type { DetailedChat } from "../../src/app/(private)/[instance]/whatsapp-context";
+import WhatsappClient from "../../src/lib/sdk-local/whatsapp.client";
 
 declare global {
   interface Window {
@@ -26,7 +28,7 @@ declare global {
       setImpersonating: (value: boolean) => void;
       emit: () => void;
       listeners: () => number;
-      actions: () => { type: string; chatId: number }[];
+      actions: () => { type: string; chatId: number; reason?: string }[];
       complete: () => void;
       fail: () => void;
       opened: () => boolean[];
@@ -45,19 +47,22 @@ export const AuthContext = createContext({
 });
 export const useAuthContext = () => useContext(AuthContext);
 export const state = {
-  actions: [] as { type: string; chatId: number; resolve: () => void; reject: () => void }[],
+  actions: [] as { type: string; chatId: number; reason?: string; resolve: () => void; reject: () => void }[],
   opened: [] as boolean[],
 };
-const pendingAction = (type: string, chatId: number) =>
+const pendingAction = (type: string, chatId: number, reason?: string) =>
   new Promise<void>((resolve, reject) => {
     state.actions.push({
       type,
       chatId,
+      reason,
       resolve,
       reject: () => reject(new Error("Falha simulada")),
     });
   });
 const currentChat = { id: 999, chatType: "wpp" } as DetailedChat;
+const contactApi = new WhatsappClient(location.origin);
+contactApi.setAuth("test-token");
 const monitorQuery = new URLSearchParams(location.search);
 const whatsapp = {
   loaded: true,
@@ -65,6 +70,22 @@ const whatsapp = {
     ...(monitorQuery.has("homolog-no-flags")
       ? resolveFeatureParameters("homolog", {})
       : { feature_telephony_monitoring_enabled: monitorQuery.has("telephony-off") ? "false" : "true" }),
+    ...(monitorQuery.has("meta-navigation") ? { feature_meta_management_enabled: "true" } : {}),
+    ...(monitorQuery.has("transfer-reason") ? { whatsapp_transfer_reason: monitorQuery.get("transfer-reason")! } : {}),
+    ...(monitorQuery.has("bot-transfer") ? { enable_whatsapp_triage: "true" } : {}),
+    ...(monitorQuery.has("assistant-navigation")
+      ? { feature_ai_enabled: "true", feature_ai_supervisor_enabled: "true" }
+      : {}),
+    ...(monitorQuery.has("assistant-actions") ? { feature_ai_supervisor_actions_enabled: "true" } : {}),
+    ...(monitorQuery.has("menu-sections")
+      ? {
+          feature_mass_messages_enabled: "true",
+          feature_whatsapp_session_monitoring_enabled: "true",
+          feature_ai_enabled: "true",
+          feature_ai_settings_enabled: "true",
+          feature_ai_agents_enabled: "true",
+        }
+      : {}),
     ...(monitorQuery.has("wait-warning") ? { "monitor:wait_warning_minutes": monitorQuery.get("wait-warning")! } : {}),
     ...(monitorQuery.has("wait-critical") ? { "monitor:wait_critical_minutes": monitorQuery.get("wait-critical")! } : {}),
   } as Record<string, string>,
@@ -75,9 +96,23 @@ const whatsapp = {
     state.opened.push(markAsRead);
   },
   isReadOnlyMode: false,
+  updateChatPriority: contactApi.updateChatPriority.bind(contactApi),
   finishChat: (id: number) => pendingAction("finish", id),
   transferAttendance: (id: number) => pendingAction("transfer", id),
-  wppApi: { current: { getResults: async () => [{ id: 1, name: "Concluído" }] } },
+  transferToSector: (id: number, sectorId: number, reason?: string) => pendingAction("transfer-sector/" + sectorId, id, reason),
+  startChatByContactId: (id: number, template?: unknown, destination?: StartChatDestination, _open?: boolean, monitor?: boolean) =>
+    contactApi.startChatByContactId(id, template, destination, monitor),
+  updateChatContact: () => undefined,
+  wppApi: { current: {
+    getResults: async () => [
+      { id: 1, name: "Concluído" },
+      ...(monitorQuery.has("batch-results") ? [{ id: 2, name: "Agendar retorno", COD_ACAO: 2 }] : []),
+    ],
+    transferSectors: async () => [{ id: 8, name: "Suporte" }],
+    getContactsWithCustomer: contactApi.getContactsWithCustomer.bind(contactApi),
+    getCustomerProfileContacts: contactApi.getCustomerProfileContacts.bind(contactApi),
+    createCustomerContact: contactApi.createCustomerContact.bind(contactApi),
+  } },
 };
 export const WhatsappContext = createContext(whatsapp);
 export const useWhatsappContext = () => useContext(WhatsappContext);
@@ -125,7 +160,11 @@ export const AppContext = createContext({
   openModal: (_node: ReactNode) => {},
   closeModal: () => {},
 });
-export const TestMessage = ({ text }: { text: string }) => createElement("li", {}, text);
+export const useAppContext = () => useContext(AppContext);
+export const TestMessage = ({ text, attendanceTransfer }: { text: string; attendanceTransfer?: AttendanceTransferNotice | null }) =>
+  attendanceTransfer
+    ? createElement("li", { "data-testid": "transfer-notice" }, createElement(AttendanceTransferNoticeText, attendanceTransfer))
+    : createElement("li", {}, text);
 export const TestMessages = () => createElement("p", {}, "Histórico da intervenção");
 export const TestComposer = () => createElement("textarea", { "aria-label": "Mensagem" });
 export const TestCustomerDetail = ({
