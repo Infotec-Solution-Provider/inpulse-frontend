@@ -264,7 +264,46 @@ export const filesService = {
     return { id: 77 };
   },
 };
+const deactivationCustomer = { id: 10, name: "Cliente Alfa", erp: "00010", active: true };
+const nextSchedule = { id: 55, customerId: 10, campaignId: 2, campaign: "Renovação", scheduledAt: "2026-12-17 14:00:00" };
+let deactivationReceipt: import("../../src/lib/sdk-local/types/user-deactivation.types").DeactivationReceipt | null = null;
+let reviewed = false;
+let erpConfirmed = false;
 export const crmUsersService = {
+  async previewDeactivation() {
+    state.reads.push("deactivation-preview");
+    return {
+      version: "deactivation-v1", active: state.detail.record.ATIVO === "SIM",
+      customers: [deactivationCustomer], loyaltyCount: 1,
+      next: [nextSchedule], review: [{ ...nextSchedule, id: 56 }], returning: [],
+      blocked: new URLSearchParams(location.search).has("deactivation-blocked") ? [55] : [],
+      activeCall: false, options: [{ campaignId: 2, id: 43, name: "João" }],
+    };
+  },
+  async deactivate(
+    operatorId: number,
+    input: { operationId: string; decisions: import("../../src/lib/sdk-local/types/user-deactivation.types").DeactivationDecision[] },
+    context: CrmRequestContext,
+  ) {
+    await write("deactivate", input, context, undefined, operatorId);
+    state.detail.record.ATIVO = "NAO";
+    deactivationReceipt = { operationId: input.operationId, operatorId, loyaltyCount: 1,
+      decisions: input.decisions, pendingReview: 1, erpCustomers: [deactivationCustomer] };
+    return deactivationReceipt;
+  },
+  async deactivationReview() {
+    if (!deactivationReceipt) return null;
+    return { receipt: deactivationReceipt, items: [{ ...nextSchedule, id: 56, resolved: reviewed,
+      alreadyResolved: false, blocked: false, version: "review-v1" }], cases: [], options: [], erpConfirmed };
+  },
+  async resolveDeactivationSchedule(userId: number, input: unknown, context: CrmRequestContext) {
+    await write("deactivation-review", input, context, undefined, userId);
+    reviewed = true;
+  },
+  async confirmDeactivationErp(userId: number, operationId: string, context: CrmRequestContext) {
+    await write("deactivation-erp", operationId, context, undefined, userId);
+    erpConfirmed = true;
+  },
   setAuth() {},
   async list(catalog: CrmUserCatalogName, filters: Record<string, unknown>) {
     state.reads.push(catalog);

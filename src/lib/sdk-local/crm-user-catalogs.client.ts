@@ -1,3 +1,4 @@
+import type { DeactivationDecision, DeactivationPreview, DeactivationReceipt, DeactivationReview } from "./types/user-deactivation.types";
 import ApiClient from "./api-client";
 import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 import type { DataResponse, PaginatedResponse } from "./types/response.types";
@@ -23,6 +24,23 @@ export default class CrmUserCatalogsClient extends ApiClient {
   public async getRegistration(userId: number, context?: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.get<DataResponse<CrmUserRegistrationDetail>>(`/api/crm/user-registration/${userId}`, context ? crmMutationConfig(context) : undefined)).data; }
   public async createRegistration(record: Record<string, string | number | null>, context: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.post<DataResponse<CrmUserRegistrationDetail>>("/api/crm/user-registration", record, crmMutationConfig(context))).data; }
   public async updateRegistration(userId: number, changes: Record<string, string | number | null>, version: string, context: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.patch<DataResponse<CrmUserRegistrationDetail>>(`/api/crm/user-registration/${userId}`, { changes, version }, crmMutationConfig(context))).data; }
+  private deactivationPath(userId: number) { return `/api/crm/user-registration/${userId}/deactivation`; }
+  public async previewDeactivation(userId: number, context: CrmRequestContext) {
+    return (await this.ax.get<DataResponse<DeactivationPreview>>(this.deactivationPath(userId), crmMutationConfig(context))).data.data;
+  }
+  public async deactivate(userId: number, input: { operationId: string; version: string; decisions: DeactivationDecision[] }, context: CrmRequestContext) {
+    return (await this.ax.post<DataResponse<DeactivationReceipt>>(this.deactivationPath(userId), input, crmMutationConfig(context))).data.data;
+  }
+  public async deactivationReview(userId: number, context: CrmRequestContext, operationId?: string) {
+    return (await this.ax.get<DataResponse<DeactivationReview | null>>(this.deactivationPath(userId) + "/review",
+      { ...crmMutationConfig(context), params: operationId ? { operationId } : undefined })).data.data;
+  }
+  public async resolveDeactivationSchedule(userId: number, input: { operationId: string; version: string; decision: DeactivationDecision }, context: CrmRequestContext) {
+    await this.ax.post(this.deactivationPath(userId) + "/review", input, crmMutationConfig(context));
+  }
+  public async confirmDeactivationErp(userId: number, operationId: string, context: CrmRequestContext) {
+    await this.ax.post(this.deactivationPath(userId) + "/erp", { operationId }, crmMutationConfig(context));
+  }
   public async lookupUsers(name: string, context: CrmRequestContext): Promise<PaginatedResponse<CrmUserOption>> { return (await this.ax.get<PaginatedResponse<CrmUserOption>>("/api/users", { ...crmMutationConfig(context), params: { page: 1, perPage: 100, NOME: name, sortBy: "NOME" } })).data; }
   public async getUserShift(userId: number, context: CrmRequestContext): Promise<DataResponse<CrmUserShiftAssignment>> { return (await this.ax.get<DataResponse<CrmUserShiftAssignment>>(`/api/users/${userId}`, crmMutationConfig(context))).data; }
 }
