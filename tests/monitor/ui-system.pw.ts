@@ -515,7 +515,7 @@ test.describe("remoção de filtros por toque", () => {
     await page.getByRole("option", { name: "Menos de 2 contatos no mês", exact: true }).click();
     await page.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
     await expect.poll(() => queries.at(-1)?.filters.neverWorked).toBe(true);
-    const search = page.getByLabel("Pesquisar cliente ou telefone", { exact: true });
+    const search = page.getByLabel("Pesquisar cadastro", { exact: true });
     await search.fill("rascunho não aplicado");
     const chips = page.getByLabel("Filtros aplicados", { exact: true });
     const chip = chips.getByRole("button", { name: /^Filtro aplicado Nunca trabalhados/ });

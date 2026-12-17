@@ -1,3 +1,4 @@
+import { searchColumnLabels } from "../../search-fields";
 import { FilterChipBar } from "@/lib/ui-system";
 import type useTelephonyMonitor from "../use-telephony-monitor";
 import type { TelephonyLookupKind, TelephonyLookupOption, TelephonyMonitorFilters } from "../types";
@@ -51,7 +52,7 @@ export default function TelephonyAppliedFilters({
   if (applied.searchText)
     chips.push({
       key: "searchText",
-      label: `Busca: ${applied.searchText}`,
+      label: `${applied.searchColumn === "all" ? "Busca" : searchColumnLabels[applied.searchColumn]}: ${applied.searchText}`,
       description: applied.searchText,
       clear: (filters) => ({ ...filters, searchText: "" }),
     });

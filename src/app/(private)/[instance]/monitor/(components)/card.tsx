@@ -7,6 +7,8 @@ import { Users } from "lucide-react";
 import { Avatar, Checkbox } from "@mui/material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
+import type { SearchMatch } from "../search-fields";
+import { MonitorSearchMatches } from "./search-field-controls";
 import type { MonitorOperational } from "../types";
 import { lastMessageChannelLabel } from "../channel-label";
 import { monitorWaitSeverity, type WaitThresholds } from "../wait-thresholds";
@@ -41,6 +43,7 @@ export interface MonitorCardProps {
   whatsappMessagePreview?: boolean;
   priority?: WppChatPriority;
   onPriorityChange?: (priority: WppChatPriority) => Promise<void>;
+  searchMatches?: SearchMatch[];
   compact?: boolean;
   waitThresholds: WaitThresholds;
   now: number;
@@ -135,6 +138,7 @@ export default function MonitorCard({
   whatsappMessagePreview,
   priority,
   onPriorityChange,
+  searchMatches,
   compact = false,
   waitThresholds,
   now,
@@ -266,6 +270,7 @@ export default function MonitorCard({
                   )}
                 </div>
               )}
+              <MonitorSearchMatches matches={searchMatches} />
             </div>
           </div>
           <div className="ip-conversation-owner">

@@ -128,8 +128,8 @@
 }
 
 .ip-ui .ip-telephony-filter-search {
-  flex: 1 1 180px;
-  max-width: 340px;
+  flex: 1 1 280px;
+  max-width: 500px;
   min-width: 0;
 }
 

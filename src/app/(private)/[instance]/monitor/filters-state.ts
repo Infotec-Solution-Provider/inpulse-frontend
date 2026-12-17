@@ -1,5 +1,7 @@
 import type { MonitorFiltersState, MonitorPreferences } from "./types";
 
+import { conversationSearchColumns } from "./search-fields";
+
 export function createInitialFilters(): MonitorFiltersState {
   return {
     searchText: "",
@@ -99,8 +101,7 @@ export function restoreMonitorPreferences(raw: string | null): MonitorPreference
         filters[key][edge] = value;
     }
   }
-  if (["all", "name", "phone", "customer", "message"].includes(String(saved.searchColumn)))
-    filters.searchColumn = saved.searchColumn as MonitorFiltersState["searchColumn"];
+  filters.searchColumn = conversationSearchColumns.find((column) => column === saved.searchColumn) ?? "all";
   if (
     ["urgency", "startedAt", "finishedAt", "lastMessage", "name", "scheduledAt"].includes(
       String(saved.sortBy),

@@ -1,3 +1,5 @@
+import type { CustomerSearchColumn, SearchMatch } from "../search-fields";
+
 export type TelephonyMonitorMode = "schedules" | "calls" | "unscheduled";
 export type TelephonyMonitorView = "cards" | "compact";
 export type TelephonyDateRange = { from: string | null; to: string | null };
@@ -7,6 +9,7 @@ export interface TelephonyMonitorFilters {
   searchText: string;
   customerName: string;
   erpCode: string;
+  searchColumn: CustomerSearchColumn;
   scheduledAt: TelephonyDateRange;
   overdueOnly: boolean;
   calledAt: TelephonyDateRange;
@@ -31,6 +34,7 @@ export interface TelephonyMonitorFilters {
 export interface TelephonyMonitorItem {
   id: string;
   kind: TelephonyMonitorMode;
+  searchMatches?: SearchMatch[];
   customer: {
     id: number;
     name: string;
@@ -114,10 +118,12 @@ export interface TelephonyLookupOption {
   id: string;
   label: string;
   description?: string;
+  searchMatches?: SearchMatch[];
 }
 export interface TelephonyLookupParams {
   kind: TelephonyLookupKind;
   search: string;
+  searchColumn?: CustomerSearchColumn;
   page: number;
   pageSize: number;
   states?: string[];

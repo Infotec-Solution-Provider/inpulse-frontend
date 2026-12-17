@@ -87,7 +87,7 @@ test("limpa a seleção quando o filtro é aplicado ou a empresa muda", async ({
   await select(page, 1).check();
   await page.getByRole("button", { name: "Exibir cartões", exact: true }).click();
   await expect(select(page, 1)).toBeChecked();
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("Novo cliente");
+  await page.getByRole("textbox", { name: "Pesquisar cadastro", exact: true }).fill("Novo cliente");
   await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
   await expect(page.getByText("0 de 50 selecionados")).toBeVisible();
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeDisabled();

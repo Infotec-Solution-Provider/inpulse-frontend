@@ -91,5 +91,6 @@ export default function getMonitorCardProps(
     scheduledFor: schedule ? toDateString(schedule.scheduleDate) : null,
     operational: chat.operational,
     whatsappMessagePreview,
+    searchMatches: chat.searchMatches,
   } as const;
 }

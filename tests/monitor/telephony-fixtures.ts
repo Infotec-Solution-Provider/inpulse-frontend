@@ -9,6 +9,7 @@ export interface TelephonyQuery {
 export interface OptionsQuery {
   kind: string;
   search: string;
+  searchColumn?: string;
   page: number;
   pageSize: number;
   states?: string[];

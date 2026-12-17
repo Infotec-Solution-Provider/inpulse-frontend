@@ -1,3 +1,4 @@
+import { customerSearchColumns } from "../search-fields";
 import { normalizePageSize } from "../filters-state";
 import type {
   TelephonyMonitorFilters,
@@ -25,6 +26,7 @@ export function createTelephonyFilters(
     searchText: "",
     customerName: "",
     erpCode: "",
+    searchColumn: "all",
     scheduledAt: { from: null, to: null },
     overdueOnly: false,
     // Without a period the CRM must assemble every call ever made (tens of seconds on
@@ -86,6 +88,7 @@ export function restoreTelephonyPreferences(
   const input = record(saved.filters);
   const filters = defaults.filters,
     fallback = createTelephonyFilters(mode);
+  filters.searchColumn = customerSearchColumns.find((column) => column === input.searchColumn) ?? "all";
   // Customer IDs, free text and precise locations are deliberately not restored from browser storage.
   for (const key of TELEPHONY_DATE_FIELDS) {
     const range = record(input[key]);

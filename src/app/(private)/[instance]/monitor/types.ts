@@ -1,6 +1,8 @@
 import type { DetailedInternalChat } from "../internal-context";
 import type { DetailedChat, DetailedSchedule } from "../whatsapp-context";
 
+import type { ConversationSearchColumn, SearchMatch } from "./search-fields";
+
 export type MonitorOperationalStatus =
   | "all"
   | "in_progress"
@@ -23,6 +25,7 @@ export interface MonitorOperational {
 
 export type MonitorItem = (DetailedChat | DetailedInternalChat | DetailedSchedule) & {
   operational: MonitorOperational;
+  searchMatches?: SearchMatch[];
 };
 
 export interface MonitorSummary {
@@ -39,7 +42,7 @@ type DateRange = { from: string | null; to: string | null };
 
 export interface MonitorFiltersState {
   searchText: string;
-  searchColumn: "all" | "name" | "phone" | "customer" | "message";
+  searchColumn: ConversationSearchColumn;
   categories: {
     showCustomerChats: boolean;
     showInternalChats: boolean;

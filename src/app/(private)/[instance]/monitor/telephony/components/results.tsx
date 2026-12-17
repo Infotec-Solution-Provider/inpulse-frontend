@@ -4,6 +4,7 @@ import RecordLink from "@/lib/components/record-link";
 import { Checkbox, Tooltip } from "@mui/material";
 import { Headphones } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
+import { MonitorSearchMatches } from "../../(components)/search-field-controls";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import type { TelephonyMonitorItem, TelephonyMonitorMode, TelephonyMonitorView } from "../types";
 import { displayDate, displayDuration, displayMonth, telephonyModes } from "./presentation";
@@ -135,6 +136,7 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
           {identityContext}
         </p>
       )}
+      <MonitorSearchMatches matches={item.searchMatches} />
       {phoneAndDocument && (
         <p
           className="ip-telephony-customer-context ip-telephony-metadata tabular-nums"
