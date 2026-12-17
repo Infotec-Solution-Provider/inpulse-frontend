@@ -34,7 +34,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     feature: "schedule-batch",
   },
   {
-    date: null,
+    date: "2026-12-17",
     homologOnly: true,
     category: "melhoria",
     title: "Busca por código na Monitoria",
