@@ -44,7 +44,7 @@ const authenticatedInternalChatRoutes = [
 const nextConfig: NextConfig = {
   ...versionConfig,
   ...(process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" && {
-    env: { NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES: [...scheduleWindowInstances].join(",") },
+    env: { ...versionConfig.env, NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES: [...scheduleWindowInstances].join(",") },
   }),
   async redirects() {
     return [{ source: "/:instance/closed-dates", destination: "/:instance/holidays", permanent: false }];
