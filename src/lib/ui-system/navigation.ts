@@ -112,7 +112,10 @@ export function monitorRoutes(params: Record<string, string>, isAdmin: boolean, 
       { id: "monitor-conversations", title: "Conversas", href: "/monitor/conversations" },
       ...(isUserMonitorEnabled(instance) ? [{ id: "monitor-users", title: "Usuários", href: "/monitor/users" }] : []),
       ...(isFeatureEnabled(params, FEATURE_FLAGS.telephonyMonitoring)
-        ? [{ id: "monitor-telephony", title: "Telefonia", href: "/monitor/telephony" }] : []),
+        ? [
+            { id: "monitor-telephony", title: "Agenda telefônica", href: "/monitor/telephony" },
+            { id: "monitor-receptive", title: "Chamadas Receptivas", href: "/monitor/telephony/receptive" },
+          ] : []),
       ...(isFeatureEnabled(params, FEATURE_FLAGS.crmCustomers)
         ? [{ id: "monitor-customers", title: "Clientes", href: "/monitor/customers" }] : []),
     ] : []),

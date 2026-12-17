@@ -208,6 +208,6 @@ export async function setupTelephony(
   await page.goto(`/tests/monitor/index.html${search}`);
   await page.waitForFunction(() => Boolean(window.monitorHarness?.navigate));
   await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
-  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
   return { queries, optionQueries, errors, conversationQueries: () => conversationQueries };
 }

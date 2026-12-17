@@ -40,7 +40,7 @@ test("Receptivo exibe desfechos registrados e exporta o recorte de perdas", asyn
     });
   });
   await setupTelephony(page);
-  await page.getByRole("link", { name: "Receptivo", exact: true }).click();
+  await page.getByRole("link", { name: "Chamadas Receptivas", exact: true }).click();
   const calls = page.getByRole("table", { name: "Chamadas receptivas" });
   await expect(calls.getByText("Sem finalização registrada")).toBeVisible();
   await expect(calls.getByText("Sem vínculo")).toBeVisible();
@@ -80,7 +80,7 @@ test("Receptivo retoma a consulta manual e pausa a atualização automática", a
   });
   await page.clock.install();
   await setupTelephony(page);
-  await page.getByRole("link", { name: "Receptivo", exact: true }).click();
+  await page.getByRole("link", { name: "Chamadas Receptivas", exact: true }).click();
   await expect(page.getByText("Nenhum registro no período")).toBeVisible();
   await page.getByRole("button", { name: "Atualizar", exact: true }).click();
   await expect.poll(() => reads).toBe(2);

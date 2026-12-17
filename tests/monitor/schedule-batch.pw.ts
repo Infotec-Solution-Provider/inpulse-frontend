@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { setupTelephony, telephonyItem } from "./telephony-fixtures";
 import type { BatchConfirmation, BatchSelection } from "../../src/app/(private)/[instance]/monitor/telephony/schedule-batch";
@@ -55,6 +56,15 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
   await select(page, 21).check();
   await expect(page.getByText("3 de 50 selecionados")).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar seleção CSV" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("agenda-telefonica-selecao.csv");
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv).toContain("Cliente telefonia 1");
+  expect(csv).toContain("Cliente telefonia 2");
+  expect(csv).toContain("Cliente telefonia 21");
+  expect(csv).not.toContain("Cliente telefonia 22");
   await page.getByRole("button", { name: "Agendar em lote" }).click();
   await dialog(page).getByLabel("Data e hora do CRM").fill("2027-01-02T10:00");
   await dialog(page).getByRole("button", { name: "Gerar prévia" }).click();
@@ -67,7 +77,7 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   await expect(dialog(page).getByText(/Não foi possível confirmar a gravação/)).toBeVisible();
   expect(confirms).toEqual([{ operationId, version, customerIds: [1, 21], scheduledAt: "2027-01-02T10:00:00", destination: { kind: "current" } }]);
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
   await noSchedule(page).click();
   await page.getByRole("button", { name: "Consultar comprovante do lote" }).click();
   await dialog(page).getByRole("button", { name: "Consultar comprovante", exact: true }).click();
@@ -96,6 +106,41 @@ test("limpa a seleção quando o filtro é aplicado ou a empresa muda", async ({
   await page.evaluate(() => window.monitorHarness.navigate("/tenant-b/monitor/telephony"));
   await noSchedule(page).click();
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toHaveCount(0);
+});
+
+test("limita a criação em lote a 50 clientes mesmo com reagendamento habilitado", async ({ page }) => {
+  await setupTelephony(page, {
+    batchEnabled: () => true,
+    batchReschedule: true,
+    search: async (route, query) => {
+      const totalCount = 60;
+      const start = (query.page - 1) * query.pageSize;
+      const count = Math.max(0, Math.min(query.pageSize, totalCount - start));
+      const items = Array.from({ length: count }, (_, index) => telephonyItem(start + index + 1, query.filters.mode));
+      await route.fulfill({ json: { data: { items, totalCount, page: query.page, pageSize: query.pageSize,
+        summary: { customerCount: totalCount, overdueCount: 0 } } } });
+      return true;
+    },
+  });
+  await noSchedule(page).click();
+  const selectPage = page.getByRole("checkbox", { name: "Selecionar todos da página" });
+  await page.getByRole("combobox", { name: "Por página" }).click();
+  await page.getByRole("option", { name: "100", exact: true }).click();
+  await expect(selectPage).toBeDisabled();
+  await expect(page.getByText("Limite de 50 registros. Reduza a seleção para incluir esta página.")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Por página" }).click();
+  await page.getByRole("option", { name: "20", exact: true }).click();
+  await selectPage.check();
+  await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
+  await selectPage.check();
+  await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
+  await expect(selectPage).toBeDisabled();
+  await expect(page.getByText("40 de 50 selecionados")).toBeVisible();
+  for (let id = 41; id <= 50; id++) await select(page, id).check();
+  await expect(page.getByText("50 de 50 selecionados")).toBeVisible();
+  await expect(select(page, 51)).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeEnabled();
 });
 
 test("reagenda uma ligação temporariamente e confirma pelo código da agenda", async ({ page }) => {
@@ -142,6 +187,60 @@ test("reagenda uma ligação temporariamente e confirma pelo código da agenda",
   await temporary.getByRole("button", { name: "Confirmar 1 reagendamento" }).click();
   await expect(page.getByText(/1 ligação agendada/)).toBeVisible();
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`seleciona outro operador no reagendamento temporário em ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    let lookups = 0;
+    await setupTelephony(page, {
+      temporaryEnabled: true,
+      schedules: async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/create-options")) {
+          lookups++;
+          await route.fulfill({ json: { data: { items: [{ id: "2", label: "Bruno" }], totalCount: 1, page: 1, pageSize: 20 } } });
+        } else if (path.endsWith("/preview")) {
+          expect(route.request().postDataJSON()).toMatchObject({ scheduleIds: [1], destination: { kind: "operator", operatorId: 2 } });
+          await route.fulfill({ json: { data: { operationId, version, items: [{ scheduleId: 1, customerId: 1,
+            name: "Cliente telefonia 1", campaign: "Campanha", destination: "Bruno", localAt: "2027-01-02T10:00:00", reason: null,
+            original: { operator: "Ana", scheduledAt: "2027-01-01 09:00:00", agenda: 1, order: 5 } }] } } });
+        } else throw new Error(`Endpoint inesperado: ${path}`);
+        return true;
+      },
+    });
+    await page.getByRole("checkbox", { name: "Selecionar ligação 1 de Cliente telefonia 1", exact: true }).check();
+    await page.getByRole("button", { name: "Reagendar temporariamente", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Reagendar temporariamente" });
+    await dialog.getByLabel("Data e hora do CRM").fill("2027-01-02T10:00");
+    await dialog.getByLabel("Válido até").fill("2027-01-03");
+    await dialog.getByRole("combobox", { name: "Destino" }).click();
+    await page.getByRole("option", { name: "Outro operador" }).click();
+    await dialog.getByRole("button", { name: "Selecionar operador" }).click();
+    const picker = page.getByRole("dialog", { name: "Selecionar operador" });
+    await expect(picker.getByRole("radio", { name: "Bruno" })).toBeVisible();
+    await page.waitForTimeout(2200); // O relógio da monitoria atualiza a cada segundo.
+    expect(lookups).toBe(1);
+    const bounds = await picker.boundingBox();
+    const searchBounds = await picker.getByRole("textbox", { name: "Pesquisar operador" }).boundingBox();
+    const confirmBounds = await picker.getByRole("button", { name: "Confirmar seleção" }).boundingBox();
+    expect(bounds && searchBounds && confirmBounds).toBeTruthy();
+    expect(searchBounds!.x - bounds!.x).toBeGreaterThanOrEqual(12);
+    expect(confirmBounds!.x + confirmBounds!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width - 12);
+    expect(confirmBounds!.y + confirmBounds!.height).toBeLessThanOrEqual(bounds!.y + bounds!.height);
+    await picker.getByRole("radio", { name: "Bruno" }).check();
+    await expect(picker.getByRole("button", { name: "Confirmar seleção" })).toBeVisible();
+    await expect(picker.getByRole("button", { name: "Confirmar seleção" })).toBeEnabled();
+    await picker.getByRole("button", { name: "Confirmar seleção" }).click();
+    const operatorButton = dialog.getByRole("button", { name: "Operador: Bruno" });
+    await expect(operatorButton).toBeFocused();
+    await operatorButton.click();
+    await expect(picker.getByRole("radio", { name: "Bruno" })).toBeChecked();
+    await picker.getByRole("button", { name: "Cancelar" }).click();
+    await expect(operatorButton).toBeFocused();
+    await dialog.getByRole("button", { name: "Gerar prévia" }).click();
+    await expect(dialog.getByText("Bruno", { exact: true })).toBeVisible();
+  });
+}
 
 test("abre Revisão de validades e define um destino definitivo", async ({ page }) => {
   const scheduleId = 402;
@@ -249,6 +348,12 @@ test("seleciona a página inteira e confirma somente os IDs de agenda aptos", as
   });
   const selectPage = page.getByRole("checkbox", { name: "Selecionar todos da página" });
   const selectSchedule = (id: number) => page.getByRole("checkbox", { name: `Selecionar ligação ${id} de Mesmo cliente`, exact: true });
+  const table = page.getByRole("table", { name: /Agendamentos pendentes/ });
+  const selectionColumn = await table.getByRole("columnheader", { name: "Selecionar" }).boundingBox();
+  const customerColumn = await table.getByRole("columnheader", { name: "Cliente", exact: true }).boundingBox();
+  expect(selectionColumn).not.toBeNull();
+  expect(customerColumn).not.toBeNull();
+  expect(selectionColumn!.width).toBeLessThan(customerColumn!.width / 2);
   await page.getByRole("combobox", { name: "Por página" }).click();
   await page.getByRole("option", { name: "100", exact: true }).click();
   await expect(selectSchedule(100)).toBeEnabled();
@@ -274,5 +379,5 @@ test("seleciona a página inteira e confirma somente os IDs de agenda aptos", as
   await noSchedule(page).click();
   await page.getByRole("button", { name: "Exibir cartões", exact: true }).click();
   await selectPage.check();
-  await expect(page.getByText("20 de 100 selecionados")).toBeVisible();
+  await expect(page.getByText("20 de 50 selecionados")).toBeVisible();
 });

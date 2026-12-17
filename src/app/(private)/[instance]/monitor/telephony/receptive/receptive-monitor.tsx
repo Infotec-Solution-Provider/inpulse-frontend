@@ -188,7 +188,7 @@ function ScopedReceptiveMonitor({ instance, userId }: { instance: string; userId
               size="small"
               sx={{ px: 0, textTransform: "none" }}
             >
-              Telefonia
+              Agenda telefônica
             </Button>
             <h1>Chamadas receptivas</h1>
             <p className="ip-muted mt-1 text-sm" role="status">

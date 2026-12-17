@@ -231,11 +231,11 @@ export default function TelephonyResults({
             <caption className="sr-only">{telephonyModes[mode].description}</caption>
             <thead>
               <tr>
-                {selection && <th scope="col"><span className="sr-only">Selecionar</span></th>}
-                <th scope="col">Cliente</th>
-                <th scope="col">{eventLabel}</th>
-                <th scope="col">Operador do cliente</th>
-                <th scope="col">
+                {selection && <th scope="col" className="ip-telephony-selection-column"><span className="sr-only">Selecionar</span></th>}
+                <th scope="col" className="ip-telephony-customer-column">Cliente</th>
+                <th scope="col" className="ip-telephony-event-column">{eventLabel}</th>
+                <th scope="col" className="ip-telephony-operator-column">Operador do cliente</th>
+                <th scope="col" className="ip-telephony-activity-column">
                   <Tooltip
                     describeChild
                     title="Contatos telefônicos efetivos e registros de ligações no mês de referência."
@@ -244,7 +244,7 @@ export default function TelephonyResults({
                   </Tooltip>
                 </th>
                 <th scope="col">Previsão de recompra</th>
-                <th scope="col">
+                <th scope="col" className="ip-telephony-actions-column">
                   <span className="sr-only">Ações</span>
                 </th>
               </tr>
@@ -252,7 +252,7 @@ export default function TelephonyResults({
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
-                  {selection && <td>{select(item)}</td>}
+                  {selection && <td className="ip-telephony-selection-column">{select(item)}</td>}
                   <td className="ip-telephony-customer-cell">
                     <CustomerInfo item={item} />
                   </td>

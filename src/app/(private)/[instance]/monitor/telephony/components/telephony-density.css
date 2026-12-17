@@ -80,23 +80,29 @@
   content: "";
 }
 
-.ip-ui .ip-telephony-table th:first-child {
+.ip-ui .ip-telephony-table .ip-telephony-selection-column {
+  width: 48px;
+  padding-inline: 4px;
+  text-align: center;
+}
+
+.ip-ui .ip-telephony-table th.ip-telephony-customer-column {
   width: 24%;
 }
 
-.ip-ui .ip-telephony-table th:nth-child(2) {
+.ip-ui .ip-telephony-table th.ip-telephony-event-column {
   width: 26%;
 }
 
-.ip-ui .ip-telephony-table th:nth-child(3) {
+.ip-ui .ip-telephony-table th.ip-telephony-operator-column {
   width: 15%;
 }
 
-.ip-ui .ip-telephony-table th:nth-child(4) {
+.ip-ui .ip-telephony-table th.ip-telephony-activity-column {
   width: 16%;
 }
 
-.ip-ui .ip-telephony-table th:last-child {
+.ip-ui .ip-telephony-table th.ip-telephony-actions-column {
   width: 116px;
 }
 

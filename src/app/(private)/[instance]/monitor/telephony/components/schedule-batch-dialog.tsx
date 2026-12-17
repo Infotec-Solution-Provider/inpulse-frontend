@@ -1,13 +1,13 @@
 "use client";
 
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { civilScheduleValue } from "../schedule-edit";
 import { batchErrorCode, batchReason, formatBatchDate, type BatchConfirmation, type BatchDestination,
   type BatchPreview, type BatchReceipt, type BatchSelection, type TemporaryValidity } from "../schedule-batch";
 import type { TelephonyLookupOption } from "../types";
-import TelephonyLookupDialog from "./lookup-dialog";
+import TelephonyLookupDialog, { type LookupPageRequest } from "./lookup-dialog";
 import { dialogPaperSx } from "../../surface";
 
 interface Props {
@@ -32,6 +32,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
+  const operatorButton = useRef<HTMLButtonElement>(null);
   const eligible = preview?.items.filter(item => item.reason === null) ?? [];
   const civil = civilScheduleValue(scheduledAt);
   const destination: BatchDestination | null = kind === "operator"
@@ -52,6 +53,12 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
   }
 
   useEffect(() => () => request.current?.abort(), []);
+  const loadOperators = useCallback(({ signal, ...params }: LookupPageRequest) =>
+    telephonyMonitorService.scheduleBatchOperators(instance, params, signal), [instance]);
+  const closeLookup = () => {
+    setLookup(false);
+    window.requestAnimationFrame(() => operatorButton.current?.focus());
+  };
   const invalidate = () => { setPreview(undefined); setError(""); };
 
   async function perform(work: (signal: AbortSignal) => Promise<void>) {
@@ -129,7 +136,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
 
   function close() {
     if (busy) return;
-    if (lookup) setLookup(false);
+    if (lookup) closeLookup();
     else onClose();
   }
 
@@ -138,11 +145,14 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
       slotProps={{ paper: { sx: dialogPaperSx } }}>
       <DialogTitle id="schedule-batch-title">{lookup ? "Selecionar operador" : title}</DialogTitle>
       {lookup ? (
-        <TelephonyLookupDialog embedded title="Operador" multiple={false} allowEmpty={false}
-          initialSelection={operator ? [operator] : []}
-          loadPage={({ signal, ...params }) => telephonyMonitorService.scheduleBatchOperators(instance, params, signal)}
-          onClose={() => setLookup(false)}
-          onConfirm={([choice]) => { setOperator(choice); setLookup(false); invalidate(); }} />
+        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 sm:px-6">
+          <TelephonyLookupDialog embedded title="Operador" multiple={false} allowEmpty={false}
+            initialSelection={operator ? [operator] : []}
+            selectionHint="Selecione um operador e confirme."
+            loadPage={loadOperators}
+            onClose={closeLookup}
+            onConfirm={([choice]) => { setOperator(choice); closeLookup(); invalidate(); }} />
+        </div>
       ) : (
         <>
           <DialogContent dividers className="space-y-4">
@@ -174,7 +184,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                   </>}
                 </div>
                 {flow !== "reschedule" && kind === "operator" && (
-                  <Button variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
+                  <Button ref={operatorButton} variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
                     {operator ? `Operador: ${operator.label}` : "Selecionar operador"}
                   </Button>
                 )}

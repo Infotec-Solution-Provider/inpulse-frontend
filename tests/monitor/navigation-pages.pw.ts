@@ -15,7 +15,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20, summary: { customerCount: 0, overdueCount: 0 } } } });
     });
     await page.goto("/tests/monitor/index.html");
-    await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
     await expect.poll(() => telephony).toBeGreaterThan(0);
     expect(conversations).toBe(0);
     if (viewport.width < 768) await page.getByRole("button", { name: "Abrir navegação" }).click();
@@ -30,9 +30,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await page.waitForTimeout(6000);
     expect(telephony).toBe(before);
     await page.goBack();
-    await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
   });
 }
 
@@ -44,7 +44,7 @@ test("endereço antigo restaura telefonia sem consultar conversas", async ({ pag
     await route.fulfill({ json: { data: { items: [], totalCount: 0, page: 1, pageSize: 20, summary: { customerCount: 0, overdueCount: 0 } } } });
   });
   await page.goto("/tests/monitor/index.html");
-  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
   expect(conversations).toBe(0);
 });
 

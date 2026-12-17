@@ -19,9 +19,17 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: null,
     homologOnly: true,
     category: "melhoria",
+    title: "Agenda telefônica e chamadas receptivas",
+    description:
+      "Em Monitoria → Agenda telefônica, administradores podem selecionar os registros da página, exportar a seleção em CSV e acessar as ações em lote por ícones. Histórico e gravações sem ficha ficam no cabeçalho. Chamadas Receptivas tem acesso próprio na Monitoria. As ações dependem das permissões e dos recursos habilitados.",
+  },
+  {
+    date: null,
+    homologOnly: true,
+    category: "melhoria",
     title: "Busca por código na Monitoria",
     description:
-      "Em Monitoria → Conversas e Monitoria → Telefonia, administradores podem escolher o campo da pesquisa, incluindo CPF/CNPJ, código do cliente e código ERP. A busca geral mostra em quais campos encontrou o termo e coloca as correspondências exatas primeiro.",
+      "Em Monitoria → Conversas e Monitoria → Agenda telefônica, administradores podem escolher o campo da pesquisa, incluindo CPF/CNPJ, código do cliente e código ERP. A busca geral mostra em quais campos encontrou o termo e coloca as correspondências exatas primeiro.",
   },
   {
     date: "2026-12-16",
@@ -36,7 +44,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "novidade",
     title: "Reagendamento temporário de ligações",
     description:
-      "Em Monitoria → Telefonia → Agendamentos, administradores podem reagendar ligações com validade. Após o prazo, ligações ainda pendentes e intactas voltam ao horário, à prioridade, à ordem e ao operador originais.",
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem reagendar ligações com validade. Após o prazo, ligações ainda pendentes e intactas voltam ao horário, à prioridade, à ordem e ao operador originais.",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-temporary",
@@ -48,14 +56,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     requiresActivation: true,
     title: "Chamadas receptivas, recompra e filtros do CRM na Monitoria",
     description:
-      "Administradores podem consultar e exportar chamadas em Monitoria → Telefonia → Receptivo. Em Monitoria → Clientes, o Filtro do CRM combina critérios de cadastro e carteira. Em Recompra a expirar, veja quais agendas estão vencidas ou a vencer pelo prazo cadastrado. As telas seguem os módulos habilitados na empresa.",
+      "Administradores podem consultar e exportar chamadas em Monitoria → Chamadas Receptivas. Em Monitoria → Clientes, o Filtro do CRM combina critérios de cadastro e carteira. Em Recompra a expirar, veja quais agendas estão vencidas ou a vencer pelo prazo cadastrado. As telas seguem os módulos habilitados na empresa.",
   },
   {
     date: "2026-12-16",
     category: "melhoria",
     title: "Reagendamento em lote na Monitoria de Telefonia",
     description:
-      "Em Monitoria → Telefonia, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
+      "Em Monitoria → Agenda telefônica, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",
@@ -81,7 +89,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "novidade",
     title: "Agendamento em lote na Monitoria de Telefonia",
     description:
-      "Em Monitoria → Telefonia → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
+      "Em Monitoria → Agenda telefônica → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",
@@ -159,7 +167,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Fila de atendimento e histórico de consultas",
     description:
-      "Em Monitoria → Telefonia → Agendamentos, administradores podem pesquisar a fila por código CRM, código ERP, razão social e período. O histórico mostra as consultas dos últimos sete dias. Em Atendimento → Telefonia, Próxima ligação segue as prioridades da fila e mostra os agendamentos disponíveis para ligação.",
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem pesquisar a fila por código CRM, código ERP, razão social e período. O histórico mostra as consultas dos últimos sete dias. Em Atendimento → Telefonia, Próxima ligação segue as prioridades da fila e mostra os agendamentos disponíveis para ligação.",
   },
   {
     date: "2026-12-09",
@@ -680,7 +688,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     requiresActivation: true,
     title: "Atalho para agendamentos vencidos na Monitoria",
     description:
-      "Em Monitoria → Telefonia → Agendamentos, administradores podem clicar no total de vencidos para ver os compromissos em atraso com os filtros atuais. O atalho fica disponível onde a Monitoria de Telefonia está habilitada.",
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem clicar no total de vencidos para ver os compromissos em atraso com os filtros atuais. O atalho fica disponível onde a Monitoria de Telefonia está habilitada.",
   },
   {
     date: "2026-12-03",
@@ -1005,7 +1013,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Discagens e gravações na Monitoria de Telefonia",
     description:
-      "Em Monitoria → Telefonia → Discagens, administradores podem consultar as chamadas feitas pelo discador do CRM, filtrar por período e escutar a gravação quando disponível.",
+      "Em Monitoria → Agenda telefônica → Discagens, administradores podem consultar as chamadas feitas pelo discador do CRM, filtrar por período e escutar a gravação quando disponível.",
   },
   {
     date: "2026-11-27",

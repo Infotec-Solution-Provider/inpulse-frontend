@@ -34,6 +34,15 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("separates agenda and receptive calls with the existing telephony access rules", () => {
+    const items = getNavigationItems(CRM_PARAMETERS, UserRole.ADMIN, "homolog");
+    expect(activeNavigationPath(items, "/homolog/monitor/telephony", "homolog").map(item => item.title))
+      .toEqual(["Monitoria", "Agenda telefônica"]);
+    expect(activeNavigationPath(items, "/homolog/monitor/telephony/receptive", "homolog").map(item => item.title))
+      .toEqual(["Monitoria", "Chamadas Receptivas"]);
+    expect(routes(UserRole.ACTIVE, CRM_PARAMETERS)).not.toContain("/monitor/telephony/receptive");
+    expect(routes(UserRole.ADMIN)).not.toContain("/monitor/telephony/receptive");
+  });
   it("integrates enabled user goals with the new menus and respects the role and tenant", () => {
     vi.stubEnv("NEXT_PUBLIC_USER_GOALS_TENANTS", "demo");
     try {
