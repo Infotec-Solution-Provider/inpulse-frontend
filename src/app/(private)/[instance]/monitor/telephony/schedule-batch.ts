@@ -2,16 +2,25 @@ import axios from "axios";
 
 export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
 export type TemporaryValidity = { expiresOn: string; priority: "normal" | "supervisor" };
-export type BatchSelection = { scheduledAt: string; destination: BatchDestination } & (
-  { customerIds: number[] } | { scheduleIds: number[]; temporary: TemporaryValidity } |
-  { scheduleIds: number[]; resolveReview: true }
+export const batchLimit = 100;
+export type BatchSelection = { scheduledAt: string } & (
+  { customerIds: number[]; destination: BatchDestination } |
+  { scheduleIds: number[]; destination: BatchDestination; temporary: TemporaryValidity } |
+  { scheduleIds: number[]; destination: BatchDestination; resolveReview: true } |
+  { scheduleIds: number[] }
 );
 export type TemporaryReviews = {
   items: { scheduleId: number; customerName: string; reason: string }[];
   next: number | null;
 };
 export type BatchConfirmation = BatchSelection & { operationId: string; version: string };
-export type BatchOptions = { enabled: boolean; publicAvailable: boolean; temporaryEnabled?: boolean; temporaryReview?: boolean };
+export type BatchOptions = {
+  enabled: boolean;
+  publicAvailable: boolean;
+  temporaryEnabled?: boolean;
+  temporaryReview?: boolean;
+  rescheduleAvailable?: boolean;
+};
 export type BatchItem = {
   customerId: number | null;
   scheduleId?: number;
@@ -34,6 +43,7 @@ const reasons: Record<string, string> = {
   SCHEDULE_INVALID_ORIGINAL: "A data original precisa ser corrigida antes do reagendamento temporário.",
   SCHEDULE_BUSY: "A ligação foi concluída, reservada ou está em atendimento.",
   SCHEDULE_VALIDITY: "A ligação já tem validade ou mudou de situação.",
+  SAME_DATE: "A ligação já está agendada para esse horário.",
   INACTIVE: "Cliente inativo.",
   PENDING: "Já existe uma ligação pendente ou reservada.",
   CAMPAIGN: "Cliente sem campanha disponível.",
@@ -73,8 +83,8 @@ export function storedBatch(key: string): BatchConfirmation | null {
     if (!text) return null;
     const value = JSON.parse(text) as BatchConfirmation;
     return typeof value.operationId === "string" && typeof value.version === "string" &&
-      typeof value.scheduledAt === "string" && value.destination &&
-      ("customerIds" in value ? Array.isArray(value.customerIds) : Array.isArray(value.scheduleIds)) ? value : null;
+      typeof value.scheduledAt === "string" &&
+      ("customerIds" in value ? Array.isArray(value.customerIds) && value.destination : Array.isArray(value.scheduleIds)) ? value : null;
   } catch {
     return null;
   }

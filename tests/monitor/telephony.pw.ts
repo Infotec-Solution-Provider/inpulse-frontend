@@ -132,6 +132,7 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   let writes = 0;
   await setupTelephony(page, {
     batchEnabled: instance => instance === "tenant-a",
+    batchReschedule: true,
     search: async (route, query) => {
       if (query.filters.mode !== "unscheduled") return false;
       const items = saved ? [] : [telephonyItem(25, "unscheduled")];
@@ -169,7 +170,7 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   await expect(page.getByRole("button", { name: /^Agendar ligação para/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
   await page.getByRole("checkbox", { name: "Selecionar cliente Cliente telefonia 25", exact: true }).check();
-  await expect(page.getByText("1 de 50 selecionados")).toBeVisible();
+  await expect(page.getByText("1 de 100 selecionados")).toBeVisible();
   const scheduleAction = page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" });
   await expect(scheduleAction).toHaveText("");
   await expect(scheduleAction.locator("svg")).toBeVisible();
@@ -192,7 +193,7 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   await submit.click();
   await expect(page.getByText("Agendamento criado.")).toBeVisible();
   await expect(page.getByText("Nenhum resultado em sem agendamento")).toBeVisible();
-  await expect(page.getByText("0 de 50 selecionados")).toBeVisible();
+  await expect(page.getByText("0 de 100 selecionados")).toBeVisible();
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeDisabled();
   expect(writes).toBe(2);
 });

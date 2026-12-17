@@ -53,6 +53,16 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-16",
     category: "melhoria",
+    title: "Reagendamento em lote na Monitoria de Telefonia",
+    description:
+      "Em Monitoria → Telefonia, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
+    homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-batch",
+  },
+  {
+    date: null,
+    category: "melhoria",
     homologOnly: true,
     title: "Cadastro de cliente em janela",
     description:
