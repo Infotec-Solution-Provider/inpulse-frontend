@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, ToggleButton, ToggleButtonGroup, Tooltip } from "@mui/material";
-import Link from "next/link";
-import { useAuthContext } from "@/app/auth-context";
+import { Button, IconButton, ToggleButton, ToggleButtonGroup, Tooltip } from "@mui/material";
+import type { ReactNode } from "react";
+import { History } from "lucide-react";
 import { MonitorRefreshActions, UiIcon } from "@/lib/ui-system";
 import type { TelephonyMonitorView } from "../types";
 import type useTelephonyMonitor from "../use-telephony-monitor";
@@ -22,6 +22,7 @@ interface TelephonyToolbarProps {
   onViewChange?: (view: TelephonyMonitorView) => void;
   overdueFilter?: { active: boolean; onToggle: () => void };
   onOpenQueueConsultations?: () => void;
+  recordingAction?: ReactNode;
   state: Pick<ReturnType<typeof useTelephonyMonitor>,
     "lastUpdatedAt" | "retryAfterUntil" | "isLoading" | "isRefreshing" | "totalCount" |
     "autoRefresh" | "autoRefreshPaused" | "setAutoRefresh" | "refetch" | "summary">;
@@ -35,10 +36,10 @@ export default function TelephonyToolbar({
   onViewChange,
   overdueFilter,
   onOpenQueueConsultations,
+  recordingAction,
   state,
   now,
 }: TelephonyToolbarProps) {
-  const { instance } = useAuthContext();
   const elapsedMinutes = state.lastUpdatedAt
     ? Math.max(0, Math.floor((now - state.lastUpdatedAt) / 60_000))
     : 0;
@@ -58,7 +59,18 @@ export default function TelephonyToolbar({
     <header className="ip-telephony-toolbar shrink-0">
       <div className="ip-page-header min-w-0">
         <div className="min-w-0">
-          <h1>Monitoria de telefonia</h1>
+          <div className="flex flex-wrap items-center gap-1">
+            <h1>Agenda telefônica</h1>
+            {mode === "schedules" && onOpenQueueConsultations && (
+              <Tooltip title="Histórico de consultas">
+                <IconButton size="small" aria-label="Histórico de consultas" aria-haspopup="dialog" onClick={onOpenQueueConsultations}
+                  sx={{ width: { xs: 44, sm: 32 }, height: { xs: 44, sm: 32 } }}>
+                  <History size={20} aria-hidden />
+                </IconButton>
+              </Tooltip>
+            )}
+            {recordingAction}
+          </div>
           <p
             className="ip-telephony-metadata ip-muted mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1"
             role="status"
@@ -134,20 +146,11 @@ export default function TelephonyToolbar({
             </span>
           </Tooltip>
         </div>
-        <Button
-          component={Link}
-          href={`/${encodeURIComponent(instance)}/monitor/telephony/receptive`}
-          prefetch={false}
-          variant="outlined"
-          size="small"
-          sx={{ minHeight: { xs: 44, sm: 32 }, textTransform: "none" }}
-        >
-          Receptivo
-        </Button>
-        <div
-          className="ip-telephony-metadata ip-muted flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
+      </div>
+      <div
+          className="col-span-full ip-telephony-metadata ip-muted flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1"
           aria-label="Indicadores de telefonia"
-        >
+      >
           <p className="whitespace-nowrap">
             <strong className="font-semibold tabular-nums text-[var(--ip-text)]">
               {state.isLoading ? "—" : state.totalCount.toLocaleString("pt-BR")}
@@ -186,19 +189,6 @@ export default function TelephonyToolbar({
               <span>Vencidos</span>
             </Button>
           )}
-          {mode === "schedules" && onOpenQueueConsultations && (
-            <Button
-              type="button"
-              size="small"
-              color="inherit"
-              aria-haspopup="dialog"
-              onClick={onOpenQueueConsultations}
-              sx={{ minHeight: { xs: 44, sm: 28 }, textTransform: "none" }}
-            >
-              Histórico de consultas
-            </Button>
-          )}
-        </div>
         {view && onViewChange && <ToggleButtonGroup
           className="ml-auto"
           sx={{ display: { xs: "none", lg: "inline-flex" } }}

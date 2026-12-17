@@ -281,7 +281,7 @@ test("ações por ícone oferecem tooltip no mouse e teclado e devolvem foco ap�
   await page.keyboard.press("Shift+Tab");
   await expect(edit).toBeFocused();
   await expectPaintedTooltip(page, "Editar agendamento");
-  await page.getByRole("heading", { name: /Monitoria.*telefonia/i }).click();
+  await page.getByRole("heading", { name: /Agenda telefônica/i }).click();
   await viewCustomer(page).hover();
   await expectPaintedTooltip(page, "Ver cliente");
   expect(errors).toEqual([]);

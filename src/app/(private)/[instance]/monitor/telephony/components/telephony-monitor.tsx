@@ -7,7 +7,8 @@ import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useR
 import type { CallRecording } from "@/lib/telephony/call-recording-api";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { supervisorAssistantHref } from "@/lib/utils/supervisor-actions";
-import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Skeleton } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Skeleton, Tooltip } from "@mui/material";
+import { CalendarClock, CalendarDays, ClipboardCheck, Download, History } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
@@ -42,7 +43,8 @@ import TemporaryScheduleReview from "./temporary-schedule-review";
 import ScheduleBatchDialog from "./schedule-batch-dialog";
 import useScheduleBatchOptions from "../use-schedule-batch-options";
 import { batchLimit, storeBatch, storedBatch, type BatchConfirmation, type BatchReceipt } from "../schedule-batch";
-import { MonitorEmptyState, OperationalPanel } from "@/lib/ui-system";
+import { exportSelectedTelephonyCsv } from "../selection-csv";
+import { MonitorEmptyState, OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
 import "./customer-detail-panel.css";
 
 function ScopedTelephonyMonitor() {
@@ -96,7 +98,8 @@ function ScopedTelephonyMonitor() {
   const [requestedFlow, setRequestedFlow] = useState<"temporary" | "reschedule">();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewScheduleId, setReviewScheduleId] = useState<number>();
-  const [selection, setSelection] = useState<{ scope: string; ids: Set<number> }>();
+  const [selection, setSelection] = useState<{ scope: string; ids: Set<number>; items: Map<number, TelephonyMonitorItem> }>();
+  const [exportError, setExportError] = useState<string | null>(null);
   const state = useTelephonyMonitor(mode, {
     enabled: !showDialer,
     modalOpen:
@@ -125,7 +128,7 @@ function ScopedTelephonyMonitor() {
   const batchFlow = scheduled && pendingSchedule
     ? ("resolveReview" in pendingSchedule ? "review" : "temporary" in pendingSchedule ? "temporary" : "reschedule")
     : reviewScheduleId !== undefined ? "review" : scheduled ? requestedFlow : undefined;
-  const maxItems = batchOptions?.rescheduleAvailable ? batchLimit : scheduled ? undefined : 50;
+  const maxItems = scheduled ? (batchOptions?.rescheduleAvailable ? batchLimit : undefined) : 50;
   const scheduleItemId = (item: TelephonyMonitorItem) => item.schedule?.concluded ? undefined : item.schedule?.id;
   const pageIds = [...new Set(state.items.flatMap(item => {
     const id = scheduled ? scheduleItemId(item) : item.customer.id;
@@ -135,6 +138,20 @@ function ScopedTelephonyMonitor() {
   const pageChecked = pageIds.length > 0 && selectedOnPage === pageIds.length;
   const pageExceedsLimit = maxItems !== undefined && selectedIds.size + pageIds.length - selectedOnPage > maxItems;
   useEffect(() => { setSelection(undefined); }, [selectionScope]);
+  useEffect(() => {
+    setSelection(current => {
+      if (!current || current.scope !== selectionScope) return current;
+      let items: Map<number, TelephonyMonitorItem> | undefined;
+      for (const item of state.items) {
+        const id = scheduled ? (item.schedule?.concluded ? undefined : item.schedule?.id) : item.customer.id;
+        if (id !== undefined && current.ids.has(id) && current.items.get(id) !== item) {
+          items ??= new Map(current.items);
+          items.set(id, item);
+        }
+      }
+      return items ? { ...current, items } : current;
+    });
+  }, [selectionScope, scheduled, state.items]);
   const savePending = (value: BatchConfirmation | null) => {
     storeBatch(batchKey, value);
     setPendingBatch(value);
@@ -142,10 +159,14 @@ function ScopedTelephonyMonitor() {
   const toggleSelection = (targets: number[]) => {
     setSelection(current => {
       const ids = new Set(current?.scope === selectionScope ? current.ids : []);
-      if (targets.every(id => ids.has(id))) targets.forEach(id => ids.delete(id));
-      else targets.forEach(id => ids.add(id));
+      const items = new Map(current?.scope === selectionScope ? current.items : []);
+      if (targets.every(id => ids.has(id))) targets.forEach(id => { ids.delete(id); items.delete(id); });
+      else targets.forEach(id => {
+        const item = state.items.find(row => (scheduled ? scheduleItemId(row) : row.customer.id) === id);
+        if (item) { ids.add(id); items.set(id, item); }
+      });
       if (maxItems !== undefined && ids.size > maxItems) return current;
-      return { scope: selectionScope, ids };
+      return { scope: selectionScope, ids, items };
     });
   };
   const removeFromBatch = (customerId: number) => {
@@ -153,7 +174,9 @@ function ScopedTelephonyMonitor() {
       if (!current?.ids.has(customerId)) return current;
       const ids = new Set(current.ids);
       ids.delete(customerId);
-      return { ...current, ids };
+      const items = new Map(current.items);
+      items.delete(customerId);
+      return { ...current, ids, items };
     });
   };
   const statesKey = JSON.stringify(state.filters.states);
@@ -235,7 +258,7 @@ function ScopedTelephonyMonitor() {
   return (
     <section
       className="ip-page flex min-h-0 w-full min-w-0 flex-col gap-4 lg:h-full lg:overflow-hidden"
-      aria-label="Monitoria de telefonia"
+      aria-label="Agenda telefônica"
     >
       <TelephonyToolbar
         mode={mode}
@@ -247,10 +270,10 @@ function ScopedTelephonyMonitor() {
           onToggle: state.toggleOverdueOnly,
         }}
         onOpenQueueConsultations={canViewQueueHistory ? () => setQueueHistoryOpen(true) : undefined}
+        recordingAction={recordingSession ? <CallRecordingAction kind="unlinked" session={recordingSession} iconOnly /> : undefined}
         state={state}
         now={now}
       />
-      {recordingSession && <div><CallRecordingAction kind="unlinked" session={recordingSession} /></div>}
       {savedNotice && (
         <Alert severity="success" onClose={() => setSavedNotice(null)}>
           {savedNotice}
@@ -330,6 +353,60 @@ function ScopedTelephonyMonitor() {
           {state.items.length > 0 && " Os dados exibidos são da última atualização bem-sucedida."}
         </Alert>
       )}
+      {exportError && <Alert severity="error" onClose={() => setExportError(null)}>{exportError}</Alert>}
+      {instance && admin && (canBatch || canReview || currentPending) && (
+        <div className="ip-result-card flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1" role="group" aria-label="Ações em lote">
+          {currentPending ? (
+            <OperationalIconButton label="Consultar comprovante do lote" onClick={() => setBatchOpen(true)}><ClipboardCheck size={20} /></OperationalIconButton>
+          ) : canBatch && !pendingBatch ? (
+            <>
+              <Tooltip title={pageExceedsLimit && !pageChecked ? `O limite é de ${maxItems} registros. Reduza a seleção para incluir esta página.` : "Selecionar todos da página"}>
+                <span>
+                  <FormControlLabel
+                    label="Selecionar todos da página"
+                    control={<Checkbox checked={pageChecked} indeterminate={selectedOnPage > 0 && !pageChecked}
+                      disabled={!pageIds.length || busy || Boolean(state.error) || (!pageChecked && pageExceedsLimit)}
+                      onChange={() => toggleSelection(pageIds)} />}
+                  />
+                </span>
+              </Tooltip>
+              <span role="status">{selectedIds.size}{maxItems === undefined ? "" : ` de ${maxItems}`} selecionados</span>
+              {pageExceedsLimit && !pageChecked && (
+                <span className="ip-muted text-sm" role="status">Limite de {maxItems} registros. Reduza a seleção para incluir esta página.</span>
+              )}
+              <OperationalIconButton
+                label="Exportar seleção CSV"
+                tooltip="Exportar seleção CSV — dados da seleção ou da última visualização"
+                disabled={!selectedIds.size || busy || Boolean(state.error)}
+                onClick={() => {
+                  try {
+                    if (!selection || selection.scope !== selectionScope) throw new Error("A seleção não está mais disponível.");
+                    exportSelectedTelephonyCsv(selection.ids, selection.items, mode);
+                    setExportError(null);
+                  } catch (error) {
+                    setExportError(error instanceof Error ? error.message : "Não foi possível exportar a seleção.");
+                  }
+                }}
+              ><Download size={20} /></OperationalIconButton>
+              {(!scheduled || canReschedule) && (
+                <OperationalIconButton label={scheduled ? "Reagendar em lote" : "Agendar em lote"}
+                  disabled={!selectedIds.size || busy || Boolean(state.error)}
+                  onClick={() => { setRequestedFlow(scheduled ? "reschedule" : undefined); setBatchOpen(true); }}>
+                  <CalendarDays size={20} />
+                </OperationalIconButton>
+              )}
+              {canTemporary && (
+                <OperationalIconButton label="Reagendar temporariamente" disabled={!selectedIds.size || busy || Boolean(state.error)}
+                  onClick={() => { setRequestedFlow("temporary"); setBatchOpen(true); }}><CalendarClock size={20} /></OperationalIconButton>
+              )}
+              <OperationalIconButton label="Limpar seleção" disabled={!selectedIds.size} onClick={() => setSelection(undefined)}>
+                <UiIcon name="clear" scale="toolbar" />
+              </OperationalIconButton>
+            </>
+          ) : null}
+          {canReview && !pendingBatch && <OperationalIconButton label="Revisão de validades" onClick={() => setReviewOpen(true)}><History size={20} /></OperationalIconButton>}
+        </div>
+      )}
       <div
         className="min-h-0 min-w-0 flex-1 lg:min-h-32 lg:overflow-y-auto"
         aria-label="Resultados da telefonia"
@@ -385,39 +462,6 @@ function ScopedTelephonyMonitor() {
           </DialogContent>
           <DialogActions><Button onClick={() => setListeningTracks(null)}>Fechar</Button></DialogActions>
         </Dialog>
-      )}
-      {instance && admin && (canBatch || canReview || currentPending) && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {currentPending ? (
-            <Button onClick={() => setBatchOpen(true)} variant="outlined">Consultar comprovante do lote</Button>
-          ) : canBatch && !pendingBatch ? (
-            <>
-              {batchOptions?.rescheduleAvailable && (
-                <FormControlLabel
-                  label="Selecionar todos da página"
-                  control={<Checkbox checked={pageChecked} indeterminate={selectedOnPage > 0 && !pageChecked}
-                    disabled={!pageIds.length || busy || Boolean(state.error) || (!pageChecked && pageExceedsLimit)}
-                    onChange={() => toggleSelection(pageIds)} />}
-                />
-              )}
-              {(!scheduled || canReschedule) && (
-                <Button disabled={!selectedIds.size || busy || Boolean(state.error)}
-                  onClick={() => { setRequestedFlow(scheduled ? "reschedule" : undefined); setBatchOpen(true); }} variant="contained">
-                  {scheduled ? "Reagendar em lote" : "Agendar em lote"}
-                </Button>
-              )}
-              {canTemporary && (
-                <Button disabled={!selectedIds.size || busy || Boolean(state.error)}
-                  onClick={() => { setRequestedFlow("temporary"); setBatchOpen(true); }} variant={canReschedule ? "outlined" : "contained"}>
-                  Reagendar temporariamente
-                </Button>
-              )}
-              <span role="status">{selectedIds.size}{maxItems === undefined ? "" : ` de ${maxItems}`} selecionados</span>
-              {selectedIds.size > 0 && <Button onClick={() => setSelection(undefined)}>Limpar seleção</Button>}
-            </>
-          ) : null}
-          {canReview && !pendingBatch && <Button onClick={() => setReviewOpen(true)}>Revisão de validades</Button>}
-        </div>
       )}
       {instance && canReview && reviewOpen && (
         <TemporaryScheduleReview instance={instance} onClose={() => setReviewOpen(false)}

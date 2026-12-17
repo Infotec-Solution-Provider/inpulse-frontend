@@ -127,7 +127,7 @@ export default function DialerMonitor({ instance, token, onModeChange, now }: Re
   }, [autoRefresh, selected, isLoading, isRefreshing, current]);
 
   return (
-    <section className="ip-page flex min-h-0 w-full min-w-0 flex-col gap-4 lg:h-full lg:overflow-hidden" aria-label="Monitoria de telefonia">
+    <section className="ip-page flex min-h-0 w-full min-w-0 flex-col gap-4 lg:h-full lg:overflow-hidden" aria-label="Agenda telefônica">
       <TelephonyToolbar mode="dialer" onModeChange={onModeChange} now={now} state={{
         autoRefresh, setAutoRefresh, autoRefreshPaused: selected !== null, refetch,
         totalCount, isLoading, isRefreshing, lastUpdatedAt: current?.updatedAt ?? null,

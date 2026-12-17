@@ -1,8 +1,8 @@
 "use client";
 
-import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Slider, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Slider, Stack, Tooltip, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { AudioLines, Pause, Play } from "lucide-react";
 import { useAuthContext } from "@/app/auth-context";
 import { fetchRecording, getRecordingPolicy, listHistoryRecordings, listRecordings, type CallRecording, type ConversationRecordingScope, type RecordingFilter, type RecordingSession } from "./call-recording-api";
 import "./telephony-panel.css";
@@ -61,7 +61,7 @@ export function useHistoryRecordings(session: RecordingSession | null, historyId
     : null;
 }
 
-type MonitorActionProps = { session: RecordingSession } & (
+type MonitorActionProps = { session: RecordingSession; iconOnly?: boolean } & (
   { kind: "history" | "schedule"; reference: number } | { kind: "unlinked"; reference?: never }
 );
 export function HistoryRecordingPlayer({ session, conversation, recordings }: {
@@ -168,9 +168,14 @@ export function CallRecordingAction(props: MonitorActionProps) {
   const [open, setOpen] = useState(false);
   const unlinked = props.kind === "unlinked";
   return <>
-    <Button size="small" onClick={() => setOpen(true)}>
+    {props.iconOnly ? <Tooltip title={unlinked ? "Gravações sem ficha vinculada" : "Gravações"}>
+      <IconButton size="small" aria-label={unlinked ? "Gravações sem ficha vinculada" : "Gravações"} aria-haspopup="dialog" onClick={() => setOpen(true)}
+        sx={{ width: { xs: 44, sm: 32 }, height: { xs: 44, sm: 32 } }}>
+        <AudioLines size={20} aria-hidden />
+      </IconButton>
+    </Tooltip> : <Button size="small" onClick={() => setOpen(true)}>
       {unlinked ? "Gravações sem ficha vinculada" : "Gravações"}
-    </Button>
+    </Button>}
     {open && <Dialog open onClose={() => setOpen(false)} fullWidth maxWidth="sm">
       <DialogTitle>{unlinked ? "Gravações sem ficha vinculada" : "Gravações da ligação"}</DialogTitle>
       <DialogContent><RecordingList {...props} /></DialogContent>

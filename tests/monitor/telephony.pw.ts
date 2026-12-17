@@ -28,6 +28,7 @@ test("agendamentos consultam por razão social, código CRM, código ERP e data 
 
 test("histórico da fila reúne consultas pela origem e usa paginação do servidor", async ({ page }) => {
   const cursors: (string | null)[] = [];
+  await page.route("**/api/telephony/recordings/status", route => route.fulfill({ json: { enabled: true } }));
   await setupTelephony(page, {
     queueConsultations: async (route) => {
       expect(route.request().headers().authorization).toMatch(/^Bearer /);
@@ -43,6 +44,17 @@ test("histórico da fila reúne consultas pela origem e usa paginação do servi
     },
   });
   const open = page.getByRole("button", { name: "Histórico de consultas", exact: true });
+  const recordings = page.getByRole("button", { name: "Gravações sem ficha vinculada", exact: true });
+  await expect(open).toBeVisible();
+  await expect(recordings).toBeVisible();
+  await expect(open).toHaveText("");
+  await expect(recordings).toHaveText("");
+  const openBox = await open.boundingBox();
+  const recordingsBox = await recordings.boundingBox();
+  expect(openBox && recordingsBox && recordingsBox.x - (openBox.x + openBox.width)).toBeLessThanOrEqual(8);
+  const tabsBox = await page.getByRole("group", { name: "Visualizar telefonia" }).boundingBox();
+  const summaryBox = await page.getByLabel("Indicadores de telefonia").boundingBox();
+  expect(tabsBox && summaryBox && summaryBox.y).toBeGreaterThanOrEqual(tabsBox!.y + tabsBox!.height);
   await open.click();
   const dialog = page.getByRole("dialog", { name: "Histórico de consultas da fila" });
   await expect(dialog.getByText("Consultas realizadas nos últimos 7 dias.")).toBeVisible();
@@ -170,7 +182,7 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   await expect(page.getByRole("button", { name: /^Agendar ligação para/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
   await page.getByRole("checkbox", { name: "Selecionar cliente Cliente telefonia 25", exact: true }).check();
-  await expect(page.getByText("1 de 100 selecionados")).toBeVisible();
+  await expect(page.getByText("1 de 50 selecionados")).toBeVisible();
   const scheduleAction = page.getByRole("button", { name: "Agendar ligação para Cliente telefonia 25" });
   await expect(scheduleAction).toHaveText("");
   await expect(scheduleAction.locator("svg")).toBeVisible();
@@ -193,7 +205,7 @@ test("agenda o cliente da linha e atualiza Sem agendamento após a confirmação
   await submit.click();
   await expect(page.getByText("Agendamento criado.")).toBeVisible();
   await expect(page.getByText("Nenhum resultado em sem agendamento")).toBeVisible();
-  await expect(page.getByText("0 de 100 selecionados")).toBeVisible();
+  await expect(page.getByText("0 de 50 selecionados")).toBeVisible();
   await expect(page.getByRole("button", { name: "Agendar em lote" })).toBeDisabled();
   expect(writes).toBe(2);
 });
@@ -565,7 +577,7 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   );
   expect(stored).not.toContain("rascunho privado");
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
   await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue("");
 });
 
@@ -859,5 +871,5 @@ test("disabled telephony monitoring ignores a restored tab and performs no telep
 test("homolog without rollout flags retains telephony monitoring", async ({ page }) => {
   await page.goto("/tests/monitor/index.html?homolog-no-flags=1");
   await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/telephony"));
-  await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Agenda telefônica/i })).toBeVisible();
 });
