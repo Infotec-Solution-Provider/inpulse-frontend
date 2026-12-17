@@ -16,7 +16,7 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
-    date: null,
+    date: "2026-12-17",
     homologOnly: true,
     category: "melhoria",
     title: "Agenda telefônica e chamadas receptivas",
