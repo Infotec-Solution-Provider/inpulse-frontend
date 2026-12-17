@@ -1,5 +1,8 @@
 "use client";
 
+import { customerSearchColumns } from "../../search-fields";
+import { MonitorSearchColumn } from "../../(components)/search-field-controls";
+
 import { OperationalIconButton, OperationalPanel, UiIcon } from "@/lib/ui-system";
 import {
   Button,
@@ -133,36 +136,44 @@ export default function TelephonyFilters({
         aria-label="Filtros da telefonia"
         className="ip-toolbar flex shrink-0 flex-wrap items-center gap-2"
       >
-        <TextField
-          label="Pesquisar"
-          placeholder="Cliente ou telefone"
-          size="small"
-          className="ip-telephony-filter-search"
-          value={filters.searchText}
-          onChange={(event) => update("searchText", event.target.value)}
-          slotProps={{
-            htmlInput: { maxLength: 200, "aria-label": "Pesquisar cliente ou telefone" },
-            input: {
-              endAdornment: (
-                <InputAdornment position="end">
-                  <OperationalIconButton
-                    type="submit"
-                    size="small"
-                    edge="end"
-                    label="Pesquisar"
-                    tooltip="Pesquisar clientes"
-                    disabled={isLoading && !hasUnappliedFilters}
-                  >
-                    <UiIcon name="search" scale="toolbar" />
-                  </OperationalIconButton>
-                </InputAdornment>
-              ),
-            },
-          }}
-          sx={{
-            "& .MuiOutlinedInput-root": { bgcolor: "var(--ip-surface)" },
-          }}
-        />
+        <div className="ip-telephony-filter-search flex min-w-0 gap-2">
+          <MonitorSearchColumn
+            columns={customerSearchColumns}
+            value={filters.searchColumn}
+            onChange={(column) => update("searchColumn", column)}
+          />
+          <TextField
+            label="Pesquisar"
+            placeholder={filters.searchColumn === "all" ? "Nome, código, CPF/CNPJ ou telefone" : undefined}
+            size="small"
+            value={filters.searchText}
+            onChange={(event) => update("searchText", event.target.value)}
+            slotProps={{
+              htmlInput: { maxLength: 200, "aria-label": "Pesquisar cadastro" },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <OperationalIconButton
+                      type="submit"
+                      size="small"
+                      edge="end"
+                      label="Pesquisar"
+                      tooltip="Pesquisar clientes"
+                      disabled={isLoading && !hasUnappliedFilters}
+                    >
+                      <UiIcon name="search" scale="toolbar" />
+                    </OperationalIconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              "& .MuiOutlinedInput-root": { bgcolor: "var(--ip-surface)" },
+            }}
+          />
+        </div>
         <OperationalIconButton
           size="small"
           className="ip-telephony-filter-button"
@@ -216,6 +227,7 @@ export default function TelephonyFilters({
                   setFilters((current) => ({
                     ...createTelephonyFilters(current.mode),
                     searchText: current.searchText,
+                    searchColumn: current.searchColumn,
                   }))
                 }
                 sx={{ mr: "auto" }}

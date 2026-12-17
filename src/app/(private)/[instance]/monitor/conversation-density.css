@@ -91,7 +91,7 @@
 }
 .ip-ui .ip-conversation-query.ip-toolbar {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 190px 36px auto;
+  grid-template-columns: minmax(270px, 1fr) 190px 36px auto;
 }
 .ip-ui .ip-conversation-search .MuiOutlinedInput-root {
   padding-right: 2px;
@@ -522,7 +522,7 @@
     display: none;
   }
   .ip-ui .ip-conversation-query.ip-toolbar {
-    grid-template-columns: minmax(180px, 1fr) 190px 36px;
+    grid-template-columns: minmax(270px, 1fr) 190px 36px;
   }
   .ip-ui .ip-conversation-title h3 {
     display: -webkit-box;
@@ -545,7 +545,7 @@
   .ip-ui .ip-conversation-query.ip-toolbar {
     grid-template-columns: minmax(0, 1fr) 44px;
   }
-  .ip-ui .ip-conversation-search {
+  .ip-ui .ip-conversation-search-fields {
     grid-column: 1 / -1;
     grid-row: 1;
   }
@@ -569,7 +569,7 @@
 }
 @media (pointer: coarse) and (min-width: 768px) {
   .ip-ui .ip-conversation-query.ip-toolbar {
-    grid-template-columns: minmax(180px, 1fr) 190px 44px auto;
+    grid-template-columns: minmax(270px, 1fr) 190px 44px auto;
   }
 }
 @media (pointer: coarse) {
@@ -579,6 +579,6 @@
 }
 @media (pointer: coarse) and (min-width: 768px) and (max-width: 1023px) {
   .ip-ui .ip-conversation-query.ip-toolbar {
-    grid-template-columns: minmax(180px, 1fr) 190px 44px;
+    grid-template-columns: minmax(270px, 1fr) 190px 44px;
   }
 }

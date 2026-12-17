@@ -17,7 +17,10 @@ import {
   TextField,
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import { readRequestLimitMessage } from "@/lib/utils/read-request-limit";
+import { customerSearchColumns, type CustomerSearchColumn } from "../../search-fields";
+import { MonitorSearchColumn, MonitorSearchMatches } from "../../(components)/search-field-controls";
 import { MonitorRequestGate } from "../../request-gate";
 import type { TelephonyLookupOption, TelephonyLookupResult } from "../types";
 import { dialogPaperSx } from "../../surface";
@@ -25,6 +28,7 @@ import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 
 export interface LookupPageRequest {
   search: string;
+  searchColumn: CustomerSearchColumn;
   page: number;
   pageSize: number;
   signal: AbortSignal;
@@ -42,6 +46,7 @@ interface LookupDialogProps {
   onClose: () => void;
   /** Reuses the current panel or editor; no second modal or focus trap. */
   embedded?: boolean;
+  searchCustomerFields?: boolean;
 }
 
 export default function TelephonyLookupDialog({
@@ -55,12 +60,14 @@ export default function TelephonyLookupDialog({
   onConfirm,
   onClose,
   embedded = false,
+  searchCustomerFields = false,
 }: LookupDialogProps) {
   const [selection, setSelection] = useState(
     () => new Map(initialSelection.map((option) => [option.id, option])),
   );
   const [searchText, setSearchText] = useState("");
-  const [search, setSearch] = useState("");
+  const [searchColumn, setSearchColumn] = useState<CustomerSearchColumn>("all");
+  const [query, setQuery] = useState({ search: "", searchColumn });
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<TelephonyLookupOption[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -90,7 +97,7 @@ export default function TelephonyLookupDialog({
       const ticket = gate.current.begin();
       if (!ticket) return;
       try {
-        const result = await loadPage({ search, page, pageSize, signal: ticket.controller.signal });
+        const result = await loadPage({ ...query, page, pageSize, signal: ticket.controller.signal });
         if (!gate.current.isCurrent(ticket)) return;
         const lastPage = Math.max(1, Math.ceil(result.totalCount / pageSize));
         if (page > lastPage) {
@@ -129,7 +136,7 @@ export default function TelephonyLookupDialog({
       window.clearTimeout(timer);
       gate.current.invalidate();
     };
-  }, [loadPage, page, search, retry]);
+  }, [loadPage, page, query, retry]);
 
   const toggle = (option: TelephonyLookupOption) =>
     setSelection((current) => {
@@ -168,10 +175,21 @@ export default function TelephonyLookupDialog({
           onSubmit={(event) => {
             event.preventDefault();
             setPage(1);
-            setSearch(searchText.trim());
-            if (search === searchText.trim() && page === 1) setRetry((value) => value + 1);
+            const search = searchText.trim();
+            if (query.search === search && query.searchColumn === searchColumn) {
+              if (page === 1) setRetry((value) => value + 1);
+            } else {
+              setQuery({ search, searchColumn });
+            }
           }}
         >
+          {searchCustomerFields && (
+            <MonitorSearchColumn
+              columns={customerSearchColumns}
+              value={searchColumn}
+              onChange={setSearchColumn}
+            />
+          )}
           <TextField
             autoFocus
             size="small"
@@ -268,9 +286,10 @@ export default function TelephonyLookupDialog({
                     </span>
                     {option.description && (
                       <span className="ip-telephony-metadata ip-muted mt-0.5 block break-words">
-                        {option.description}
+                        {searchCustomerFields ? formatCpfCnpj(option.description) : option.description}
                       </span>
                     )}
+                    <MonitorSearchMatches matches={option.searchMatches} />
                   </span>
                 </label>
               ))}

@@ -1,5 +1,8 @@
 "use client";
 
+import { conversationSearchColumns } from "../search-fields";
+import { MonitorSearchColumn } from "./search-field-controls";
+
 import {
   Box,
   Button,
@@ -193,34 +196,42 @@ export default function MonitorFilters() {
         aria-label="Filtros da monitoria"
         className="ip-toolbar ip-conversation-query"
       >
-        <TextField
-          size="small"
-          className="ip-conversation-search"
-          label="Pesquisar"
-          placeholder="Nome, telefone, código ERP ou última mensagem"
-          value={filters.searchText}
-          onChange={(event) => update("searchText", event.target.value)}
-          slotProps={{
-            input: {
-              endAdornment: (
-                <InputAdornment position="end">
-                  <OperationalIconButton
-                    type="submit"
-                    label="Buscar"
-                    tooltip={hasUnappliedFilters ? "Aplicar busca e ordenação" : "Buscar conversas"}
-                    sx={{
-                      color: hasUnappliedFilters ? "var(--ip-accent)" : undefined,
-                      background: hasUnappliedFilters ? "var(--ip-accent-soft)" : undefined,
-                    }}
-                  >
-                    <UiIcon name="search" scale="toolbar" />
-                  </OperationalIconButton>
-                </InputAdornment>
-              ),
-            },
-          }}
-          sx={{ minWidth: 0 }}
-        />
+        <div className="ip-conversation-search-fields flex min-w-0 gap-2">
+          <MonitorSearchColumn
+            columns={conversationSearchColumns}
+            value={filters.searchColumn}
+            onChange={(column) => update("searchColumn", column)}
+          />
+          <TextField
+            size="small"
+            className="ip-conversation-search"
+            label="Pesquisar"
+            placeholder={filters.searchColumn === "all" ? "Nome, código, CPF/CNPJ, telefone ou mensagem" : undefined}
+            value={filters.searchText}
+            onChange={(event) => update("searchText", event.target.value)}
+            slotProps={{
+              htmlInput: { maxLength: 250 },
+              input: {
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <OperationalIconButton
+                      type="submit"
+                      label="Buscar"
+                      tooltip={hasUnappliedFilters ? "Aplicar busca e ordenação" : "Buscar conversas"}
+                      sx={{
+                        color: hasUnappliedFilters ? "var(--ip-accent)" : undefined,
+                        background: hasUnappliedFilters ? "var(--ip-accent-soft)" : undefined,
+                      }}
+                    >
+                      <UiIcon name="search" scale="toolbar" />
+                    </OperationalIconButton>
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{ flex: 1, minWidth: 0 }}
+          />
+        </div>
         <TextField
           select
           size="small"
@@ -381,28 +392,6 @@ export default function MonitorFilters() {
                       ? "Todos os canais"
                       : channelLabel(filters.lastMessageChannelId)}
                   </Button>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
-                    label="Buscar em"
-                    className="sm:col-span-2"
-                    value={filters.searchColumn}
-                    onChange={(event) =>
-                      update(
-                        "searchColumn",
-                        event.target.value as MonitorFiltersState["searchColumn"],
-                      )
-                    }
-                  >
-                    <MenuItem value="all">Todos os campos</MenuItem>
-                    <MenuItem value="name">Nome</MenuItem>
-                    <MenuItem value="phone">Telefone</MenuItem>
-                    <MenuItem value="customer">Cliente ou código ERP</MenuItem>
-                    <MenuItem value="message" sx={{ whiteSpace: "normal" }}>
-                      Última mensagem ou descrição do agendamento
-                    </MenuItem>
-                  </TextField>
                   <TextField
                     select
                     size="small"
@@ -621,6 +610,7 @@ export default function MonitorFilters() {
                   setFilters((current) => ({
                     ...createInitialFilters(),
                     searchText: current.searchText,
+                    searchColumn: current.searchColumn,
                     operationalStatus: current.operationalStatus,
                   }))
                 }

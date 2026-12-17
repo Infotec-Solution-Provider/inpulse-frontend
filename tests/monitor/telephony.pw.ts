@@ -226,6 +226,43 @@ test("telefonia oferece escuta na linha com gravação e mantém o player durant
   await expect(dialog).toHaveCount(0);
 });
 
+test("Telefonia filtra por código na lista e no seletor de clientes", async ({ page }) => {
+  const { queries, optionQueries } = await setupTelephony(page, {
+    search: async (route, query) => {
+      if (query.filters.searchText !== "00123") return false;
+      const item = { ...telephonyItem(3, query.filters.mode), searchMatches: ["erpCode"] };
+      await route.fulfill({
+        json: { data: { items: [item], totalCount: 1, page: 1, pageSize: 20, summary: { customerCount: 1, overdueCount: 0 } } },
+      });
+      return true;
+    },
+    options: async (route, query) => {
+      if (query.kind !== "customers" || query.search !== "3") return false;
+      const option = { id: "3", label: "Cliente 3", searchMatches: ["customerCode"] };
+      await route.fulfill({ json: { data: { items: [option], totalCount: 1, page: 1, pageSize: 20 } } });
+      return true;
+    },
+  });
+  await page.getByRole("combobox", { name: "Buscar em" }).click();
+  await page.getByRole("option", { name: "Código ERP", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Pesquisar cadastro" });
+  await search.fill("00123");
+  await search.press("Enter");
+  await expect.poll(() => queries.at(-1)?.filters).toMatchObject({ searchText: "00123", searchColumn: "erpCode" });
+  await expect(page.getByText("Encontrado por Código ERP", { exact: true }).filter({ visible: true })).toBeVisible();
+
+  await openFilters(page);
+  await page.getByRole("button", { name: "Selecionar cliente", exact: true }).click();
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("combobox", { name: "Buscar em" }).click();
+  await page.getByRole("option", { name: "Código do cliente", exact: true }).click();
+  const pickerSearch = picker.getByRole("textbox", { name: "Pesquisar cliente" });
+  await pickerSearch.fill("3");
+  await pickerSearch.press("Enter");
+  await expect.poll(() => optionQueries.at(-1)).toMatchObject({ search: "3", searchColumn: "customerCode", page: 1 });
+  await expect(picker.getByText("Encontrado por Código do cliente", { exact: true })).toBeVisible();
+});
+
 test("telefonia aplica seleções múltiplas paginadas apenas após confirmar e aplicar", async ({
   page,
 }) => {
@@ -371,10 +408,10 @@ test("telefonia descarta resposta lenta e fecha detalhes ao trocar instância", 
       return true;
     },
   });
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("lenta");
+  await page.getByLabel("Pesquisar cadastro", { exact: true }).fill("lenta");
   await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
   await expect.poll(() => Boolean(release)).toBe(true);
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("recente");
+  await page.getByLabel("Pesquisar cadastro", { exact: true }).fill("recente");
   await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Ver cliente recente", exact: true }),
@@ -386,7 +423,7 @@ test("telefonia descarta resposta lenta e fecha detalhes ao trocar instância", 
   await page.evaluate(() => window.monitorHarness.switchTenant("tenant-b"));
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.evaluate(() => window.monitorHarness.navigate("/tenant-b/monitor/telephony"));
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue("");
   await expect.poll(() => queries.at(-1)?.filters.searchText).toBe("");
   expect(errors).toEqual([]);
 });
@@ -500,10 +537,10 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   const { queries } = await setupTelephony(page);
   await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
   await expect.poll(() => queries.at(-1)?.page).toBe(2);
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("rascunho privado");
+  await page.getByLabel("Pesquisar cadastro", { exact: true }).fill("rascunho privado");
   await page.getByRole("button", { name: "Ligações", exact: true }).click();
   await expect.poll(() => queries.at(-1)?.filters.mode).toBe("calls");
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue("");
   await page.getByRole("button", { name: "Sem agendamento", exact: true }).click();
   await expect.poll(() => queries.at(-1)?.filters.mode).toBe("unscheduled");
   await openFilters(page);
@@ -511,7 +548,7 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   await expect(page.getByLabel("Data da ligação: de", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page.getByRole("button", { name: "Agendamentos", exact: true }).click();
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue(
     "rascunho privado",
   );
   await expect.poll(() => queries.at(-1)?.page).toBe(2);
@@ -528,7 +565,7 @@ test("telefonia separa modos e preserva rascunhos em memória sem gravar texto p
   expect(stored).not.toContain("rascunho privado");
   await page.reload();
   await expect(page.getByRole("heading", { name: /Monitoria.*telefonia/i })).toBeVisible();
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue("");
 });
 
 test("telefonia pausa eventos, atualiza manualmente e limpa listeners da aba inativa", async ({
@@ -572,11 +609,11 @@ test("remover filtro aplicado não submete rascunho de outro campo", async ({ pa
   await page.getByRole("button", { name: "Confirmar seleção" }).click();
   await page.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
   await expect.poll(() => queries.at(-1)?.filters.campaignIds).toEqual([1]);
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("não aplicar ainda");
+  await page.getByLabel("Pesquisar cadastro", { exact: true }).fill("não aplicar ainda");
   await page.getByRole("button", { name: /Filtro aplicado Campanhas: 1/ }).press("Delete");
   await expect.poll(() => queries.at(-1)?.filters.campaignIds).toEqual([]);
   expect(queries.at(-1)?.filters.searchText).toBe("");
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue(
     "não aplicar ainda",
   );
 });
@@ -615,7 +652,7 @@ test("Vencidos filtra agendas na API e preserva campanha e rascunho", async ({ p
   await page.getByRole("button", { name: "Próxima página da telefonia" }).click();
   await expect.poll(() => queries.at(-1)?.page).toBe(2);
 
-  const search = page.getByLabel("Pesquisar cliente ou telefone", { exact: true });
+  const search = page.getByLabel("Pesquisar cadastro", { exact: true });
   await search.fill("rascunho");
   const overdue = page.getByRole("button", { name: "2 Vencidos", exact: true });
   const chip = page.getByRole("button", { name: /Filtro aplicado Vencidos/ });
@@ -780,7 +817,7 @@ test("chips limitados a três abrem todos os filtros e mantêm o rascunho ao can
   await expect(chips.getByRole("button", { name: /^Filtro aplicado/ })).toHaveCount(3);
   await expect(chips.getByRole("button", { name: "+1 filtros", exact: true })).toBeVisible();
   await page
-    .getByLabel("Pesquisar cliente ou telefone", { exact: true })
+    .getByLabel("Pesquisar cadastro", { exact: true })
     .fill("rascunho preservado");
   await chips.getByRole("button", { name: "+1 filtros", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -789,7 +826,7 @@ test("chips limitados a três abrem todos os filtros e mantêm o rascunho ao can
   ).toBeChecked();
   await page.getByRole("checkbox", { name: "Nunca trabalhados", exact: true }).uncheck();
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(page.getByLabel("Pesquisar cliente ou telefone", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Pesquisar cadastro", { exact: true })).toHaveValue(
     "rascunho preservado",
   );
   expect(queries.at(-1)?.filters.neverWorked).toBe(true);

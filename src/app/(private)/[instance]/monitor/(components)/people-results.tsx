@@ -5,6 +5,9 @@ import monitorService, { type MonitorPeoplePage, type MonitorPeopleSearchColumn 
 import { readRequestLimitMessage } from "@/lib/utils/read-request-limit";
 import { Alert, Button } from "@mui/material";
 import { useEffect, useId, useRef, useState } from "react";
+import formatCpfCnpj from "@/lib/utils/format-cnpj";
+import type { SearchMatch } from "../search-fields";
+import { MonitorSearchMatches } from "./search-field-controls";
 import { MonitorRequestGate } from "../request-gate";
 
 export type MonitorConversationTarget =
@@ -83,15 +86,22 @@ export default function MonitorPeopleResults({ searchText, searchColumn, hasConv
         {data && !hasResults && <p className="ip-muted text-sm">Nenhum cadastro encontrado para esta busca.</p>}
         {hasResults && data && (
           <ul aria-label="Cadastros encontrados" className="m-0 list-none space-y-1 p-0">
-            {data.contacts.map((contact) => (
-              <PersonRow key={`contact-${contact.id}`} name={contact.name}
-                details={["Contato WhatsApp", contact.phone]}
-                onStart={() => onSelect({ contactId: contact.id, name: contact.name })} />
-            ))}
-            {data.customers.map((customer) => (
-              <PersonRow key={`customer-${customer.id}`} name={customer.name}
-                details={["Cliente CRM", customer.erp ? `Código ERP ${customer.erp}` : null, customer.document, customer.phone]}
-                onStart={() => onSelect({ customerId: customer.id, name: customer.name, phone: customer.phone })} />
+            {[
+              ...data.contacts.map((contact) => ({
+                key: `contact-${contact.id}`, name: contact.name,
+                details: ["Contato WhatsApp", contact.phone],
+                searchMatches: contact.searchMatches, exact: Boolean(contact.exactSearchMatch),
+                target: { contactId: contact.id, name: contact.name },
+              })),
+              ...data.customers.map((customer) => ({
+                key: `customer-${customer.id}`, name: customer.name,
+                details: ["Cliente CRM", customer.erp ? `Código ERP ${customer.erp}` : null, formatCpfCnpj(customer.document), customer.phone],
+                searchMatches: customer.searchMatches, exact: Boolean(customer.exactSearchMatch),
+                target: { customerId: customer.id, name: customer.name, phone: customer.phone },
+              })),
+            ].sort((a, b) => Number(b.exact) - Number(a.exact)).map((person) => (
+              <PersonRow key={person.key} name={person.name} details={person.details}
+                searchMatches={person.searchMatches} onStart={() => onSelect(person.target)} />
             ))}
           </ul>
         )}
@@ -107,12 +117,18 @@ export default function MonitorPeopleResults({ searchText, searchColumn, hasConv
   );
 }
 
-function PersonRow({ name, details, onStart }: { name: string; details: (string | null)[]; onStart: () => void }) {
+function PersonRow({ name, details, searchMatches, onStart }: {
+  name: string;
+  details: (string | null)[];
+  searchMatches?: SearchMatch[];
+  onStart: () => void;
+}) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
       <div className="min-w-0 break-words">
         <p className="text-sm font-semibold">{name}</p>
         <p className="ip-muted text-xs">{details.filter(Boolean).join(" · ")}</p>
+        <MonitorSearchMatches matches={searchMatches} />
       </div>
       <Button size="small" aria-label={`Iniciar conversa com ${name}`} onClick={onStart}>Iniciar conversa</Button>
     </li>

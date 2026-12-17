@@ -134,7 +134,7 @@ test("edita horário civil e operador da agenda, preservando carteira, paginaç�
   page,
 }) => {
   const state = await setupEditing(page);
-  await page.getByLabel("Pesquisar cliente ou telefone", { exact: true }).fill("Cliente");
+  await page.getByLabel("Pesquisar cadastro", { exact: true }).fill("Cliente");
   await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
   await openEditor(page);
   await expect(dateField(page)).toHaveValue("2026-10-20T00:15:42");

@@ -154,12 +154,13 @@ function ScopedTelephonyMonitor() {
         knownOptions[kind]?.find((option) => option.id === id) ?? fallbackLookupOption(kind, id),
     );
   const loadLookupPage = useCallback(
-    ({ search, page, pageSize, signal }: LookupPageRequest) => {
+    ({ search, searchColumn, page, pageSize, signal }: LookupPageRequest) => {
       if (!activeLookup) throw new Error("Selecione um filtro para pesquisar.");
       return telephonyMonitorService.options(
         {
           kind: activeLookup,
           search,
+          ...(activeLookup === "customers" ? { searchColumn } : {}),
           page,
           pageSize,
           ...(activeLookup === "cities" || activeLookup === "neighborhoods"
@@ -269,10 +270,9 @@ function ScopedTelephonyMonitor() {
               key={activeLookup}
               title={lookupFields[activeLookup].label}
               multiple={lookupFields[activeLookup].multiple}
+              searchCustomerFields={activeLookup === "customers"}
               description={
-                activeLookup === "customers"
-                  ? "Pesquise por código, nome, CPF/CNPJ ou telefone."
-                  : activeLookup === "cities"
+                activeLookup === "cities"
                     ? "As cidades pertencem aos estados selecionados."
                     : activeLookup === "neighborhoods"
                       ? "Os bairros pertencem às cidades selecionadas. Cidade e estado identificam cada bairro."

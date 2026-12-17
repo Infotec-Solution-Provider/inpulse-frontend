@@ -306,6 +306,32 @@ test("urgência na Monitoria usa bandeira e acesso direto no cartão e na prévi
   expect(errors).toEqual([]);
 });
 
+test("Conversa filtra por código ERP e explica os campos encontrados", async ({ page }) => {
+  const { queries } = await setup(page, async (route, query) => {
+    if (query.filters.searchText !== "00123") return false;
+    const chat = { ...item(1, "Contato por código"), searchMatches: query.filters.searchColumn === "all" ? ["document", "erpCode"] : ["erpCode"] };
+    await route.fulfill({ json: { data: { items: [chat], totalCount: 1, page: 1, pageSize: 20 } } });
+    return true;
+  });
+  await page.getByRole("combobox", { name: "Buscar em" }).click();
+  await page.getByRole("option", { name: "Código ERP", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Pesquisar" });
+  await search.fill("00123");
+  await search.press("Enter");
+  await expect.poll(() => queries.at(-1)?.filters).toMatchObject({
+    searchText: "00123", searchColumn: "erpCode",
+  });
+  const card = page.getByRole("article", { name: /Contato por código/ });
+  await expect(card.getByText("Encontrado por Código ERP", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "Buscar em" }).click();
+  await page.getByRole("option", { name: "Todos os campos", exact: true }).click();
+  await search.press("Enter");
+  await expect(card.getByText(/Encontrado por CPF\/CNPJ · Código ERP/)).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(card.getByText(/Encontrado por CPF\/CNPJ · Código ERP/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test("marca a espera do cliente sem exibir aviso quando aguarda retorno dele", async ({ page }) => {
   const now = Date.now();
   await setup(page, async (route) => {
@@ -592,22 +618,22 @@ test("combina triagem de fila com busca ERP e mostra desde quando o cliente agua
   await page.getByRole("option", { name: "Atendimento", exact: true }).click();
   await panel.getByRole("checkbox", { name: "Sem atendente", exact: true }).check();
   await panel.getByRole("checkbox", { name: "Espera crítica", exact: true }).check();
-  await panel.getByRole("combobox", { name: /^Buscar em/ }).click();
-  await expect(page.getByRole("option", { name: "Última mensagem ou descrição do agendamento" })).toBeVisible();
-  await page.getByRole("option", { name: "Cliente ou código ERP" }).click();
   await panel.getByRole("button", { name: "Aplicar filtros" }).click();
 
   await expect(assigned).toHaveCount(0);
   const chips = page.getByLabel("Filtros aplicados", { exact: true });
   await expect(chips.getByText("Setor: Atendimento", { exact: true })).toBeVisible();
   await expect(chips.getByText("Espera crítica", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: /^Buscar em/ }).click();
+  await expect(page.getByRole("option", { name: "Mensagem ou descrição" })).toBeVisible();
+  await page.getByRole("option", { name: "Código ERP" }).click();
   await page.getByLabel("Pesquisar", { exact: true }).fill("ERP-042");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect.poll(() => queries.at(-1)?.filters).toMatchObject({
     sectorId: 1,
     unassignedOnly: true,
     criticalWaitOnly: true,
-    searchColumn: "customer",
+    searchColumn: "erpCode",
     searchText: "ERP-042",
   });
 
@@ -684,7 +710,7 @@ test("busca no CRM encontra cliente sem contato WhatsApp e permite vincular ante
   });
   await page.evaluate(() => window.monitorHarness.switchTenant("nunes"));
   const phone = "+5547990000071";
-  const customer = { id: 71, name: "Empresa sem contato", erp: "ERP-71", document: null, phone };
+  const customer = { id: 71, name: "Empresa sem contato", erp: "ERP-71", document: null, phone, searchMatches: ["erpCode"], exactSearchMatch: true };
   const foundContacts: { id: number; name: string; phone: string; customerId: number; instance: string }[] = [];
   const mutations: string[] = [];
   await page.route("**/api/whatsapp/monitor/people", (route) => route.fulfill({
@@ -727,6 +753,7 @@ test("busca no CRM encontra cliente sem contato WhatsApp e permite vincular ante
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   const people = page.getByRole("region", { name: "Clientes e contatos" });
   await expect(people.getByText(/Cliente CRM · Código ERP ERP-71/)).toBeVisible();
+  await expect(people.getByText("Encontrado por Código ERP", { exact: true })).toBeVisible();
   await people.getByRole("button", { name: "Iniciar conversa com Empresa sem contato" }).click();
   const startDialog = page.getByRole("dialog", { name: /^Iniciar conversa$/i });
   const addContact = startDialog.getByRole("button", { name: "Adicionar contato do WhatsApp" });

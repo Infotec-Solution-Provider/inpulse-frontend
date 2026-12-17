@@ -84,7 +84,7 @@ const conversations = customers.map(([name, company], index) => {
     finishedAt: null,
     contact: { id: index + 101, name, phone: index === 8 ? null : "5511000000000" },
     customer: company
-      ? { RAZAO: company, CPF_CNPJ: index % 2 ? "00000000000100" : "00000000000" }
+      ? { CODIGO: index + 1, COD_ERP: String(index + 1).padStart(5, "0"), RAZAO: company, CPF_CNPJ: index % 2 ? "00000000000100" : "00000000000" }
       : null,
     operational: {
       status: waitingAgent ? "waiting_agent" : "waiting_customer",
@@ -168,9 +168,12 @@ function conversationRows(filters: Partial<MonitorFiltersState>) {
           return false;
       }
       const columns = {
-        name: [item.contact.name],
+        name: [item.contact.name, item.customer?.RAZAO],
         phone: [item.contact.phone],
         customer: [item.customer?.RAZAO],
+        document: [item.customer?.CPF_CNPJ],
+        customerCode: [String(item.customer?.CODIGO ?? "")],
+        erpCode: [item.customer?.COD_ERP],
         message: [item.operational.lastMessagePreview],
         all: [
           item.contact.name,
@@ -179,6 +182,10 @@ function conversationRows(filters: Partial<MonitorFiltersState>) {
           item.operational.lastMessagePreview,
         ],
       };
+      if (filters.searchText && filters.searchColumn === "customerCode")
+        return columns.customerCode.includes(filters.searchText);
+      if (filters.searchText && filters.searchColumn === "erpCode")
+        return columns.erpCode.includes(filters.searchText);
       return hasText(columns[filters.searchColumn || "all"], filters.searchText);
     })
     .sort((a, b) => {

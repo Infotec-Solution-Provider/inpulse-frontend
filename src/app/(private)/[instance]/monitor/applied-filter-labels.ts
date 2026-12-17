@@ -1,3 +1,4 @@
+import { searchColumnLabels } from "./search-fields";
 import type { MonitorFiltersState } from "./types";
 
 const quickLabels: Record<string, string> = {
@@ -22,7 +23,10 @@ export function appliedFilterLabels(
 ) {
   const items: { key: keyof MonitorFiltersState; label: string }[] = [];
   const add = (key: keyof MonitorFiltersState, label: string) => items.push({ key, label });
-  if (filters.searchText.trim()) add("searchText", `Busca: ${filters.searchText.trim()}`);
+  if (filters.searchText.trim()) {
+    const label = filters.searchColumn === "all" ? "Busca" : searchColumnLabels[filters.searchColumn];
+    add("searchText", `${label}: ${filters.searchText.trim()}`);
+  }
   if (filters.operationalStatus !== "all")
     add("operationalStatus", `Filtro rápido: ${quickLabels[filters.operationalStatus]}`);
   if (filters.user !== "all") add("user", `Atendente: ${userName(filters.user)}`);

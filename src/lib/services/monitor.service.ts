@@ -1,3 +1,4 @@
+import type { ConversationSearchColumn, SearchMatch } from "@/app/(private)/[instance]/monitor/search-fields";
 import ApiClient from "../sdk-local/api-client";
 import { monitorApiFilters } from "./monitor-api-filters";
 import type {
@@ -110,11 +111,16 @@ export interface MonitorChannelPage {
   pageSize: number;
 }
 
-export type MonitorPeopleSearchColumn = "all" | "name" | "phone" | "customer";
+export type MonitorPeopleSearchColumn = Exclude<ConversationSearchColumn, "message">;
+
+interface MonitorPeopleSearchResult {
+  searchMatches?: SearchMatch[];
+  exactSearchMatch?: boolean;
+}
 
 export interface MonitorPeoplePage {
-  contacts: { id: number; name: string; phone: string | null; customerId: number | null }[];
-  customers: { id: number; name: string; erp: string | null; document: string | null; phone: string | null }[];
+  contacts: (MonitorPeopleSearchResult & { id: number; name: string; phone: string | null; customerId: number | null })[];
+  customers: (MonitorPeopleSearchResult & { id: number; name: string; erp: string | null; document: string | null; phone: string | null })[];
   page: number;
   hasNext: boolean;
 }

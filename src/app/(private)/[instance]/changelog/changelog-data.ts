@@ -16,6 +16,14 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: null,
+    homologOnly: true,
+    category: "melhoria",
+    title: "Busca por código na Monitoria",
+    description:
+      "Em Monitoria → Conversas e Monitoria → Telefonia, administradores podem escolher o campo da pesquisa, incluindo CPF/CNPJ, código do cliente e código ERP. A busca geral mostra em quais campos encontrou o termo e coloca as correspondências exatas primeiro.",
+  },
+  {
     date: "2026-12-16",
     homologOnly: true,
     category: "melhoria",
