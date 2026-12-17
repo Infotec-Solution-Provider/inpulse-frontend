@@ -7,7 +7,7 @@ import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useR
 import type { CallRecording } from "@/lib/telephony/call-recording-api";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { supervisorAssistantHref } from "@/lib/utils/supervisor-actions";
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Skeleton } from "@mui/material";
+import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Skeleton } from "@mui/material";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import CustomerCrmDetailModal from "../../../(main)/(chats-menu)/(start-chat-modal)/customer-crm-detail-modal";
@@ -41,7 +41,7 @@ import QueueConsultationsDialog from "./queue-consultations-dialog";
 import TemporaryScheduleReview from "./temporary-schedule-review";
 import ScheduleBatchDialog from "./schedule-batch-dialog";
 import useScheduleBatchOptions from "../use-schedule-batch-options";
-import { storeBatch, storedBatch, type BatchConfirmation, type BatchReceipt } from "../schedule-batch";
+import { batchLimit, storeBatch, storedBatch, type BatchConfirmation, type BatchReceipt } from "../schedule-batch";
 import { MonitorEmptyState, OperationalPanel } from "@/lib/ui-system";
 import "./customer-detail-panel.css";
 
@@ -91,7 +91,9 @@ function ScopedTelephonyMonitor() {
   const batchOptions = useScheduleBatchOptions(instance, admin ? user?.CODIGO : null);
   const [pendingBatch, setPendingBatch] = useState<BatchConfirmation | null>(() => storedBatch(batchKey));
   const [batchReceipt, setBatchReceipt] = useState<Extract<BatchReceipt, { status: "applied" }> | null>(null);
+  const [rescheduled, setRescheduled] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
+  const [requestedFlow, setRequestedFlow] = useState<"temporary" | "reschedule">();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewScheduleId, setReviewScheduleId] = useState<number>();
   const [selection, setSelection] = useState<{ scope: string; ids: Set<number> }>();
@@ -114,22 +116,35 @@ function ScopedTelephonyMonitor() {
   const selectionScope = JSON.stringify([instance, mode, state.appliedFilters]);
   const selectedIds = selection?.scope === selectionScope ? selection.ids : new Set<number>();
   const scheduled = mode === "schedules";
-  const canBatch = admin && (scheduled ? batchOptions?.temporaryEnabled : mode === "unscheduled" && batchOptions?.enabled);
+  const canReschedule = scheduled && batchOptions?.enabled && batchOptions.rescheduleAvailable;
+  const canTemporary = scheduled && batchOptions?.temporaryEnabled;
+  const canBatch = admin && (scheduled ? canReschedule || canTemporary : mode === "unscheduled" && batchOptions?.enabled);
   const canReview = scheduled && admin && batchOptions?.temporaryReview;
   const pendingSchedule = pendingBatch && "scheduleIds" in pendingBatch ? pendingBatch : null;
   const currentPending = scheduled ? pendingSchedule : mode === "unscheduled" && !pendingSchedule ? pendingBatch : null;
-  const batchFlow = scheduled && pendingSchedule ? ("resolveReview" in pendingSchedule ? "review" : "temporary") :
-    reviewScheduleId !== undefined ? "review" : scheduled ? "temporary" : undefined;
+  const batchFlow = scheduled && pendingSchedule
+    ? ("resolveReview" in pendingSchedule ? "review" : "temporary" in pendingSchedule ? "temporary" : "reschedule")
+    : reviewScheduleId !== undefined ? "review" : scheduled ? requestedFlow : undefined;
+  const maxItems = batchOptions?.rescheduleAvailable ? batchLimit : scheduled ? undefined : 50;
+  const scheduleItemId = (item: TelephonyMonitorItem) => item.schedule?.concluded ? undefined : item.schedule?.id;
+  const pageIds = [...new Set(state.items.flatMap(item => {
+    const id = scheduled ? scheduleItemId(item) : item.customer.id;
+    return id === undefined ? [] : [id];
+  }))];
+  const selectedOnPage = pageIds.filter(id => selectedIds.has(id)).length;
+  const pageChecked = pageIds.length > 0 && selectedOnPage === pageIds.length;
+  const pageExceedsLimit = maxItems !== undefined && selectedIds.size + pageIds.length - selectedOnPage > maxItems;
   useEffect(() => { setSelection(undefined); }, [selectionScope]);
   const savePending = (value: BatchConfirmation | null) => {
     storeBatch(batchKey, value);
     setPendingBatch(value);
   };
-  const toggleCustomer = (id: number) => {
+  const toggleSelection = (targets: number[]) => {
     setSelection(current => {
       const ids = new Set(current?.scope === selectionScope ? current.ids : []);
-      if (ids.has(id)) ids.delete(id);
-      else if (scheduled || ids.size < 50) ids.add(id);
+      if (targets.every(id => ids.has(id))) targets.forEach(id => ids.delete(id));
+      else targets.forEach(id => ids.add(id));
+      if (maxItems !== undefined && ids.size > maxItems) return current;
       return { scope: selectionScope, ids };
     });
   };
@@ -243,7 +258,9 @@ function ScopedTelephonyMonitor() {
       )}
       {batchReceipt && (
         <Alert severity="success" onClose={() => setBatchReceipt(null)}>
-          {batchReceipt.items.length} {batchReceipt.items.length === 1 ? "ligação agendada" : "ligações agendadas"}.
+          {batchReceipt.items.length} {rescheduled
+            ? batchReceipt.items.length === 1 ? "ligação reagendada" : "ligações reagendadas"
+            : batchReceipt.items.length === 1 ? "ligação agendada" : "ligações agendadas"}.
           Confira em Agendamentos. Comprovante {batchReceipt.operationId}.
           {batchReceipt.validity?.some(item => item.reason === "SCHEDULE_CHANGED" || item.status === "review") && (
             <div>
@@ -335,9 +352,8 @@ function ScopedTelephonyMonitor() {
             recordingHistoryIds={historyRecordings?.byHistoryId}
             onListen={openRecording}
             selection={canBatch && !pendingBatch ? {
-              ids: selectedIds, toggle: toggleCustomer, disabled: busy || Boolean(state.error),
-              ...(scheduled ? { itemId: (item: TelephonyMonitorItem) =>
-                item.schedule?.concluded ? undefined : item.schedule?.id } : { maxItems: 50 }),
+              ids: selectedIds, toggle: id => toggleSelection([id]), disabled: busy || Boolean(state.error),
+              itemId: scheduled ? scheduleItemId : undefined, maxItems,
             } : undefined}
             onEditSchedule={(id) => {
               setSavedNotice(null);
@@ -376,10 +392,27 @@ function ScopedTelephonyMonitor() {
             <Button onClick={() => setBatchOpen(true)} variant="outlined">Consultar comprovante do lote</Button>
           ) : canBatch && !pendingBatch ? (
             <>
-              <Button disabled={!selectedIds.size || busy || Boolean(state.error)} onClick={() => setBatchOpen(true)} variant="contained">
-                {scheduled ? "Reagendar temporariamente" : "Agendar em lote"}
-              </Button>
-              <span role="status">{selectedIds.size}{scheduled ? "" : " de 50"} selecionados</span>
+              {batchOptions?.rescheduleAvailable && (
+                <FormControlLabel
+                  label="Selecionar todos da página"
+                  control={<Checkbox checked={pageChecked} indeterminate={selectedOnPage > 0 && !pageChecked}
+                    disabled={!pageIds.length || busy || Boolean(state.error) || (!pageChecked && pageExceedsLimit)}
+                    onChange={() => toggleSelection(pageIds)} />}
+                />
+              )}
+              {(!scheduled || canReschedule) && (
+                <Button disabled={!selectedIds.size || busy || Boolean(state.error)}
+                  onClick={() => { setRequestedFlow(scheduled ? "reschedule" : undefined); setBatchOpen(true); }} variant="contained">
+                  {scheduled ? "Reagendar em lote" : "Agendar em lote"}
+                </Button>
+              )}
+              {canTemporary && (
+                <Button disabled={!selectedIds.size || busy || Boolean(state.error)}
+                  onClick={() => { setRequestedFlow("temporary"); setBatchOpen(true); }} variant={canReschedule ? "outlined" : "contained"}>
+                  Reagendar temporariamente
+                </Button>
+              )}
+              <span role="status">{selectedIds.size}{maxItems === undefined ? "" : ` de ${maxItems}`} selecionados</span>
               {selectedIds.size > 0 && <Button onClick={() => setSelection(undefined)}>Limpar seleção</Button>}
             </>
           ) : null}
@@ -399,6 +432,7 @@ function ScopedTelephonyMonitor() {
           onSaved={receipt => {
             savePending(null);
             setBatchReceipt(receipt);
+            setRescheduled(batchFlow === "reschedule");
             setReviewScheduleId(undefined);
             setBatchOpen(false);
             setSelection(undefined);

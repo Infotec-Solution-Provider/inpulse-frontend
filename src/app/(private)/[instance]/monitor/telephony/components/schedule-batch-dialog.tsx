@@ -14,7 +14,7 @@ interface Props {
   instance: string;
   ids: number[];
   publicAvailable: boolean;
-  flow?: "temporary" | "review";
+  flow?: "temporary" | "review" | "reschedule";
   pending: BatchConfirmation | null;
   onPending: (value: BatchConfirmation | null) => void;
   onSaved: (receipt: Extract<BatchReceipt, { status: "applied" }>) => void;
@@ -38,11 +38,13 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
     ? operator ? { kind, operatorId: Number(operator.id) } : null : { kind };
 
   const title = flow === "temporary" ? "Reagendar temporariamente" :
-    flow === "review" ? "Definir agendamento definitivo" : "Agendar em lote";
+    flow === "review" ? "Definir agendamento definitivo" : flow === "reschedule" ? "Reagendar em lote" : "Agendar em lote";
   const validDate = civil && (flow !== "temporary" || (expiresOn.length === 10 && expiresOn >= civil.slice(0, 10)));
 
   function selection(ids: number[]): BatchSelection | null {
-    if (!civil || !validDate || !destination) return null;
+    if (!ids.length || !civil || !validDate) return null;
+    if (flow === "reschedule") return { scheduledAt: civil, scheduleIds: ids };
+    if (!destination) return null;
     const base = { scheduledAt: civil, destination };
     if (flow === "temporary") return { ...base, scheduleIds: ids, temporary: { expiresOn, priority } };
     if (flow === "review") return { ...base, scheduleIds: ids, resolveReview: true };
@@ -155,12 +157,12 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                   <TextField required type="datetime-local" label="Data e hora do CRM" value={scheduledAt}
                     slotProps={{ inputLabel: { shrink: true } }} disabled={busy}
                     onChange={event => { setScheduledAt(event.target.value); invalidate(); }} />
-                  <TextField select label="Destino" value={kind} disabled={busy}
+                  {flow !== "reschedule" && <TextField select label="Destino" value={kind} disabled={busy}
                     onChange={event => { setKind(event.target.value as BatchDestination["kind"]); invalidate(); }}>
                     <MenuItem value="current">{flow ? "Manter operador da ligação" : "Operador vinculado ao cliente"}</MenuItem>
                     <MenuItem value="operator">Outro operador</MenuItem>
                     {publicAvailable && <MenuItem value="public">Agenda pública</MenuItem>}
-                  </TextField>
+                  </TextField>}
                   {flow === "temporary" && <>
                     <TextField required type="date" label="Válido até" value={expiresOn} disabled={busy}
                       slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: civil?.slice(0, 10) } }}
@@ -171,7 +173,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                     </TextField>
                   </>}
                 </div>
-                {kind === "operator" && (
+                {flow !== "reschedule" && kind === "operator" && (
                   <Button variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
                     {operator ? `Operador: ${operator.label}` : "Selecionar operador"}
                   </Button>
