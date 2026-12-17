@@ -24,6 +24,16 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       "Em Monitoria → Agenda telefônica, administradores podem selecionar os registros da página, exportar a seleção em CSV e acessar as ações em lote por ícones. Histórico e gravações sem ficha ficam no cabeçalho. Chamadas Receptivas tem acesso próprio na Monitoria. As ações dependem das permissões e dos recursos habilitados.",
   },
   {
+    date: "2026-12-17",
+    category: "melhoria",
+    title: "Reagendamento em lote na Monitoria de Telefonia",
+    description:
+      "Em Monitoria → Agenda telefônica, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
+    homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-batch",
+  },
+  {
     date: null,
     homologOnly: true,
     category: "melhoria",
@@ -57,16 +67,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     title: "Chamadas receptivas, recompra e filtros do CRM na Monitoria",
     description:
       "Administradores podem consultar e exportar chamadas em Monitoria → Chamadas Receptivas. Em Monitoria → Clientes, o Filtro do CRM combina critérios de cadastro e carteira. Em Recompra a expirar, veja quais agendas estão vencidas ou a vencer pelo prazo cadastrado. As telas seguem os módulos habilitados na empresa.",
-  },
-  {
-    date: "2026-12-16",
-    category: "melhoria",
-    title: "Reagendamento em lote na Monitoria de Telefonia",
-    description:
-      "Em Monitoria → Agenda telefônica, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
-    homologOnly: true,
-    requiresActivation: true,
-    feature: "schedule-batch",
   },
   {
     date: null,
