@@ -3,6 +3,11 @@ import { frontendRouting } from "./frontend-routing.config";
 
 const { versionRewrites, ...versionConfig } = frontendRouting(process.env);
 
+// A homologação inclui a Infotec na janela de agendamento usada pela monitoria.
+const scheduleWindowInstances = new Set((process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES ?? "")
+  .split(",").map((name) => name.trim()).filter(Boolean));
+if (process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true") scheduleWindowInstances.add("infotec");
+
 /**
  * Proxy opcional para ambientes sem nginx por caminho (ex.: homologação).
  * API_PROXY_TARGETS="users=http://127.0.0.1:7101,whatsapp=http://127.0.0.1:7105,..."
@@ -38,6 +43,9 @@ const authenticatedInternalChatRoutes = [
 
 const nextConfig: NextConfig = {
   ...versionConfig,
+  ...(process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" && {
+    env: { ...versionConfig.env, NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES: [...scheduleWindowInstances].join(",") },
+  }),
   async redirects() {
     return [{ source: "/:instance/closed-dates", destination: "/:instance/holidays", permanent: false }];
   },
