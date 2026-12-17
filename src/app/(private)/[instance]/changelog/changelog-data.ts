@@ -89,7 +89,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "novidade",
     title: "Agendamento em lote na Monitoria de Telefonia",
     description:
-      "Em Monitoria → Agenda telefônica → Sem agendamento, administradores podem selecionar clientes em várias páginas, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
+      "Em Monitoria → Agenda telefônica → Sem agendamento, administradores podem selecionar clientes em várias páginas, inclusive com Selecionar todos da página, conferir a campanha, o destino e o horário local na prévia e confirmar as ligações aptas.",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",
