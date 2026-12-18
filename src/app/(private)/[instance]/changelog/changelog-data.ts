@@ -16,6 +16,14 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-18",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Destaques na busca da Monitoria",
+    description:
+      "Na Monitoria, administradores podem ver o trecho encontrado nos campos exibidos, inclusive em telefones e documentos formatados. Em Conversas, Agenda telefônica e Usuários, a busca mostra primeiro os valores exatos, depois os que começam pelo termo e, por fim, os que contêm o termo em outra posição.",
+  },
+  {
     date: "2026-12-17",
     homologOnly: true,
     category: "melhoria",
