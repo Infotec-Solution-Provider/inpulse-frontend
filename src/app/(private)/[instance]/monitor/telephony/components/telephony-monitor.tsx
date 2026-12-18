@@ -421,6 +421,7 @@ function ScopedTelephonyMonitor() {
         ) : state.items.length > 0 ? (
           <TelephonyResults
             items={state.items}
+            searchText={state.appliedFilters.searchText}
             mode={mode}
             view={view}
             referenceMonth={state.appliedFilters.referenceMonth}

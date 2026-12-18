@@ -1,4 +1,5 @@
 "use client";
+import { SearchHighlight, foldSearchText } from "@/lib/components/search-highlight";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Phone, MessageCircle, ContactRound, RefreshCw, X } from "lucide-react";
@@ -11,7 +12,14 @@ import "./user-monitor.css";
 const sourcesWithIcons = { whatsapp: MessageCircle, phone: Phone, crm: ContactRound };
 const outcomes = { answered: "Atendida", unanswered: "Sem resposta", ongoing: "Em andamento", unknown: "Resultado indisponível" };
 const formatCount = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("pt-BR");
-const normalized = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
+const normalized = (value: string) => foldSearchText(value.trim());
+function searchRank(name: string, query: string) {
+  const term = normalized(query);
+  if (!term) return 0;
+  const value = normalized(name);
+  return value === term ? 0 : value.startsWith(term) ? 1 : 2;
+}
+
 function sum(rows: OverviewRow[], get: (row: OverviewRow) => number | null | undefined) {
   const values = rows.map(get).filter((value): value is number => value != null);
   return values.length ? values.reduce((total, value) => total + value, 0) : null;
@@ -42,7 +50,7 @@ function SnapshotCards({ rows, historical }: { rows: OverviewRow[]; historical: 
   })}</section>;
 }
 
-function Roster({ rows, choose, selected }: { rows: OverviewRow[]; choose: (id: number) => void; selected: number | null }) {
+function Roster({ rows, choose, selected, search }: { search: string; rows: OverviewRow[]; choose: (id: number) => void; selected: number | null }) {
   if (!rows.length) return <p className="um-empty">Nenhum funcionário corresponde aos filtros.</p>;
   return <div className="um-table-shell"><table className="um-table" aria-label="Equipe agora">
     <colgroup><col className="um-who" /></colgroup><colgroup><col className="um-login" /></colgroup>
@@ -60,7 +68,7 @@ function Roster({ rows, choose, selected }: { rows: OverviewRow[]; choose: (id: 
       return <tr key={row.id} data-selected={selected === row.id}>
         <td><button className="um-person" type="button" onClick={() => choose(row.id)} aria-expanded={selected === row.id}>
           <span className="um-avatar" aria-hidden="true">{row.name.split(/\s+/).slice(0, 2).map((word) => word[0]).join("")}</span>
-          <span><strong>{row.name}</strong><small>{row.sectorName || "Setor não informado"}</small></span>
+          <span><strong><SearchHighlight text={row.name} query={search} /></strong><small>{row.sectorName || "Setor não informado"}</small></span>
         </button></td>
         <td data-label="Sessão no app"><span className="um-tag" data-status={session}>{sessionLabels[session]}</span></td>
         <td data-label="Abertas" className="um-num">{formatCount(row.whatsapp?.openChats)}</td>
@@ -157,7 +165,7 @@ export default function UserMonitor({ instance }: { instance: string }) {
         case "paused": return row.customers?.telephony.status === "paused";
         default: return !situation || row.presence?.status === situation;
       }
-    }).sort((a,b) => (b.whatsapp?.longestWaitSeconds ?? 0) - (a.whatsapp?.longestWaitSeconds ?? 0) || a.name.localeCompare(b.name, "pt-BR"));
+    }).sort((a,b) => searchRank(a.name, search) - searchRank(b.name, search) || (b.whatsapp?.longestWaitSeconds ?? 0) - (a.whatsapp?.longestWaitSeconds ?? 0) || a.name.localeCompare(b.name, "pt-BR"));
   const activeRow = rows.find((row) => row.id === selected);
   const names = new Map(rows.map((row) => [row.id, row.name]));
   const pageCount = Math.ceil(rows.length / 25);
@@ -208,7 +216,7 @@ export default function UserMonitor({ instance }: { instance: string }) {
         <div className={historical && activeRow ? "um-board um-split" : "um-board"}>
           <section className="um-panel"><header><h2>{historical ? "Atividade da equipe" : "Equipe agora"}</h2><small>{rows.length.toLocaleString("pt-BR")} {rows.length === 1 ? "pessoa" : "pessoas"}</small></header>
             {historical ? (rows.length ? <div className="um-panel-body"><ActivityFeed key={signature + source + JSON.stringify([...names.keys()])} instance={instance} period={period} operator={rows.length === 1 ? rows[0].id : null} source={source} names={names} onSelect={choose} onAccessDenied={onAccessDenied} refresh={refresh} /></div> : <p className="um-empty">Nenhum funcionário corresponde aos filtros.</p>) :
-              <><Roster rows={visibleRows} choose={choose} selected={selected} />
+              <><Roster search={search} rows={visibleRows} choose={choose} selected={selected} />
                 {pageCount > 1 && <nav className="um-pager" aria-label="Páginas da equipe">
                   <button type="button" className="um-button" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Anterior</button>
                   <small>Página {currentPage} de {pageCount}</small>

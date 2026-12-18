@@ -5,6 +5,19 @@ whatsapp-service. A autorização de instância e setor continua sendo validada 
 backend. Publicar o backend antes do frontend: a tela depende dos endpoints de busca,
 resumo e histórico paginado; não faz fallback para carregar históricos completos.
 
+## Busca e destaque
+
+Em Conversas e Telefonia, o serviço identifica os campos correspondentes e prioriza
+valores exatos, depois os que começam pelo termo e, por fim, os demais trechos.
+A ordenação escolhida desempata cada grupo antes da paginação. Em Usuários,
+o mesmo critério precede o tempo de espera. Filtros do CRM e Recompra mantêm
+a ordem própria de cada relatório.
+
+O destaque usa a pesquisa aplicada, preserva acentos e máscaras e só marca os
+campos confirmados em buscas gerais com identificação de origem. Quando o valor
+não está disponível na lista, “Encontrado por” informa a origem sem consultar
+outros dados. Os seletores usam a própria pesquisa confirmada.
+
 ## Operação
 
 - Os filtros são editados como rascunho e aplicados por **Aplicar filtros** ou Enter.

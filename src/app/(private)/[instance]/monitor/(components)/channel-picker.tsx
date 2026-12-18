@@ -1,4 +1,5 @@
 "use client";
+import { SearchHighlight } from "@/lib/components/search-highlight";
 
 import { useContext, useEffect, useState } from "react";
 import { Alert, Button, FormControlLabel, Radio, RadioGroup, TextField } from "@mui/material";
@@ -141,10 +142,10 @@ export default function MonitorChannelPicker({
               }}
               label={
                 <>
-                  <span>{item.name}</span>
+                  <span><SearchHighlight text={item.name} query={query.search} /></span>
                   <span className="ip-muted block text-[13px]">
-                    {[item.phone, !item.isActive && "Inativo"].filter(Boolean).join(" · ") ||
-                      "Número não informado"}
+                    {item.phone && <SearchHighlight text={item.phone} query={query.search} mode="phone" />}
+                    {!item.isActive ? (item.phone ? " · Inativo" : "Inativo") : !item.phone && "Número não informado"}
                   </span>
                 </>
               }

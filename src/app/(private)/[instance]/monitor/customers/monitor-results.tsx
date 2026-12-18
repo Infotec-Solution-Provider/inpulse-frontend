@@ -1,4 +1,5 @@
 "use client";
+import { SearchHighlight } from "@/lib/components/search-highlight";
 
 import { Alert, Button, Skeleton } from "@mui/material";
 import { MonitorEmptyState } from "@/lib/ui-system";
@@ -53,7 +54,7 @@ export default function MonitorResults<Data extends CrmMonitorPage<unknown>>({
   );
 }
 
-export function CustomerNameButton({ id, name, onOpen }: { id: number; name: string; onOpen: (id: number) => void }) {
+export function CustomerNameButton({ id, name, query, onOpen }: { query: string; id: number; name: string; onOpen: (id: number) => void }) {
   return (
     <Button
       size="small"
@@ -61,7 +62,7 @@ export function CustomerNameButton({ id, name, onOpen }: { id: number; name: str
       aria-label={`Ver detalhes de ${name || `cliente ${id}`}`}
       sx={{ p: 0, minWidth: 0, fontWeight: 600, textTransform: "none", textAlign: "left" }}
     >
-      {name || `Cliente #${id}`}
+      {name ? <span><SearchHighlight text={name} query={query} /></span> : `Cliente #${id}`}
     </Button>
   );
 }

@@ -37,6 +37,11 @@ test("shows compact operator metrics, authorized history and permission changes"
   });
   await page.goto("/tests/monitor/users.html");
   const row = page.getByRole("row").filter({ hasText: "Ana Ribeiro" });
+  const search = page.getByLabel("Buscar funcionário");
+  await search.fill("RÍB");
+  await expect(row.locator("mark")).toHaveText("Rib");
+  await search.clear();
+  await expect(row.locator("mark")).toHaveCount(0);
   await expect(row).toContainText("Encerrada");
   await expect(row).toContainText("Em ligação");
   await expect(row.locator("td[data-label='Feitas hoje']")).toHaveText("4");

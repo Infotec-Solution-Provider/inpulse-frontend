@@ -116,6 +116,7 @@ export type MonitorPeopleSearchColumn = Exclude<ConversationSearchColumn, "messa
 interface MonitorPeopleSearchResult {
   searchMatches?: SearchMatch[];
   exactSearchMatch?: boolean;
+  prefixSearchMatch?: boolean;
 }
 
 export interface MonitorPeoplePage {

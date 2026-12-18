@@ -79,6 +79,8 @@ export default function getMonitorCardProps(
           ? filesService.getFileDownloadUrl(avatarId)
           : "",
     customerName: external ? external.customer?.RAZAO || "Sem cliente associado" : null,
+    customerTradeName: external?.customer?.FANTASIA,
+    customerErp: external?.customer?.COD_ERP,
     customerDocument: external?.customer
       ? external.customer.CPF_CNPJ || "Documento não informado"
       : null,

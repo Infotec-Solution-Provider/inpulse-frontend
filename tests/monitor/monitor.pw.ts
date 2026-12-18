@@ -309,7 +309,7 @@ test("urgência na Monitoria usa bandeira e acesso direto no cartão e na prévi
 test("Conversa filtra por código ERP e explica os campos encontrados", async ({ page }) => {
   const { queries } = await setup(page, async (route, query) => {
     if (query.filters.searchText !== "00123") return false;
-    const chat = { ...item(1, "Contato por código"), searchMatches: query.filters.searchColumn === "all" ? ["document", "erpCode"] : ["erpCode"] };
+    const chat = { ...item(1, "Contato por código"), customer: { RAZAO: "Empresa", CPF_CNPJ: "00123456789", COD_ERP: "00123" }, searchMatches: query.filters.searchColumn === "all" ? ["document", "erpCode"] : ["erpCode"] };
     await route.fulfill({ json: { data: { items: [chat], totalCount: 1, page: 1, pageSize: 20 } } });
     return true;
   });
@@ -323,12 +323,18 @@ test("Conversa filtra por código ERP e explica os campos encontrados", async ({
   });
   const card = page.getByRole("article", { name: /Contato por código/ });
   await expect(card.getByText("Encontrado por Código ERP", { exact: true })).toBeVisible();
+  await expect(card.locator("mark")).toHaveText(["00123"]);
+  await search.fill("rascunho");
+  await expect(card.locator("mark")).toHaveText(["00123"]);
+  await search.fill("00123");
   await page.getByRole("combobox", { name: "Buscar em" }).click();
   await page.getByRole("option", { name: "Todos os campos", exact: true }).click();
   await search.press("Enter");
   await expect(card.getByText(/Encontrado por CPF\/CNPJ · Código ERP/)).toBeVisible();
+  await expect(card.locator("mark")).toHaveText(["001.23", "00123"]);
   await page.setViewportSize({ width: 320, height: 740 });
   await expect(card.getByText(/Encontrado por CPF\/CNPJ · Código ERP/)).toBeVisible();
+  await expect(card.locator("mark")).toHaveText(["001.23", "00123"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -753,6 +759,7 @@ test("busca no CRM encontra cliente sem contato WhatsApp e permite vincular ante
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   const people = page.getByRole("region", { name: "Clientes e contatos" });
   await expect(people.getByText(/Cliente CRM · Código ERP ERP-71/)).toBeVisible();
+  await expect(people.locator("mark")).toHaveText(["ERP-71"]);
   await expect(people.getByText("Encontrado por Código ERP", { exact: true })).toBeVisible();
   await people.getByRole("button", { name: "Iniciar conversa com Empresa sem contato" }).click();
   const startDialog = page.getByRole("dialog", { name: /^Iniciar conversa$/i });
