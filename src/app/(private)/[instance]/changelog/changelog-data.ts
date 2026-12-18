@@ -19,6 +19,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-12-18",
     homologOnly: true,
     requiresActivation: true,
+    category: "melhoria",
+    title: "Número e perfil em todos os canais da gestão Meta",
+    description:
+      "Em Comunicação → Meta → Número e perfil, administradores de empresas com a gestão da Meta habilitada podem consultar o número e atualizar o perfil e a foto, inclusive nos canais vinculados sem envio de mensagens. As alterações são aplicadas diretamente na Meta.",
+  },
+  {
+    date: "2026-12-18",
+    homologOnly: true,
+    requiresActivation: true,
     category: "novidade",
     title: "Cadastro de canais oficiais do WhatsApp",
     description:

@@ -104,9 +104,9 @@ function MetaChannelSections({ channel, missingChannelMessage, token }: {
     <>
       {isolated && (
         <Alert severity="info">
-          {allowCreate
-            ? "Canal habilitado para consulta de custos e gerenciamento de templates."
-            : "Canal habilitado para consulta de custos e templates."}
+          O envio de mensagens está desativado neste canal. As alterações de perfil são aplicadas
+          diretamente na Meta.
+          {!allowCreate && " Os templates estão disponíveis apenas para consulta."}
         </Alert>
       )}
       <SettingsSections
@@ -127,13 +127,13 @@ function MetaChannelSections({ channel, missingChannelMessage, token }: {
                 />
               : missingChannel),
           },
-          ...(isolated ? [] : [{
+          {
             id: "number",
             label: "Número e perfil",
             content: opened.has("number") && (channel
               ? <MetaNumberPanel key={channel.clientId} clientId={channel.clientId} token={token} />
               : missingChannel),
-          }]),
+          },
           {
             id: "costs",
             label: "Custos e orçamentos",
