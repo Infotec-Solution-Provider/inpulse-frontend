@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-18",
     homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Cadastro de canais oficiais do WhatsApp",
+    description:
+      "Em Comunicação → Canais → Oficiais da Meta, administradores com monitoramento de sessões e gestão da Meta habilitados podem cadastrar números do WhatsApp Business, editar o nome, substituir o token, ativar ou desativar o canal e escolher os setores com acesso.",
+  },
+  {
+    date: "2026-12-18",
+    homologOnly: true,
     category: "melhoria",
     title: "Destaques na busca da Monitoria",
     description:
