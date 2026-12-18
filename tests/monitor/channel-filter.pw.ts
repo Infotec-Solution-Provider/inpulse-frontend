@@ -140,6 +140,7 @@ test("canal específico mantém seleção entre páginas e aplica, cancela e rem
     .getByRole("textbox", { name: "Buscar canal por nome ou número" })
     .fill("Comercial histórico");
   await page.getByRole("button", { name: "Buscar canais", exact: true }).click();
+  await expect(page.locator("mark")).toHaveText(["Comercial histórico"]);
   await page.getByRole("radio", { name: /Comercial histórico/ }).check();
   await page.getByRole("button", { name: "Usar canal" }).click();
   expect(searches).toHaveLength(before);

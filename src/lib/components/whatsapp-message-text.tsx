@@ -23,11 +23,12 @@ export default function WhatsAppMessageText({
         case "code":
           return (
             <code key={index} className="rounded bg-slate-500/10 font-mono">
-              {node.text}
+              {compact ? renderText(node.text) : node.text}
             </code>
           );
         case "link":
-          if (compact || !clickableLinks) return node.text;
+          if (compact) return <Fragment key={index}>{renderText(node.text)}</Fragment>;
+          if (!clickableLinks) return node.text;
           return (
             <a
               key={index}

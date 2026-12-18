@@ -1,4 +1,5 @@
 "use client";
+import { monitorHighlight } from "../../(components)/monitor-highlight";
 import RecordLink from "@/lib/components/record-link";
 
 import { Checkbox, Tooltip } from "@mui/material";
@@ -11,6 +12,7 @@ import { displayDate, displayDuration, displayMonth, telephonyModes } from "./pr
 import "./telephony-density.css";
 
 interface TelephonyResultsProps {
+  searchText: string;
   items: TelephonyMonitorItem[];
   mode: TelephonyMonitorMode;
   view: TelephonyMonitorView;
@@ -110,7 +112,8 @@ function EventInfo({ item, mode }: { item: TelephonyMonitorItem; mode: Telephony
   );
 }
 
-function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
+function CustomerInfo({ item, searchText }: { item: TelephonyMonitorItem; searchText: string }) {
+  const highlight = monitorHighlight(searchText, item.searchMatches);
   const { customer } = item;
   const name = customer.name?.trim() || `Cliente #${customer.id}`;
   const tradeName = customer.tradeName?.trim();
@@ -120,21 +123,26 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
       : null;
   const location = [customer.city, customer.state].filter(Boolean).join(" · ");
   const identityContext = [distinctTradeName, location].filter(Boolean).join(" · ");
-  const phoneAndDocument = [customer.phone, formatCpfCnpj(customer.document?.trim() || null)]
+  const document = formatCpfCnpj(customer.document?.trim() || null);
+  const phoneAndDocument = [customer.phone, document]
     .filter(Boolean)
     .join(" · ");
   return (
     <div className="ip-telephony-identity min-w-0 space-y-0.5">
       <p className="ip-telephony-customer-name font-semibold" title={name}>
-        <RecordLink reference={{ kind: "customer", id: customer.id }}>{name}</RecordLink>
+        <RecordLink reference={{ kind: "customer", id: customer.id }}>{customer.name?.trim() ? highlight("legalName", name) : name}</RecordLink>
       </p>
       {identityContext && (
         <p
           className="ip-telephony-customer-context ip-telephony-metadata ip-muted"
           title={identityContext}
         >
-          {identityContext}
+          {distinctTradeName && highlight("tradeName", distinctTradeName)}
+          {distinctTradeName && location && " · "}{location}
         </p>
+      )}
+      {item.searchMatches?.includes("customerCode") && (
+        <p className="ip-muted text-xs">Código do cliente {highlight("customerCode", String(customer.id))}</p>
       )}
       <MonitorSearchMatches matches={item.searchMatches} />
       {phoneAndDocument && (
@@ -142,7 +150,8 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
           className="ip-telephony-customer-context ip-telephony-metadata tabular-nums"
           title={phoneAndDocument}
         >
-          {phoneAndDocument}
+          {customer.phone && highlight("phone", customer.phone)}
+          {customer.phone && document && " · "}{document && highlight("document", document)}
         </p>
       )}
     </div>
@@ -151,6 +160,7 @@ function CustomerInfo({ item }: { item: TelephonyMonitorItem }) {
 
 export default function TelephonyResults({
   items,
+  searchText,
   mode,
   view,
   referenceMonth,
@@ -254,7 +264,7 @@ export default function TelephonyResults({
                 <tr key={item.id}>
                   {selection && <td className="ip-telephony-selection-column">{select(item)}</td>}
                   <td className="ip-telephony-customer-cell">
-                    <CustomerInfo item={item} />
+                    <CustomerInfo item={item} searchText={searchText} />
                   </td>
                   <td className="ip-telephony-event-cell">
                     <EventInfo item={item} mode={mode} />
@@ -290,7 +300,7 @@ export default function TelephonyResults({
           >
             <div className="flex items-start justify-between gap-2">
               {select(item)}
-              <CustomerInfo item={item} />
+              <CustomerInfo item={item} searchText={searchText} />
               {actions(item)}
             </div>
             <div>

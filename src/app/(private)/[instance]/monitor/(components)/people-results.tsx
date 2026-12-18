@@ -1,4 +1,6 @@
 "use client";
+import { monitorHighlight } from "./monitor-highlight";
+import type { ReactNode } from "react";
 
 import { useAuthContext } from "@/app/auth-context";
 import monitorService, { type MonitorPeoplePage, type MonitorPeopleSearchColumn } from "@/lib/services/monitor.service";
@@ -68,6 +70,7 @@ export default function MonitorPeopleResults({ searchText, searchColumn, hasConv
   const hasResults = Boolean(data?.contacts.length || data?.customers.length);
   if (hasConversations && data && !hasResults && page === 1) return null;
 
+  const highlight = (matches?: SearchMatch[]) => monitorHighlight(searchText, matches);
   return (
     <section aria-label="Clientes e contatos" className="ip-card my-2 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,18 +92,26 @@ export default function MonitorPeopleResults({ searchText, searchColumn, hasConv
             {[
               ...data.contacts.map((contact) => ({
                 key: `contact-${contact.id}`, name: contact.name,
-                details: ["Contato WhatsApp", contact.phone],
-                searchMatches: contact.searchMatches, exact: Boolean(contact.exactSearchMatch),
+                title: highlight(contact.searchMatches)("contactName", contact.name),
+                details: ["Contato WhatsApp", contact.phone && highlight(contact.searchMatches)("phone", contact.phone)],
+                searchMatches: contact.searchMatches, rank: contact.exactSearchMatch ? 2 : Number(Boolean(contact.prefixSearchMatch)),
                 target: { contactId: contact.id, name: contact.name },
               })),
               ...data.customers.map((customer) => ({
                 key: `customer-${customer.id}`, name: customer.name,
-                details: ["Cliente CRM", customer.erp ? `Código ERP ${customer.erp}` : null, formatCpfCnpj(customer.document), customer.phone],
-                searchMatches: customer.searchMatches, exact: Boolean(customer.exactSearchMatch),
+                title: highlight(customer.searchMatches)("legalName", customer.name),
+                details: [
+                  "Cliente CRM",
+                  customer.searchMatches?.includes("customerCode") && <>Código do cliente {highlight(customer.searchMatches)("customerCode", String(customer.id))}</>,
+                  customer.erp && <>Código ERP {highlight(customer.searchMatches)("erpCode", customer.erp)}</>,
+                  customer.document && highlight(customer.searchMatches)("document", formatCpfCnpj(customer.document)),
+                  customer.phone && highlight(customer.searchMatches)("phone", customer.phone),
+                ],
+                searchMatches: customer.searchMatches, rank: customer.exactSearchMatch ? 2 : Number(Boolean(customer.prefixSearchMatch)),
                 target: { customerId: customer.id, name: customer.name, phone: customer.phone },
               })),
-            ].sort((a, b) => Number(b.exact) - Number(a.exact)).map((person) => (
-              <PersonRow key={person.key} name={person.name} details={person.details}
+            ].sort((a, b) => b.rank - a.rank).map((person) => (
+              <PersonRow key={person.key} name={person.name} title={person.title} details={person.details}
                 searchMatches={person.searchMatches} onStart={() => onSelect(person.target)} />
             ))}
           </ul>
@@ -117,17 +128,18 @@ export default function MonitorPeopleResults({ searchText, searchColumn, hasConv
   );
 }
 
-function PersonRow({ name, details, searchMatches, onStart }: {
+function PersonRow({ name, title, details, searchMatches, onStart }: {
   name: string;
-  details: (string | null)[];
+  title: ReactNode;
+  details: ReactNode[];
   searchMatches?: SearchMatch[];
   onStart: () => void;
 }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
       <div className="min-w-0 break-words">
-        <p className="text-sm font-semibold">{name}</p>
-        <p className="ip-muted text-xs">{details.filter(Boolean).join(" · ")}</p>
+        <p className="text-sm font-semibold">{title}</p>
+        <p className="ip-muted text-xs">{details.filter(Boolean).map((value, i) => <span key={i}>{i > 0 && " · "}{value}</span>)}</p>
         <MonitorSearchMatches matches={searchMatches} />
       </div>
       <Button size="small" aria-label={`Iniciar conversa com ${name}`} onClick={onStart}>Iniciar conversa</Button>

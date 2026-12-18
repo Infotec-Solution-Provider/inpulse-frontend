@@ -51,7 +51,7 @@ export default function CrmSearch({ instance }: { instance: string }) {
           <tbody>
             {state.data?.items.map((row) => (
               <tr key={row.customerId}>
-                <th scope="row"><CustomerNameButton id={row.customerId} name={row.customerName} onOpen={setCustomerId} /></th>
+                <th scope="row"><CustomerNameButton id={row.customerId} name={row.customerName} query={applied.customerName} onOpen={setCustomerId} /></th>
                 <td>{row.customerId}</td>
                 <td>{row.erpCode || "—"}</td>
                 <td>{[row.city, row.state].filter(Boolean).join(" · ") || "—"}</td>

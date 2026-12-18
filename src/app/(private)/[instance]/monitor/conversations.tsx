@@ -250,6 +250,7 @@ export default function ConversationMonitor() {
                     <MonitorCard
                       key={key}
                       {...getMonitorCardProps(chat, users, sectors)}
+                      searchText={searchText}
                       priority={isWhatsapp ? chat.priority : undefined}
                       onPriorityChange={changePriority}
                       compact={viewMode === "compact"}

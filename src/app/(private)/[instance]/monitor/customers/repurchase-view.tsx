@@ -1,4 +1,5 @@
 "use client";
+import { SearchHighlight } from "@/lib/components/search-highlight";
 
 import { Button, MenuItem, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useCallback, useState } from "react";
@@ -78,8 +79,8 @@ export default function Repurchase({ instance }: { instance: string }) {
           <tbody>
             {state.data?.items.map((row) => (
               <tr key={row.id}>
-                <th scope="row"><CustomerNameButton id={row.customerId} name={row.customerName} onOpen={setCustomerId} /></th>
-                <td>{row.erpCode || "—"}</td>
+                <th scope="row"><CustomerNameButton id={row.customerId} name={row.customerName} query={applied.customerName} onOpen={setCustomerId} /></th>
+                <td>{row.erpCode ? <SearchHighlight text={row.erpCode} query={applied.erpCode} /> : "—"}</td>
                 <td>{row.operatorName || "—"}</td>
                 <td>{row.campaignName || "—"}</td>
                 <td>{formatCrmDate(row.scheduledAt)}</td>

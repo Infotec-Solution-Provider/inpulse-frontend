@@ -1,4 +1,5 @@
 "use client";
+import { monitorHighlight } from "./monitor-highlight";
 import RecordLink from "@/lib/components/record-link";
 import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { Fragment } from "react";
@@ -31,6 +32,8 @@ export interface MonitorCardProps {
   operatorId?: number;
   participantRecords?: Array<{ id: number; name: string }>;
   contactNumber?: string | null;
+  customerTradeName?: string | null;
+  customerErp?: string | number | null;
   customerDocument?: string | null;
   scheduledAt?: string | null;
   scheduledFor?: string | null;
@@ -43,6 +46,7 @@ export interface MonitorCardProps {
   whatsappMessagePreview?: boolean;
   priority?: WppChatPriority;
   onPriorityChange?: (priority: WppChatPriority) => Promise<void>;
+  searchText?: string;
   searchMatches?: SearchMatch[];
   compact?: boolean;
   waitThresholds: WaitThresholds;
@@ -127,6 +131,8 @@ export default function MonitorCard({
   operatorId,
   participantRecords,
   contactNumber,
+  customerTradeName,
+  customerErp,
   customerDocument,
   scheduledAt,
   scheduledFor,
@@ -138,6 +144,7 @@ export default function MonitorCard({
   whatsappMessagePreview,
   priority,
   onPriorityChange,
+  searchText = "",
   searchMatches,
   compact = false,
   waitThresholds,
@@ -154,6 +161,8 @@ export default function MonitorCard({
   const priorityColor = isWhatsapp ? chatPriorityHighlight(priority) : undefined;
   const canChangePriority = type === "external-chat" ? onPriorityChange : undefined;
   const secondaryActionCount = [canChangePriority, handleTransfer, handleFinish, assistantHref].filter(Boolean).length;
+  const highlight = monitorHighlight(searchText, searchMatches);
+  const preview = (text: string) => highlight(type === "schedule" ? "scheduleDescription" : "message", text);
   const title = groupName || chatTitle || "Conversa sem título";
   const status = operational?.status;
   const waiting = status === "waiting_agent";
@@ -240,7 +249,7 @@ export default function MonitorCard({
                   ? participantRecords.map(({ id, name }, index) => (
                     <Fragment key={id}>{index > 0 && " e "}<RecordLink reference={{ kind: "user", id }}>{name}</RecordLink></Fragment>
                   ))
-                  : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{title}</RecordLink>}</h3>
+                  : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{highlight(groupName ? "groupName" : "contactName", title)}</RecordLink>}</h3>
                 {isWhatsapp && (
                   <ChatPriorityMark value={priority} variant="badge" />
                 )}
@@ -255,20 +264,29 @@ export default function MonitorCard({
                 {companyName && (
                   <p className="ip-conversation-company" title={companyName} style={{ color: priorityColor }}>
                     <span className="sr-only">Cliente: </span>
-                    <RecordLink reference={{ kind: "customer", id: customerId }}>{companyName}</RecordLink>
+                    <RecordLink reference={{ kind: "customer", id: customerId }}>{highlight("legalName", companyName)}</RecordLink>
                   </p>
                 )}
               </div>
               {(contactNumber || documentValue) && (
                 <div className="ip-conversation-contact">
-                  {contactNumber && <span title={`Telefone: ${contactNumber}`}>{contactNumber}</span>}
+                  {contactNumber && <span title={`Telefone: ${contactNumber}`}>{highlight("phone", contactNumber)}</span>}
                   {documentValue && (
                     <span title={`CPF/CNPJ: ${documentValue}`}>
                       <span className="sr-only">CPF/CNPJ: </span>
-                      {documentValue}
+                      {highlight("document", documentValue)}
                     </span>
                   )}
                 </div>
+              )}
+              {customerTradeName && searchMatches?.includes("tradeName") && (
+                <p className="ip-muted break-words text-xs">Nome fantasia {highlight("tradeName", customerTradeName)}</p>
+              )}
+              {customerErp != null && searchMatches?.includes("erpCode") && (
+                <p className="ip-muted break-words text-xs">Código ERP {highlight("erpCode", String(customerErp))}</p>
+              )}
+              {customerId && searchMatches?.includes("customerCode") && (
+                <p className="ip-muted text-xs">Código do cliente {highlight("customerCode", String(customerId))}</p>
               )}
               <MonitorSearchMatches matches={searchMatches} />
             </div>
@@ -295,9 +313,9 @@ export default function MonitorCard({
               }
             >
               {whatsappMessagePreview && lastMessagePreview?.trim() ? (
-                <WhatsAppMessageText text={lastMessagePreview} compact />
+                <WhatsAppMessageText text={lastMessagePreview} renderText={preview} compact />
               ) : (
-                lastMessagePreview ||
+                lastMessagePreview ? preview(lastMessagePreview) :
                 (type === "schedule" ? "Conversa agendada" : "Prévia da mensagem indisponível")
               )}
             </p>

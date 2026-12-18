@@ -26,6 +26,7 @@ test("Filtro do CRM combina UF, falta de operador, compra e exceção e permite 
   await expect(table.getByText("Varejo Exemplo")).toBeVisible();
   await page.getByRole("button", { name: "Filtros", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Filtros do CRM" });
+  await panel.getByLabel("Razão social").fill("MODELO");
   await panel.getByRole("button", { name: "Selecionar UF" }).click();
   const lookup = page.getByRole("dialog", { name: "Selecionar uf" });
   await lookup.getByRole("checkbox", { name: "RS" }).check();
@@ -37,10 +38,10 @@ test("Filtro do CRM combina UF, falta de operador, compra e exceção e permite 
   await page.getByRole("option", { name: "Somente com exceção" }).click();
   await panel.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect.poll(() => requests.at(-1)).toEqual({
-    states: ["RS"], missing: ["operator"], lastPurchaseFrom: "2026-12-01", lastPurchaseTo: "2026-12-16",
+    customerName: "MODELO", states: ["RS"], missing: ["operator"], lastPurchaseFrom: "2026-12-01", lastPurchaseTo: "2026-12-16",
     exceptions: { state: "include" },
   });
-  await expect(table.getByText("Padaria Modelo")).toBeVisible();
+  await expect(table.locator("mark")).toHaveText("Modelo");
   await expect(table.getByText("Varejo Exemplo")).toHaveCount(0);
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await expect.poll(() => requests.at(-1)).toEqual({});
@@ -82,4 +83,10 @@ test("Recompra separa prazo vencido, vencimento de hoje e antecedência configur
   await page.getByRole("combobox", { name: "Antecedência" }).click();
   await page.getByRole("option", { name: "15 dias" }).click();
   await expect.poll(() => requests.at(-1)).toEqual({ view: "upcoming", windowDays: 15 });
+  await page.getByRole("button", { name: "Filtros", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "Filtros de recompra" });
+  await filters.getByLabel("Código ERP").fill("0007");
+  await filters.getByLabel("Razão social").fill("padaria");
+  await filters.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page.locator("table mark")).toHaveText(["Padaria", "0007"]);
 });

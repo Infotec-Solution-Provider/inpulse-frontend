@@ -274,6 +274,7 @@ test("Telefonia filtra por código na lista e no seletor de clientes", async ({ 
   await pickerSearch.press("Enter");
   await expect.poll(() => optionQueries.at(-1)).toMatchObject({ search: "3", searchColumn: "customerCode", page: 1 });
   await expect(picker.getByText("Encontrado por Código do cliente", { exact: true })).toBeVisible();
+  await expect(picker.locator("mark")).toHaveText(["3"]);
 });
 
 test("telefonia aplica seleções múltiplas paginadas apenas após confirmar e aplicar", async ({

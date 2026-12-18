@@ -1,4 +1,5 @@
 "use client";
+import { SearchHighlight } from "@/lib/components/search-highlight";
 
 import {
   Alert,
@@ -282,12 +283,19 @@ export default function TelephonyLookupDialog({
                   )}
                   <span className="min-w-0 py-1.5">
                     <span className="block break-words text-sm text-[var(--ip-text)]">
-                      {option.label}
+                      <SearchHighlight text={option.label} query={!searchCustomerFields || option.searchMatches?.includes("legalName") ? query.search : ""} />
                     </span>
                     {option.description && (
                       <span className="ip-telephony-metadata ip-muted mt-0.5 block break-words">
-                        {searchCustomerFields ? formatCpfCnpj(option.description) : option.description}
+                        <SearchHighlight
+                          text={searchCustomerFields ? formatCpfCnpj(option.description) : option.description}
+                          mode={searchCustomerFields ? "document" : "text"}
+                          query={!searchCustomerFields || option.searchMatches?.includes("document") ? query.search : ""}
+                        />
                       </span>
+                    )}
+                    {option.searchMatches?.includes("customerCode") && (
+                      <span className="ip-muted block text-xs">Código do cliente <SearchHighlight text={option.id} query={query.search} /></span>
                     )}
                     <MonitorSearchMatches matches={option.searchMatches} />
                   </span>
