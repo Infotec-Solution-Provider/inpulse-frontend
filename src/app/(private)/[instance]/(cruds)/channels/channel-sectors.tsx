@@ -9,7 +9,7 @@ import { OperationalIconButton } from "@/lib/ui-system";
 import { CrmDialog } from "@/lib/ui-system/crm-dialog";
 import { Close, Groups, Save } from "@/lib/ui-system/crm-icons";
 
-const path = "/api/whatsapp/channel-sector-access";
+const defaultPath = "/api/whatsapp/channel-sector-access";
 type Catalog = { sectors: Array<{ id: number; name: string }>; channels: Record<number, number[]> };
 type SectorSelection = "all" | "none" | number;
 
@@ -18,7 +18,7 @@ function apiMessage(error: unknown, fallback: string) {
   return typeof message === "string" ? message : fallback;
 }
 
-function useCatalog(enabled: boolean) {
+function useCatalog(enabled: boolean, path = defaultPath) {
   const { token } = useContext(AuthContext);
   const { wppApi } = useContext(WhatsappContext);
   const [version, setVersion] = useState(0);
@@ -38,7 +38,7 @@ function useCatalog(enabled: boolean) {
         }
       });
     return () => request.abort();
-  }, [enabled, token, version, wppApi]);
+  }, [enabled, token, version, wppApi, path]);
   return { catalog: enabled && result?.token === token ? result?.catalog ?? null : null, refresh, error };
 }
 
@@ -71,14 +71,14 @@ export function ChannelSectorFilter({ filter }: { filter: ReturnType<typeof useC
   </TextField>;
 }
 
-export default function ChannelSectors({ clientId, channelName, onSaved }: { clientId: number; channelName: string; onSaved: () => void }) {
+export default function ChannelSectors({ clientId, channelName, onSaved, path = defaultPath }: { path?: string; clientId: number; channelName: string; onSaved: () => void }) {
   const { token } = useContext(AuthContext);
   const { wppApi } = useContext(WhatsappContext);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<number[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const { catalog, error } = useCatalog(open);
+  const { catalog, error } = useCatalog(open, path);
   const previous = catalog?.channels[clientId];
   const selected = draft ?? previous ?? [];
   const sectors = catalog?.sectors ?? [];

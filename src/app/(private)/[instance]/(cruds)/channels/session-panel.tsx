@@ -7,6 +7,8 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Tab,
+  Tabs,
   useMediaQuery,
 } from "@mui/material";
 import {
@@ -35,6 +37,7 @@ import { CrmPage, OperationalIconButton as Action } from "@/lib/ui-system";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { isAxiosError, type AxiosInstance } from "axios";
 import ChannelSettings, { libraryLabels, stateLabel, TopologyQr } from "./session-topology";
+import OfficialChannels from "./official-channels";
 import AuthBatchWizard from "./auth-batch-wizard";
 import SessionHealthDetail from "./session-health-detail";
 import ChannelSectors, { ChannelSectorFilter, useChannelSectorFilter } from "./channel-sectors";
@@ -113,7 +116,8 @@ export default function ChannelSessionPanel() {
     user?.NIVEL === UserRole.ADMIN &&
     isFeatureEnabled(parameters, FEATURE_FLAGS.whatsappSessionMonitoring);
   return (
-    <ChannelList
+    <ChannelSwitch
+      metaToken={manage && isFeatureEnabled(parameters, FEATURE_FLAGS.metaManagement) ? token : null}
       key={JSON.stringify([instance, user?.CODIGO, user?.SETOR, token])}
       api={wppApi.current.ax}
       manage={manage}
@@ -121,7 +125,20 @@ export default function ChannelSessionPanel() {
   );
 }
 
-function ChannelList({ api, manage }: { api: AxiosInstance; manage: boolean }) {
+function ChannelSwitch({ api, manage, metaToken }: { api: AxiosInstance; manage: boolean; metaToken: string | null }) {
+  const [official, setOfficial] = useState(false);
+  const tabs = metaToken && (
+    <Tabs value={official ? 1 : 0} onChange={(_, value) => setOfficial(value === 1)} aria-label="Tipo de canal">
+      <Tab label="Sessões por QR" />
+      <Tab label="Oficiais da Meta" />
+    </Tabs>
+  );
+  if (official && metaToken)
+    return <OfficialChannels api={api} token={metaToken}>{tabs}</OfficialChannels>;
+  return <ChannelList api={api} manage={manage}>{tabs}</ChannelList>;
+}
+
+function ChannelList({ api, manage, children }: { api: AxiosInstance; manage: boolean; children: React.ReactNode }) {
   const monitor = useChannelMonitor(api);
   const sectors = useChannelSectorFilter(manage);
   const [query, setQuery] = useState("");
@@ -258,6 +275,7 @@ function ChannelList({ api, manage }: { api: AxiosInstance; manage: boolean }) {
         </Action>
       }
     >
+      {children}
       {monitor.error && <Alert severity="warning">{monitor.error}</Alert>}
       {monitor.loading ? (
         <div className="wa-loading">
