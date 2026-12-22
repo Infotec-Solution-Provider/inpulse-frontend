@@ -106,7 +106,7 @@ export class TelephonyMonitorService extends ApiClient {
   }
 
   public async scheduleBatchOperators(
-    instance: string, params: { search: string; page: number; pageSize: number }, signal: AbortSignal,
+    instance: string, params: { search: string; page: number; pageSize: number; reschedule?: boolean }, signal: AbortSignal,
   ): Promise<TelephonyLookupResult> {
     const response = await this.ax.post<{ data: TelephonyLookupResult }>(
       "/api/customers/monitor/telephony/schedules/create-options", { ...params, kind: "operators" }, batchConfig(instance, signal),

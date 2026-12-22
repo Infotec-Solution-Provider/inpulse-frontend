@@ -106,6 +106,29 @@
   width: 116px;
 }
 
+.ip-ui .ip-telephony-table[data-reschedule] th:is(.ip-telephony-customer-column, .ip-telephony-event-column) {
+  width: auto;
+}
+
+.ip-ui .ip-telephony-table[data-reschedule] th.ip-telephony-repurchase-column {
+  width: 112px;
+}
+
+.ip-ui .ip-telephony-table[data-reschedule] th.ip-telephony-actions-column {
+  width: 136px;
+}
+
+@media (pointer: coarse) {
+  .ip-ui .ip-telephony-table[data-reschedule] th.ip-telephony-actions-column {
+    width: 160px;
+  }
+}
+
+.ip-ui .ip-telephony-card .ip-telephony-actions {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
 .ip-ui :is(.ip-telephony-customer-name, .ip-telephony-customer-context) {
   overflow: hidden;
   display: -webkit-box;
@@ -141,6 +164,46 @@
 
 .ip-ui .ip-telephony-filter-button {
   flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .ip-ui [data-schedule-flow="reschedule"] thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .ip-ui [data-schedule-flow="reschedule"] :is(tbody, tr, th[scope="row"]) {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .ip-ui [data-schedule-flow="reschedule"] tr {
+    border: 1px solid var(--ip-border-subtle);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+
+  .ip-ui [data-schedule-flow="reschedule"] td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 0 8px;
+    padding: 5px 12px;
+    border-bottom: 0;
+  }
+
+  .ip-ui [data-schedule-flow="reschedule"] td::before {
+    content: attr(data-label) / "";
+    color: var(--ip-muted);
+    font-size: 12px;
+  }
+
+  .ip-ui [data-schedule-flow="reschedule"] td > div {
+    grid-column: 2;
+  }
 }
 
 @media (max-width: 599px) {
