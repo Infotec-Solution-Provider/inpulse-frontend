@@ -4,6 +4,7 @@ import { Button, Chip, MenuItem, Switch, TextField, Typography } from "@mui/mate
 import RestoreIcon from "@mui/icons-material/Restore";
 import { transferReasonOptions } from "@/lib/components/transfer-reason";
 import { HandoffDestinationControl } from "./handoff-destination-control";
+import type { CrmRequestContext } from "@/lib/sdk-local/crm-request-context";
 import type {
   ParameterSetting,
   ParameterSource,
@@ -20,6 +21,7 @@ interface Props {
   error?: string;
   scoped?: boolean;
   sourceUserId?: number;
+  operatorContext?: CrmRequestContext;
   inherited?: NonNullable<ParameterSettingsSnapshot["inherited"]>[string];
   onChange: (value: string | null) => void;
   onReset: () => void;
@@ -35,6 +37,7 @@ export function ParameterSettingControl({
   error,
   scoped = false,
   sourceUserId,
+  operatorContext,
   inherited,
   onChange,
   onReset,
@@ -123,6 +126,7 @@ export function ParameterSettingControl({
           sourceUserId !== undefined && (
             <HandoffDestinationControl
               sourceUserId={sourceUserId}
+              operatorContext={operatorContext}
               value={value}
               disabled={disabled}
               error={error}

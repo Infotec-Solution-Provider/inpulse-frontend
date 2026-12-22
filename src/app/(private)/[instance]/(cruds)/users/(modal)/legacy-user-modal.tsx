@@ -4,13 +4,14 @@ import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context"
 import { assertCrmSectorSelection, resolveSectorNamespace, SECTOR_MAPPING_ERROR } from "@/lib/sector-namespace";
 import AvatarInput from "@/lib/components/avatar-input";
 import CrmUserDeactivationDialog from "@/lib/components/crm-user-deactivation-dialog";
+import CrmUserAccessPanel from "@/lib/components/crm-user-access-panel";
 import filesService from "@/lib/services/files.service";
 import { CreateUserDTO, FileDirType, User, UserRole } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
 import SaveIcon from "@mui/icons-material/Save";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
-import { Button, Dialog, IconButton, InputAdornment, MenuItem, TextField } from "@mui/material";
+import { Button, Dialog, DialogActions, DialogTitle, IconButton, InputAdornment, MenuItem, TextField } from "@mui/material";
 import { useState } from "react";
 import { useUsersContext } from "../users-context";
 
@@ -19,7 +20,15 @@ interface UserModalProps {
 }
 
 export default function LegacyUserModal({ user }: UserModalProps) {
-  const { instance, token, user: actor } = useAuthContext();
+  const { instance, token, user: actor, impersonating } = useAuthContext();
+  const [accessSaving, setAccessSaving] = useState(false);
+  const [accessDirty, setAccessDirty] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const close = () => {
+    if (accessSaving) return;
+    if (accessDirty) setDiscardOpen(true);
+    else closeModal();
+  };
   const { tenantPolicy, loaded } = useWhatsappContext();
   const namespace = resolveSectorNamespace(instance, actor?.SETOR, tenantPolicy);
   const { closeModal, createUser, updateUser, loadUsers, modal, sectors } = useUsersContext();
@@ -80,7 +89,7 @@ export default function LegacyUserModal({ user }: UserModalProps) {
     <Dialog
       onClose={(e, reason) => {
         if (reason !== "backdropClick") {
-          closeModal();
+          close();
         }
       }}
       open={!!modal}
@@ -97,7 +106,7 @@ export default function LegacyUserModal({ user }: UserModalProps) {
             {isEdit ? "Editar Usuário" : "Novo Usuário"}
           </h2>
           <IconButton
-            onClick={closeModal}
+            onClick={close}
             size="small"
             className="text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
           >
@@ -124,7 +133,7 @@ export default function LegacyUserModal({ user }: UserModalProps) {
                   onChange={(e) => handleFormChange("LOGIN", e.target.value)}
                   className="bg-white dark:bg-slate-600"
                 />
-                <TextField
+                {(!user || user.CODIGO !== actor?.CODIGO) && <TextField
                   label="Senha"
                   name="SENHA"
                   type={showPassword ? "text" : "password"}
@@ -147,7 +156,7 @@ export default function LegacyUserModal({ user }: UserModalProps) {
                       </InputAdornment>
                     ),
                   }}
-                />
+                />}
               </div>
             </div>
 
@@ -230,19 +239,28 @@ export default function LegacyUserModal({ user }: UserModalProps) {
                 className="bg-white dark:bg-slate-700"
               />
             </div>
+            {actor?.NIVEL === UserRole.ADMIN && user && token && !impersonating && (
+              <CrmUserAccessPanel
+                key={user.CODIGO}
+                userId={user.CODIGO}
+                context={{ token, instance }}
+                onSavingChange={setAccessSaving}
+                onDirtyChange={setAccessDirty}
+              />
+            )}
           </div>
         </div>
 
         {/* Footer */}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-700">
           {actor?.NIVEL === UserRole.ADMIN && user && token && <>
-            {!deactivated && String(user.ATIVO).toUpperCase() !== "NAO" && <Button color="error" onClick={() => setDeactivation("preview")}>
+            {!deactivated && String(user.ATIVO).toUpperCase() !== "NAO" && <Button disabled={accessSaving || accessDirty} color="error" onClick={() => setDeactivation("preview")}>
               Desativar usuário
             </Button>}
-            <Button onClick={() => setDeactivation("review")}>Revisar desativação</Button>
+            <Button disabled={accessSaving || accessDirty} onClick={() => setDeactivation("review")}>Revisar desativação</Button>
           </>}
           <Button
-            onClick={closeModal}
+            onClick={close}
             variant="outlined"
             className="border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
             sx={{ textTransform: "none", fontWeight: 600 }}
@@ -251,6 +269,7 @@ export default function LegacyUserModal({ user }: UserModalProps) {
           </Button>
           <Button
             onClick={handleSubmit}
+            disabled={accessSaving || accessDirty}
             variant="contained"
             startIcon={<SaveIcon />}
             className="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-600 dark:hover:bg-indigo-500"
@@ -260,6 +279,13 @@ export default function LegacyUserModal({ user }: UserModalProps) {
           </Button>
         </div>
       </div>
+      <Dialog open={discardOpen} onClose={() => setDiscardOpen(false)} aria-labelledby="legacy-discard-access">
+        <DialogTitle id="legacy-discard-access">Descartar alterações na validade do acesso?</DialogTitle>
+        <DialogActions>
+          <Button autoFocus onClick={() => setDiscardOpen(false)}>Continuar editando</Button>
+          <Button color="error" onClick={closeModal}>Descartar</Button>
+        </DialogActions>
+      </Dialog>
       {deactivation && user && token && <CrmUserDeactivationDialog
         key={instance + ":" + token + ":" + user.CODIGO}
         userId={user.CODIGO} name={user.NOME || "#" + user.CODIGO}

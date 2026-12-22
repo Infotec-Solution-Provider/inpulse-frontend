@@ -33,7 +33,8 @@ import {
   type ContactPhoneDraft,
   type ContactPhoneField,
 } from "@/lib/crm-contact-phone";
-import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import CustomerRegistrationLocality from "@/lib/components/customer-registration-locality";
+import { canFillCustomerField } from "@/lib/customer-edit-access";
 import CustomerDocumentInput from "@/lib/components/customer-document-input";
 import CustomerPhoneFields, { customerPhoneKeys } from "@/lib/components/customer-phone-fields";
 import CustomerWhatsappContacts from "@/lib/components/customer-whatsapp-contacts";
@@ -310,6 +311,7 @@ function CrmFields({
   errors,
   disabled,
   original,
+  locked = () => false,
   contactPhones,
   groupTabs = false,
   phoneEditorVersion,
@@ -324,6 +326,7 @@ function CrmFields({
   errors: Record<string, string>;
   disabled: boolean;
   original?: CustomerCrmRecord;
+  locked?: (field: string) => boolean;
   contactPhones?: { draft: ContactPhoneDraft; setValue: (name: string, value: string) => void };
   groupTabs?: boolean;
   phoneEditorVersion?: string;
@@ -355,6 +358,7 @@ function CrmFields({
   const combinedPhones = contactPhones ? contactPhoneFields(fields) : [];
   const fieldSize = contactPhones ? "small" : "medium";
   const render = (field: CustomerCrmField) => {
+    const fieldDisabled = disabled || locked(field.name);
     if (combinedPhones.some((slot) => slot.area.name === field.name)) return null;
     const phone = combinedPhones.find((slot) => slot.number.name === field.name);
     if (phone && contactPhones) return (
@@ -363,7 +367,7 @@ function CrmFields({
         field={phone}
         input={contactPhones.draft[field.name]}
         original={original}
-        disabled={disabled}
+        disabled={fieldDisabled}
         error={errors[field.name] || errors[phone.area.name]}
         onChange={(value) => contactPhones.setValue(field.name, value)}
       />
@@ -382,7 +386,7 @@ function CrmFields({
           state={String(draft.ESTADO ?? "")}
           maxLength={field.maxLength}
           onChange={(next) => change(field.name, next === "" && field.nullable ? null : next)}
-          disabled={disabled}
+          disabled={fieldDisabled}
           error={errors[field.name]}
           size={fieldSize}
         />
@@ -397,7 +401,7 @@ function CrmFields({
           label={label}
           value={value}
           onChange={(next) => change(field.name, next)}
-          disabled={disabled}
+          disabled={fieldDisabled}
           error={errors[field.name]}
           size={fieldSize}
         />
@@ -411,7 +415,7 @@ function CrmFields({
           size={fieldSize}
           fullWidth
           value={value === undefined ? "__DEFAULT__" : value === null ? "__EMPTY__" : value}
-          disabled={disabled}
+          disabled={fieldDisabled}
           onChange={(event) => {
             if (event.target.value === "__DEFAULT__")
               setDraft({ ...draft, [field.name]: undefined });
@@ -451,7 +455,7 @@ function CrmFields({
         label={label}
         size={fieldSize}
         fullWidth
-        disabled={disabled}
+        disabled={fieldDisabled}
         value={value ?? ""}
         type={inputType}
         autoFocus={contactName}
@@ -519,6 +523,7 @@ function CrmFields({
               {hasPhones && (
                 <CustomerPhoneFields
                   key={phoneEditorVersion}
+                  locked={locked}
                   fields={groupFields}
                   draft={draft}
                   onChange={(patch) => setDraft({ ...draft, ...patch })}
@@ -528,7 +533,9 @@ function CrmFields({
               )}
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", md: "repeat(2,minmax(0,1fr))" }, gap: 2 }}>
                 {(state || city) && (
-                  <CustomerAddressLocality
+                  <CustomerRegistrationLocality
+                    lockState={locked("ESTADO")}
+                    lockCity={locked("CIDADE")}
                     state={String(draft.ESTADO ?? "")}
                     city={String(draft.CIDADE ?? "")}
                     showState={Boolean(state)}
@@ -722,7 +729,12 @@ export function CustomerCrmEditor({
       : Boolean(options && parsed.hasChanges && Object.keys(draft).length);
   const editable = embedded?.canEdit !== false && snapshot?.writable !== false;
   const editingContact = Boolean(contact && !contact.viewOnly);
-  const contactEditable = editable && editingContact;
+  const access = options?.registrationAccess;
+  const canEditContacts = editable && access?.editContacts === true;
+  const canDeleteContacts = editable && access?.deleteContacts === true;
+  const contactEditable = canEditContacts && editingContact;
+  const customerEditable = editable && (customerId === undefined || Boolean(access));
+  const locked = (name: string) => Boolean(snapshot && !canFillCustomerField(access, snapshot.record[name]));
   const fieldsDisabled = saving || validatingLocality || Boolean(embedded && loading);
   const showWriteActions = !embedded || editable;
   const blocked = loading || saving || validatingLocality || cepPending || Boolean(gate) || reconcile || !editable;
@@ -852,7 +864,7 @@ export function CustomerCrmEditor({
     }
   };
   const save = async () => {
-    if (blocked || checking.current || writing.current) return;
+    if (blocked || !customerEditable || checking.current || writing.current) return;
     setErrors(parsed.errors);
     if (!parsed.valid || !parsed.hasChanges) return;
     if (customerId === undefined || Object.hasOwn(parsed.values, "ESTADO") || Object.hasOwn(parsed.values, "CIDADE")) {
@@ -936,7 +948,7 @@ export function CustomerCrmEditor({
     });
   };
   const remove = async () => {
-    if (!deleteTarget || blocked || !customerId) return;
+    if (!deleteTarget || blocked || !customerId || (deleteTarget.kind === "contact" && !canDeleteContacts)) return;
     const context = contextKey;
     const id = Number(deleteTarget.record.record.CODIGO);
     const { version } = deleteTarget.record;
@@ -1035,6 +1047,14 @@ export function CustomerCrmEditor({
           Este cadastro do sistema está disponível somente para consulta.
         </Alert>
       )}
+      {options && customerId !== undefined && editable && !access && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          Não foi possível confirmar suas permissões para editar dados e contatos. Recarregue a ficha.
+        </Alert>
+      )}
+      {!embedded && customerEditable && snapshot && access?.mode === "NULOS" && (
+        <Alert severity="info" sx={{ mb: 2 }}>Você pode preencher apenas os campos vazios do cliente.</Alert>
+      )}
       {!options && !loading ? (
         <Button onClick={() => void load()}>Tentar carregar novamente</Button>
       ) : (
@@ -1070,7 +1090,8 @@ export function CustomerCrmEditor({
                     }
                   }}
                   errors={errors}
-                  disabled={fieldsDisabled || !editable}
+                  disabled={fieldsDisabled || !customerEditable}
+                  locked={locked}
                   original={snapshot?.record}
                   groupTabs
                   phoneEditorVersion={snapshot?.version}
@@ -1095,7 +1116,7 @@ export function CustomerCrmEditor({
                     <Typography component="h3" fontWeight={700}>Contatos do CRM</Typography>
                   </>
                 )}
-                {showWriteActions && (
+                {canEditContacts && (
                   <Box>
                     <Button
                       variant="contained"
@@ -1123,7 +1144,7 @@ export function CustomerCrmEditor({
                     </TableHead>
                     <TableBody>
                       {contacts.map((item) => {
-                        const viewOnly = Boolean(embedded && (!editable || !item.writable));
+                        const viewOnly = !canEditContacts || !item.writable;
                         const openContact = () => {
                           setContact({ original: item, draft: { ...item.record }, phones: {}, viewOnly });
                           setContactErrors({});
@@ -1156,7 +1177,7 @@ export function CustomerCrmEditor({
                                   </IconButton>
                                 </span>
                               </Tooltip>
-                              {!viewOnly && (
+                              {canDeleteContacts && item.writable && (
                                 <Tooltip title="Excluir contato">
                                   <span>
                                     <IconButton
@@ -1445,7 +1466,7 @@ export function CustomerCrmEditor({
             variant="contained"
             startIcon={<UiIcon name="finish" scale="toolbar" />}
             onClick={() => void save()}
-            disabled={blocked || loading || !parsed.hasChanges}
+            disabled={blocked || !customerEditable || loading || !parsed.hasChanges}
           >
             {saving ? "Salvando…" : embedded?.supplement ? "Salvar classificação" : "Salvar cadastro"}
           </Button>

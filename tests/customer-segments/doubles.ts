@@ -13,6 +13,10 @@ import WhatsappClient from "../../src/lib/sdk-local/whatsapp.client";
 function customerDetail(code: number): CustomerFullDetail {
   const segmentCode = code === 40 ? 1 : 3;
   return {
+    registrationAccess: {
+      mode: params.has("empty-only") ? "NULOS" : "TOTAL",
+      editContacts: true, deleteContacts: false, admin: true,
+    },
     customer: {
       CODIGO: code,
       RAZAO: `Cliente ${code}`,

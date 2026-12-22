@@ -255,6 +255,12 @@ export class FakeCrmClient {
   async getRegistrationOptions() {
     if (window.registrationTest.failRead) throw new Error("read");
     return {
+      registrationAccess: {
+        mode: query.has("empty-only") ? "NULOS" : "TOTAL",
+        editContacts: !query.has("deny-edit"),
+        deleteContacts: !query.has("deny-delete"),
+        admin: true,
+      },
       customer: { fields, manualCode: false },
       contact: { fields: contactFields, manualCode: true },
     };

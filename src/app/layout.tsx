@@ -47,17 +47,15 @@ export default function RootLayout({
         className={`${firaSans.variable} relative bg-fixed text-slate-200`}
       >
         <PwaRegistration />
-        <AuthProvider>
-          {children}
-          <ToastContainer
-            position="bottom-center"
-            autoClose={6000}
-            newestOnTop
-            draggable
-            theme="dark"
-            transition={Bounce}
-          />
-        </AuthProvider>
+        <AuthProvider>{children}</AuthProvider>
+        <ToastContainer
+          position="bottom-center"
+          autoClose={6000}
+          newestOnTop
+          draggable
+          theme="dark"
+          transition={Bounce}
+        />
       </body>
     </html>
   );

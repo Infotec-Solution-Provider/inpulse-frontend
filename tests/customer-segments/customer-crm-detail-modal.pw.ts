@@ -1,5 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test("protege os campos preenchidos sem bloquear a digitação em dados vazios", async ({ page }) => {
+  await page.goto("/tests/customer-segments/index.html?modal&empty-only");
+  await expect(page.getByRole("textbox", { name: "Razão Social", exact: true })).not.toBeEditable();
+  await expect(page.getByRole("textbox", { name: "RG / Inscrição estadual", exact: true })).toBeEditable();
+  await page.getByRole("tab", { name: "Origem e classificação", exact: true }).click();
+  const email = page.getByRole("textbox", { name: "Email", exact: true });
+  await email.fill("contato@exemplo.test");
+  await expect(email).toBeEditable();
+  await expect(page.getByLabel("Funcionários")).not.toBeEditable();
+});
+
 async function openOrigin(page: Page) {
   await page.getByRole("tab", { name: "Origem e classificação", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Segmento", exact: true })).toBeVisible();

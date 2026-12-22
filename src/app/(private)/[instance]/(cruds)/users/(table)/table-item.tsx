@@ -3,7 +3,7 @@ import RecordLink from "@/lib/components/record-link";
 import type { User } from "@/lib/sdk-local";
 import { Avatar, TableRow, TableCell } from "@mui/material";
 import filesService from "@/lib/services/files.service";
-import { Login } from "@mui/icons-material";
+import { History, Login } from "@mui/icons-material";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useUsersContext } from "../users-context";
 interface Props {
@@ -12,6 +12,7 @@ interface Props {
   canUseSipConfig: boolean;
   canImpersonate: boolean;
   openImpersonationHandler: (user: User) => void;
+  openHistoryHandler?: (user: User) => void;
   openEditModalHandler: (user: User) => void;
   openSipConfigModalHandler: (user: User) => void;
 }
@@ -21,6 +22,7 @@ export default function UsersTableItem({
   canUseSipConfig,
   canImpersonate,
   openImpersonationHandler,
+  openHistoryHandler,
   openEditModalHandler,
   openSipConfigModalHandler,
 }: Props) {
@@ -72,6 +74,12 @@ export default function UsersTableItem({
               onClick={() => openSipConfigModalHandler(user)}
             >
               <UiIcon name="phone" scale="row" />
+            </OperationalIconButton>
+          )}
+          {openHistoryHandler && (
+            <OperationalIconButton label={`Ver histórico de ${name}`} tooltip="Ver histórico"
+              onClick={() => openHistoryHandler(user)}>
+              <History fontSize="small" />
             </OperationalIconButton>
           )}
           {canEdit && (

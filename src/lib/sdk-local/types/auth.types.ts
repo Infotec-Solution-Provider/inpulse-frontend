@@ -1,6 +1,11 @@
 import { User } from "./user.types";
 
-export interface LoginData {
+export interface AccessInfo {
+	accessExpiresAt?: number | null;
+	canChangePassword?: boolean;
+}
+
+export interface LoginData extends AccessInfo {
 	/**
 	 * Token de autenticação.
 	 */
@@ -11,7 +16,7 @@ export interface LoginData {
 	user: User;
 }
 
-export interface SessionData {
+export interface SessionData extends AccessInfo {
 	sid?: string;
 	typ?: "access";
 	/**

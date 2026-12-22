@@ -1,5 +1,17 @@
 import { test, expect } from "@playwright/test";
 const path = "/tests/crm-registration/index.html";
+for (const edit of [true, false]) {
+  for (const remove of [true, false]) {
+    test(`contatos com edição ${edit} e exclusão ${remove}`, async ({ page }) => {
+      await page.goto(`${path}?legacy-contact&empty-only${edit ? "" : "&deny-edit"}${remove ? "" : "&deny-delete"}`);
+      await expect(page.getByLabel("Nome fantasia", { exact: true })).toBeDisabled();
+      await page.getByRole("tab", { name: /Contatos/ }).click();
+      await expect(page.getByRole("button", { name: "Adicionar contato", exact: true })).toHaveCount(edit ? 1 : 0);
+      await expect(page.getByRole("button", { name: "Editar contato Contato legado" })).toHaveCount(edit ? 1 : 0);
+      await expect(page.getByRole("button", { name: "Excluir contato Contato legado" })).toHaveCount(remove ? 1 : 0);
+    });
+  }
+}
 test("creates complete registration and navigates to returned identity", async ({ page }) => {
   await page.goto(`${path}?new`);
   await page.getByLabel("Razão social ou nome *", { exact: true }).fill("Cliente novo");

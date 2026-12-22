@@ -48,12 +48,14 @@ export interface User {
 	SETOR_NOME: string;
 	/** Senha do usuário */
 	SENHA?: string | null;
-	/** Data de expiração da senha do usuário */
+	/** Data legada do acesso. Prazos efetivos são confirmados na ficha. */
 	EXPIRA_EM: Date | null;
-	/** Indica se o usuário deve alterar a senha */
+	/** Indica se o usuário pode trocar a própria senha */
 	ALTERA_SENHA: "SIM" | "NAO" | null;
 	/** Indica se o usuário pode editar contatos */
 	EDITA_CONTATOS: "SIM" | "NAO" | null;
+	/** Permissão independente para excluir contatos do CRM. */
+	EXCLUI_CONTATOS?: "SIM" | "NAO" | null;
 	/** Indica se o usuário pode visualizar compras */
 	VISUALIZA_COMPRAS: "SIM" | "NAO" | null;
 	/** Tipo de cadastro do usuário */

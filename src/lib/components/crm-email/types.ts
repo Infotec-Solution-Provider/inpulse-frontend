@@ -8,7 +8,9 @@ export type Content = {
   html: string;
   attachments: { name: string; content: string }[];
   excluded: string[];
+  typeId?: number;
 };
+export type EmailType = { id: number; description: string; subject: string; html: string; cc: string[]; bcc: string[] };
 export type Account = {
   id: string;
   scope: "GENERAL" | "INDIVIDUAL";

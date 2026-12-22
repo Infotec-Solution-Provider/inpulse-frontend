@@ -6,7 +6,8 @@ import CustomerFinancialSummary from "@/lib/components/customer-financial-summar
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import { crmPhonePayload, operationalCustomerPhoneFields } from "@/lib/crm-phone-form";
-import CustomerAddressLocality from "@/lib/components/customer-address-locality";
+import CustomerRegistrationLocality from "@/lib/components/customer-registration-locality";
+import { canFillCustomerField } from "@/lib/customer-edit-access";
 import CustomerDocumentInput from "@/lib/components/customer-document-input";
 import CustomerPhoneFields, { customerPhoneKeys } from "@/lib/components/customer-phone-fields";
 import { formatCustomerDocument } from "@/lib/customer-document";
@@ -323,7 +324,11 @@ export default function CustomerCrmDetailModal({
   }, [customerId, token, instance]);
 
   const isSystemCustomer = isSystemDefaultCustomer(customerId);
-  const canEditModal = canEdit && !isSystemCustomer;
+  const access = detail?.customer.CODIGO === customerId ? detail.registrationAccess : null;
+  const canEditModal = canEdit && !isSystemCustomer && Boolean(access);
+  const canEditContacts = canEditModal && access?.editContacts === true;
+  const canDeleteContact = canEditModal && canRemoveContacts && access?.deleteContacts === true;
+  const locked = (name: string) => !canEditModal || !canFillCustomerField(access, detail?.customer[name as keyof Customer]);
 
   const canEditMain = canEditModal;
   const canEditAddress = canEditModal;
@@ -527,7 +532,7 @@ export default function CustomerCrmDetailModal({
   };
 
   const saveEditContact = async () => {
-    if (!token || !canEditModal || saving || savingContact || !editingContactId || detail?.customer.CODIGO !== customerId) return;
+    if (!token || !canEditContacts || saving || savingContact || !editingContactId || detail?.customer.CODIGO !== customerId) return;
     const original = detail.contacts.find(contact => contact.CODIGO === editingContactId);
     if (!original) return;
     const changes = changedFields(contactEditDraft, original);
@@ -556,7 +561,7 @@ export default function CustomerCrmDetailModal({
   };
 
   const saveNewContact = async () => {
-    if (!token || !canEditModal || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
+    if (!token || !canEditContacts || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
     if (!newContactDraft.NOME?.trim()) {
       toast.error("Nome do contato é obrigatório.");
       return;
@@ -579,7 +584,7 @@ export default function CustomerCrmDetailModal({
   };
 
   const handleDeleteContact = async (contactId: string) => {
-    if (!token || !canEditModal || !canRemoveContacts || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
+    if (!token || !canDeleteContact || saving || savingContact || detail?.customer.CODIGO !== customerId) return;
     setSavingContact(true);
     try {
       customersService.setAuth(token);
@@ -1065,21 +1070,21 @@ export default function CustomerCrmDetailModal({
           label="Razão Social"
           value={mainDraft.RAZAO ?? ""}
           onChange={(e) => setMainDraft((prev) => ({ ...prev, RAZAO: e.target.value }))}
-          InputProps={{ readOnly: !canEditMain }}
+          InputProps={{ readOnly: locked("RAZAO") }}
         />
         <TextField
           label="Nome Fantasia"
           value={mainDraft.FANTASIA ?? ""}
           onChange={(e) => setMainDraft((prev) => ({ ...prev, FANTASIA: e.target.value }))}
-          InputProps={{ readOnly: !canEditMain }}
+          InputProps={{ readOnly: locked("FANTASIA") }}
         />
         <TextField
           select
           label="Campanha"
           value={selectedCampaignParsed.base || ""}
           onChange={(e) => handleCampaignBaseChange(e.target.value)}
-          InputProps={{ readOnly: !canEditMain }}
-          disabled={!canEditMain}
+          InputProps={{ readOnly: locked("COD_CAMPANHA") }}
+          disabled={locked("COD_CAMPANHA")}
         >
           {campaignBaseOptions.map((option) => (
             <MenuItem key={option} value={option}>
@@ -1092,8 +1097,8 @@ export default function CustomerCrmDetailModal({
           label="Carteira"
           value={selectedCampaignParsed.type || ""}
           onChange={(e) => handleCampaignTypeChange(e.target.value)}
-          InputProps={{ readOnly: !canEditMain }}
-          disabled={!canEditMain || !selectedCampaignParsed.base}
+          InputProps={{ readOnly: locked("COD_CAMPANHA") }}
+          disabled={locked("COD_CAMPANHA") || !selectedCampaignParsed.base}
         >
           {campaignTypeOptions.map((option) => (
             <MenuItem key={option} value={option}>
@@ -1106,7 +1111,7 @@ export default function CustomerCrmDetailModal({
           label="Tipo Pessoa"
           value={mainDraft.PESSOA ?? ""}
           onChange={(e) => setMainDraft((prev) => ({ ...prev, PESSOA: e.target.value as Customer["PESSOA"] }))}
-          disabled={!canEditMain}
+          disabled={locked("PESSOA")}
         >
           <MenuItem value="FIS">Pessoa física</MenuItem>
           <MenuItem value="JUR">Pessoa jurídica</MenuItem>
@@ -1116,7 +1121,7 @@ export default function CustomerCrmDetailModal({
           label="Ativo"
           value={mainDraft.ATIVO ?? ""}
           onChange={(e) => setMainDraft((prev) => ({ ...prev, ATIVO: e.target.value as Customer["ATIVO"] }))}
-          disabled={!canEditMain}
+          disabled={locked("ATIVO")}
         >
           <MenuItem value="SIM">Sim</MenuItem>
           <MenuItem value="NAO">Não</MenuItem>
@@ -1126,13 +1131,13 @@ export default function CustomerCrmDetailModal({
           label="Código ERP"
           value={mainDraft.COD_ERP ?? ""}
           onChange={(e) => setMainDraft((prev) => ({ ...prev, COD_ERP: e.target.value }))}
-          InputProps={{ readOnly: !canEditMain }}
+          InputProps={{ readOnly: locked("COD_ERP") }}
         />
         <CustomerDocumentInput
           kind="CPF_CNPJ"
           value={mainDraft.CPF_CNPJ}
           onChange={(digits) => setMainDraft((prev) => ({ ...prev, CPF_CNPJ: digits }))}
-          readOnly={!canEditMain}
+          readOnly={locked("CPF_CNPJ")}
           disabled={saving}
         />
         <CustomerDocumentInput
@@ -1141,7 +1146,7 @@ export default function CustomerCrmDetailModal({
           person={mainDraft.PESSOA}
           state={addressDraft.ESTADO}
           onChange={(digits) => setMainDraft((prev) => ({ ...prev, IE_RG: digits }))}
-          readOnly={!canEditMain}
+          readOnly={locked("IE_RG")}
           disabled={saving}
         />
 
@@ -1175,19 +1180,20 @@ export default function CustomerCrmDetailModal({
           label="Rua"
           value={addressDraft.END_RUA ?? ""}
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, END_RUA: e.target.value }))}
-          slotProps={{ input: { readOnly: !canEditAddress } }}
+          slotProps={{ input: { readOnly: locked("END_RUA") } }}
         />
         <TextField
           label="Bairro"
           value={addressDraft.BAIRRO ?? ""}
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, BAIRRO: e.target.value }))}
-          slotProps={{ input: { readOnly: !canEditAddress } }}
+          slotProps={{ input: { readOnly: locked("BAIRRO") } }}
         />
-        <CustomerAddressLocality
+        <CustomerRegistrationLocality
           state={addressDraft.ESTADO ?? ""}
           city={addressDraft.CIDADE ?? ""}
           cityMaxLength={60}
-          readOnly={!canEditAddress}
+          lockState={locked("ESTADO")}
+          lockCity={locked("CIDADE")}
           disabled={saving}
           onChange={({ state, city }) => setAddressDraft((prev) => ({
             ...prev,
@@ -1201,7 +1207,7 @@ export default function CustomerCrmDetailModal({
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, CEP: e.target.value }))}
           onBlur={async () => {
             const cep = (addressDraft.CEP ?? "").replace(/\D/g, "");
-            if (!canEditAddress || cep.length !== 8 || addressDraft.CEP === detail?.customer.CEP) return;
+            if (locked("CEP") || cep.length !== 8 || addressDraft.CEP === detail?.customer.CEP) return;
             const request = ++cepRequest.current;
             setCepLoading(true);
             try {
@@ -1212,10 +1218,10 @@ export default function CustomerCrmDetailModal({
               if (result.erro) { toast.info("CEP não encontrado. Preencha o endereço manualmente."); return; }
               setAddressDraft(prev => {
                 if ((prev.CEP ?? "").replace(/\D/g, "") !== cep) return prev;
-                return { ...prev, ...(result.logradouro && prev.END_RUA === addressDraft.END_RUA ? { END_RUA: result.logradouro } : {}),
-                  ...(result.bairro && prev.BAIRRO === addressDraft.BAIRRO ? { BAIRRO: result.bairro } : {}),
-                  ...(result.localidade && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { CIDADE: result.localidade } : {}),
-                  ...(result.uf && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { ESTADO: result.uf } : {}) };
+                return { ...prev, ...(!locked("END_RUA") && result.logradouro && prev.END_RUA === addressDraft.END_RUA ? { END_RUA: result.logradouro } : {}),
+                  ...(!locked("BAIRRO") && result.bairro && prev.BAIRRO === addressDraft.BAIRRO ? { BAIRRO: result.bairro } : {}),
+                  ...(!locked("CIDADE") && result.localidade && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { CIDADE: result.localidade } : {}),
+                  ...(!locked("ESTADO") && result.uf && prev.CIDADE === addressDraft.CIDADE && prev.ESTADO === addressDraft.ESTADO ? { ESTADO: result.uf } : {}) };
               });
             } catch {
               if (isCurrentCustomerSession() && request === cepRequest.current) toast.info("Não foi possível consultar o CEP. Preencha o endereço manualmente.");
@@ -1223,13 +1229,13 @@ export default function CustomerCrmDetailModal({
               if (isCurrentCustomerSession() && request === cepRequest.current) setCepLoading(false);
             }
           }}
-          slotProps={{ input: { readOnly: !canEditAddress } }}
+          slotProps={{ input: { readOnly: locked("CEP") } }}
         />
         <TextField
           label="Complemento"
           value={addressDraft.COMPLEMENTO ?? ""}
           onChange={(e) => setAddressDraft((prev) => ({ ...prev, COMPLEMENTO: e.target.value }))}
-          slotProps={{ input: { readOnly: !canEditAddress } }}
+          slotProps={{ input: { readOnly: locked("COMPLEMENTO") } }}
         />
 
         <Box className="md:col-span-2">
@@ -1271,7 +1277,7 @@ export default function CustomerCrmDetailModal({
           segmentId={detail.customer.SEGMENTO ?? null}
           segmentName={detail.segment.name}
           namesOnly
-          canEdit={canEditOrigin && detail.customer.CODIGO === customerId}
+          canEdit={!locked("SEGMENTO") && detail.customer.CODIGO === customerId}
           reloadRequired={segmentReloadRequired}
           onRequireReload={() => setSegmentReloadRequired(true)}
           onReload={async () => {
@@ -1286,6 +1292,7 @@ export default function CustomerCrmDetailModal({
               ...previous,
               customer: { ...previous.customer, SEGMENTO: current.customer.SEGMENTO },
               segment: current.segment,
+              registrationAccess: current.registrationAccess,
             } : previous);
             setSegmentReloadRequired(false);
           }}
@@ -1311,37 +1318,37 @@ export default function CustomerCrmDetailModal({
               NR_FUNCIONARIOS: e.target.value === "" ? null : Number(e.target.value),
             }))
           }
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("NR_FUNCIONARIOS") }}
         />
         <TextField
           label="Email"
           value={originDraft.EMAIL ?? ""}
           onChange={(e) => setOriginDraft((prev) => ({ ...prev, EMAIL: e.target.value }))}
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("EMAIL") }}
         />
         <TextField
           label="Email 2"
           value={originDraft.EMAIL2 ?? ""}
           onChange={(e) => setOriginDraft((prev) => ({ ...prev, EMAIL2: e.target.value }))}
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("EMAIL2") }}
         />
         <TextField
           label="Contato E-mail"
           value={originDraft.CONTATO_MAIL ?? ""}
           onChange={(e) => setOriginDraft((prev) => ({ ...prev, CONTATO_MAIL: e.target.value }))}
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("CONTATO_MAIL") }}
         />
         <TextField
           label="Website"
           value={originDraft.WEBSITE ?? ""}
           onChange={(e) => setOriginDraft((prev) => ({ ...prev, WEBSITE: e.target.value }))}
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("WEBSITE") }}
         />
         <TextField
           label="Nome customizável (OBS_CLIENTES)"
           value={originDraft.OBS_CLIENTES ?? ""}
           onChange={(e) => setOriginDraft((prev) => ({ ...prev, OBS_CLIENTES: e.target.value || null }))}
-          InputProps={{ readOnly: !canEditOrigin }}
+          InputProps={{ readOnly: locked("OBS_CLIENTES") }}
         />
 
         {renderEditActions(
@@ -1363,7 +1370,6 @@ export default function CustomerCrmDetailModal({
     if (focusedContactId !== undefined && contacts.length === 0) {
       return <Alert severity="info">Contato indisponível para este cliente.</Alert>;
     }
-    const canEditContacts = canEditModal;
 
     return (
       <div className="space-y-3">
@@ -1394,7 +1400,7 @@ export default function CustomerCrmDetailModal({
           </Box>
         )}
 
-        {showNewContact && (
+        {canEditContacts && showNewContact && (
           <Box className="rounded-lg border border-blue-300 dark:border-blue-700 overflow-hidden">
             <div className="flex items-center gap-2 bg-blue-50 px-4 py-2 dark:bg-blue-900/30">
               <AddIcon fontSize="small" className="text-blue-500" />
@@ -1418,7 +1424,7 @@ export default function CustomerCrmDetailModal({
         )}
 
         {contacts.map((contact) => {
-          const isEditing = editingContactId === contact.CODIGO;
+          const isEditing = canEditContacts && editingContactId === contact.CODIGO;
 
           return (
             <Box
@@ -1435,9 +1441,9 @@ export default function CustomerCrmDetailModal({
                     <Chip label={String(contact.CARGO)} size="small" variant="outlined" />
                   ) : null}
                 </div>
-                {canEditContacts && !isEditing && (
+                {(canEditContacts || canDeleteContact) && !isEditing && (
                   <Box className="flex gap-0.5">
-                    <Tooltip title="Editar contato">
+                    {canEditContacts && <Tooltip title="Editar contato">
                       <span>
                         <IconButton
                           size="small"
@@ -1466,8 +1472,8 @@ export default function CustomerCrmDetailModal({
                           <EditIcon fontSize="small" />
                         </IconButton>
                       </span>
-                    </Tooltip>
-                    {canRemoveContacts && (
+                    </Tooltip>}
+                    {canDeleteContact && (
                       <Tooltip title="Remover contato">
                         <span>
                           <IconButton
@@ -1545,7 +1551,7 @@ export default function CustomerCrmDetailModal({
           multiline
           minRows={4}
           onChange={(e) => setObservationsDraft((prev) => ({ ...prev, OBS_ADMIN: e.target.value }))}
-          InputProps={{ readOnly: !canEditObservations || !canEditAdminObservation }}
+          InputProps={{ readOnly: locked("OBS_ADMIN") || !access?.admin || !canEditAdminObservation }}
         />
         <TextField
           label="Observação do Operador"
@@ -1555,7 +1561,7 @@ export default function CustomerCrmDetailModal({
           onChange={(e) =>
             setObservationsDraft((prev) => ({ ...prev, OBS_OPERADOR: e.target.value }))
           }
-          InputProps={{ readOnly: !canEditObservations }}
+          InputProps={{ readOnly: locked("OBS_OPERADOR") }}
         />
 
         {renderEditActions(
@@ -1730,6 +1736,7 @@ export default function CustomerCrmDetailModal({
         onChange={(patch) => setPhonesDraft((previous) => ({ ...previous, ...patch }))}
         disabled={saving}
         readOnly={!canEditPhones}
+        locked={locked}
       />
       {renderEditActions(
         canEditPhones,
@@ -2143,7 +2150,7 @@ export default function CustomerCrmDetailModal({
             </Stack>
           </Stack>
           <Stack direction="row" spacing={0.25} sx={{ alignSelf: "start" }}>
-            {onRequestEdit && !isSystemCustomer && customer?.CODIGO === customerId && (
+            {onRequestEdit && access && !isSystemCustomer && customer?.CODIGO === customerId && (
               <Tooltip title="Editar cliente">
                 <IconButton
                   aria-label="Editar cliente"
@@ -2219,6 +2226,15 @@ export default function CustomerCrmDetailModal({
               </Box>
             )}
           </Stack>
+
+          {(canEdit || onRequestEdit) && !isSystemCustomer && !access && (
+            <Alert severity="warning" action={<Button onClick={() => void loadDetail()}>Recarregar</Button>}>
+              Não foi possível confirmar suas permissões. A ficha está disponível para consulta.
+            </Alert>
+          )}
+          {canEditModal && access?.mode === "NULOS" && (
+            <Alert severity="info" sx={{ py: 0 }}>Você pode preencher apenas os campos vazios do cliente.</Alert>
+          )}
 
             <Box
               role="tabpanel"

@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
-import { AuthContextProps, AuthSignForm } from "@/lib/types/auth-context.types";
+import { AuthContextProps, AuthSignForm, OperatorAccessEvent } from "@/lib/types/auth-context.types";
 import { ProviderProps } from "@/lib/types/generic.types";
 import { User } from "@/lib/sdk-local";
+import type { AccessInfo } from "@/lib/sdk-local/types/auth.types";
 import { recordReturnPath } from "@/lib/record-links";
-import { authSession } from "@/lib/auth-session";
+import { accessFailureMessage, authSession, watchAccessDeadline } from "@/lib/auth-session";
 import useAppPresence from "@/lib/hooks/use-app-presence";
 import { isUserMonitorEnabled } from "@/lib/user-monitor-config";
 import authService from "../lib/services/auth.service";
@@ -64,6 +65,8 @@ export default function AuthProvider({ children }: ProviderProps) {
   const sessionEpochRef = useRef(0);
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [access, setAccess] = useState<AccessInfo>({});
+  const accessRead = useRef(0);
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [refreshRetryPending, setRefreshRetryPending] = useState(false);
   const [impersonating, setImpersonating] = useState(false);
@@ -100,6 +103,8 @@ export default function AuthProvider({ children }: ProviderProps) {
     refreshAbortRef.current?.abort();
     refreshAbortRef.current = null;
     tokenRef.current = null;
+    accessRead.current += 1;
+    setAccess({});
     authSession.clearConfiguration();
     setToken(null);
     setUser(null);
@@ -115,9 +120,52 @@ export default function AuthProvider({ children }: ProviderProps) {
     }
   }, [router, leavePresence]);
 
-  const applySession = useCallback((session: { token: string; user: User }) => {
+  const interruptAccess = useCallback((message: string) => {
+    if (!tokenRef.current) return;
+    if (impersonationRef.current) {
+      sessionStorage.setItem(IMPERSONATION_STORAGE_KEY, "ended");
+      releaseImpersonationLockRef.current?.();
+      releaseImpersonationLockRef.current = null;
+    }
+    clearLocalSession(true);
+    toast.error(message, { toastId: "crm-access-interrupted", autoClose: false });
+  }, [clearLocalSession]);
+
+  const checkAccess = useCallback(async () => {
+    const current = tokenRef.current;
+    if (!current) return;
+    const read = ++accessRead.current;
+    try {
+      const result = await authService.access({ instance: instanceRef.current, token: current });
+      if (read !== accessRead.current || current !== tokenRef.current) return;
+      setAccess({ accessExpiresAt: result.expiresAt, canChangePassword: result.canChangePassword });
+    } catch (error) {
+      if (read !== accessRead.current || current !== tokenRef.current) return;
+      const message = accessFailureMessage(error);
+      if (message) interruptAccess(message);
+      else setAccess((previous) => ({ ...previous, canChangePassword: false }));
+    }
+  }, [interruptAccess]);
+
+  const onAccessChanged = useCallback((event: OperatorAccessEvent) => {
+    if (!tokenRef.current) return;
+    if (event.expired || event.revoked) {
+      interruptAccess(event.expired
+        ? "Seu acesso venceu. Peça a renovação ao administrador."
+        : "Sua sessão foi encerrada. Entre novamente.");
+      return;
+    }
+    accessRead.current += 1;
+    setAccess({ accessExpiresAt: event.accessExpiresAt, canChangePassword: event.canChangePassword });
+    if (event.canChangePassword === undefined) void checkAccess();
+  }, [checkAccess, interruptAccess]);
+
+  const applySession = useCallback((session: AccessInfo & { token: string; user: User }) => {
+    toast.dismiss("crm-access-interrupted");
     activateSessionFrontendScope(instanceRef.current, session.user.CODIGO);
     tokenRef.current = session.token;
+    accessRead.current += 1;
+    setAccess({ canChangePassword: session.canChangePassword, accessExpiresAt: session.accessExpiresAt });
     authSession.setAccessToken(session.token);
     setToken(session.token);
     setUser((current) => {
@@ -161,7 +209,14 @@ export default function AuthProvider({ children }: ProviderProps) {
         } catch (error) {
           lastError = error;
           if (axios.isCancel(error) || abortController.signal.aborted) throw error;
-          if (authSession.isDefinitiveRefreshFailure(error)) throw error;
+          if (authSession.isDefinitiveRefreshFailure(error)) {
+            const message = accessFailureMessage(error);
+            if (message && epoch === sessionEpochRef.current) {
+              if (tokenRef.current) interruptAccess(message);
+              else toast.error(message, { toastId: "crm-access-interrupted" });
+            }
+            throw error;
+          }
         }
       }
       setRefreshRetryPending(true);
@@ -170,7 +225,7 @@ export default function AuthProvider({ children }: ProviderProps) {
     } finally {
       if (refreshAbortRef.current === abortController) refreshAbortRef.current = null;
     }
-  }, [applySession]);
+  }, [applySession, interruptAccess]);
 
   useEffect(() => {
     authSession.installGlobalAxios();
@@ -203,7 +258,7 @@ export default function AuthProvider({ children }: ProviderProps) {
       applySession(session);
       router.replace(postLoginPath(instance));
     } catch (err) {
-      toast.error("Falha ao logar!\n" + sanitizeErrorMessage(err));
+      toast.error(accessFailureMessage(err) ?? ("Falha ao logar!\n" + sanitizeErrorMessage(err)));
     }
   }, [applySession, clearLocalSession, refreshSession, router]);
 
@@ -350,7 +405,7 @@ export default function AuthProvider({ children }: ProviderProps) {
             usersService.setAuth(legacyToken);
             const legacyUser = await usersService.getUserById(sessionData.userId);
             if (isStaleBootstrap()) return;
-            applySession({ token: legacyToken, user: legacyUser });
+            applySession({ ...sessionData, token: legacyToken, user: legacyUser });
             if (isLoginPath) router.replace(postLoginPath(instance));
             return;
           } catch {
@@ -379,6 +434,17 @@ export default function AuthProvider({ children }: ProviderProps) {
     void bootstrap();
     return () => { cancelled = true; };
   }, [applySession, claimImpersonationTab, pathname, refreshSession, router]);
+
+  useEffect(() => {
+    if (!token) return;
+    const deadline = access.accessExpiresAt;
+    if (deadline == null || !Number.isFinite(deadline)) return;
+    return watchAccessDeadline(deadline, () => {
+      if (tokenRef.current === token) {
+        interruptAccess("Seu acesso venceu. Peça a renovação ao administrador.");
+      }
+    });
+  }, [access.accessExpiresAt, token, interruptAccess]);
 
   useEffect(() => {
     if (!token) return;
@@ -423,7 +489,7 @@ export default function AuthProvider({ children }: ProviderProps) {
   }, [clearLocalSession, refreshRetryPending, status]);
 
   const requiresAuth = pathname !== "/" && !pathname.includes("/login");
-  const blockPrivateContent = requiresAuth && (status === "loading" || (status === "recovering" && !token));
+  const blockPrivateContent = requiresAuth && !token;
 
   return (
     <AuthContext.Provider value={{
@@ -434,6 +500,9 @@ export default function AuthProvider({ children }: ProviderProps) {
       signIn,
       signOut,
       impersonating,
+      canChangePassword: !!token && !impersonating && access.canChangePassword === true,
+      checkAccess,
+      onAccessChanged,
       instance: instanceRef.current,
       pathname,
     }}>

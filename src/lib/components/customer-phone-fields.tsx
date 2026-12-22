@@ -17,6 +17,7 @@ export default function CustomerPhoneFields({
   errors = {},
   disabled,
   readOnly,
+  locked,
 }: {
   fields: CustomerCrmField[];
   draft: CustomerCrmDraft;
@@ -24,6 +25,7 @@ export default function CustomerPhoneFields({
   errors?: Record<string, string>;
   disabled?: boolean;
   readOnly?: boolean;
+  locked?: (name: string) => boolean;
 }) {
   const [added, setAdded] = useState<string[]>([]);
   const available = crmPhoneSlots.filter(([area, number]) =>
@@ -73,7 +75,7 @@ export default function CustomerPhoneFields({
                 onChange({ [name]: value ? (part === 0 ? Number(value) : value) : field.nullable ? null : part === 0 ? 0 : "" });
               }}
               slotProps={{
-                input: { readOnly },
+                input: { readOnly: readOnly || locked?.(name) },
                 htmlInput: {
                   "aria-label": label,
                   inputMode: part < 2 ? "tel" : undefined,
@@ -90,7 +92,7 @@ export default function CustomerPhoneFields({
             <Stack direction="row" alignItems="center" gap={1} mb={1.25}>
               <PhoneOutlined color="primary" fontSize="small" />
               <Typography variant="body2" fontWeight={700} sx={{ flex: 1 }}>Telefone {index}</Typography>
-              {!readOnly && (
+              {!readOnly && !slot.some(name => locked?.(name)) && (
                 <OperationalIconButton label={`Remover telefone ${index}`} disabled={busy}
                   onClick={() => {
                     setAdded((current) => current.filter((name) => name !== slot[1]));

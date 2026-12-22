@@ -4,6 +4,7 @@ const url = "/tests/crm-users/index.html?registration";
 
 test("requires an agenda destination, retries the same confirmation and enables ERP and review actions", async ({ page }) => {
   await page.goto(url);
+  await page.getByRole("tab", { name: "Acesso", exact: true }).click();
   await page.getByRole("button", { name: "Desativar usuário", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /Desativar usuário · Maria/ });
   await expect(dialog.getByText("Cliente Alfa · CRM #10 · ERP 00010")).toBeVisible();
@@ -38,6 +39,7 @@ test("requires an agenda destination, retries the same confirmation and enables 
 
 test("keeps a reserved attempt without a result from being silently transferred", async ({ page }) => {
   await page.goto(url + "&deactivation-blocked");
+  await page.getByRole("tab", { name: "Acesso", exact: true }).click();
   await page.getByRole("button", { name: "Desativar usuário", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /Desativar usuário · Maria/ });
   await expect(dialog.getByText(/Resolva a ligação em curso ou sem resultado/)).toBeVisible();

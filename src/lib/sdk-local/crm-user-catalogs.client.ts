@@ -2,7 +2,7 @@ import type { DeactivationDecision, DeactivationPreview, DeactivationReceipt, De
 import ApiClient from "./api-client";
 import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 import type { DataResponse, PaginatedResponse } from "./types/response.types";
-import type { CrmUserCatalogName, CrmUserCatalogRecords, CrmUserCatalogExpected, CreateCrmUserCatalogRequest, CrmUserCatalogListParams, CrmUserGroupMember, CrmUserShiftAssignment, CrmUserRegistrationField, CrmUserRegistrationDetail, CrmUserOption } from "./types/crm-users.types";
+import type { CrmUserCatalogName, CrmUserCatalogRecords, CrmUserCatalogExpected, CreateCrmUserCatalogRequest, CrmUserCatalogListParams, CrmUserGroupMember, CrmUserShiftAssignment, CrmUserRegistrationSchema, CrmUserRegistrationDetail, CrmUserOption } from "./types/crm-users.types";
 
 /** Tenant and privileges are derived by the service from the authenticated session. */
 export default class CrmUserCatalogsClient extends ApiClient {
@@ -20,7 +20,7 @@ export default class CrmUserCatalogsClient extends ApiClient {
   public async addMember(groupId: number, data: { CODIGO?: number; OPERADOR: number }, context: CrmRequestContext): Promise<DataResponse<CrmUserGroupMember>> { return (await this.ax.post<DataResponse<CrmUserGroupMember>>(`/api/crm/user-groups/${groupId}/members`, data, crmMutationConfig(context))).data; }
   public async removeMember(groupId: number, memberId: number, expected: { OPERADOR: number | null }, context: CrmRequestContext): Promise<void> { await this.ax.delete(`/api/crm/user-groups/${groupId}/members/${memberId}`, { ...crmMutationConfig(context), data: { expected } }); }
   public async setShift(userId: number, shiftId: number | null, expected: { HORARIO: number | null }, context: CrmRequestContext): Promise<DataResponse<CrmUserShiftAssignment>> { return (await this.ax.patch<DataResponse<CrmUserShiftAssignment>>(`/api/crm/users/${userId}/shift`, { HORARIO: shiftId, expected }, crmMutationConfig(context))).data; }
-  public async registrationSchema(context?: CrmRequestContext): Promise<DataResponse<{ fields: CrmUserRegistrationField[] }>> { return (await this.ax.get<DataResponse<{ fields: CrmUserRegistrationField[] }>>("/api/crm/user-registration/schema", context ? crmMutationConfig(context) : undefined)).data; }
+  public async registrationSchema(context?: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationSchema>> { return (await this.ax.get<DataResponse<CrmUserRegistrationSchema>>("/api/crm/user-registration/schema", context ? crmMutationConfig(context) : undefined)).data; }
   public async getRegistration(userId: number, context?: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.get<DataResponse<CrmUserRegistrationDetail>>(`/api/crm/user-registration/${userId}`, context ? crmMutationConfig(context) : undefined)).data; }
   public async createRegistration(record: Record<string, string | number | null>, context: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.post<DataResponse<CrmUserRegistrationDetail>>("/api/crm/user-registration", record, crmMutationConfig(context))).data; }
   public async updateRegistration(userId: number, changes: Record<string, string | number | null>, version: string, context: CrmRequestContext): Promise<DataResponse<CrmUserRegistrationDetail>> { return (await this.ax.patch<DataResponse<CrmUserRegistrationDetail>>(`/api/crm/user-registration/${userId}`, { changes, version }, crmMutationConfig(context))).data; }

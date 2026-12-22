@@ -7,7 +7,7 @@ const contactPhoneSlots = [
 ] as const;
 
 // Códigos nacionais em uso, publicados pelo Ministério das Comunicações.
-const brazilianAreaCode = /^(1[1-9]|2[12478]|3[1-578]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])$/;
+export const brazilianAreaCode = /^(1[1-9]|2[12478]|3[1-578]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])$/;
 
 export type ContactPhoneField = {
   area: CustomerCrmField;

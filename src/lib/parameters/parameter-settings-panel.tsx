@@ -15,6 +15,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import ReplayIcon from "@mui/icons-material/Replay";
 import { toast } from "react-toastify";
 import parameterSettingsService from "@/lib/services/parameter-settings.service";
+import type { CrmRequestContext } from "@/lib/sdk-local/crm-request-context";
 import { handoffDestinationError, sameHandoffDestination } from "./handoff-destination";
 import { ParameterSettingControl } from "./parameter-setting-control";
 import type {
@@ -28,6 +29,7 @@ interface Props {
   source: ParameterSource;
   onSaved?: () => Promise<void>;
   target?: ParameterTarget;
+  operatorContext?: CrmRequestContext;
   onDirtyChange?: (dirty: boolean) => void;
   onSavingChange?: (saving: boolean) => void;
 }
@@ -43,6 +45,7 @@ export function ParameterSettingsPanel({
   source,
   onSaved,
   target,
+  operatorContext,
   onDirtyChange,
   onSavingChange,
 }: Props) {
@@ -70,7 +73,12 @@ export function ParameterSettingsPanel({
     setLoading(true);
     setError(null);
     try {
-      const data = await parameterSettingsService.get(source, controller.signal, target);
+      const data = await parameterSettingsService.get(
+        source,
+        controller.signal,
+        target,
+        operatorContext,
+      );
       if (mounted.current && !controller.signal.aborted) accept(data);
     } catch (err) {
       if (mounted.current && !controller.signal.aborted) setError(message(err));
@@ -147,7 +155,7 @@ export function ParameterSettingsPanel({
     setSaving(true);
     setError(null);
     try {
-      const data = await parameterSettingsService.save(source, changes, target);
+      const data = await parameterSettingsService.save(source, changes, target, operatorContext);
       if (!mounted.current) return;
       accept(data);
       toast.success(`Parâmetros do ${source === "whatsapp" ? "WhatsApp" : "CRM"} salvos.`);
@@ -181,12 +189,21 @@ export function ParameterSettingsPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] px-4 py-3 text-sm text-[var(--ip-muted)] shadow-none">
-        {source === "whatsapp"
-          ? "Prioridade: usuário → setor → instância → padrão. Personalize uma opção para definir uma exceção ou restaure o valor herdado. As mudanças chegam às outras sessões no próximo carregamento."
-          : "Configuração global do CRM legado. Usar padrão restaura o valor definido pelo banco. Algumas mudanças são percebidas no próximo carregamento do CRM."}
-      </div>
-      {source === "whatsapp" && snapshot?.target && (
+      {operatorContext ? (
+        <Typography variant="body2" color="text.secondary">
+          {snapshot?.target?.inheritedSectorName
+            ? `Este usuário segue as configurações do setor ${snapshot.target.inheritedSectorName} e da empresa.`
+            : "Este usuário segue as configurações da empresa."}{" "}
+          Personalize apenas o que deve mudar para ele.
+        </Typography>
+      ) : (
+        <div className="rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] px-4 py-3 text-sm text-[var(--ip-muted)] shadow-none">
+          {source === "whatsapp"
+            ? "Prioridade: usuário → setor → instância → padrão. Personalize uma opção para definir uma exceção ou restaure o valor herdado. As mudanças chegam às outras sessões no próximo carregamento."
+            : "Configuração global do CRM legado. Usar padrão restaura o valor definido pelo banco. Algumas mudanças são percebidas no próximo carregamento do CRM."}
+        </div>
+      )}
+      {!operatorContext && source === "whatsapp" && snapshot?.target && (
         <Typography variant="body2" color="text.secondary">
           Configurando: <strong>{snapshot.target.name}</strong>
           {snapshot.target.scope === "USER" &&
@@ -271,6 +288,7 @@ export function ParameterSettingsPanel({
                         }
                         inherited={snapshot.inherited?.[setting.key]}
                         sourceUserId={target?.scope === "USER" ? target.userId : undefined}
+                        operatorContext={operatorContext}
                         value={draft[setting.key] ?? null}
                         disabled={disabled}
                         changed={changes.some((change) => change.key === setting.key)}
@@ -299,30 +317,44 @@ export function ParameterSettingsPanel({
                 </Typography>
               </div>
             )}
-            <div className="sticky bottom-0 z-10 rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] p-4 shadow-none">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <Typography variant="body2" color="text.secondary" role="status">
-                  {changes.length
-                    ? `${changes.length} alteração(ões) pendente(s) nesta aba`
-                    : "Nenhuma alteração pendente"}
-                </Typography>
-                <div className="flex justify-end gap-2">
-                  <Button disabled={disabled || !changes.length} onClick={() => accept(snapshot)}>
-                    Descartar alterações
-                  </Button>
-                  <Button
-                    variant="contained"
-                    startIcon={
-                      saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />
-                    }
-                    disabled={disabled || !changes.length || !!Object.keys(errors).length}
-                    onClick={() => void save()}
-                  >
-                    {saving ? "Salvando..." : "Salvar alterações"}
-                  </Button>
+            {(!operatorContext || changes.length > 0) && (
+              <div
+                className={
+                  operatorContext
+                    ? "sticky bottom-0 z-10 border-t border-[var(--ip-border)] bg-[var(--ip-surface)] py-2"
+                    : "sticky bottom-0 z-10 rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] p-4 shadow-none"
+                }
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  {!operatorContext && (
+                    <Typography variant="body2" color="text.secondary" role="status">
+                      {changes.length
+                        ? `${changes.length} alteração(ões) pendente(s) nesta aba`
+                        : "Nenhuma alteração pendente"}
+                    </Typography>
+                  )}
+                  <div className="ms-auto flex justify-end gap-2">
+                    <Button disabled={disabled || !changes.length} onClick={() => accept(snapshot)}>
+                      {operatorContext ? "Desfazer" : "Descartar alterações"}
+                    </Button>
+                    <Button
+                      variant="contained"
+                      startIcon={
+                        saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />
+                      }
+                      disabled={disabled || !changes.length || !!Object.keys(errors).length}
+                      onClick={() => void save()}
+                    >
+                      {saving
+                        ? "Salvando..."
+                        : operatorContext
+                          ? "Salvar parâmetros"
+                          : "Salvar alterações"}
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </>
         )
       )}

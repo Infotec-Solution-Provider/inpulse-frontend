@@ -48,10 +48,10 @@ export interface SipConfigDTO {
 	RAMAL_SIP: string | null;
 	IP_SERVIDOR_SIP: string | null;
 	LOGIN_SIP: string | null;
-	SENHA_SIP: string | null;
 	USRID_SIP: string | null;
 	CODECS_SIP: string | null;
-	CFG_CONFIG_SIP: string | null;
+	hasPassword?: boolean;
+	hasConfiguration?: boolean;
 }
 
 export interface UpsertSipConfigPayload {
@@ -224,9 +224,10 @@ export class FrontendUsersService extends UsersClient {
 		return response.data;
 	}
 
-	public async getUserSipConfig(userId: number) {
+	public async getUserSipConfig(userId: number, context?: CrmRequestContext, signal?: AbortSignal) {
 		const response = await this.ax.get<{ message: string; data: SipConfigDTO | null }>(
-			`/api/users/${userId}/sip-config`
+			`/api/users/${userId}/sip-config`,
+			{ ...(context ? crmMutationConfig(context) : {}), signal },
 		);
 
 		return response.data.data;
@@ -240,10 +241,11 @@ export class FrontendUsersService extends UsersClient {
 		return response.data.data;
 	}
 
-	public async upsertUserSipConfig(userId: number, payload: UpsertSipConfigPayload) {
+	public async upsertUserSipConfig(userId: number, payload: UpsertSipConfigPayload, context?: CrmRequestContext) {
 		const response = await this.ax.put<{ message: string; data: SipConfigDTO }>(
 			`/api/users/${userId}/sip-config`,
-			payload
+			payload,
+			context ? crmMutationConfig(context) : undefined,
 		);
 
 		return response.data.data;

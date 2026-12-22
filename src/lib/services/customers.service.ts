@@ -25,6 +25,8 @@ export interface ScheduleAvailability {
   appointments: string[];
   dailyLimit: number;
   blockDailyLimit: boolean;
+  individualDailyLimit?: number;
+  individualDailyCounts?: Record<string, number>;
   holidays?: { date: string; description: string | null }[];
   blockHolidays?: boolean;
 }

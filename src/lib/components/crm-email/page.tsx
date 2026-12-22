@@ -21,7 +21,7 @@ import {
 } from "@mui/material";
 import { useAuthContext } from "@/app/auth-context";
 import { EmailClient, addresses, emailError, states } from "./client";
-import type { Content, Importer, ImporterRow, Job, Preview, Settings } from "./types";
+import type { Content, EmailType, Importer, ImporterRow, Job, Preview, Settings } from "./types";
 
 const smtpUnavailable = "O envio aguarda a habilitação do SMTP.";
 
@@ -216,7 +216,27 @@ function Composer({
     [preview, setPreview] = useState<{ view: Preview; content: Content; key: string } | null>(null),
     [previewIssue, setPreviewIssue] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
+  const [types, setTypes] = useState<EmailType[]>([]);
+  const [typeId, setTypeId] = useState<number | undefined>();
   const kind = allowsCampaigns ? selectedKind : "INDIVIDUAL";
+  useEffect(() => {
+    const abort = new AbortController();
+    setTypes([]);
+    setTypeId(undefined);
+    void client.types(abort.signal)
+      .then((items) => { if (!abort.signal.aborted) setTypes(items ?? []); })
+      .catch(() => { if (!abort.signal.aborted) setTypes([]); });
+    return () => abort.abort();
+  }, [client]);
+  const selectType = (value: string) => {
+    const type = types.find((entry) => entry.id === Number(value));
+    setTypeId(type?.id);
+    if (!type) return;
+    setSubject(type.subject);
+    setHtml(type.html);
+    setCc(type.cc.join(", "));
+    setBcc(type.bcc.join(", "));
+  };
   const content = (): Content => ({
     kind,
     name: name || subject,
@@ -227,12 +247,14 @@ function Composer({
     html,
     attachments,
     excluded: kind === "CAMPAIGN" ? addresses(excluded) : [],
+    ...(kind === "INDIVIDUAL" && typeId ? { typeId } : {}),
   });
   async function showPreview(test = false) {
     await run(async () => {
       const payload = test
         ? {
             ...content(),
+            typeId: undefined,
             kind: "TEST" as const,
             to: addresses(testAddress),
             cc: [],
@@ -283,6 +305,12 @@ function Composer({
             onChange={(e) => setName(e.target.value)}
           />
         </>
+      )}
+      {kind === "INDIVIDUAL" && types.length > 0 && (
+        <TextField select label="Tipo de e-mail" value={typeId ?? ""} onChange={(e) => selectType(e.target.value)}>
+          <MenuItem value="">Sem modelo</MenuItem>
+          {types.map((type) => <MenuItem key={type.id} value={type.id}>{type.description}</MenuItem>)}
+        </TextField>
       )}
       <TextField
         label="Para (separe por vírgula, ponto e vírgula ou linha)"

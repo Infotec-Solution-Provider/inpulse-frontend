@@ -89,6 +89,7 @@ async function mockRegistration(page: Page) {
     reads.push(pathname);
     const responses: Record<string, unknown> = {
       [`${apiPath}/options`]: {
+        registrationAccess: { mode: "TOTAL", editContacts: true, deleteContacts: true, admin: true },
         customer: { fields: customerFields, manualCode: false },
         contact: { fields: contactFields, manualCode: false },
       },

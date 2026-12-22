@@ -137,7 +137,7 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
     apiRef.current.setAuth(token);
     dispatch({ type: "change-loading", isLoading: true });
     try {
-      const res = await apiRef.current.getUsers(state.filters);
+      const res = await apiRef.current.getUsers(state.filters, actor?.NIVEL === "ADMIN");
       if (!active()) return;
       dispatch({
         type: "multiple",
@@ -153,7 +153,7 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
         toast.error("Falha ao carregar usuários!");
       }
     }
-  }, [JSON.stringify(state.filters), token]);
+  }, [JSON.stringify(state.filters), token, actor?.NIVEL]);
   useEffect(() => {
     void loadUsers();
   }, [token, JSON.stringify(state.filters)]);
