@@ -1,0 +1,194 @@
+.card {
+  container-type: inline-size;
+  min-width: 0;
+  border-radius: var(--ip-panel-radius, 12px);
+  border: 1px solid var(--ip-border);
+  background: var(--ip-surface);
+  color: var(--ip-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+  list-style: none;
+  --pad: 14px;
+}
+
+.card[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--ip-accent) 50%, var(--ip-border));
+}
+
+.header, .name, .company, .actions, .label, .meta, .fallback, .inline, .strip, .calendar, .bubbleTop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.header {
+  gap: 10px;
+  padding: var(--pad);
+}
+
+.identity { flex: 1 1 180px; min-width: 0; }
+.name { font-size: 15px; font-weight: 600; gap: 4px 9px; }
+.company { gap: 2px 0; margin-top: 3px; color: var(--ip-muted); font-size: 12.5px; }
+.company > * { min-width: 0; }
+.company > span + span::before { content: "·"; margin: 0 6px; }
+.actions { margin-left: auto; justify-content: flex-end; }
+.actions:empty { display: none; }
+
+.card[data-model] :global(.ip-icon-action.MuiIconButton-root) {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 6px;
+}
+
+.actions button[data-action-tone="transfer"]:not(:disabled, :hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ip-outline-blue) 9%, var(--ip-surface));
+}
+
+.actions button[data-action-tone="success"]:not(:disabled, :hover, :focus-visible) {
+  background: var(--ip-success-soft);
+}
+
+.card .chip {
+  color: var(--ip-warning);
+  background: var(--ip-warning-soft);
+  border-radius: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.chip :global(.MuiChip-label) { white-space: normal; padding: 3px 8px; }
+.card .free { color: var(--ip-success); background: var(--ip-success-soft); }
+.label, .meta, .fallback, .inline, .strip, .muted { color: var(--ip-muted); font-size: 12px; }
+.label { gap: 5px; flex-wrap: nowrap; }
+.label svg, .accent { color: var(--ip-accent); }
+.online { color: var(--ip-success); }
+.busy { color: var(--ip-warning); }
+.card strong, .card b { font-weight: 600; }
+.meta strong, .inline strong, .strip strong { color: var(--ip-text); }
+.value { margin-top: 4px; font-weight: 600; font-size: 13.5px; }
+.value time { font-size: 12.5px; font-weight: 500; }
+
+.columns, .profile, .timeline {
+  display: grid;
+  margin: 0 var(--pad);
+  gap: 10px;
+  padding: 11px 0 13px;
+  border-top: 1px solid var(--ip-border-subtle);
+}
+
+.columns { grid-template-columns: 1fr 1fr 1.25fr; }
+.columns > div + div { border-left: 1px solid var(--ip-border-subtle); padding-left: 14px; }
+.profile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.profile .value { font-size: 13px; }
+.card[data-model="compact"] .header { padding-bottom: 8px; }
+.fallback, .strip, .inline { gap: 7px 16px; }
+.fallback, .inline { padding: 0 var(--pad) 12px; }
+.strip {
+  padding: 9px var(--pad);
+  background: var(--ip-surface-muted);
+  border-top: 1px solid var(--ip-border-subtle);
+  border-radius: 0 0 var(--ip-panel-radius, 12px) var(--ip-panel-radius, 12px);
+}
+
+.calendar, .dual, .portfolio, .sales, .bubble, .expanded {
+  margin: 0 var(--pad) var(--pad);
+  border-radius: 9px;
+}
+
+.calendar { background: var(--ip-accent-soft); padding: 10px 12px; gap: 12px; }
+.day {
+  display: grid;
+  justify-items: center;
+  border-radius: 7px;
+  background: var(--ip-surface);
+  color: var(--ip-accent);
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 600;
+  padding: 5px 10px;
+}
+
+.day b { font-size: 19px; line-height: 1.1; }
+.calendar .grow { flex: 1 1 110px; }
+.hour { color: var(--ip-accent); font-size: 19px; font-weight: 600; }
+.timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 0; border: none; gap: 0; }
+.event { position: relative; padding: 16px 8px 0 0; font-size: 12.5px; }
+.event::before { content: ""; position: absolute; background: var(--ip-border); top: 5px; left: 0; width: 100%; height: 1px; }
+.event:last-child::before { display: none; }
+.event::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ip-accent);
+  box-shadow: 0 0 0 3px var(--ip-surface);
+}
+.event:first-child::after { background: var(--ip-muted); }
+.event:nth-child(2)::after { background: var(--ip-warning); }
+.event b { display: block; margin-top: 3px; }
+
+.dual, .portfolio { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.channel, .sales, .expanded { background: var(--ip-surface-muted); }
+.channel, .bubble, .team, .sales, .expanded { padding: 10px 12px; border-radius: 8px; }
+.channel[data-next="true"], .bubble { background: var(--ip-success-soft); }
+.channel[data-next="true"] .meta, .bubbleTop { color: var(--ip-success); }
+.channel b { display: block; margin-top: 4px; font-size: 14px; }
+.sales { border: none; grid-template-columns: 1fr 1fr 1fr; }
+.sales .value { font-size: 15px; }
+.sales > div + div { border-color: var(--ip-border); }
+.bubble { border-top-left-radius: 0; white-space: pre-line; }
+.bubbleTop { justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.team { display: grid; align-content: center; gap: 5px; background: var(--ip-accent-soft); }
+.owner { display: grid; align-content: center; gap: 8px; }
+.more { text-align: center; padding-bottom: 8px; }
+.more button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.expanded { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.note { flex-basis: 100%; white-space: pre-wrap; }
+
+@container (max-width: 580px) {
+  .header { gap: 7px; padding: 11px; }
+  .columns { gap: 6px; }
+  .columns > div + div { padding-left: 9px; }
+  .profile { grid-template-columns: 1fr 1fr; }
+  .strip, .inline, .fallback { gap: 6px 10px; }
+}
+
+@container (max-width: 455px) {
+  .identity { flex-basis: calc(100% - 100px); }
+  .company { display: grid; }
+  .company > span + span::before { content: none; }
+  .header .actions { width: 100%; }
+  .columns, .timeline, .dual, .portfolio { grid-template-columns: 1fr; }
+  .columns > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
+  .columns > div + div { padding-left: 0; border: none; }
+  .value { margin-top: 0; }
+  .timeline { gap: 9px; }
+  .event { padding: 0 0 0 16px; }
+  .event::before { left: 4px; top: 6px; width: 1px; height: calc(100% + 9px); }
+  .event::after { top: 5px; }
+  .event b { margin-top: 0; }
+  .calendar { gap: 8px; padding: 8px; }
+  .hour { font-size: 16px; }
+}
+
+@media (pointer: coarse) {
+  .card[data-model] :global(.ip-icon-action.MuiIconButton-root) {
+    min-width: 44px;
+    width: 44px;
+    min-height: 44px;
+    height: 44px;
+  }
+}
