@@ -49,7 +49,7 @@ const recorded = {
     openOnStart?: boolean;
     monitor?: boolean;
   }[],
-  transfers: [] as { chatId: number; target: ChatTransferTarget }[],
+  transfers: [] as { chatId: number; target: ChatTransferTarget; reason?: string }[],
 };
 declare global {
   interface Window { mobileChatHarness: typeof recorded }
@@ -151,6 +151,7 @@ function Application() {
         recorded.contactQueries.filter(item => item.salesStage === "repurchase").length === 1) throw new Error("Falha simulada");
       const { page } = filters;
       const canTransfer = query.get("transferir") === "1";
+      const extraTransfer = canTransfer && query.get("duas-transferencias") === "1";
       if (query.get("editar-contato") === "1") {
         return { canTransfer, data: [{
           ...editableContact(page),
@@ -174,8 +175,11 @@ function Application() {
           id: 3, name: "Contato em atendimento", phone: "5551988888888", chatingWith: "Ana Costa",
           activeChatId: canTransfer ? 30 : null,
         }] : []),
+        ...(extraTransfer && page === 2 ? [{
+          id: 4, name: "Outro atendimento", phone: "5551977777777", chatingWith: "João Dias", activeChatId: 40,
+        }] : []),
       ],
-      pagination: { total: 3, totalPages: 2 } };
+      pagination: { total: extraTransfer ? 4 : 3, totalPages: 2 } };
     },
     getCustomerProfileContacts: async () => ({ data: [], canManage: true }),
     createCustomerContact: async (customerId: number, name: string, phone: string, _signal?: AbortSignal, monitor?: boolean) => {
@@ -193,6 +197,7 @@ function Application() {
     setSelectedChannel: () => {},
     parameters: {
       is_official: String(query.get("canal") !== "livre"),
+      whatsapp_transfer_reason: query.get("motivo") ?? "disabled",
       disable_contacts_crud: String(query.get("bloquear-cadastro-contatos") === "1"),
     },
     sectors: [],
@@ -216,8 +221,8 @@ function Application() {
       if (contactId === 2 && query.get("falhar-lote") === "1") throw new Error("Falha simulada ao iniciar.");
       return { id: 20 };
     },
-    transferAttendance: async (chatId: number, target: ChatTransferTarget) => {
-      recorded.transfers.push({ chatId, target });
+    transferAttendance: async (chatId: number, target: ChatTransferTarget, _signal?: AbortSignal, reason?: string) => {
+      recorded.transfers.push({ chatId, target, ...(reason !== undefined && { reason }) });
     },
   };
   const openChat = (type: "wpp" | "internal") => {

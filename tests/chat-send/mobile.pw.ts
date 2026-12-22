@@ -4,6 +4,12 @@ import type {} from "./mobile-harness";
 test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/whatsapp/parameter-settings/start-chat-cards", (route) =>
+    route.fulfill({ json: { data: { model: "team", defaultModel: "team", preference: null, allowPersonal: false } } }),
+  );
+  await page.route("**/api/whatsapp/contacts/start-chat-cards?*", (route) =>
+    route.fulfill({ json: { data: [] } }),
+  );
   await page.route("**/chat-fixture-files/*", async (route) => {
     if (route.request().url().endsWith("/1")) {
       await route.fulfill({
@@ -253,6 +259,14 @@ test("indica um atendimento compartilhado já em andamento sem oferecer outro in
 });
 
 test("exibe o cadastro vinculado e distingue dados indisponíveis de um contato avulso", async ({ page }) => {
+  await page.route("**/api/whatsapp/contacts/start-chat-cards?*", (route) => {
+    const empty = { customerId: null, owner: null, next: null, telephony: null, whatsapp: null };
+    return route.fulfill({ json: { data: [
+      { ...empty, contactId: 1, customerId: 24, status: "ok", agenda: "ok" },
+      { ...empty, contactId: 2, status: "unavailable", agenda: "unavailable" },
+      { ...empty, contactId: 3, status: "unlinked", agenda: "unlinked" },
+    ] } });
+  });
   await page.goto("/tests/chat-send/mobile.html?clientes-vinculados=1");
   await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
   const dialog = page.getByRole("dialog", { name: "Iniciar Conversa" });
@@ -262,12 +276,86 @@ test("exibe o cadastro vinculado e distingue dados indisponíveis de um contato 
 
   const linked = card("Contato com cadastro");
   await expect(linked.getByText("Comércio de teste", { exact: false })).toBeVisible();
+  await expect(linked.getByText("Sem agendamento", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Sem agendamento", { exact: true })).toHaveCount(1);
   await expect(linked.getByText("12.345.678/0001-90 · Código ERP ERP-24")).toBeVisible();
   const details = linked.getByRole("button", { name: "Detalhes do cliente de Contato com cadastro" });
   await expect(details).toBeVisible();
   await expect(details).toHaveAttribute("data-action-tone", "info");
   await expect(card("Contato com cadastro indisponível").getByText("Dados do cliente indisponíveis")).toBeVisible();
   await expect(card("Contato avulso").getByText("Sem cliente vinculado")).toBeVisible();
+});
+
+test("configura empresa e setor e restaura o card pessoal quando o setor volta a permitir", async ({ page }) => {
+  const inherited = { model: null, allowPersonal: null };
+  const company = { model: "compact", allowPersonal: true };
+  const locked = { model: "agenda", allowPersonal: false };
+  const management = (instance: typeof inherited | typeof company, sector: typeof inherited | typeof locked = inherited) => ({
+    instance, sectors: [{ id: 1, name: "Comercial", ...sector }],
+  });
+  const personal = { model: "details", defaultModel: "compact", allowPersonal: true, preference: "details", management: management(company) };
+  const snapshots = [
+    { model: "team", defaultModel: "team", allowPersonal: false, preference: null, management: management(inherited) },
+    { ...personal, model: "compact", preference: null },
+    personal,
+    { ...personal, model: "agenda", defaultModel: "agenda", allowPersonal: false, management: management(company, locked) },
+    personal,
+  ];
+  const changes: unknown[] = [];
+  const queries: Record<string, string>[] = [];
+  await page.route("**/api/whatsapp/parameter-settings/start-chat-cards", (route) => {
+    if (route.request().method() === "PATCH") changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: snapshots[changes.length] } });
+  });
+  await page.route("**/api/whatsapp/contacts/start-chat-cards?*", (route) => {
+    const query = Object.fromEntries(new URL(route.request().url()).searchParams);
+    queries.push(query);
+    const next = { channel: "TELEFONIA", at: "2026-12-23T13:00:00Z", operator: "Ana Lima" };
+    return route.fulfill({ json: { data: [{
+      contactId: 1, customerId: 24, status: "ok", owner: "José Ramos", agenda: "ok", next, telephony: next, whatsapp: null,
+      ...(query.model === "details" && { note: "Prefere contato pela manhã" }),
+    }] } });
+  });
+  await page.goto("/tests/chat-send/mobile.html?perfil=admin&clientes-vinculados=1");
+  await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
+  const settings = page.getByRole("button", { name: "Configurar modelos de card" });
+  const save = page.getByRole("button", { name: "Salvar configuração dos cards" });
+  const choose = async (name: string, option: string) => {
+    await page.getByRole("combobox", { name }).tap();
+    await page.getByRole("option", { name: option, exact: true }).tap();
+  };
+  await expect(page.getByText("José Ramos")).toBeVisible();
+  await settings.tap();
+  await choose("Modelo padrão", "Lista compacta");
+  await choose("Preferência individual", "Permitir");
+  await save.tap();
+  await expect(page.getByRole("combobox", { name: "Meu modelo" })).toHaveText("Padrão · Lista compacta");
+  await expect(page.getByText("José Ramos")).toBeVisible();
+  await choose("Meu modelo", "Detalhes sob demanda");
+  const details = page.getByRole("button", { name: "Ver detalhes", exact: true });
+  await details.tap();
+  await expect(page.getByText("Prefere contato pela manhã")).toBeVisible();
+  await settings.tap();
+  await choose("Aplicar a", "Setor · Comercial");
+  await choose("Modelo padrão", "Agenda em destaque");
+  await choose("Preferência individual", "Bloquear");
+  await save.tap();
+  await expect(page.getByText("Agendado para Ana Lima")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Meu modelo" })).toHaveCount(0);
+  await settings.tap();
+  await choose("Aplicar a", "Setor · Comercial");
+  await choose("Modelo padrão", "Herdar da empresa · Lista compacta");
+  await choose("Preferência individual", "Herdar da empresa · Permitir");
+  await save.tap();
+  await expect(page.getByRole("combobox", { name: "Meu modelo" })).toHaveText("Detalhes sob demanda");
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  expect(changes).toEqual([
+    { scope: "INSTANCE", previous: inherited, value: company },
+    { scope: "USER", previous: null, value: "details" },
+    { scope: "SECTOR", sectorId: 1, previous: inherited, value: locked },
+    { scope: "SECTOR", sectorId: 1, previous: locked, value: inherited },
+  ]);
+  expect(queries).toEqual(["team", "compact", "details", "agenda", "details"].map((model) => ({ ids: "1,2,3", model })));
 });
 
 test("edita um contato na busca e retorna à mesma página com a seleção preservada", async ({ page }) => {
@@ -393,8 +481,8 @@ test("busca e cadastra cliente na edição da conversa sem perder o contato", as
   expect(chatContactUpdates).toEqual(contactUpdates);
 });
 
-test("transfere o atendimento em andamento para o destino selecionado", async ({ page }) => {
-  await page.goto("/tests/chat-send/mobile.html?destinos=1&transferir=1&perfil=admin");
+test("transfere diretamente para o destino escolhido quando o motivo está desativado", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?destinos=1&transferir=1&perfil=admin&motivo=disabled");
   const open = page.getByRole("button", { name: "Nova conversa com cliente" });
   const dialog = page.getByRole("dialog", { name: "Iniciar Conversa" });
   const destination = dialog.getByRole("combobox", { name: "Destino do atendimento" });
@@ -402,6 +490,8 @@ test("transfere o atendimento em andamento para o destino selecionado", async ({
 
   await open.tap();
   await expect(transfer("mim")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /Motivo da transferência/ })).toHaveCount(0);
+  await expect(transfer("mim")).toHaveText("");
   await destination.tap();
   await page.getByRole("option", { name: "Carteira · Comercial" }).tap();
   await transfer("a carteira Comercial").tap();
@@ -419,6 +509,106 @@ test("transfere o atendimento em andamento para o destino selecionado", async ({
     { chatId: 30, target: { walletId: 11 } },
     { chatId: 30, target: -1 },
     { chatId: 30, target: 1 },
+  ]);
+});
+
+test("exibe o motivo opcional só após o clique e permite confirmar em branco", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?transferir=1&motivo=optional");
+  await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
+  const transfer = page.getByRole("button", { name: "Transferir para mim o atendimento de Contato em atendimento" });
+  const reason = page.getByRole("textbox", { name: /Motivo da transferência/ });
+  await expect(transfer).toBeVisible();
+  await expect(reason).toHaveCount(0);
+  await transfer.tap();
+  const review = page.getByRole("dialog", { name: "Transferir atendimento", exact: true });
+  await expect(review.getByText("Transferir de Ana Costa")).toBeVisible();
+  await expect(review.getByText("Opcional")).toBeVisible();
+  await expect(reason).toBeFocused();
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([]);
+  const confirm = review.getByRole("button", { name: "Confirmar transferência" });
+  await expect(confirm).toHaveText("");
+  await confirm.tap();
+  await expect(review).toHaveCount(0);
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([{ chatId: 30, target: 1 }]);
+});
+
+test("cancela e reabre sem reaproveitar o motivo, exige texto e mantém destino e seleção", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?destinos=1&transferir=1&motivo=required");
+  await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Iniciar Conversa" });
+  const selection = dialog.getByRole("checkbox", { name: "Selecionar Contato de teste 1" });
+  await selection.check();
+  const destination = dialog.getByRole("combobox", { name: "Destino do atendimento" });
+  await destination.tap();
+  await page.getByRole("option", { name: "Carteira · Comercial" }).tap();
+  const transfer = dialog.getByRole("button", { name: /Transferir para a carteira Comercial o atendimento/ });
+  const review = page.getByRole("dialog", { name: "Transferir atendimento", exact: true });
+  const reason = review.getByRole("textbox", { name: /Motivo da transferência/ });
+  const confirm = review.getByRole("button", { name: "Confirmar transferência" });
+  await transfer.tap();
+  await expect(review.getByText("Destino · Carteira · Comercial")).toBeVisible();
+  await expect(reason).toHaveAttribute("maxlength", "255");
+  await expect(confirm).toBeDisabled();
+  await reason.fill("   ");
+  await expect(confirm).toBeDisabled();
+  await reason.fill("Descartar esta anotação");
+  await expect(confirm).toBeEnabled();
+  await review.getByRole("button", { name: "Voltar à busca" }).tap();
+  await expect(selection).toBeChecked();
+  await expect(destination).toHaveText("Carteira · Comercial");
+  await transfer.tap();
+  await expect(reason).toHaveValue("");
+  await reason.press("Escape");
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([]);
+  await transfer.tap();
+  await reason.fill("  Cliente solicitou o comercial.  ");
+  await confirm.tap();
+  await expect(review).toHaveCount(0);
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([
+    { chatId: 30, target: { walletId: 11 }, reason: "Cliente solicitou o comercial." },
+  ]);
+});
+
+test("não pede motivo ao iniciar uma seleção sem transferências", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?transferir=1&motivo=required&canal=livre");
+  await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
+  await page.getByRole("checkbox", { name: "Selecionar Contato de teste 1" }).check();
+  await page.getByRole("button", { name: "Iniciar selecionados" }).tap();
+  await expect(page.getByText("1 iniciado · 0 transferidos")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: /Motivo da transferência/ })).toHaveCount(0);
+  const { chatStarts, transfers } = await page.evaluate(() => window.mobileChatHarness);
+  expect(chatStarts).toEqual([{ contactId: 1, destination: { type: "self" }, openOnStart: false }]);
+  expect(transfers).toEqual([]);
+});
+
+test("aplica o motivo único somente às transferências do lote misto de duas páginas", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?transferir=1&motivo=required&canal=livre&duas-transferencias=1");
+  await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Iniciar Conversa" });
+  await dialog.getByRole("checkbox", { name: "Selecionar todos os contatos disponíveis nesta página" }).check();
+  await dialog.getByRole("button", { name: "Próxima", exact: true }).tap();
+  await dialog.getByRole("checkbox", { name: "Selecionar Outro atendimento" }).check();
+  await expect(dialog.getByText("3 selecionados · 1 para iniciar · 2 para transferir")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /Motivo da transferência/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Iniciar e transferir selecionados" }).tap();
+  const review = page.getByRole("dialog", { name: "Iniciar e transferir selecionados" });
+  await expect(review.getByRole("listitem")).toHaveCount(3);
+  await expect(review.getByText(/O mesmo motivo vale para as 2 transferências/)).toBeVisible();
+  const reason = review.getByRole("textbox", { name: /Motivo da transferência/ });
+  await expect(reason).toHaveCount(1);
+  const confirm = review.getByRole("button", { name: "Confirmar ações selecionadas" });
+  await expect(confirm).toBeDisabled();
+  await reason.fill("Encerramento do turno");
+  expect(await page.evaluate(() => window.mobileChatHarness.chatStarts)).toEqual([]);
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([]);
+  await confirm.tap();
+  await expect(dialog.getByText("1 iniciado · 2 transferidos")).toBeVisible();
+  const { chatStarts, transfers } = await page.evaluate(() => window.mobileChatHarness);
+  expect(chatStarts).toEqual([{ contactId: 1, destination: { type: "self" }, openOnStart: false }]);
+  expect(transfers).toEqual([
+    { chatId: 30, target: 1, reason: "Encerramento do turno" },
+    { chatId: 40, target: 1, reason: "Encerramento do turno" },
   ]);
 });
 
@@ -446,18 +636,30 @@ test("mantém seleção entre páginas e informa sucesso parcial ao iniciar e tr
   expect(transfers).toEqual([{ chatId: 30, target: { walletId: 11 } }]);
 });
 
-test("usa um template comum com as variáveis de cada novo contato selecionado", async ({ page }) => {
-  await page.goto("/tests/chat-send/mobile.html?transferir=1");
+test("pede o motivo antes do template e conserva as variáveis de cada novo contato", async ({ page }) => {
+  await page.goto("/tests/chat-send/mobile.html?transferir=1&motivo=optional");
   await page.getByRole("button", { name: "Nova conversa com cliente" }).tap();
   const dialog = page.getByRole("dialog", { name: "Iniciar Conversa" });
   await dialog.getByRole("checkbox", { name: "Selecionar Contato de teste 1" }).check();
   await dialog.getByRole("checkbox", { name: "Selecionar Contato em atendimento" }).check();
   await dialog.getByRole("button", { name: "Próxima", exact: true }).tap();
   await dialog.getByRole("checkbox", { name: "Selecionar Contato de teste 2" }).check();
-  await dialog.getByRole("button", { name: "Iniciar e transferir selecionados" }).tap();
+  const batch = dialog.getByRole("button", { name: "Iniciar e transferir selecionados" });
+  const reason = page.getByRole("textbox", { name: /Motivo da transferência/ });
+  const next = page.getByRole("button", { name: "Continuar para o template" });
+  await batch.tap();
+  await reason.fill("Descartar");
+  await next.tap();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).tap();
+  await expect(dialog.getByText("3 selecionados · 2 para iniciar · 1 para transferir")).toBeVisible();
+  await batch.tap();
+  await expect(reason).toHaveValue("");
+  await reason.fill("Passagem do turno");
+  await next.tap();
   await expect(page.getByText(/O template será enviado para 2 contatos/)).toBeVisible();
   await expect(page.getByText("1 atendimento em andamento também será transferido.")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.mobileChatHarness.chatStarts)).toEqual([]);
+  expect(await page.evaluate(() => window.mobileChatHarness.transfers)).toEqual([]);
   await page.getByRole("combobox", { name: "Template" }).fill("Saudação");
   await page.getByRole("option", { name: "Saudação individual · pt_BR" }).tap();
   await expect(page.getByText("Prévia para Contato de teste 1")).toBeVisible();
@@ -469,7 +671,7 @@ test("usa um template comum com as variáveis de cada novo contato selecionado",
     { contactId: 1, destination: { type: "self" }, templateId: "personal", bodyValues: ["Contato de teste 1"], openOnStart: false },
     { contactId: 2, destination: { type: "self" }, templateId: "personal", bodyValues: ["Contato de teste 2"], openOnStart: false },
   ]);
-  expect(transfers).toEqual([{ chatId: 30, target: 1 }]);
+  expect(transfers).toEqual([{ chatId: 30, target: 1, reason: "Passagem do turno" }]);
 });
 
 test("abre o seletor de reações sem deslocar a interface horizontalmente", async ({ page }) => {

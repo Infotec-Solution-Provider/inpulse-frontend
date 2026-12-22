@@ -5,16 +5,21 @@ import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { ActionIcon } from "@/lib/ui-system/action-icons";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
-import { getShortenedName } from "@/lib/utils/shorten-name";
-import { Formatter } from "@in.pulse-crm/utils";
-import { Avatar, Box, Checkbox, Chip, CircularProgress, Typography } from "@mui/material";
+import { Avatar, Checkbox, CircularProgress } from "@mui/material";
 import { useCallback, useContext } from "react";
 import { toast } from "react-toastify";
 import { useAppContext } from "../../../app-context";
 import { DetailedChat, WhatsappContext } from "../../../whatsapp-context";
 import CustomerCrmDetailModal from "./customer-crm-detail-modal";
+import formatStartChatPhone from "./format-start-chat-phone";
+import { ChatStatus, StartChatCardContent } from "./start-chat-card-content";
+import type { StartChatCardModel, StartChatCardSummary } from "./start-chat-card.types";
+import styles from "./start-chat-card.module.css";
 
 interface StartChatModalItemProps {
+  cardModel: StartChatCardModel;
+  summary?: StartChatCardSummary;
+  summaryLoading?: boolean;
   contact: WppContact;
   customer?: Customer | null;
   chatingWith?: string | null;
@@ -35,8 +40,11 @@ interface StartChatModalItemProps {
 }
 
 export default function StartChatModalItem({
+  cardModel,
+  summary,
+  summaryLoading,
   contact,
-  customer = null,
+  customer: linkedCustomer = null,
   chatingWith = null,
   hasActiveChat,
   transferChatId = null,
@@ -66,7 +74,32 @@ export default function StartChatModalItem({
   const { instance, user } = useAuthContext();
 
   const shouldShowViewOnly = instance === "karsten" || user?.LOGIN === "infotec";
-  const hasCustomerLink = (contact.customerId ?? 0) > 0;
+  const customerId = contact.customerId ?? linkedCustomer?.CODIGO;
+  const current = summary?.contactId === contact.id ? summary : undefined;
+  const matchesCustomer = current?.status === "ok" && current.customerId === customerId;
+  // The general contact directory can return a customer before the card checks its sector.
+  // Keep its fallback only for explicitly unrestricted contacts outside a scoped directory.
+  const allowDirectoryFallback =
+    !summaryLoading &&
+    user?.NIVEL !== "EXTERNO" &&
+    (instance !== "nunes" || user?.SETOR === 3) &&
+    (contact.isOnlyAdmin === false || user?.NIVEL === "ADMIN") &&
+    contact.isBlocked === false &&
+    !contact.isDeleted &&
+    !contact.whatsappId?.endsWith("@g.us");
+  const showCustomer =
+    matchesCustomer || (allowDirectoryFallback && (!current || current.status === "unavailable"));
+  const customer = showCustomer && linkedCustomer?.CODIGO === customerId ? linkedCustomer : null;
+  const data = matchesCustomer && !summaryLoading ? current : undefined;
+  const active = !!chatingWith || hasActiveChat || !!transferChatId;
+  const showStatus = data && !["team", "compact", "profile", "timeline"].includes(cardModel);
+  const compact = cardModel === "compact";
+  const identifiers =
+    customer && !(data && cardModel === "profile")
+      ? [formatCpfCnpj(customer.CPF_CNPJ), customer.COD_ERP && `Código ERP ${customer.COD_ERP}`]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
 
   const handleClickViewOnly = async () => {
     const normalizedPhone = contact.phone?.replace(/\D/g, "") || "";
@@ -97,7 +130,7 @@ export default function StartChatModalItem({
 
       if (!loadedMessages.length) {
         prepareReadOnlyOpen(false);
-        toast.info("Nao existe historico de conversa para este contato.");
+        toast.info("Não existe histórico de conversa para este contato.");
         return;
       }
 
@@ -136,7 +169,7 @@ export default function StartChatModalItem({
       onSelect();
     } catch (error) {
       prepareReadOnlyOpen(false);
-      toast.error("Nao foi possivel abrir a conversa para visualizacao.");
+      toast.error("Não foi possível abrir a conversa para visualização.");
       console.error("Erro ao abrir conversa em modo somente leitura", error);
     }
   };
@@ -158,167 +191,156 @@ export default function StartChatModalItem({
     );
   }, [customer, openModal, closeModal, parameters]);
 
-  const formatPhoneSafe = (phone: string) => {
-    const digits = phone?.replace(/\D/g, "") ?? "";
-    if (!digits) return phone;
-    if (digits.length < 10 || digits.length > 13) return phone;
-
-    try {
-      return Formatter.phone(phone);
-    } catch (error) {
-      return phone;
-    }
-  };
-
   return (
-    <Box
-      component="li"
-      sx={{
-        display: "grid",
-        alignItems: "center",
-        gridTemplateColumns: "auto minmax(0, 1fr)",
-        "@media (min-width: 520px)": { gridTemplateColumns: "auto minmax(0, 1fr) auto" },
-        gap: 1.5,
-        p: 1.5,
-        bgcolor: "background.paper",
-        border: "1px solid",
-        borderColor: "divider",
-        borderRadius: "var(--ip-control-radius)",
-      }}
-    >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-        {showContextActions && <Checkbox
-          size="small"
-          checked={selected}
-          disabled={batchBusy || (!selectable && !selected)}
-          onChange={onToggleSelected}
-          slotProps={{ input: { "aria-label": `Selecionar ${contact.name}` } }}
-        />}
-        <Avatar
-          src={contact.avatarUrl}
-          alt=""
-          sx={{ width: 38, height: 38, bgcolor: "var(--ip-accent-soft)", color: "primary.main" }}
-        >
-          <UiIcon name="operator" />
-        </Avatar>
-      </Box>
-
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: "anywhere" }}>
-          <RecordLink
-            reference={{ kind: "whatsapp-contact", id: contact.id }}
-            adminOnly={contact.isOnlyAdmin}
-            unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}
+    <li className={styles.card} data-selected={selected} data-model={cardModel}>
+      <div className={styles.header}>
+        {showContextActions && (
+          <Checkbox
+            size="small"
+            checked={selected}
+            disabled={batchBusy || (!selectable && !selected)}
+            onChange={onToggleSelected}
+            slotProps={{ input: { "aria-label": `Selecionar ${contact.name}` } }}
+            sx={{ p: 0.5, "@media (pointer: coarse)": { width: 44, height: 44 } }}
+          />
+        )}
+        {!compact && (
+          <Avatar
+            src={contact.avatarUrl}
+            alt=""
+            sx={{
+              width: 38,
+              height: 38,
+              bgcolor: "var(--ip-accent-soft)",
+              color: "var(--ip-accent)",
+              fontSize: 14,
+              fontWeight: 600,
+            }}
           >
-            {contact.name}
-          </RecordLink>
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {formatPhoneSafe(contact.phone)}
-        </Typography>
-        {customer ? (
-          <>
-            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>
-                {customer.RAZAO?.trim() || customer.FANTASIA?.trim() || `Cliente ${customer.CODIGO}`}
-              </RecordLink>
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              {[formatCpfCnpj(customer.CPF_CNPJ), customer.COD_ERP && `Código ERP ${customer.COD_ERP}`]
-                .filter(Boolean)
-                .join(" · ")}
-            </Typography>
-          </>
-        ) : (
-          <Typography variant="caption" color="text.secondary">
-            {hasCustomerLink ? "Dados do cliente indisponíveis" : "Sem cliente vinculado"}
-          </Typography>
+            {contact.name
+              ?.trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((part) => part[0])
+              .join("")
+              .toLocaleUpperCase() || <UiIcon name="operator" />}
+          </Avatar>
         )}
-        {(chatingWith || hasActiveChat) && (
-          <Box sx={{ display: "flex", mt: 0.75 }}>
-            <Chip
-              label={chatingWith ? `Em atendimento com ${getShortenedName(chatingWith)}` : "Em atendimento"}
-              title={chatingWith ? `Em atendimento com ${chatingWith}` : undefined}
-              size="small"
-              color="warning"
-              sx={{ minWidth: 0, maxWidth: "100%", fontWeight: 600 }}
-            />
-          </Box>
-        )}
-      </Box>
-
-      <Box
-        sx={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "flex-end",
-          alignItems: "center",
-          gap: 0.5,
-          gridColumn: "1 / -1",
-          "@media (min-width: 520px)": { gridColumn: "auto" },
-          "&:empty": { display: "none" },
-        }}
-      >
-        {onEdit && (
-          <OperationalIconButton
-            label={`Editar contato ${contact.name}`}
-            tooltip="Editar contato"
-            tone="edit"
-            disabled={batchBusy || startingContactId !== null || transferringChatId !== null}
-            onClick={onEdit}
-          >
-            <ActionIcon name="note-pencil" />
-          </OperationalIconButton>
-        )}
-        {showContextActions && customer && (
-          <OperationalIconButton
-            label={`Detalhes do cliente de ${contact.name}`}
-            tone="info"
-            tooltip="Detalhes do cliente"
-            disabled={batchBusy}
-            onClick={handleOpenCustomerDetail}
-          >
-            <ActionIcon name="info" />
-          </OperationalIconButton>
-        )}
-        {showContextActions && shouldShowViewOnly && (
-          <OperationalIconButton
-            label={`Visualizar conversa com ${contact.name}`}
-            tone="info"
-            tooltip="Visualizar conversa"
-            disabled={batchBusy}
-            onClick={handleClickViewOnly}
-          >
-            <ActionIcon name="eye" />
-          </OperationalIconButton>
-        )}
-        {!!transferChatId && (
-          <OperationalIconButton
-            label={`${transferAction} o atendimento de ${contact.name}`}
-            tone="transfer"
-            tooltip={transferAction}
-            disabled={batchBusy || transferringChatId !== null || startingContactId !== null}
-            aria-busy={transferringChatId === transferChatId}
-            onClick={() => onTransfer(transferChatId)}
-          >
-            {transferringChatId === transferChatId
-              ? <CircularProgress size={18} />
-              : <ActionIcon name="arrows-left-right" />}
-          </OperationalIconButton>
-        )}
-        {!chatingWith && !hasActiveChat && (
-          <OperationalIconButton
-            label={`Iniciar conversa com ${contact.name}`}
-            tone="success"
-            tooltip="Iniciar conversa"
-            disabled={batchBusy || startingContactId !== null || transferringChatId !== null}
-            aria-busy={startingContactId === contact.id}
-            onClick={onStart}
-          >
-            {startingContactId === contact.id ? <CircularProgress size={16} /> : <ActionIcon name="chat-circle-dots" />}
-          </OperationalIconButton>
-        )}
-      </Box>
-    </Box>
+        <div className={styles.identity}>
+          <div className={styles.name}>
+            <RecordLink
+              reference={{ kind: "whatsapp-contact", id: contact.id }}
+              adminOnly={contact.isOnlyAdmin}
+              unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}
+            >
+              {contact.name}
+            </RecordLink>
+            {showStatus && <ChatStatus active={active} agent={chatingWith} />}
+          </div>
+          <div className={styles.company}>
+            <span>
+              {customer ? (
+                <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>
+                  {customer.RAZAO?.trim() ||
+                    customer.FANTASIA?.trim() ||
+                    `Cliente ${customer.CODIGO}`}
+                </RecordLink>
+              ) : summaryLoading && customerId != null ? (
+                "Carregando dados do cliente…"
+              ) : customerId != null && current?.status !== "unlinked" ? (
+                "Dados do cliente indisponíveis"
+              ) : (
+                "Sem cliente vinculado"
+              )}
+            </span>
+            <span>{formatStartChatPhone(contact.phone)}</span>
+            {identifiers && <span>{identifiers}</span>}
+          </div>
+        </div>
+        <div className={styles.actions} role="group" aria-label={`Ações de ${contact.name}`}>
+          {onEdit && (
+            <OperationalIconButton
+              label={`Editar contato ${contact.name}`}
+              tooltip="Editar contato"
+              tone="edit"
+              disabled={batchBusy || startingContactId !== null || transferringChatId !== null}
+              onClick={onEdit}
+            >
+              <ActionIcon name="note-pencil" />
+            </OperationalIconButton>
+          )}
+          {showContextActions && customer && (
+            <OperationalIconButton
+              label={`Detalhes do cliente de ${contact.name}`}
+              tone="info"
+              tooltip="Detalhes do cliente"
+              disabled={batchBusy}
+              onClick={handleOpenCustomerDetail}
+            >
+              <ActionIcon name="info" />
+            </OperationalIconButton>
+          )}
+          {showContextActions && shouldShowViewOnly && (
+            <OperationalIconButton
+              label={`Visualizar conversa com ${contact.name}`}
+              tone="info"
+              tooltip="Visualizar conversa"
+              disabled={batchBusy}
+              onClick={handleClickViewOnly}
+            >
+              <ActionIcon name="eye" />
+            </OperationalIconButton>
+          )}
+          {!!transferChatId && (
+            <OperationalIconButton
+              label={`${transferAction} o atendimento de ${contact.name}`}
+              tone="transfer"
+              tooltip={transferAction}
+              disabled={batchBusy || transferringChatId !== null || startingContactId !== null}
+              aria-busy={transferringChatId === transferChatId}
+              onClick={() => onTransfer(transferChatId)}
+            >
+              {transferringChatId === transferChatId ? (
+                <CircularProgress size={18} />
+              ) : (
+                <ActionIcon name="arrows-left-right" />
+              )}
+            </OperationalIconButton>
+          )}
+          {!active && (
+            <OperationalIconButton
+              label={`Iniciar conversa com ${contact.name}`}
+              tone="success"
+              tooltip="Iniciar conversa"
+              disabled={batchBusy || startingContactId !== null || transferringChatId !== null}
+              aria-busy={startingContactId === contact.id}
+              onClick={onStart}
+            >
+              {startingContactId === contact.id ? (
+                <CircularProgress size={16} />
+              ) : (
+                <ActionIcon name="chat-circle-dots" />
+              )}
+            </OperationalIconButton>
+          )}
+        </div>
+      </div>
+      {data ? (
+        <StartChatCardContent
+          model={cardModel}
+          summary={data}
+          customer={customer}
+          active={active}
+          agent={chatingWith}
+        />
+      ) : (
+        <div className={styles.fallback}>
+          <ChatStatus active={active} agent={chatingWith} />
+          {customer && (
+            <span>{summaryLoading ? "Carregando dados do cliente…" : "Resumo indisponível"}</span>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
