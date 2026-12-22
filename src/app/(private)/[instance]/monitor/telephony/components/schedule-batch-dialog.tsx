@@ -3,9 +3,10 @@
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
+import { crmScheduleValue } from "@/lib/components/schedule-picker/window";
 import { civilScheduleValue } from "../schedule-edit";
 import { batchErrorCode, batchReason, formatBatchDate, type BatchConfirmation, type BatchDestination,
-  type BatchPreview, type BatchReceipt, type BatchSelection, type TemporaryValidity } from "../schedule-batch";
+  type BatchPreview, type BatchPriority, type BatchReceipt, type BatchSelection, type IndividualSchedule } from "../schedule-batch";
 import type { TelephonyLookupOption } from "../types";
 import TelephonyLookupDialog, { type LookupPageRequest } from "./lookup-dialog";
 import { dialogPaperSx } from "../../surface";
@@ -15,16 +16,17 @@ interface Props {
   ids: number[];
   publicAvailable: boolean;
   flow?: "temporary" | "review" | "reschedule";
+  individual?: IndividualSchedule;
   pending: BatchConfirmation | null;
   onPending: (value: BatchConfirmation | null) => void;
   onSaved: (receipt: Extract<BatchReceipt, { status: "applied" }>) => void;
   onClose: () => void;
 }
 
-export default function ScheduleBatchDialog({ instance, ids, publicAvailable, flow, pending, onPending, onSaved, onClose }: Props) {
-  const [scheduledAt, setScheduledAt] = useState(() => pending?.scheduledAt ?? "");
+export default function ScheduleBatchDialog({ instance, ids, publicAvailable, flow, individual, pending, onPending, onSaved, onClose }: Props) {
+  const [scheduledAt, setScheduledAt] = useState(() => pending?.scheduledAt ?? (individual?.at ? crmScheduleValue(individual.at) : ""));
   const [expiresOn, setExpiresOn] = useState("");
-  const [priority, setPriority] = useState<TemporaryValidity["priority"]>("normal");
+  const [priority, setPriority] = useState<BatchPriority | "current">(flow === "reschedule" ? "current" : "normal");
   const [kind, setKind] = useState<BatchDestination["kind"]>("current");
   const [operator, setOperator] = useState<TelephonyLookupOption>();
   const [lookup, setLookup] = useState(false);
@@ -34,27 +36,33 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
   const request = useRef<AbortController | null>(null);
   const operatorButton = useRef<HTMLButtonElement>(null);
   const eligible = preview?.items.filter(item => item.reason === null) ?? [];
+  const blocked = (preview?.items.length ?? 0) - eligible.length;
   const civil = civilScheduleValue(scheduledAt);
   const destination: BatchDestination | null = kind === "operator"
     ? operator ? { kind, operatorId: Number(operator.id) } : null : { kind };
 
-  const title = flow === "temporary" ? "Reagendar temporariamente" :
+  const title = individual ? "Reagendar ligação" : flow === "temporary" ? "Reagendar temporariamente" :
     flow === "review" ? "Definir agendamento definitivo" : flow === "reschedule" ? "Reagendar em lote" : "Agendar em lote";
   const validDate = civil && (flow !== "temporary" || (expiresOn.length === 10 && expiresOn >= civil.slice(0, 10)));
 
   function selection(ids: number[]): BatchSelection | null {
     if (!ids.length || !civil || !validDate) return null;
-    if (flow === "reschedule") return { scheduledAt: civil, scheduleIds: ids };
     if (!destination) return null;
+    if (flow === "reschedule") return {
+      scheduledAt: civil, scheduleIds: ids,
+      ...(destination.kind === "current" ? {} : { destination }),
+      ...(priority === "current" ? {} : { priority }),
+    };
     const base = { scheduledAt: civil, destination };
-    if (flow === "temporary") return { ...base, scheduleIds: ids, temporary: { expiresOn, priority } };
+    if (flow === "temporary") return priority === "current" ? null : { ...base, scheduleIds: ids, temporary: { expiresOn, priority } };
     if (flow === "review") return { ...base, scheduleIds: ids, resolveReview: true };
     return { ...base, customerIds: ids };
   }
 
   useEffect(() => () => request.current?.abort(), []);
   const loadOperators = useCallback(({ signal, ...params }: LookupPageRequest) =>
-    telephonyMonitorService.scheduleBatchOperators(instance, params, signal), [instance]);
+    telephonyMonitorService.scheduleBatchOperators(instance, flow === "reschedule" ? { ...params, reschedule: true } : params, signal),
+    [instance, flow]);
   const closeLookup = () => {
     setLookup(false);
     window.requestAnimationFrame(() => operatorButton.current?.focus());
@@ -147,6 +155,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
       {lookup ? (
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 sm:px-6">
           <TelephonyLookupDialog embedded title="Operador" multiple={false} allowEmpty={false}
+            description={flow === "reschedule" ? "Pesquise pelo nome ou login do operador." : undefined}
             initialSelection={operator ? [operator] : []}
             selectionHint="Selecione um operador e confirme."
             loadPage={loadOperators}
@@ -160,41 +169,52 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
               <Alert severity="info">Comprovante {pending.operationId}. A consulta recupera o resultado da confirmação.</Alert>
             ) : (
               <>
-                <p>{ids.length} {flow ? ids.length === 1 ? "ligação selecionada" : "ligações selecionadas" :
-                  ids.length === 1 ? "cliente selecionado" : "clientes selecionados"}</p>
+                {individual ? (
+                  <div className="break-words">
+                    <p className="font-semibold">{individual.customer}</p>
+                    <p className="ip-muted text-sm">Ligação #{individual.id}{individual.operator && ` · Operador atual: ${individual.operator}`}</p>
+                  </div>
+                ) : (
+                  <p>{ids.length} {flow ? ids.length === 1 ? "ligação selecionada" : "ligações selecionadas" :
+                    ids.length === 1 ? "cliente selecionado" : "clientes selecionados"}</p>
+                )}
                 {flow === "temporary" && <p>Após o último dia de validade, ligações pendentes e intactas voltam à data, prioridade, ordem e operador originais.</p>}
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className={flow === "reschedule" ? "grid gap-4 md:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
                   <TextField required type="datetime-local" label="Data e hora do CRM" value={scheduledAt}
                     slotProps={{ inputLabel: { shrink: true } }} disabled={busy}
                     onChange={event => { setScheduledAt(event.target.value); invalidate(); }} />
-                  {flow !== "reschedule" && <TextField select label="Destino" value={kind} disabled={busy}
+                  <TextField select label="Destino" value={kind} disabled={busy}
                     onChange={event => { setKind(event.target.value as BatchDestination["kind"]); invalidate(); }}>
                     <MenuItem value="current">{flow ? "Manter operador da ligação" : "Operador vinculado ao cliente"}</MenuItem>
                     <MenuItem value="operator">Outro operador</MenuItem>
                     {publicAvailable && <MenuItem value="public">Agenda pública</MenuItem>}
-                  </TextField>}
-                  {flow === "temporary" && <>
+                  </TextField>
+                  {flow === "temporary" && (
                     <TextField required type="date" label="Válido até" value={expiresOn} disabled={busy}
                       slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: civil?.slice(0, 10) } }}
                       onChange={event => { setExpiresOn(event.target.value); invalidate(); }} />
+                  )}
+                  {(flow === "temporary" || flow === "reschedule") && (
                     <TextField select label="Prioridade" value={priority} disabled={busy}
-                      onChange={event => { setPriority(event.target.value as TemporaryValidity["priority"]); invalidate(); }}>
+                      onChange={event => { setPriority(event.target.value as typeof priority); invalidate(); }}>
+                      {flow === "reschedule" && <MenuItem value="current">Manter prioridade atual</MenuItem>}
                       <MenuItem value="normal">Normal</MenuItem><MenuItem value="supervisor">Supervisor</MenuItem>
                     </TextField>
-                  </>}
+                  )}
                 </div>
-                {flow !== "reschedule" && kind === "operator" && (
+                {kind === "operator" && (
                   <Button ref={operatorButton} variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
                     {operator ? `Operador: ${operator.label}` : "Selecionar operador"}
                   </Button>
                 )}
                 {preview && (
                   <div className="space-y-2">
-                    <p role="status">{eligible.length} aptos · {preview.items.length - eligible.length} impedidos</p>
+                    <p role="status">{eligible.length} {eligible.length === 1 ? "apto" : "aptos"} · {blocked} {blocked === 1 ? "impedido" : "impedidos"}</p>
                     <div className="overflow-x-auto">
-                      <table className="ip-table w-full text-left text-sm">
+                      <table className="ip-table w-full text-left text-sm" data-schedule-flow={flow}>
                         <thead><tr>
                           <th scope="col">Cliente</th><th scope="col">Campanha</th><th scope="col">Destino</th>
+                          {flow === "reschedule" && <th scope="col">Prioridade</th>}
                           <th scope="col">Horário local</th>
                           {flow === "temporary" && <th scope="col">Retorno ao vencer</th>}<th scope="col">Situação</th>
                         </tr></thead>
@@ -202,15 +222,18 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                           {preview.items.map(item => (
                             <tr key={item.scheduleId ?? item.customerId}>
                               <th scope="row">{item.name} <span className="ip-muted">#{item.customerId}</span></th>
-                              <td>{item.campaign ?? "—"}</td><td>{item.destination ?? "—"}</td>
-                              <td>
+                              <td data-label="Campanha">{item.campaign ?? "—"}</td>
+                              <td data-label="Destino">{item.destination ?? "—"}</td>
+                              {flow === "reschedule" && <td data-label="Prioridade">{priority === "supervisor" ? "Supervisor" :
+                                priority === "normal" ? "Normal" : "Mantida"}</td>}
+                              <td data-label="Horário local">
                                 {item.localAt ? formatBatchDate(item.localAt) : "—"}
                                 {item.fallbackCount ? <div>Horário de Brasília aplicado por falta de localização.</div> : null}
                               </td>
                               {flow === "temporary" && <td>{item.original ?
                                 <>{item.original.operator} · {item.original.scheduledAt ?
                                   formatBatchDate(item.original.scheduledAt) : "Sem data"} · Prioridade {item.original.agenda ?? "—"} · Ordem {item.original.order ?? "—"}</> : "—"}</td>}
-                              <td>{item.reason ? batchReason(item.reason) : "Apto"}</td>
+                              <td data-label="Situação">{item.reason ? batchReason(item.reason) : "Apto"}</td>
                             </tr>
                           ))}
                         </tbody>
