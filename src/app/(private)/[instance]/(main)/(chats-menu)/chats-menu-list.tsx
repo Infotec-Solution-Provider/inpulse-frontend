@@ -6,14 +6,13 @@ import { availableWalletFilter } from "@/lib/reducers/chats-filter.reducer";
 import { mentionDisplayText, type MentionDirectory } from "@/lib/utils/message-mentions";
 import { useContext, useMemo } from "react";
 import { toast } from "react-toastify";
-import { DetailedInternalChat, InternalChatContext } from "../../internal-context";
-import { DetailedChat, WhatsappContext } from "../../whatsapp-context";
+import { InternalChatContext } from "../../internal-context";
+import { WhatsappContext } from "../../whatsapp-context";
 import ChatsMenuItem, { type ConversationOwner } from "./chats-menu-item";
 import { Virtuoso } from "react-virtuoso";
 import { MonitorEmptyState } from "@/lib/ui-system/components";
 import ChatListMessagePreview from "./chat-list-message-preview";
-
-type CombinedChat = DetailedChat | DetailedInternalChat;
+import { sortChats, type CombinedChat } from "./sort-chats";
 
 function getMessagePreview(chat: CombinedChat, directory: MentionDirectory) {
   const lastMessage = chat.lastMessage;
@@ -111,7 +110,7 @@ export default function ChatsMenuList({ walletNames }: { walletNames?: ReadonlyM
     const validChats = Array.isArray(chats) ? chats : [];
     const validInternalChats = Array.isArray(internalChats) ? internalChats : [];
 
-    const combinedChats: (DetailedInternalChat | DetailedChat)[] = [
+    const combinedChats: CombinedChat[] = [
       ...validChats,
       ...validInternalChats,
     ];
@@ -157,66 +156,11 @@ export default function ChatsMenuList({ walletNames }: { walletNames?: ReadonlyM
     return result;
   }, [chats, internalChats, chatFilters, isExternal, instance, operatorId, canViewSupervision, walletFilter]);
 
-  const sortedChats = useMemo(() => {
-    const getUserCreatorName = (chat: CombinedChat): string => {
-      if (chat.chatType === "wpp") {
-        // For WhatsApp chats, prefer assigned user name via userId
-        const uid = (chat as any).userId as number | undefined;
-        const assigned = uid ? users.find((u) => u.CODIGO === uid)?.NOME : undefined;
-        return String(assigned || "").toLowerCase();
-      }
-      // Internal chats: use creatorId if available, else first participant's name
-      const internal = chat as DetailedInternalChat;
-      const creatorId = (internal as any).creatorId as number | undefined;
-      const creator = creatorId ? users.find((u) => u.CODIGO === creatorId)?.NOME : undefined;
-      return String(creator || internal.users?.[0]?.NOME || "").toLowerCase();
-    };
-
-    const getDate = (
-      chat: CombinedChat,
-      key: "startedAt" | "finishedAt" | "lastMessage",
-    ): number => {
-      if (key === "lastMessage") {
-        return chat.lastMessage ? Number((chat as any).lastMessage.timestamp) : 0;
-      }
-      const value = (chat as any)[key];
-      if (!value) return 0;
-      try {
-        return new Date(value).getTime();
-      } catch {
-        const num = Number(value);
-        return Number.isFinite(num) ? num : 0;
-      }
-    };
-
-    const multiplier = chatFilters.sortOrder === "asc" ? 1 : -1;
-    const sortBy = chatFilters.sortBy;
-
-    const result = [...filteredChats].sort((a, b) => {
-      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-      if (sortBy === "userCreator") {
-        const an = getUserCreatorName(a);
-        const bn = getUserCreatorName(b);
-        if (an < bn) return -1 * multiplier;
-        if (an > bn) return 1 * multiplier;
-        // tie-breaker by last message desc
-        const at = getDate(a, "lastMessage");
-        const bt = getDate(b, "lastMessage");
-        return (bt - at) * (multiplier === 1 ? 1 : 1); // keep consistent tiebreaker
-      }
-
-      // date-based
-      const at = getDate(a, sortBy as any);
-      const bt = getDate(b, sortBy as any);
-      if (at < bt) return -1 * multiplier;
-      if (at > bt) return 1 * multiplier;
-      // tie-breaker: last message desc
-      const alt = getDate(a, "lastMessage");
-      const blt = getDate(b, "lastMessage");
-      return blt - alt;
-    });
-    return result;
-  }, [filteredChats, chatFilters.sortBy, chatFilters.sortOrder]);
+  const { sortBy, sortOrder } = chatFilters;
+  const sortedChats = useMemo(
+    () => sortChats(filteredChats, sortBy, sortOrder, users),
+    [filteredChats, sortBy, sortOrder, users],
+  );
 
   if (!sortedChats.length) {
     const hasFilters =
