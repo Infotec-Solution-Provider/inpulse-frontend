@@ -3,6 +3,9 @@ import type { LocalityOrderingCommand } from "../../src/lib/sdk-local/types/crm-
 
 export const geoClient = {
   async getStates() { return [{ code: "SC", name: "Santa Catarina" }, { code: "PR", name: "Paraná" }]; },
+  async getCitiesByState(uf: string) {
+    return (await this.getMunicipalities()).filter((city) => city.uf === uf).map((city) => city.name);
+  },
   async getMunicipalities() {
     return [
       { id: 4209102, name: "Joinville", uf: "SC" },
@@ -131,7 +134,10 @@ const data: Record<string, any> = Object.fromEntries(
         cities: [{ CIDADE: "São João", occurrences: 1 }],
         states: [],
         customers: [{ COD_ERP: "0001", occurrences: 1 }],
-        segments: [],
+        segments: [
+          { CODIGO: 19, SEGMENTO: 88, SEGMENTO_NOME: "Atacado", occurrences: 1 },
+          { CODIGO: 20, SEGMENTO: null, SEGMENTO_NOME: null, occurrences: 1 },
+        ],
       },
       configuration: {
         CODIGO: 10,
@@ -164,6 +170,20 @@ const data: Record<string, any> = Object.fromEntries(
   ]),
 );
 const calls: any[] = [];
+export class AdministrationClient {
+  constructor(_url: string, private context: { instance: string; token: string }) {}
+  async customerPicker(scope: object, filters: object, page: number) {
+    calls.push({ name: "customerPicker", ...this.context, payload: { ...scope, filters, page } });
+    const items = [
+      { id: 31, name: "Loja Sul", erpCode: "0009", historicalNames: [] },
+      { id: 32, name: "Loja Norte", erpCode: "1234567890123456", historicalNames: [] },
+    ];
+    return { items, total: items.length, pageSize: 20 };
+  }
+  async customerFilterOptions() {
+    return [];
+  }
+}
 const memberLookups: any[] = [];
 let fault = "",
   release: (() => void) | null = null;
@@ -399,7 +419,11 @@ export class MarketingClient {
       ],
     };
   }
-  async options(kind: string, search: string) {
+  async options(kind: string, search: string, page = 1) {
+    if (kind === "segments" && search && fault === "segment-search") {
+      fault = "";
+      throw new Error("Segment catalog unavailable");
+    }
     const options: Record<string, any[]> = {
       units: [{ id: "1", label: "Matriz" }],
       groups: [{ id: "1", label: "Grupo um" }],
@@ -409,12 +433,21 @@ export class MarketingClient {
       cities: [{ id: "São João", label: "São João" }],
       states: [{ id: "RS", label: "Rio Grande do Sul" }],
     };
+    if (kind === "segments" && new URLSearchParams(location.search).get("panel") === "exceptions") {
+      options.segments = [
+        { id: "1", label: "Varejo" },
+        ...Array.from({ length: 29 }, (_, i) => ({ id: String(i + 2), label: "Grupo " + i })),
+        { id: "88", label: "Atacado" },
+      ];
+    }
+    const rows = options[kind].filter(
+      (item) =>
+        !search || item.label.toLowerCase().includes(search.toLowerCase()) || item.id.includes(search),
+    );
     return {
       supported: true,
-      data: options[kind].filter(
-        (item) => !search || item.label.toLowerCase().includes(search.toLowerCase()),
-      ),
-      page: { current: 1, hasNext: false },
+      data: rows.slice((page - 1) * 30, page * 30),
+      page: { current: page, hasNext: rows.length > page * 30 },
     };
   }
   async exceptions(kind: string, params: any) {

@@ -1,6 +1,6 @@
 "use client";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
-import { CrmToolbar, OperationalIconButton, UiIcon } from "@/lib/ui-system";
+import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useCrmQueryState } from "@/lib/ui-system/query-state";
 import { crmError } from "@/lib/crm-marketing-form";
@@ -8,7 +8,6 @@ import type {
   CrmExceptionKind,
   CrmExceptionRecord,
 } from "@/lib/sdk-local/types/crm-marketing.types";
-import { Add, DeleteOutline, EditOutlined, Refresh, Search } from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -16,7 +15,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  IconButton,
   LinearProgress,
   Stack,
   Tab,
@@ -33,7 +31,8 @@ import {
 } from "@mui/material";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CrmLookup, CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
+import { ExceptionFields, type ExceptionDraft } from "./exception-fields";
+import { CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
 const definitions: Record<
   CrmExceptionKind,
   { title: string; field: string; label: string; max: number; help: string }
@@ -43,21 +42,21 @@ const definitions: Record<
     field: "CIDADE",
     label: "Nome da cidade",
     max: 255,
-    help: "A exceção usa o nome da cidade e vale para todas as UFs com esse nome.",
+    help: "A UF filtra a lista de cidades. A exceção vale para todas as cidades com o mesmo nome, em qualquer estado.",
   },
   states: {
     title: "Estados",
     field: "ESTADO",
     label: "Estado / UF",
     max: 100,
-    help: "Use o valor do estado registrado no cadastro dos clientes, por exemplo RS.",
+    help: "A exceção vale para os clientes cadastrados na UF selecionada.",
   },
   customers: {
     title: "Clientes",
     field: "COD_ERP",
     label: "Código ERP do cliente",
     max: 15,
-    help: "Informe o código ERP. Zeros à esquerda são preservados.",
+    help: "A busca mostra clientes com código ERP. A exceção vale para todos os cadastros com o mesmo código.",
   },
   segments: {
     title: "Segmentos",
@@ -67,6 +66,15 @@ const definitions: Record<
     help: "A exceção usa o segmento do CRM associado ao cliente.",
   },
 };
+
+function editDraft(row: CrmExceptionRecord, field: string): ExceptionDraft {
+  return {
+    original: row,
+    value: String(row[field] ?? ""),
+    segmentName: typeof row.SEGMENTO_NOME === "string" ? row.SEGMENTO_NOME : null,
+  };
+}
+
 export default function CrmExceptionsPage() {
   const requested = useSearchParams()?.get("kind") ?? "cities";
   const selected = Object.hasOwn(definitions, requested)
@@ -125,9 +133,7 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
     [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(""),
     [reload, setReload] = useState(0),
-    [editor, setEditor] = useState<{ original?: CrmExceptionRecord; value: string | null } | null>(
-      null,
-    ),
+    [editor, setEditor] = useState<ExceptionDraft | null>(null),
     [deleting, setDeleting] = useState<CrmExceptionRecord | null>(null),
     [reading, setReading] = useState(false),
     [discard, setDiscard] = useState(false);
@@ -184,12 +190,7 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
       if (lastTarget.current) {
         const matches = await client.inspectException(kind, lastTarget.current);
         if (!alive.current || current.current !== started || version !== sequence.current) return;
-        if (matches.length === 1)
-          setEditor({
-            original: matches[0],
-            value: matches[0][spec.field] === null ? null : String(matches[0][spec.field]),
-          });
-        else setEditor(null);
+        setEditor(matches.length === 1 ? editDraft(matches[0], spec.field) : null);
         setDeleting(null);
       }
       if (!alive.current || current.current !== started || version !== sequence.current) return;
@@ -202,14 +203,17 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
       if (alive.current && version === sequence.current) setReading(false);
     }
   }
+  const disabled = mutation.busy || mutation.gate || reading;
+  const dirty = !!editor && editor.value !== String(editor.original?.[spec.field] ?? "");
+  const invalidErp = kind === "customers" && !!editor?.customer && editor.value.length > spec.max;
+  const canSave =
+    !disabled && dirty && !!editor?.value && !invalidErp && (kind !== "cities" || !!editor.uf);
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || !canSave) return;
     const raw = editor.value,
-      value = kind === "segments" ? Number(raw) : raw?.trim();
+      value = kind === "segments" ? Number(raw) : raw.trim();
     if (
-      raw === null ||
-      value === undefined ||
       value === "" ||
       (typeof value === "string" &&
         ([...value].length > spec.max || /[^\u0020-\u007e\u00a0-\u00ff]/.test(value))) ||
@@ -217,10 +221,6 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
         (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 2147483647))
     ) {
       mutation.setError("Informe um valor válido para a exceção.");
-      return;
-    }
-    if (editor.original && editor.original[spec.field] === value) {
-      mutation.setError("Nenhum valor foi alterado.");
       return;
     }
     const changes = { [spec.field]: value };
@@ -248,24 +248,10 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
   }
   function close() {
     if (mutation.busy || !editor) return;
-    const original = editor.original
-      ? editor.original[spec.field] === null
-        ? null
-        : String(editor.original[spec.field])
-      : "";
-    if (editor.value !== original) setDiscard(true);
+    if (dirty) setDiscard(true);
     else setEditor(null);
   }
-  useCrmLeaveGuard(
-    Boolean(
-      editor &&
-        editor.value !==
-          (editor.original?.[spec.field] == null ? "" : String(editor.original[spec.field])),
-    ),
-    mutation.busy,
-    mutation.gate,
-  );
-  const disabled = mutation.busy || mutation.gate || reading;
+  useCrmLeaveGuard(dirty, mutation.busy, mutation.gate);
   return (
     <Stack gap={2}>
       <Typography variant="body2" color="text.secondary">
@@ -366,10 +352,7 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
                     disabled={disabled || Number(row["occurrences"]) > 1}
                     onClick={() => {
                       mutation.setError("");
-                      setEditor({
-                        original: row,
-                        value: row[spec.field] === null ? null : String(row[spec.field]),
-                      });
+                      setEditor(editDraft(row, spec.field));
                     }}
                   >
                     <UiIcon name="edit" scale="row" />
@@ -410,7 +393,22 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
         }}
         labelRowsPerPage="Por página"
       />
-      <Dialog className="ip-crud-editor" fullWidth maxWidth="sm" open={!!editor} onClose={close}>
+      <Dialog
+        className="ip-crud-editor"
+        fullWidth
+        maxWidth="sm"
+        open={!!editor}
+        onClose={close}
+        // O portal das listas fica dentro do modal. A rolagem do formulário cabe ao DialogContent.
+        slotProps={{
+          paper: {
+            sx: {
+              overflow: "visible",
+              "& .MuiAutocomplete-listbox": { maxHeight: "min(38dvh, 50dvh - 44px)" },
+            },
+          },
+        }}
+      >
         <Box
           component="form"
           onSubmit={save}
@@ -427,31 +425,31 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
           <DialogContent dividers>
             <Stack gap={2}>
               {mutation.error && <Alert severity="error">{mutation.error}</Alert>}
-              {editor &&
-                (kind === "segments" ? (
-                  <CrmLookup
-                    kind="segments"
-                    label="Segmento"
-                    value={editor.value}
-                    disabled={disabled}
-                    onChange={(value) =>
-                      setEditor({ ...editor, value: typeof value === "string" ? value : null })
-                    }
-                  />
-                ) : (
-                  <TextField
-                    fullWidth
-                    label={spec.label}
-                    value={editor.value ?? ""}
-                    disabled={disabled}
-                    onChange={(event) => setEditor({ ...editor, value: event.target.value })}
-                    inputProps={{ maxLength: spec.max }}
-                    helperText={spec.help}
-                  />
-                ))}
+              {kind !== "segments" && (
+                <Typography variant="body2" color="text.secondary">
+                  {spec.help}
+                </Typography>
+              )}
+              {editor && (
+                <ExceptionFields
+                  key={editor.original?.[spec.field]}
+                  kind={kind}
+                  draft={editor}
+                  disabled={disabled}
+                  onChange={(next) => {
+                    mutation.setError("");
+                    setEditor(next);
+                  }}
+                />
+              )}
+              {invalidErp && (
+                <Alert severity="warning">
+                  O código ERP excede o limite de {spec.max} caracteres. Selecione outro cliente.
+                </Alert>
+              )}
             </Stack>
           </DialogContent>
-          <DialogActions>
+          <DialogActions style={{ backgroundColor: "transparent" }}>
             <Button disabled={mutation.busy} onClick={close}>
               Cancelar
             </Button>
@@ -460,7 +458,7 @@ export function ExceptionPanel({ kind }: { kind: CrmExceptionKind }) {
                 Conferir dados
               </Button>
             )}
-            <Button type="submit" variant="contained" disabled={disabled}>
+            <Button type="submit" variant="contained" disabled={!canSave}>
               Salvar
             </Button>
           </DialogActions>
