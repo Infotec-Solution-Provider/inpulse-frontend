@@ -1,11 +1,10 @@
 "use client";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
-import { CrmToolbar, OperationalPanel, OperationalIconButton, UiIcon } from "@/lib/ui-system";
+import { OperationalPanel, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useCrmQueryState } from "@/lib/ui-system/query-state";
 import {
   crmDraft,
-  cancelledProposalFields,
   normalizeCancelledProposalDraft,
   crmError,
   crmExpected,
@@ -13,24 +12,14 @@ import {
   crmPayload,
   type CrmDraft,
 } from "@/lib/crm-marketing-form";
+import { resultCell, resultOptionLabel } from "@/lib/crm-result-options";
+import type { CrmResultActions } from "@/lib/sdk-local/crm-marketing.client";
 import type {
   CrmMarketingCatalog,
   CrmMarketingField,
   CrmMarketingRecord,
 } from "@/lib/sdk-local/types/crm-marketing.types";
 import {
-  Add,
-  DeleteOutline,
-  EditOutlined,
-  ExpandMore,
-  Refresh,
-  Search,
-  SettingsOutlined,
-} from "@mui/icons-material";
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -56,13 +45,8 @@ import {
 } from "@mui/material";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  CrmActionField,
-  CrmMarketingFrame,
-  NullableCrmField,
-  useCrmMutation,
-  useCrmSession,
-} from "./shared";
+import { ResultFields } from "./result-fields";
+import { CrmMarketingFrame, NullableCrmField, useCrmMutation, useCrmSession } from "./shared";
 type Editor = { original?: CrmMarketingRecord; draft: CrmDraft };
 export default function CrmCatalogPage({ catalog }: { catalog: CrmMarketingCatalog }) {
   return (
@@ -104,10 +88,33 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
     setSearch(filter);
   }, [filter]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [actions, setActions] = useState<CrmResultActions | null>(null);
+  const [actionError, setActionError] = useState(false);
+  const [actionRetry, setActionRetry] = useState(0);
+  useEffect(() => {
+    if (catalog !== "results") return;
+    let active = true;
+    setActionError(false);
+    setActions(null);
+    void client
+      .actions()
+      .then((response) => {
+        if (!active) return;
+        if (response.supported && response.data.length && Array.isArray(response.whatsapp)) {
+          setActions(response);
+        } else {
+          setActionError(true);
+        }
+      })
+      .catch(() => {
+        if (active) setActionError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [client, catalog, actionRetry]);
   useEffect(() => {
     setFieldErrors({});
-    setAdvancedOpen(false);
   }, [editor?.original?.CODIGO, Boolean(editor)]);
   const lastCode = useRef<number | null>(null),
     sequence = useRef(0),
@@ -204,7 +211,7 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
   }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || locked || waitingForActions) return;
     const errors: Record<string, string> = {};
     for (const field of fields.filter((value) => !value.readOnly)) {
       try {
@@ -215,7 +222,6 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
-      setAdvancedOpen(true);
       mutation.setError("Confira os campos indicados.");
       return;
     }
@@ -273,69 +279,64 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
     mutation.busy,
     mutation.gate,
   );
+  const waitingForActions = catalog === "results" && !actions;
   const locked = mutation.busy || mutation.gate || reading,
     displayFields =
       catalog === "campaigns"
         ? ["NOME", "TIPO", "PAUSADA", "PRIORIDADE"]
-        : ["NOME", "TIPO", "ECONTATO", "EVENDA", "COD_ACAO"],
-    basic = [
-      "NOME",
-      "TIPO",
-      "DATA_INI",
-      "MAX_RESPOSTA",
-      "DESCRICAO",
-      "PRIORIDADE",
-      "PAUSADA",
-      "PAUSAR_AG_PUBLICA",
-      "UNIDADE",
-      "OPERADOR",
-      "COD_ACAO",
-      "NOME_ACAO",
-    ];
-  function fieldInput(field: CrmMarketingField) {
+        : ["NOME", "TIPO", "COD_ACAO", "ECONTATO", "EVENDA"].filter((key) =>
+            fields.some((field) => field.key === key),
+          );
+  function changeField(key: string, next: string | null) {
+    if (!mutation.gate) mutation.setError("");
+    if (fieldErrors[key]) setFieldErrors((current) => ({ ...current, [key]: "" }));
+    setEditor((current) =>
+      current
+        ? {
+            ...current,
+            draft: normalizeCancelledProposalDraft({ ...current.draft, [key]: next }),
+          }
+        : null,
+    );
+  }
+  function campaignField(field: CrmMarketingField) {
     if (!editor) return null;
-    const value = editor.draft[field.key] ?? null,
-      change = (next: string | null) =>
-        setEditor((current) =>
-          current
-            ? {
-                ...current,
-                draft: normalizeCancelledProposalDraft({ ...current.draft, [field.key]: next }),
-              }
-            : null,
-        );
     return (
       <Box key={field.key} sx={{ gridColumn: field.key === "DESCRICAO" ? "1/-1" : undefined }}>
-        {field.key === "COD_ACAO" ? (
-          <CrmActionField value={value} onChange={change} disabled={locked} />
-        ) : (
-          <NullableCrmField
-            field={field}
-            value={value}
-            onChange={change}
-            disabled={
-              locked ||
-              (catalog === "campaigns" && Boolean(editor.original) && ["TIPO", "UNIDADE"].includes(field.key)) ||
-              (catalog === "results" &&
-                editor.draft["CANCELAPROPOSTA"] === "SIM" &&
-                cancelledProposalFields.includes(field.key))
-            }
-            label={crmLabels[field.key] ?? field.key}
-            error={fieldErrors[field.key]}
-            required={!editor.original && field.key === "NOME"}
-          />
-        )}
+        <NullableCrmField
+          field={field}
+          value={editor.draft[field.key] ?? null}
+          onChange={(next) => changeField(field.key, next)}
+          disabled={locked || (Boolean(editor.original) && ["TIPO", "UNIDADE"].includes(field.key))}
+          label={crmLabels[field.key] ?? field.key}
+          error={fieldErrors[field.key]}
+          required={!editor.original && field.key === "NOME"}
+        />
       </Box>
     );
   }
+  const actionFeedback =
+    waitingForActions &&
+    (actionError ? (
+      <Alert
+        severity="warning"
+        action={
+          <Button onClick={() => setActionRetry((count) => count + 1)}>Tentar novamente</Button>
+        }
+      >
+        Não foi possível carregar as ações de finalização.
+      </Alert>
+    ) : (
+      <LinearProgress aria-label="Carregando ações de finalização" />
+    ));
   return (
     <Stack gap={2}>
       {catalog === "results" && (
-        <Alert severity="info">
-          Os resultados definem ações de finalização e classificações usadas nos relatórios. A
-          exclusão de itens em uso é bloqueada.
-        </Alert>
+        <Typography variant="body2" color="text.secondary">
+          Defina o que acontece ao finalizar um atendimento e como ele aparece nos relatórios.
+        </Typography>
       )}
+      {!editor && actionFeedback}
       {loadError && (
         <Alert
           severity="error"
@@ -410,41 +411,48 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
           disabled={locked || !fields.length}
           onClick={() => {
             mutation.setError("");
-            setEditor({ draft: { ...crmDraft(fields), ...(catalog === "campaigns" ? { PAUSADA: "SIM" } : {}) } });
+            setEditor({
+              draft: {
+                ...crmDraft(fields),
+                ...(catalog === "campaigns" ? { PAUSADA: "SIM" } : {}),
+              },
+            });
           }}
         >
           {catalog === "campaigns" ? "Nova campanha" : "Novo resultado"}
         </Button>
       </Stack>
-      <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
-        {filter && (
-          <Chip
-            label={`Nome: ${filter}`}
-            onDelete={() => {
-              setFilter("");
-              setPage(0);
-            }}
-          />
-        )}
-        {idFilter && (
-          <Chip
-            label={`Código: ${idFilter}`}
-            onDelete={() => {
-              setIdFilter("");
-              setPage(0);
-            }}
-          />
-        )}
-        {typeFilter && (
-          <Chip
-            label={`Tipo: ${typeFilter}`}
-            onDelete={() => {
-              setTypeFilter("");
-              setPage(0);
-            }}
-          />
-        )}
-      </Stack>
+      {(filter || idFilter || typeFilter) && (
+        <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+          {filter && (
+            <Chip
+              label={`Nome: ${filter}`}
+              onDelete={() => {
+                setFilter("");
+                setPage(0);
+              }}
+            />
+          )}
+          {idFilter && (
+            <Chip
+              label={`Código: ${idFilter}`}
+              onDelete={() => {
+                setIdFilter("");
+                setPage(0);
+              }}
+            />
+          )}
+          {typeFilter && (
+            <Chip
+              label={`Tipo: ${catalog === "results" ? resultOptionLabel(typeFilter) : typeFilter}`}
+              onDelete={() => {
+                setTypeFilter("");
+                setPage(0);
+              }}
+            />
+          )}
+        </Stack>
+      )}
       <OperationalPanel
         open={filterPanel}
         title="Filtros de campanhas e resultados"
@@ -481,7 +489,7 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
             <MenuItem value="">Todos</MenuItem>
             {(fields.find((field) => field.key === "TIPO")?.values ?? []).map((value) => (
               <MenuItem key={value} value={value}>
-                {value}
+                {catalog === "results" ? resultOptionLabel(value) : value}
               </MenuItem>
             ))}
           </TextField>
@@ -524,7 +532,11 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
                 <TableCell data-label="Código">{row.CODIGO}</TableCell>
                 {displayFields.map((key) => (
                   <TableCell key={key} data-label={crmLabels[key]}>
-                    {row[key] === null || row[key] === undefined ? "—" : String(row[key])}
+                    {catalog === "results"
+                      ? resultCell(row, key, actions)
+                      : row[key] == null
+                        ? "—"
+                        : String(row[key])}
                   </TableCell>
                 ))}
                 <TableCell data-label="Ações" align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -586,6 +598,7 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
       <Dialog className="ip-crud-editor" open={!!editor} onClose={close} fullWidth maxWidth="md">
         <Box
           component="form"
+          noValidate={catalog === "results"}
           onSubmit={save}
           sx={{
             display: "flex",
@@ -594,27 +607,48 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
             maxHeight: "calc(100dvh - 64px)",
           }}
         >
-          <DialogTitle>{editor?.original ? "Editar cadastro" : "Novo cadastro"}</DialogTitle>
+          <DialogTitle>
+            {catalog === "results"
+              ? editor?.original
+                ? `Editar resultado #${editor.original.CODIGO}`
+                : "Novo resultado"
+              : editor?.original
+                ? "Editar cadastro"
+                : "Novo cadastro"}
+          </DialogTitle>
           <DialogContent dividers>
             {mutation.error && (
               <Alert severity="error" sx={{ mb: 2 }}>
                 {mutation.error}
               </Alert>
             )}
-            {editor && (
+            {actionFeedback}
+            {editor && catalog === "results" && (
+              <ResultFields
+                fields={fields}
+                actions={actions}
+                draft={editor.draft}
+                disabled={locked}
+                errors={fieldErrors}
+                onChange={changeField}
+              />
+            )}
+            {editor && catalog === "campaigns" && (
               <Stack gap={2}>
-                {catalog === "campaigns" && (
-                  <>
-                    <Alert severity="info">Nomes não alteram a regra do público. Tipo e unidade existentes são preservados. Inclua novas campanhas pausadas; composições incompletas aguardam regra de ativação.</Alert>
-                    <Button component={Link} href={`/${instance}/crm-units`}>Gerenciar unidades e campanhas vinculadas</Button>
-                    <Typography variant="body2">
-                      Posição: {editor?.original?.PRIORIDADE ?? "ao final após cadastrar"}
-                    </Typography>
-                    <Button component={Link} href={`/${instance}/crm-ordering?list=campaigns`}>
-                      Organizar prioridades
-                    </Button>
-                  </>
-                )}
+                <Alert severity="info">
+                  Nomes não alteram a regra do público. Tipo e unidade existentes são preservados.
+                  Inclua novas campanhas pausadas. Composições incompletas aguardam regra de
+                  ativação.
+                </Alert>
+                <Button component={Link} href={`/${instance}/crm-units`}>
+                  Gerenciar unidades e campanhas vinculadas
+                </Button>
+                <Typography variant="body2">
+                  Posição: {editor?.original?.PRIORIDADE ?? "ao final após cadastrar"}
+                </Typography>
+                <Button component={Link} href={`/${instance}/crm-ordering?list=campaigns`}>
+                  Organizar prioridades
+                </Button>
                 <Box
                   sx={{
                     display: "grid",
@@ -622,34 +656,9 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
                     gap: 2,
                   }}
                 >
-                  {fields
-                    .filter((field) => !field.readOnly && basic.includes(field.key))
-                    .map(fieldInput)}
+                  {fields.filter((field) => !field.readOnly).map(campaignField)}
                 </Box>
-                {fields.some((field) => !field.readOnly && !basic.includes(field.key)) && (
-                  <Accordion
-                    expanded={advancedOpen}
-                    onChange={(_, value) => setAdvancedOpen(value)}
-                  >
-                    <AccordionSummary expandIcon={<ExpandMore />}>
-                      <Typography>Efeitos e opções do resultado</Typography>
-                    </AccordionSummary>
-                    <AccordionDetails>
-                      <Box
-                        sx={{
-                          display: "grid",
-                          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-                          gap: 2,
-                        }}
-                      >
-                        {fields
-                          .filter((field) => !field.readOnly && !basic.includes(field.key))
-                          .map(fieldInput)}
-                      </Box>
-                    </AccordionDetails>
-                  </Accordion>
-                )}
-                {editor.original && catalog === "campaigns" && (
+                {editor.original && (
                   <Alert severity="info">
                     A seleção de clientes e a situação da lista são administradas em Configurar
                     público.
@@ -667,7 +676,7 @@ export function CatalogPanel({ catalog }: { catalog: CrmMarketingCatalog }) {
                 Conferir dados
               </Button>
             )}
-            <Button type="submit" variant="contained" disabled={locked}>
+            <Button type="submit" variant="contained" disabled={locked || waitingForActions}>
               {mutation.busy ? "Salvando…" : "Salvar"}
             </Button>
           </DialogActions>

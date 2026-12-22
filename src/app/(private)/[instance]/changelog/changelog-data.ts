@@ -26,6 +26,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    category: "melhoria",
+    title: "Visualização de campanhas e ações de resultado",
+    description:
+      "Em Campanhas → Gerenciar, alterne entre Por unidade e Lista compacta. O navegador guarda sua escolha para cada empresa. Administradores podem criar uma campanha pausada, conferir a prévia do público antes de salvar os critérios e ajustar as prioridades da fila. Em Resultados, busque uma ação pelo nome ou código para conferir o que ela faz e em quais canais se aplica.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",
     category: "melhoria",

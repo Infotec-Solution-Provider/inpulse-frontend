@@ -14,11 +14,13 @@ import { navigate, usePathname } from "../monitor/navigation-doubles";
 import { switchAuth } from "./doubles";
 const params = new URLSearchParams(location.search),
   panel = params.get("panel") ?? "campaigns";
-navigate(
-  (panel === "units" ? "/tenant-a/crm-units" : "/tenant-a/crm-exceptions") + location.search,
-);
+const unitPath = params.has("configure") ? "/tenant-a/crm-campaigns/10/configure" : "/tenant-a/crm-units";
+navigate((panel === "units" ? unitPath : "/tenant-a/crm-exceptions") + location.search);
 function UnitsRoute() {
   const path = usePathname();
+  if (path.endsWith("/crm-campaigns/new")) return <CrmCampaignsPage create />;
+  if (path.endsWith("/configure"))
+    return <CrmCampaignDetailPage campaignId={Number(path.split("/").at(-2))} initialSection="audience" />;
   if (path.includes("/crm-campaigns/"))
     return <CrmCampaignDetailPage campaignId={Number(path.split("/").at(-1))} />;
   if (path.endsWith("/crm-campaigns")) return <CrmCampaignsPage />;

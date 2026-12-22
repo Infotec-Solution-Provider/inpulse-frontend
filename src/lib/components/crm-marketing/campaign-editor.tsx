@@ -25,15 +25,17 @@ import type {
   CrmMarketingField,
   CrmMarketingRecord,
 } from "@/lib/sdk-local/types/crm-marketing.types";
+import type { CrmUnitDetail } from "@/lib/sdk-local/types/crm-units.types";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { CrmLookup, NullableCrmField, useCrmMutation, useCrmSession } from "./shared";
 import { cycleLabels } from "./campaign-common";
-import { formActionsSx } from './workspace-styles';
+import { formActionsSx } from "./workspace-styles";
 
 /** The same editor serves the unit and the cross-unit entry point. */
 export default function CampaignEditor({
   original,
   unitId,
+  initialUnit,
   unitName,
   usedTypes = [],
   renameReason,
@@ -42,6 +44,7 @@ export default function CampaignEditor({
 }: {
   original?: CrmMarketingRecord;
   unitId?: number;
+  initialUnit?: string;
   unitName?: string | null;
   usedTypes?: string[];
   renameReason?: string;
@@ -64,50 +67,31 @@ export default function CampaignEditor({
   const errorRef = useRef<HTMLDivElement>(null),
     seeded = useRef(false);
   const [mode, setMode] = useState("audience-manual");
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
-  const occupiedTypes = unitId === undefined ? selectedTypes : usedTypes;
-  const [unitNames, setUnitNames] = useState<Record<string, string>>({});
+  const [unitDetail, setUnitDetail] = useState<CrmUnitDetail | null>(null),
+    [unitError, setUnitError] = useState(false),
+    [reload, setReload] = useState(0);
+  const selectedUnit = draft.UNIDADE;
   useEffect(() => {
-    if (original || unitId !== undefined || !draft.UNIDADE) return;
+    if (original || unitId !== undefined || !selectedUnit) return;
     let active = true;
+    setUnitError(false);
+    setUnitDetail(null);
     void client
-      .unit(Number(draft.UNIDADE))
+      .unit(Number(selectedUnit))
       .then((detail) => {
-        if (!active) return;
-        const types = detail.campaigns.map((c) => String(c.TIPO));
-        setSelectedTypes(types);
-        setDraft((current) =>
-          types.includes(current.TIPO ?? "")
-            ? { ...current, TIPO: Object.keys(cycleLabels).find((t) => !types.includes(t)) ?? null }
-            : current,
-        );
+        if (active) setUnitDetail(detail);
       })
       .catch(() => {
-        if (active) setSelectedTypes([]);
+        if (active) setUnitError(true);
       });
     return () => {
       active = false;
     };
-  }, [client, draft.UNIDADE, original, unitId]);
+  }, [client, selectedUnit, original, unitId, reload]);
   useEffect(() => {
     let active = true;
-    void client
-      .units()
-      .then((result) => {
-        if (active)
-          setUnitNames(
-            Object.fromEntries(
-              result.data.map((unit) => [String(unit.CODIGO), unit.DESCRICAO ?? ""]),
-            ),
-          );
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [client]);
-  useEffect(() => {
-    let active = true;
+    setLoading(true);
+    setLoadError("");
     void client
       .schema("campaigns")
       .then(({ fields }) => {
@@ -117,8 +101,8 @@ export default function CampaignEditor({
           const next = crmDraft(fields, base);
           if (!original) {
             next.PAUSADA = "SIM";
-            next.UNIDADE = unitId === undefined ? null : String(unitId);
-            next.TIPO = Object.keys(cycleLabels).find((t) => !usedTypes.includes(t)) ?? null;
+            next.UNIDADE = unitId === undefined ? (initialUnit ?? null) : String(unitId);
+            next.TIPO = null;
           }
           setDraft(next);
           setInitial(next);
@@ -135,14 +119,24 @@ export default function CampaignEditor({
     return () => {
       active = false;
     };
-  }, [client]);
+  }, [client, reload]);
+  const unit = unitDetail?.data.CODIGO === Number(selectedUnit) ? unitDetail : null;
+  const unitReady = unitId !== undefined || Boolean(unit);
+  const occupied = unitId !== undefined ? usedTypes : (unit?.campaigns.map((c) => c.TIPO) ?? []);
+  const available = Object.keys(cycleLabels).filter((type) => !occupied.includes(type));
+  const cycle = !original && mode === "purchase-cycle";
+  const role = draft.TIPO && available.includes(draft.TIPO) ? draft.TIPO : available[0];
+  const selectedUnitName = unitName ?? unit?.data.DESCRICAO;
+  const displayName = cycle
+    ? selectedUnitName && role
+      ? `${selectedUnitName} - ${role}`
+      : ""
+    : (draft.NOME ?? "");
   const dirty =
       JSON.stringify(draft) !== JSON.stringify(initial) ||
       (!original && mode !== "audience-manual"),
-    locked = loading || mutation.busy || mutation.gate || reconciling;
-  const selectedUnitName = unitName ?? unitNames[draft.UNIDADE ?? ""],
-    canonicalName = selectedUnitName && draft.TIPO ? `${selectedUnitName} - ${draft.TIPO}` : "",
-    displayName = !original && mode === "purchase-cycle" ? canonicalName : (draft.NOME ?? "");
+    locked = loading || !!loadError || mutation.busy || mutation.gate || reconciling,
+    canSave = !locked && (original ? dirty : unitReady) && Boolean(displayName.trim());
   useCrmLeaveGuard(dirty, mutation.busy, mutation.gate);
   useEffect(() => {
     if (mutation.error) errorRef.current?.focus();
@@ -150,8 +144,17 @@ export default function CampaignEditor({
   const change = (key: string, value: string | null) =>
     setDraft((current) => ({ ...current, [key]: value }));
   async function save() {
+    if (!canSave) return;
     try {
-      const payload = crmPayload(fields, { ...draft, NOME: displayName }, base);
+      const payload = crmPayload(
+        fields,
+        {
+          ...draft,
+          NOME: displayName,
+          ...(cycle ? { TIPO: role } : {}),
+        },
+        base,
+      );
       if (!original) {
         if (draft.UNIDADE == null) throw new Error("Selecione a unidade da campanha.");
         payload.PAUSADA = "SIM";
@@ -174,7 +177,7 @@ export default function CampaignEditor({
             })
           : (async () => {
               const before = await client.list("campaigns", {
-                NOME: displayName,
+                NOME: displayName.trim(),
                 UNIDADE: String(draft.UNIDADE),
                 page: 1,
                 perPage: 100,
@@ -185,7 +188,7 @@ export default function CampaignEditor({
                 );
               attempt.current = {
                 baseline: before.data.map((row) => row.CODIGO),
-                name: displayName,
+                name: displayName.trim(),
                 unit: Number(draft.UNIDADE),
               };
               return client.create("campaigns", payload);
@@ -261,10 +264,17 @@ export default function CampaignEditor({
         e.preventDefault();
         void save();
       }}
-      sx={{ maxWidth: 820 }}
+      sx={{ minWidth: 0 }}
     >
       {loading && <LinearProgress aria-label="Carregando dados da campanha" />}
-      {loadError && <Alert severity="error">{loadError}</Alert>}
+      {loadError && (
+        <Alert
+          severity="error"
+          action={<Button onClick={() => setReload((r) => r + 1)}>Tentar novamente</Button>}
+        >
+          {loadError}
+        </Alert>
+      )}
       {mutation.error && (
         <Alert severity="error" ref={errorRef} tabIndex={-1}>
           {mutation.error}
@@ -288,82 +298,119 @@ export default function CampaignEditor({
           Abrir resultado: {record.NOME} · código {record.CODIGO}
         </Button>
       ))}
-      {unitName && <Typography color="text.secondary">Unidade: {unitName}</Typography>}
-      <TextField
-        required
-        autoFocus
-        label="Nome da campanha"
-        value={displayName}
-        disabled={locked || Boolean(renameReason) || (!original && mode === "purchase-cycle")}
-        onChange={(e) => change("NOME", e.target.value)}
-        inputProps={{ maxLength: 150 }}
-        helperText={
-          renameReason ||
-          (!original && mode === "purchase-cycle"
-            ? "O nome do ciclo é gerado pela unidade e pelo papel para manter a compatibilidade do CRM."
-            : undefined)
-        }
-      />
       {!original && (
         <>
-          {unitId === undefined && (
-            <CrmLookup
-              kind="units"
-              label="Unidade da campanha"
-              value={draft.UNIDADE ?? null}
-              disabled={locked}
-              onChange={(v) => change("UNIDADE", typeof v === "string" ? v : null)}
-            />
-          )}
-          <TextField
-            select
-            label="Forma de operação"
-            value={mode}
-            disabled={locked}
-            onChange={(e) => setMode(e.target.value)}
+          <Typography variant="body2" color="text.secondary">
+            A campanha começa pausada. Após criar, você poderá escolher os clientes e conferir o
+            público.
+          </Typography>
+          <Box
+            sx={{
+              display: "grid",
+              gap: 2,
+              gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+            }}
           >
-            <MenuItem value="audience-manual">Público definido · geração manual</MenuItem>
-            <MenuItem
-              value="purchase-cycle"
-              disabled={Object.keys(cycleLabels).every((type) => occupiedTypes.includes(type))}
+            {unitId === undefined ? (
+              <CrmLookup
+                kind="units"
+                label="Unidade da campanha"
+                required
+                value={draft.UNIDADE ?? null}
+                disabled={locked}
+                onChange={(v) => {
+                  setDraft((current) => ({
+                    ...current,
+                    UNIDADE: typeof v === "string" ? v : null,
+                    TIPO: null,
+                  }));
+                }}
+              />
+            ) : (
+              <TextField
+                label="Unidade da campanha"
+                value={unitName ?? `Unidade ${unitId}`}
+                slotProps={{ input: { readOnly: true } }}
+              />
+            )}
+            <TextField
+              select
+              label="Forma de operação"
+              slotProps={{ select: { SelectDisplayProps: { style: { whiteSpace: "normal" } } } }}
+              value={mode}
+              disabled={locked}
+              onChange={(e) => setMode(e.target.value)}
             >
-              Ciclo de compra
-            </MenuItem>
-          </TextField>
-          {mode === "purchase-cycle" && (
+              <MenuItem value="audience-manual" sx={{ whiteSpace: "normal" }}>
+                Público definido · geração manual
+              </MenuItem>
+              <MenuItem
+                value="purchase-cycle"
+                disabled={!unitReady || !available.length || !selectedUnitName}
+              >
+                Ciclo de compra
+              </MenuItem>
+            </TextField>
+          </Box>
+          {selectedUnit && unitError && (
+            <Alert
+              severity="error"
+              action={<Button onClick={() => setReload((r) => r + 1)}>Tentar novamente</Button>}
+            >
+              Não foi possível conferir a unidade. Escolha outra ou tente novamente.
+            </Alert>
+          )}
+          {selectedUnit && !unitReady && !unitError && (
+            <LinearProgress aria-label="Conferindo unidade" />
+          )}
+          {unitReady && (!available.length || !selectedUnitName) && (
+            <Alert severity={cycle ? "warning" : "info"}>
+              {available.length
+                ? "A unidade precisa de um nome para criar campanhas do ciclo de compra."
+                : "Esta unidade já tem todos os papéis do ciclo de compra."}{" "}
+              Escolha a geração manual para criar outra campanha.
+            </Alert>
+          )}
+          {cycle && unitReady && !!available.length && (
             <TextField
               select
               label="Papel no ciclo de compra"
-              value={draft.TIPO ?? ""}
+              value={role ?? ""}
               disabled={locked}
               onChange={(e) => change("TIPO", e.target.value)}
-              helperText="O papel define o comportamento do ciclo de compra. Cada papel pode aparecer uma vez na unidade."
+              helperText="Cada papel pode aparecer uma única vez por unidade."
             >
-              {Object.entries(cycleLabels)
-                .filter(([type]) => !occupiedTypes.includes(type))
-                .map(([type, name]) => (
-                  <MenuItem key={type} value={type}>
-                    {name}
-                  </MenuItem>
-                ))}
+              {available.map((type) => (
+                <MenuItem key={type} value={type}>
+                  {cycleLabels[type]}
+                </MenuItem>
+              ))}
             </TextField>
           )}
-          {mode === "audience-manual" && (
-            <Typography variant="body2" color="text.secondary">
-              Defina o público após criar. Um cliente pode participar de mais de uma campanha. O
-              responsável é escolhido em cada lote; alterações afetam as próximas gerações.
-            </Typography>
-          )}
-          <Typography variant="body2" color="text.secondary">
-            A campanha será criada pausada. Depois, configure seu público e prepare os agendamentos.
-          </Typography>
         </>
       )}
+      <TextField
+        required={!cycle && !renameReason}
+        autoFocus={Boolean(original && !renameReason)}
+        label="Nome da campanha"
+        value={displayName}
+        disabled={locked}
+        onChange={(e) => change("NOME", e.target.value)}
+        slotProps={{
+          htmlInput: { maxLength: fields.find((f) => f.key === "NOME")?.maxLength ?? 150 },
+          input: { readOnly: Boolean(renameReason) || cycle },
+        }}
+        helperText={
+          renameReason ||
+          (cycle ? "O CRM monta o nome com a unidade e o papel no ciclo." : undefined)
+        }
+      />
       {fields.some((f) => f.key === "DESCRICAO") && (
         <TextField
           label="Descrição"
           multiline
-          minRows={3}
+          minRows={2}
+          maxRows={6}
           value={draft.DESCRICAO ?? ""}
           disabled={locked}
           onChange={(e) => change("DESCRICAO", e.target.value)}
@@ -371,7 +418,7 @@ export default function CampaignEditor({
         />
       )}
       {!!advanced.length && (
-        <Accordion disableGutters>
+        <Accordion disableGutters variant="outlined" sx={{ "&::before": { display: "none" } }}>
           <AccordionSummary expandIcon={<ExpandMore />}>
             <Typography>Configurações avançadas</Typography>
           </AccordionSummary>
@@ -379,16 +426,91 @@ export default function CampaignEditor({
             <Box
               sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}
             >
-              {advanced.map((field) => (
-                <NullableCrmField
-                  key={field.key}
-                  field={field}
-                  label={crmLabels[field.key] ?? field.key}
-                  value={draft[field.key] ?? null}
-                  onChange={(v) => change(field.key, v)}
-                  disabled={locked}
-                />
-              ))}
+              {advanced.map((field) => {
+                const value = draft[field.key] ?? null;
+                if (field.key === "OPERADOR")
+                  return (
+                    <CrmLookup
+                      key={field.key}
+                      kind="operators"
+                      label="Operador da campanha"
+                      value={value}
+                      disabled={locked}
+                      onChange={(next) => change(field.key, typeof next === "string" ? next : null)}
+                    />
+                  );
+                if (field.key === "MAX_RESPOSTA" && field.type === "number")
+                  return (
+                    <TextField
+                      key={field.key}
+                      type="number"
+                      label="Tempo para finalizar (segundos)"
+                      value={value ?? ""}
+                      disabled={locked}
+                      required={!field.nullable}
+                      slotProps={{ htmlInput: { min: field.min, max: field.max, step: 1 } }}
+                      onChange={(event) => change(field.key, event.target.value || null)}
+                    />
+                  );
+                if (field.key === "PAUSAR_AG_PUBLICA" && field.type === "enum")
+                  return (
+                    <TextField
+                      key={field.key}
+                      select
+                      label="Pausar ligações sem operador"
+                      value={value ?? "__null"}
+                      disabled={locked}
+                      onChange={(event) =>
+                        change(
+                          field.key,
+                          event.target.value === "__null" ? null : event.target.value,
+                        )
+                      }
+                    >
+                      {(field.nullable || value === null) && (
+                        <MenuItem disabled={!field.nullable} value="__null">
+                          {field.nullable ? "Indefinido" : "Selecione"}
+                        </MenuItem>
+                      )}
+                      {value !== null && !field.values?.includes(value) && (
+                        <MenuItem value={value} disabled>
+                          Valor anterior ({value || "vazio"})
+                        </MenuItem>
+                      )}
+                      {field.values?.map((option) => (
+                        <MenuItem key={option} value={option}>
+                          {["SIM", "S"].includes(option)
+                            ? "Sim"
+                            : ["NAO", "N"].includes(option)
+                              ? "Não"
+                              : option}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  );
+                return field.type === "datetime" ? (
+                  <CampaignDateField
+                    key={field.key}
+                    field={field}
+                    value={draft[field.key] ?? null}
+                    disabled={locked}
+                    onChange={(v) => change(field.key, v)}
+                  />
+                ) : (
+                  <NullableCrmField
+                    key={field.key}
+                    field={field}
+                    label={
+                      field.key === "PAUSAR_AG_PUBLICA"
+                        ? "Pausar ligações sem operador"
+                        : (crmLabels[field.key] ?? field.key)
+                    }
+                    value={draft[field.key] ?? null}
+                    onChange={(v) => change(field.key, v)}
+                    disabled={locked}
+                  />
+                );
+              })}
             </Box>
           </AccordionDetails>
         </Accordion>
@@ -407,10 +529,42 @@ export default function CampaignEditor({
         >
           Cancelar
         </Button>
-        <Button variant="contained" type="submit" disabled={locked || !displayName.trim()}>
+        <Button variant="contained" type="submit" disabled={!canSave}>
           {mutation.busy ? "Salvando…" : original ? "Salvar alterações" : "Criar campanha"}
         </Button>
       </Stack>
     </Stack>
+  );
+}
+
+function CampaignDateField({
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: CrmMarketingField;
+  value: string | null;
+  disabled: boolean;
+  onChange: (value: string | null) => void;
+}) {
+  // Zero dates in older records must survive unrelated edits.
+  const historical = value?.startsWith("0000-");
+  return (
+    <TextField
+      label={crmLabels[field.key] ?? field.key}
+      type="datetime-local"
+      required={!field.nullable && !historical}
+      value={historical ? "" : (value?.replace(" ", "T") ?? "")}
+      disabled={disabled}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 1 } }}
+      helperText={
+        historical ? "Data antiga sem valor definido. Preencha para substituir." : "Horário do CRM"
+      }
+      onChange={(event) => {
+        const next = event.target.value;
+        onChange(next ? (next.length === 16 ? `${next}:00` : next) : null);
+      }}
+    />
   );
 }

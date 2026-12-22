@@ -31,8 +31,8 @@ export function useAuthContext() {
     () => auth,
   );
 }
-export function switchAuth(instance: string, token: string) {
-  auth = { ...auth, instance, token };
+export function switchAuth(instance: string, token: string, operator = auth.user.CODIGO) {
+  auth = { ...auth, instance, token, user: { ...auth.user, CODIGO: operator } };
   for (const listener of listeners) listener();
 }
 const field = (
@@ -45,6 +45,7 @@ const field = (
 const schemas: Record<string, any[]> = {
   campaigns: [
     field("NOME", "text", null, true, { maxLength: 150 }),
+    field("UNIDADE", "number"),
     field("TIPO", "enum", null, true, { values: ["ATIVOS", "INAT_R", "INAT_A", "PROSPE"] }),
     field("DATA_INI", "datetime", "0000-00-00 00:00:00"),
     field("MAX_RESPOSTA", "number", 0),
@@ -60,7 +61,13 @@ const schemas: Record<string, any[]> = {
     field("ECONTATO", "enum", "NAO", false, { values: ["SIM", "NAO"] }),
     field("EVENDA", "enum", null, true, { values: ["SIM", "NAO"] }),
     field("COD_ACAO", "number", null),
-    field("NOME_ACAO", "text", null, true, { maxLength: 100 }),
+    field("NOME_ACAO", "text", null, true, { maxLength: 100, readOnly: true }),
+    field("CANCELAPROPOSTA", "enum", "NAO", false, { values: ["SIM", "NAO"] }),
+    field("PROPOSTA", "enum", "NAO", true, { values: ["SIM", "NAO"] }),
+    field("EPEDIDO", "enum", null, true, { values: ["SIM", "NAO"] }),
+    field("ESUCESSO", "enum", "NAO", true, { values: ["SIM", "NAO"] }),
+    field("WHATS_ACAO", "text", null),
+    field("WHATS_ALTERAR_AGENDAMENTO", "number", 0, false),
   ],
 };
 const criteria = {
@@ -76,6 +83,7 @@ const criteria = {
 const makeCampaign = (name: string) => ({
   CODIGO: 10,
   NOME: name,
+  UNIDADE: null,
   TIPO: "ATIVOS",
   DATA_INI: "0000-00-00 00:00:00",
   MAX_RESPOSTA: 0,
@@ -121,6 +129,7 @@ const data: Record<string, any> = Object.fromEntries(
       ],
       results: [
         {
+          ...Object.fromEntries(schemas.results.map((field) => [field.key, field.defaultValue])),
           CODIGO: 1,
           NOME: "Contato",
           TIPO: "AMBOS",
@@ -128,6 +137,14 @@ const data: Record<string, any> = Object.fromEntries(
           EVENDA: null,
           COD_ACAO: null,
           NOME_ACAO: null,
+        },
+        {
+          ...Object.fromEntries(schemas.results.map((field) => [field.key, field.defaultValue])),
+          CODIGO: 2,
+          NOME: "Histórico",
+          COD_ACAO: 97,
+          NOME_ACAO: "Código antigo",
+          WHATS_ACAO: "old-action",
         },
       ],
       exceptions: {
@@ -169,6 +186,43 @@ const data: Record<string, any> = Object.fromEntries(
     },
   ]),
 );
+// Opt in so tests for legacy campaigns still start with one unassigned record.
+if (new URLSearchParams(location.search).has("multiUnit")) {
+  const tenant = data["tenant-a"];
+  tenant.units = ["Matriz", "Filial Norte", "Unidade vazia"].map((DESCRICAO, index) => ({
+    CODIGO: index + 1,
+    DESCRICAO,
+    INATIVOS_RECENTES: 90,
+    INATIVOS_ANTIGOS: 180,
+  }));
+  tenant.campaigns = [
+    { ...makeCampaign("Campanha A"), UNIDADE: 1, unitName: "Matriz" },
+    {
+      ...makeCampaign("Campanha A manual"),
+      CODIGO: 11,
+      organizationalUnitId: 1,
+      unitName: "Matriz",
+      TIPO: null,
+      operationMode: "audience-manual",
+      PAUSADA: "SIM",
+    },
+    {
+      ...makeCampaign("Campanha A Norte"),
+      CODIGO: 12,
+      UNIDADE: 2,
+      unitName: "Filial Norte",
+      PAUSADA: "SIM",
+    },
+    {
+      ...makeCampaign("Retorno de clientes"),
+      CODIGO: 13,
+      UNIDADE: 1,
+      unitName: "Matriz",
+      TIPO: "INAT_R",
+      PAUSADA: "SIM",
+    },
+  ];
+}
 const calls: any[] = [];
 export class AdministrationClient {
   constructor(_url: string, private context: { instance: string; token: string }) {}
@@ -289,8 +343,9 @@ export class MarketingClient {
       data: copy(
         units.map((u: any) => ({
           ...u,
-          campaignCount: data[this.instance].campaigns.filter((c: any) => c.UNIDADE === u.CODIGO)
-            .length,
+          campaignCount: data[this.instance].campaigns.filter(
+            (c: any) => c.UNIDADE === u.CODIGO || c.organizationalUnitId === u.CODIGO,
+          ).length,
           activationAvailable: false,
         })),
       ),
@@ -350,9 +405,13 @@ export class MarketingClient {
   }
   async list(catalog: string, params: any) {
     listQueries.push({ catalog, instance: this.instance, ...copy(params) });
-    const rows = data[this.instance][catalog].filter(
-      (row: any) => !params.NOME || row.NOME.includes(params.NOME),
-    );
+    const rows = data[this.instance][catalog].filter((row: any) => {
+      if (params.NOME && !row.NOME?.toLowerCase().includes(params.NOME.toLowerCase())) return false;
+      if (catalog !== "campaigns") return true;
+      if (params.PAUSADA && row.PAUSADA !== params.PAUSADA) return false;
+      const unitId = Number(params.UNIDADE);
+      return !params.UNIDADE || row.UNIDADE === unitId || row.organizationalUnitId === unitId;
+    });
     return {
       data: copy(rows.slice((params.page - 1) * params.perPage, params.page * params.perPage)),
       page: { current: params.page, totalRows: rows.length },
@@ -414,9 +473,12 @@ export class MarketingClient {
     return {
       supported: true,
       data: [
-        { CODIGO: 1, NOME: "Concluir" },
-        { CODIGO: 10, NOME: "Reagendar" },
+        { CODIGO: 2, NOME: "Reagendar com data e hora", DESCRICAO: "O operador escolhe quando retornar." },
+          { CODIGO: 3, NOME: "Reagendar em 20 minutos", DESCRICAO: "Agenda um novo contato automático." },
+        { CODIGO: 10, NOME: "Concluir sem reagendar", DESCRICAO: "Finaliza a ligação sem gerar um novo agendamento telefônico." },
+          { CODIGO: 20, NOME: "Reagendar em 4 ou 40 dias", DESCRICAO: "O prazo depende da telefonia." },
       ],
+      whatsapp: [],
     };
   }
   async options(kind: string, search: string, page = 1) {
@@ -427,7 +489,7 @@ export class MarketingClient {
     const options: Record<string, any[]> = {
       units: [{ id: "1", label: "Matriz" }],
       groups: [{ id: "1", label: "Grupo um" }],
-      segments: [{ id: "1", label: "Varejo" }],
+      segments: [{ id: "1", label: "Varejo" }, { id: "2", label: "Atacado" }],
       origins: [{ id: "1", label: "Indicação" }],
       operators: [{ id: "7", label: "Ana" }],
       cities: [{ id: "São João", label: "São João" }],
@@ -496,10 +558,11 @@ export class MarketingClient {
         })),
     );
   }
-  async configuration(_id: number) {
-    return copy(data[this.instance].configuration);
+  async configuration(id: number) {
+    return { ...copy(data[this.instance].configuration), CODIGO: id };
   }
-  async campaignMembers(_id: number) {
+  async campaignMembers(id: number) {
+    if (!Number.isSafeInteger(id)) throw new Error("Invalid campaign ID");
     if (fault === "member-read") {
       fault = "";
       throw new Error("Simulated read failure");

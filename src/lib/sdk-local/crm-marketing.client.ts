@@ -35,6 +35,16 @@ import type {
   CampaignRepairPreview,
   CampaignRepairRoutine,
 } from "./types/crm-marketing.types";
+export type CrmResultAction<Code extends string | number> = {
+  CODIGO: Code;
+  NOME: string;
+  DESCRICAO: string;
+};
+export interface CrmResultActions {
+  supported: boolean;
+  data: CrmResultAction<number>[];
+  whatsapp: CrmResultAction<string>[];
+}
 /** Administrative writes deliberately have no authentication retry interceptor. */
 export default class CrmMarketingClient {
   public readonly ax: AxiosInstance;
@@ -151,11 +161,7 @@ export default class CrmMarketingClient {
     });
   }
   async actions() {
-    return (
-      await this.ax.get<{ supported: boolean; data: { CODIGO: number; NOME: string }[] }>(
-        `${this.root}/results/actions`,
-      )
-    ).data;
+    return (await this.ax.get<CrmResultActions>(`${this.root}/results/actions`, this.pinned())).data;
   }
   async options(
     kind: "units" | "groups" | "segments" | "origins" | "operators" | "cities" | "states",
