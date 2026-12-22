@@ -11,6 +11,13 @@ describe("seleção de horário", () => {
     expect(availabilityError({...data,blockDailyLimit:true},"2099-01-01T10:00")).toContain("limite diário");
     expect(availabilityError({...data,blockDailyLimit:true},"2099-01-02T10:00")).toBeNull();
   });
+  it("aplica o limite individual à contagem de todos os agendamentos do dia", () => {
+    const individual = { ...data, appointments: [], individualDailyLimit: 2, individualDailyCounts: { "2099-01-01": 2 } };
+    expect(availabilityError(individual, "2099-01-01T10:00")).toContain("limite diário individual");
+    expect(availabilityError(individual, "2099-01-02T10:00")).toBeNull();
+    expect(availabilityError(individual, "2099-01-01T10:00", true, false)).toBeNull();
+    expect(availabilityError({ ...individual, individualDailyLimit: 0 }, "2099-01-01T10:00")).toBeNull();
+  });
   it("recusa passado e usuário sem turno", () => {
     expect(availabilityError(data,"2000-01-01T09:00")).toBeTruthy();
     expect(availabilityError({...data,periods:[]},"2099-01-01T09:00")).toBeTruthy();

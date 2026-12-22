@@ -286,6 +286,7 @@ test("abre os dados do cliente editáveis para o administrador com o módulo hab
     const path = new URL(route.request().url()).pathname;
     const responses: Record<string, unknown> = {
       "/api/crm-customers/options": {
+        registrationAccess: { mode: "TOTAL", editContacts: true, deleteContacts: false, admin: true },
         customer: { fields, manualCode: false },
         contact: { fields: [], manualCode: false },
       },

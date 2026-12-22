@@ -1,5 +1,5 @@
 import axios from "axios";
-import type { Content, Importer, Job, Preview, Settings } from "./types";
+import type { Content, EmailType, Importer, Job, Preview, Settings } from "./types";
 
 /** A fixed session owns each screen; do not refresh or replay an email mutation. */
 export class EmailClient {
@@ -20,6 +20,9 @@ export class EmailClient {
   }
   async account(data: unknown): Promise<Settings> {
     return (await this.ax.put("/account", data)).data;
+  }
+  async types(signal: AbortSignal): Promise<EmailType[]> {
+    return (await this.ax.get<{ types: EmailType[] }>("/types", { signal })).data.types;
   }
   async preview(content: Content): Promise<Preview> {
     return (await this.ax.post("/preview", content)).data;

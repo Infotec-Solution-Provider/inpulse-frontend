@@ -21,10 +21,15 @@ const SOCKET_URL = process.env["NEXT_PUBLIC_SOCKET_URL"] || "http://localhost:80
 export const SocketContext = createContext({} as ISocketContext);
 
 export default function SocketProvider({ children }: SocketProviderProps) {
-  const { token, user, instance } = useContext(AuthContext);
+  const { token, user, instance, onAccessChanged } = useContext(AuthContext);
 
   const socket = useRef(new SocketClient(SOCKET_URL));
   const activity = useSocketActivity(socket.current, JSON.stringify([instance, user?.CODIGO, !!token]), !!token);
+
+  useEffect(() => {
+    if (!token) return;
+    return socket.current.subscribe("operator-access-changed", onAccessChanged);
+  }, [token, onAccessChanged]);
 
   useEffect(() => {
     if (token) {

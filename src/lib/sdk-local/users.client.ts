@@ -12,13 +12,11 @@ export default class UsersClient extends ApiClient {
 	 * @param filters - Filtros opcionais para a query.
 	 * @returns Uma resposta paginada contendo os usuários.
 	 */
-	public async getUsers(filters?: RequestFilters<User>) {
-		let baseUrl = `/api/users`;
-
-		if (filters) {
-			const params = new URLSearchParams(filters);
-			baseUrl += `?${params.toString()}`;
-		}
+	public async getUsers(filters?: RequestFilters<User>, includeHidden = false) {
+		const params = new URLSearchParams(filters);
+		if (includeHidden) params.set("includeHidden", "true");
+		const query = params.toString();
+		const baseUrl = query ? `/api/users?${query}` : "/api/users";
 
 		const response = await this.ax.get<PaginatedResponse<User>>(baseUrl);
 

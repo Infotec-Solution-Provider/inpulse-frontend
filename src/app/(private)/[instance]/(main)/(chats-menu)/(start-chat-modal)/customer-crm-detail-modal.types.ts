@@ -97,6 +97,7 @@ export interface CustomerScheduleDetail {
 }
 
 export interface CustomerFullDetail {
+  registrationAccess?: import("@/lib/customer-edit-access").CustomerRegistrationAccess | null;
   customer: Customer;
   campaign: { code: number | null; name: string | null; firstName: string | null };
   campaigns: Array<{ code: number; name: string | null }>;

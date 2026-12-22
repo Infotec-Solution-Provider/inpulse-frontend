@@ -19,6 +19,23 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-12-22",
     homologOnly: true,
     category: "melhoria",
+    title: "Cadastro de usuários em abas",
+    description:
+      "Em Usuários, administradores podem criar uma conta e continuar na mesma ficha para buscar o setor, escolher as regiões de atendimento e definir o limite diário de agendamentos. No celular, os campos ficam em uma coluna. A aba WhatsApp reúne as preferências individuais. Com acesso ao módulo de e-mail, o administrador pode configurar o envio de outro usuário da empresa. Use Ver histórico para consultar ligações e agenda.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Permissões de clientes e validade de acesso",
+    description:
+      "Em Usuários → Acesso, administradores podem limitar a edição de clientes aos campos vazios e permitir a inclusão e edição de contatos. Com os recursos de acesso habilitados na empresa, também podem autorizar a exclusão de contatos separadamente, permitir a troca de senha e definir a validade do acesso. Datas antigas aguardam confirmação. Quando o prazo vence, as sessões são encerradas. Quem tem permissão pode escolher Alterar minha senha no menu do perfil.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    category: "melhoria",
     title: "Seleção de exceções de campanhas",
     description:
       "Em Campanhas → Exceções, administradores podem buscar o estado pela sigla ou pelo nome e escolher uma cidade da UF selecionada. A UF apenas filtra a lista. A exceção vale para todas as cidades com o mesmo nome, em qualquer estado. Em Clientes, a busca avançada mostra cadastros com código ERP. Em Segmentos, pesquise pelo nome ou código. As listas de cidades, estados e segmentos agora permitem selecionar opções além das bordas da janela.",

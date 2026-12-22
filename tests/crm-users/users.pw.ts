@@ -9,7 +9,7 @@ for (const [button, kind] of [
   }) => {
     await page.goto(`${url}?legacy-modal`);
     await expect(page.getByRole("dialog", { name: "Editar usuário #42" })).toBeVisible();
-    await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Maria");
+    await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue("Maria");
     const before = await page.evaluate(
       () => window.userTest.reads.filter((read) => read === "registration").length,
     );
@@ -28,11 +28,13 @@ test("legacy user dialog keeps an unsaved draft on token renewal in the same ten
   page,
 }) => {
   await page.goto(`${url}?legacy-modal`);
-  await page.getByLabel("Nome", { exact: true }).fill("Rascunho preservado");
+  await page.getByRole("textbox", { name: "Nome", exact: true }).fill("Rascunho preservado");
   await page
     .getByRole("button", { name: "Renovar sessão", exact: true, includeHidden: true })
     .click();
-  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Rascunho preservado");
+  await expect(page.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue(
+    "Rascunho preservado",
+  );
   expect(await page.evaluate(() => window.userTest.closed)).toBe(0);
 });
 for (const catalog of ["user-groups", "shifts", "pause-reasons", "sales-types"])
@@ -116,8 +118,10 @@ test("registration edits with an opaque version and never refills or resends a p
 }) => {
   await page.goto(`${url}?registration`);
   const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
+  await dialog.getByRole("tab", { name: "Acesso", exact: true }).click();
   await expect(dialog.getByLabel("Senha", { exact: true })).toHaveValue("");
-  await dialog.getByLabel("Nome", { exact: true }).fill("Maria Silva");
+  await dialog.getByRole("tab", { name: "Dados pessoais", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill("Maria Silva");
   await dialog.getByRole("button", { name: "Salvar usuário", exact: true }).click();
   await expect(dialog.getByText("Usuário atualizado.")).toBeVisible();
   expect(await page.evaluate(() => window.userTest.writes.at(-1))).toMatchObject({
@@ -125,27 +129,32 @@ test("registration edits with an opaque version and never refills or resends a p
     data: { changes: { NOME: "Maria Silva" }, version: "opaque-v1" },
     context: { token: "token-a", instance: "tenant-a" },
   });
+  await dialog.getByRole("tab", { name: "Acesso", exact: true }).click();
   await expect(dialog.getByLabel("Senha", { exact: true })).toHaveValue("");
 });
-test("edits WhatsApp list visibility as Sim or Não and keeps the numeric API values", async ({
+test("edits WhatsApp list visibility with explicit options and keeps the numeric API values", async ({
   page,
 }) => {
   await page.goto(`${url}?registration`);
   const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
-  const visibility = dialog.getByRole("combobox", {
-    name: /^Ocultar nas listas de WhatsApp/,
-  });
+  await dialog.getByRole("tab", { name: "WhatsApp", exact: true }).click();
+  const visibility = dialog.getByRole("group", { name: "Visibilidade nas listas do WhatsApp" });
   const save = dialog.getByRole("button", { name: "Salvar usuário", exact: true });
-
-  await expect(visibility).toHaveText("Não");
+  await expect(visibility.getByRole("button", { name: "Visível", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(save).toBeDisabled();
-
-  for (const [option, value] of [["Sim", 1], ["Não", 0], ["Sem valor", null]] as const) {
-    await visibility.click();
-    await page.getByRole("option", { name: option, exact: true }).click();
+  for (const [option, value] of [
+    ["Oculto", 1],
+    ["Visível", 0],
+    ["Sem definição", null],
+  ] as const) {
+    const control = visibility.getByRole("button", { name: option, exact: true });
+    await control.click();
     await save.click();
     await expect(save).toBeDisabled();
-    await expect(visibility).toHaveText(option);
+    await expect(control).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => window.userTest.writes.at(-1)?.data)).toMatchObject({
       changes: { DESATIVAR_EXIBICAO_WHATS: value },
     });
@@ -157,12 +166,16 @@ test("new registration keeps avatar selection separate from submit and then allo
   await page.goto(`${url}?registration&new`);
   let dialog = page.getByRole("dialog", { name: "Novo usuário" });
   await dialog.getByLabel("Nome", { exact: false }).first().fill("Novo usuário");
+  await dialog.getByRole("button", { name: "Continuar para acesso", exact: true }).click();
+  await expect(dialog.getByLabel("Login", { exact: false })).toBeFocused();
   await dialog.getByLabel("Login", { exact: false }).fill("novo-usuario");
-  await dialog.getByLabel("Senha", { exact: false }).fill("senha-de-teste");
+  await dialog.getByLabel(/^Senha\s*\*?$/).fill("senha-de-teste");
   await dialog.getByRole("combobox", { name: /^Perfil de acesso/ }).click();
   await page.getByRole("option", { name: "Administrador", exact: true }).click();
-  await dialog.getByRole("combobox", { name: /^Ocultar nas listas de WhatsApp/ }).click();
-  await page.getByRole("option", { name: "Sim", exact: true }).click();
+  await dialog.getByRole("tab", { name: "WhatsApp", exact: true }).click();
+  await dialog.getByRole("button", { name: "Oculto", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Dados pessoais", exact: true }).click();
+  await expect(dialog.getByLabel("Nome", { exact: false }).first()).toHaveValue("Novo usuário");
   const chooserPromise = page.waitForEvent("filechooser");
   await dialog.getByRole("button", { name: "Selecionar imagem", exact: true }).click();
   await (
@@ -176,10 +189,10 @@ test("new registration keeps avatar selection separate from submit and then allo
     ),
   });
   expect(await page.evaluate(() => window.userTest.writes.length)).toBe(0);
-  await dialog.getByRole("button", { name: "Salvar usuário", exact: true }).click();
+  await dialog.getByRole("button", { name: "Criar usuário", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Editar usuário #70" });
   await expect(
-    dialog.getByText("Usuário cadastrado. Você já pode associar um expediente."),
+    dialog.getByText("Usuário cadastrado. Você pode concluir as configurações na mesma ficha."),
   ).toBeVisible();
   expect(await page.evaluate(() => window.userTest.writes[0].data)).toMatchObject({
     NOME: "Novo usuário",
@@ -189,6 +202,7 @@ test("new registration keeps avatar selection separate from submit and then allo
     AVATAR_ID: 77,
     DESATIVAR_EXIBICAO_WHATS: 1,
   });
+  await dialog.getByRole("tab", { name: "Organização", exact: true }).click();
   await dialog.getByRole("combobox", { name: /^Expediente/ }).click();
   await page.getByRole("option", { name: "Diurno (2)", exact: true }).click();
   await dialog.getByRole("button", { name: "Salvar expediente", exact: true }).click();
@@ -201,6 +215,7 @@ test("new registration keeps avatar selection separate from submit and then allo
 test("shift removal requires confirmation and sends explicit null", async ({ page }) => {
   await page.goto(`${url}?registration`);
   const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
+  await dialog.getByRole("tab", { name: "Organização", exact: true }).click();
   await dialog.getByRole("button", { name: "Remover expediente", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Remover expediente do usuário?" })
@@ -217,24 +232,28 @@ test("registration conflict preserves draft until explicit authoritative reload"
 }) => {
   await page.goto(`${url}?registration`);
   const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
-  await dialog.getByLabel("Nome", { exact: true }).fill("Meu rascunho");
+  await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill("Meu rascunho");
   await page.evaluate(() => {
     window.userTest.failure = "conflict";
     window.userTest.detail.record.NOME = "Outra edição";
   });
   await dialog.getByRole("button", { name: "Salvar usuário", exact: true }).click();
   await expect(dialog.getByText(/Seu rascunho foi preservado/)).toBeVisible();
-  await expect(dialog.getByLabel("Nome", { exact: true })).toHaveValue("Meu rascunho");
+  await expect(dialog.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue(
+    "Meu rascunho",
+  );
   await expect(dialog.getByRole("button", { name: "Salvar usuário", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "Recarregar cadastro", exact: true }).click();
   await page.getByRole("button", { name: "Descartar rascunho", exact: true }).click();
-  await expect(dialog.getByLabel("Nome", { exact: true })).toHaveValue("Outra edição");
+  await expect(dialog.getByRole("textbox", { name: "Nome", exact: true })).toHaveValue(
+    "Outra edição",
+  );
 });
 for (const failure of ["unknown", "network"])
   test(`registration ${failure} does not repeat a write`, async ({ page }) => {
     await page.goto(`${url}?registration`);
     const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
-    await dialog.getByLabel("Nome", { exact: true }).fill("Nome em revisão");
+    await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill("Nome em revisão");
     await page.evaluate((failure) => {
       window.userTest.failure = failure;
     }, failure);
@@ -250,7 +269,7 @@ test("token renewal during registration preserves its original request context",
 }) => {
   await page.goto(`${url}?registration`);
   const dialog = page.getByRole("dialog", { name: "Editar usuário #42" });
-  await dialog.getByLabel("Nome", { exact: true }).fill("Gravação pendente");
+  await dialog.getByRole("textbox", { name: "Nome", exact: true }).fill("Gravação pendente");
   await page.evaluate(() => {
     window.userTest.delay = 900;
   });
@@ -286,13 +305,16 @@ test("dark mobile registration keeps actions visible", async ({ page }) => {
   });
 });
 
-
-test("users module off preserves the basic user form without loading the new CRM schema", async ({ page }) => {
+test("users module off preserves the basic user form without loading the new CRM schema", async ({
+  page,
+}) => {
   await page.goto(`${url}?legacy-modal&flags-off=1`);
   await expect(page.getByRole("heading", { name: "Editar Usuário", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: /^Nome Completo/ })).toBeVisible();
   await expect(page.getByRole("textbox", { name: /^Login/ })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Editar usuário #42" })).toHaveCount(0);
-  expect(await page.evaluate(() => window.userTest.reads.filter((read) => read === "registration"))).toEqual([]);
+  expect(
+    await page.evaluate(() => window.userTest.reads.filter((read) => read === "registration")),
+  ).toEqual([]);
   expect(await page.evaluate(() => window.userTest.writes)).toEqual([]);
 });
