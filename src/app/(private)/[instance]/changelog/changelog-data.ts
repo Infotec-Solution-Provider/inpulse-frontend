@@ -21,7 +21,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Modelos de card ao iniciar uma conversa",
     description:
-      "Em Atendimento → Iniciar conversa → Nova conversa com cliente, veja o responsável pelo cliente e para quem está agendado o próximo retorno de WhatsApp ou telefonia. Na engrenagem, a supervisão escolhe entre dez modelos por empresa ou setor e pode liberar a opção Meu modelo para cada operador. Quando habilitado, o motivo aparece ao clicar em Transferir. Em lote, o mesmo motivo vale para todas as transferências e não se aplica às novas conversas.",
+      "Em Atendimento → Iniciar conversa → Nova conversa com cliente, veja o responsável pelo cliente e o próximo retorno de WhatsApp ou telefonia. Na engrenagem, a supervisão define o modelo da empresa ou do setor e pode liberar Meu modelo para cada operador. Selecione um dos dez modelos para ver uma prévia com dados fictícios. A escolha só muda ao confirmar. Quando habilitado, o motivo aparece ao clicar em Transferir e vale para todas as transferências do lote, sem afetar as novas conversas.",
   },
   {
     date: "2026-12-22",
