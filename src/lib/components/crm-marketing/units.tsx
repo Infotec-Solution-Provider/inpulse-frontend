@@ -20,6 +20,7 @@ import {
   Typography,
 } from "@mui/material";
 import { CrmMarketingFrame, useCrmMutation, useCrmSession } from "./shared";
+import InactivityWarning from "./inactivity-warning";
 import { crmError } from "@/lib/crm-marketing-form";
 import type { CrmUnitDetail, CrmUnitList } from "@/lib/sdk-local/types/crm-units.types";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
@@ -58,6 +59,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
     [editing, setEditing] = useState(create),
     [adding, setAdding] = useState(false),
     [tab, setTab] = useState(searchParams.get("tab") === "rules" ? 1 : 0);
+  const [rulesVisited, setRulesVisited] = useState(tab === 1);
   const [draft, setDraft] = useState({ name: "", recent: "", old: "" }),
     [saved, setSaved] = useState(draft),
     [reload, setReload] = useState(0);
@@ -203,6 +205,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
     }
   }
   function switchTab(next: number) {
+    if (next === 1) setRulesVisited(true);
     setTab(next);
     const params = new URLSearchParams(searchParams.toString());
     if (next) params.set("tab", "rules");
@@ -432,6 +435,10 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
                     Os períodos existentes são preservados. A edição exige definir os efeitos sobre
                     clientes e agendamentos em andamento.
                   </Typography>
+                  {rulesVisited && selected.data.CODIGO > 0 && (
+                    <InactivityWarning key={`${instance}:${selected.data.CODIGO}`}
+                      unitId={selected.data.CODIGO} period={selected.data.INATIVOS_RECENTES} />
+                  )}
                   <Typography fontWeight={600}>Composição do ciclo</Typography>
                   <Stack direction="row" flexWrap="wrap" gap={1}>
                     {Object.entries(cycleLabels).map(([type, label]) => (

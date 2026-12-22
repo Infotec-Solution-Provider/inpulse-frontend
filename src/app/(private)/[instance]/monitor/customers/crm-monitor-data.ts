@@ -1,4 +1,5 @@
 import ApiClient from "@/lib/sdk-local/api-client";
+import { toAlmostInactiveRequest, type AlmostInactiveFilters, type AlmostInactivePage } from "./almost-inactive-data";
 import type { LookupPageRequest } from "../telephony/components/lookup-dialog";
 import type { TelephonyLookupResult } from "../telephony/types";
 
@@ -45,7 +46,7 @@ export interface RepurchasePage extends CrmMonitorPage<RepurchaseItem> {
 }
 
 async function query<Page extends CrmMonitorPage<unknown>>(
-  kind: "search" | "options" | "repurchase",
+  kind: "search" | "options" | "repurchase" | "almost-inactive",
   instance: string,
   payload: object,
   signal: AbortSignal,
@@ -78,6 +79,21 @@ export async function searchRepurchase(
       !Number.isSafeInteger(result.summary?.customerCount) ||
       !Number.isSafeInteger(result.summary?.incompleteCount)) {
     throw new Error("Resposta inválida da consulta de recompra.");
+  }
+  return result;
+}
+
+export async function searchAlmostInactive(
+  instance: string, filters: AlmostInactiveFilters, page: number, pageSize: number, signal: AbortSignal,
+) {
+  const result = await query<AlmostInactivePage>("almost-inactive", instance, {
+    filters: toAlmostInactiveRequest(filters), page, pageSize,
+  }, signal);
+  const { summary } = result;
+  if (!summary || !Number.isSafeInteger(summary.onTimeCount) || !Number.isSafeInteger(summary.needsAttentionCount) ||
+      !Number.isSafeInteger(summary.incompleteCount) || typeof result.referenceAt !== "string" ||
+      result.items.some((row) => !Array.isArray(row.schedules) || !row.counts)) {
+    throw new Error("Resposta inválida da consulta de clientes quase inativos.");
   }
   return result;
 }

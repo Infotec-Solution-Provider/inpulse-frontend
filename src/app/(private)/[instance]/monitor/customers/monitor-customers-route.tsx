@@ -8,8 +8,9 @@ import { useWhatsappContext } from "../../whatsapp-context";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
 import CrmSearch from "./crm-search";
 import Repurchase from "./repurchase-view";
+import AlmostInactive from "./almost-inactive-view";
 
-const titles = { search: "Filtro do CRM", repurchase: "Recompra a expirar" };
+const titles = { search: "Filtro do CRM", repurchase: "Recompra a expirar", "almost-inactive": "Clientes quase inativos" };
 
 export default function MonitorCustomersRoute({ view }: { view: keyof typeof titles }) {
   const { instance, user, token } = useAuthContext();
@@ -40,8 +41,14 @@ export default function MonitorCustomersRoute({ view }: { view: keyof typeof tit
         <Button component={Link} href={`${basePath}/repurchase`} prefetch={false} aria-current={view === "repurchase" ? "page" : undefined} variant={view === "repurchase" ? "contained" : "outlined"}>
           Recompra a expirar
         </Button>
+        <Button component={Link} href={`${basePath}/almost-inactive`} prefetch={false}
+          aria-current={view === "almost-inactive" ? "page" : undefined} variant={view === "almost-inactive" ? "contained" : "outlined"}>
+          Clientes quase inativos
+        </Button>
       </nav>
-      {view === "search" ? <CrmSearch instance={instance} key={scope} /> : <Repurchase instance={instance} key={scope} />}
+      {view === "search" && <CrmSearch instance={instance} key={scope} />}
+      {view === "repurchase" && <Repurchase instance={instance} key={scope} />}
+      {view === "almost-inactive" && <AlmostInactive instance={instance} userId={user.CODIGO} key={scope} />}
     </section>
   );
 }

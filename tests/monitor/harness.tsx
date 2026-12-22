@@ -12,6 +12,7 @@ import MonitorRoute from "../../src/app/(private)/[instance]/monitor/monitor-rou
 import MonitorLayout from "../../src/app/(private)/[instance]/monitor/layout";
 import MonitorCrmPage from "../../src/app/(private)/[instance]/monitor/customers/page";
 import MonitorRepurchasePage from "../../src/app/(private)/[instance]/monitor/customers/repurchase/page";
+import MonitorAlmostInactivePage from "../../src/app/(private)/[instance]/monitor/customers/almost-inactive/page";
 import MonitorReceptivePage from "../../src/app/(private)/[instance]/monitor/telephony/receptive/page";
 import CentralRecordingsPage from "../../src/app/(private)/[instance]/telephony-recordings/page";
 import { CentralRecordingAccessProvider } from "../../src/lib/telephony/central-recordings-access";
@@ -103,6 +104,7 @@ function Harness() {
               pathname.endsWith("/monitor/telephony") ? <MonitorRoute channel="telephony" /> :
               pathname.endsWith("/monitor/telephony/receptive") ? <MonitorReceptivePage /> :
               pathname.endsWith("/monitor/customers/repurchase") ? <MonitorRepurchasePage /> :
+              pathname.endsWith("/monitor/customers/almost-inactive") ? <MonitorAlmostInactivePage /> :
               pathname.endsWith("/monitor/customers") ? <MonitorCrmPage /> : <MonitorPage />}
           </MonitorLayout>
           {appModal}

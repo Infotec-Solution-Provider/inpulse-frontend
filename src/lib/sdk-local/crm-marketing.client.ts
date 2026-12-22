@@ -8,6 +8,7 @@ import type {
   CrmUnit,
   CrmUnitList,
   CrmUnitDetail,
+  CrmInactivityWarning,
   CrmUnitCreate,
   CrmCampaignContext,
 } from "./types/crm-units.types";
@@ -91,6 +92,18 @@ export default class CrmMarketingClient {
         this.pinned(),
       )
     ).data;
+  }
+  async inactivityWarning(id: number, signal: AbortSignal) {
+    const { data } = await this.ax.get<{ data: CrmInactivityWarning }>(
+      `${this.root}/units/${encodeURIComponent(id)}/inactivity-warning`, { ...this.pinned(), signal },
+    );
+    return data.data;
+  }
+  async saveInactivityWarning(id: number, days: number, expectedDays: number | null) {
+    const { data } = await this.ax.put<{ data: CrmInactivityWarning }>(
+      `${this.root}/units/${encodeURIComponent(id)}/inactivity-warning`, { days, expectedDays }, this.pinned(),
+    );
+    return data.data;
   }
   async campaignContext(id: number): Promise<CrmCampaignContext> {
     return (

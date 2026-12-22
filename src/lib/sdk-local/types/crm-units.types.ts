@@ -1,6 +1,11 @@
 import type { CrmMarketingRecord, CrmMarketingValue } from "./crm-marketing.types";
 export const crmCampaignTypes = ["ATIVOS", "INAT_R", "INAT_A", "PROSPE"] as const;
 export type CrmCampaignType = (typeof crmCampaignTypes)[number];
+export interface CrmInactivityWarning {
+  unitId: number;
+  days: number | null;
+  canEdit: boolean;
+}
 export interface CrmUnit {
   CODIGO: number;
   DESCRICAO: string | null;

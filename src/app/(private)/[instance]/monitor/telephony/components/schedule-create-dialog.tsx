@@ -12,7 +12,8 @@ import TelephonyLookupDialog, { type LookupPageRequest } from "./lookup-dialog";
 
 interface Props {
   instance: string;
-  customer: TelephonyMonitorItem["customer"];
+  customer: Pick<TelephonyMonitorItem["customer"], "id" | "name">;
+  renderDateHint?: (scheduledAt: string) => React.ReactNode;
   onClose: (refresh: boolean) => void;
   onSaved: () => void;
 }
@@ -20,7 +21,7 @@ interface Props {
 const fields = { campaigns: "Campanha", operators: "Operador" } as const;
 type Field = keyof typeof fields;
 
-export default function ScheduleCreateDialog({ instance, customer, onClose, onSaved }: Props) {
+export default function ScheduleCreateDialog({ instance, customer, renderDateHint, onClose, onSaved }: Props) {
   const [scheduledAt, setScheduledAt] = useState("");
   const [options, setOptions] = useState<Partial<Record<Field, TelephonyLookupOption>>>({});
   const [lookup, setLookup] = useState<Field | null>(null);
@@ -122,6 +123,7 @@ export default function ScheduleCreateDialog({ instance, customer, onClose, onSa
               value={scheduledAt} onChange={event => setScheduledAt(event.target.value)}
               disabled={disabled} slotProps={{ inputLabel: { shrink: true } }}
             />
+            {renderDateHint?.(scheduledAt)}
             {scheduleWindow.panel}
             {(["campaigns", "operators"] as const).map(field => (
               <div key={field} className="flex flex-wrap items-center justify-between gap-2">
