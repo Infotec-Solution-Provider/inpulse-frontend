@@ -11,12 +11,24 @@ import {
   DialogTitle,
   Stack,
   TextField,
-  Typography,
 } from "@mui/material";
+import { Clock3 } from "lucide-react";
+import { OperatorHeading } from "./crm-user-form-layout";
 import { useCallback, useEffect, useRef, useState } from "react";
-interface ShiftOption {
-  CODIGO: number;
-  DESCRICAO: string | null;
+import type { CrmShift } from "@/lib/sdk-local/types/crm-users.types";
+type ShiftOption = Pick<CrmShift, "CODIGO" | "DESCRICAO"> & Partial<CrmShift>;
+function shiftHours(shift: ShiftOption | null) {
+  if (!shift) return "";
+  const time = (value: string) => (/^\d{2}:\d{2}:00$/.test(value) ? value.slice(0, 5) : value);
+  return ([1, 2, 3] as const)
+    .flatMap((index) => {
+      const start = shift[`ENTRADA_${index}`],
+        end = shift[`SAIDA_${index}`];
+      return shift[`HORARIO_${index}`] === "SIM" && start && end
+        ? [`${time(start)} às ${time(end)}`]
+        : [];
+    })
+    .join(" · ");
 }
 
 export default function CrmUserShiftSelector({
@@ -192,8 +204,11 @@ export default function CrmUserShiftSelector({
       : options;
   return (
     <Stack spacing={1}>
-      <Typography variant="subtitle1">Expediente do usuário</Typography>
+      <OperatorHeading icon={Clock3}>Horário de trabalho</OperatorHeading>
       <Autocomplete
+        size="small"
+        noOptionsText="Nenhum expediente encontrado"
+        loadingText="Buscando expedientes…"
         options={list}
         value={selected}
         disableClearable={selected !== null}
@@ -213,14 +228,15 @@ export default function CrmUserShiftSelector({
           <TextField
             {...params}
             label="Expediente"
-            helperText={optionsError || "Busque pelo nome do expediente."}
+            placeholder="Buscar expediente"
+            helperText={optionsError || shiftHours(selected) || "Busque pelo nome do expediente."}
             error={Boolean(optionsError)}
           />
         )}
       />
       {error && <Alert severity={blocked ? "warning" : "error"}>{error}</Alert>}
       {success && <Alert severity="success">{success}</Alert>}
-      <Stack direction="row" spacing={1} flexWrap="wrap">
+      <Stack direction="row" gap={1} flexWrap="wrap">
         <Button
           variant="outlined"
           disabled={

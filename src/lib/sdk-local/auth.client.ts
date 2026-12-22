@@ -3,11 +3,24 @@ import { DataResponse } from "./types/response.types";
 import ApiClient from "./api-client";
 import { LoginData, SessionData, UserOnlineSession } from "./types/auth.types";
 import { skipAuthInterceptors } from "@/lib/auth-session";
+import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 
 /**
  * Classe AuthSDK para interagir com a API de autenticação.
  */
 export default class AuthClient extends ApiClient {
+	public async access(context: CrmRequestContext) {
+		const response = await this.ax.get<DataResponse<{ canChangePassword: boolean; expiresAt: number | null }>>(
+			"/api/auth/access", crmMutationConfig(context));
+		return response.data.data;
+	}
+
+	public async changePassword(context: CrmRequestContext, input: {
+		currentPassword: string; newPassword: string; confirmPassword: string;
+	}) {
+		await this.ax.post("/api/auth/change-password", input, crmMutationConfig(context));
+	}
+
 	public async startImpersonation(userId: number) {
 		const { data } = await this.ax.post<DataResponse<{ credential: string }>>("/api/auth/impersonation", { userId });
 		return data.data;

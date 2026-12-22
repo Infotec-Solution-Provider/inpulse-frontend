@@ -5,9 +5,11 @@ import { Autocomplete, Button, MenuItem, TextField } from "@mui/material";
 import parameterSettingsService from "@/lib/services/parameter-settings.service";
 import { parseHandoffDraft } from "./handoff-destination";
 import type { HandoffDestinationOptions } from "./parameter-settings.types";
+import type { CrmRequestContext } from "@/lib/sdk-local/crm-request-context";
 
 interface Props {
   sourceUserId: number;
+  operatorContext?: CrmRequestContext;
   value: string | null;
   disabled: boolean;
   error?: string;
@@ -16,6 +18,7 @@ interface Props {
 
 function NamedDestination({
   sourceUserId,
+  operatorContext,
   type,
   selectedId,
   disabled,
@@ -23,6 +26,7 @@ function NamedDestination({
   onSelect,
 }: {
   sourceUserId: number;
+  operatorContext?: CrmRequestContext;
   type: "wallet" | "user";
   selectedId?: number;
   disabled: boolean;
@@ -48,6 +52,7 @@ function NamedDestination({
             search,
             selectedId,
             controller.signal,
+            operatorContext,
           );
           if (!controller.signal.aborted) setResult(options);
         } catch {
@@ -63,7 +68,7 @@ function NamedDestination({
       window.clearTimeout(request);
       controller.abort();
     };
-  }, [sourceUserId, type, search, selectedId, retry]);
+  }, [sourceUserId, type, search, selectedId, retry, operatorContext?.instance, operatorContext?.token]);
 
   const selected = useMemo(() => {
     if (selectedId === undefined) return null;
@@ -124,6 +129,7 @@ function NamedDestination({
 
 export function HandoffDestinationControl({
   sourceUserId,
+  operatorContext,
   value,
   disabled,
   error,
@@ -161,6 +167,7 @@ export function HandoffDestinationControl({
         <NamedDestination
           key={destination.type}
           sourceUserId={sourceUserId}
+          operatorContext={operatorContext}
           type={destination.type}
           selectedId={destination.type === "wallet" ? destination.walletId : destination.userId}
           disabled={disabled}

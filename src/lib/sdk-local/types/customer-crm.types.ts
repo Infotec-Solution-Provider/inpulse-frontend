@@ -28,6 +28,7 @@ export interface CustomerCrmSnapshot {
   hasDeactivationHistory?: boolean;
 }
 export interface CustomerCrmFormOptions {
+  registrationAccess?: import("../../customer-edit-access").CustomerRegistrationAccess | null;
   customer: { fields: CustomerCrmField[]; manualCode: boolean };
   contact: { fields: CustomerCrmField[]; manualCode: boolean };
 }

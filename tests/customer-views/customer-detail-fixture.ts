@@ -12,6 +12,7 @@ export async function mockCustomerDetail(page: Page) {
   const contactWrites: { method: string; data: Partial<CustomerContactDetail> }[] = [];
   const result = { writes, contactWrites, rejectSave: false };
   const detail = {
+    registrationAccess: { mode: "TOTAL", editContacts: true, deleteContacts: false, admin: false },
     campaign: { code: null, name: null, firstName: null },
     campaigns: [],
     group: { code: null, description: null },

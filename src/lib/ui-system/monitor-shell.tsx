@@ -11,6 +11,7 @@ import { useThemeContext } from "@/app/theme-context";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
 import LazyNotificationsDropdown from "@/lib/components/lazy-notifications-dropdown";
 import NotificationPreferencesModal from "@/lib/components/notification-preferences-modal";
+import ChangeMyPasswordDialog from "@/lib/components/change-my-password-dialog";
 import { OperatorPause } from "@/lib/components/operator-pause";
 import {
   Avatar,
@@ -28,6 +29,7 @@ import {
 import {
   ChevronDown,
   ChevronRight,
+  KeyRound,
   LogOut,
   Menu as MenuIcon,
   PanelLeftClose,
@@ -250,7 +252,7 @@ function Sidebar({
 
 /** Page chrome lives below persistent chat and phone providers. */
 export default function MonitorShell({ children }: { children: ReactNode }) {
-  const { instance, user, signOut, impersonating, token } = useContext(AuthContext);
+  const { instance, user, signOut, impersonating, token, canChangePassword, checkAccess } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
   const recordingsAllowed = useCentralRecordingAccess().state === "allowed";
   const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
@@ -264,6 +266,10 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
   const [notificationSettingsOpen, setNotificationSettingsOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  useEffect(() => {
+    if (!canChangePassword || impersonating) setChangingPassword(false);
+  }, [canChangePassword, impersonating]);
   const [navigationSettings, setNavigationSettings] = useState<{
     key: string;
     preferences: NavigationPreferences;
@@ -544,7 +550,10 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
                 aria-label={`Menu do usuário ${user?.NOME ?? ""}`}
                 aria-haspopup="menu"
                 aria-expanded={Boolean(userAnchor)}
-                onClick={(event) => setUserAnchor(event.currentTarget)}
+                onClick={(event) => {
+                  setUserAnchor(event.currentTarget);
+                  if (!impersonating) void checkAccess?.();
+                }}
                 sx={{
                   minWidth: 44,
                   px: 0.5,
@@ -627,6 +636,18 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
             </Box>
             <Divider />
             <AdminConsoleEntry menu />
+            {!impersonating && canChangePassword && (
+              <MenuItem
+                onClick={() => {
+                  setUserAnchor(null);
+                  setChangingPassword(true);
+                }}
+                sx={{ gap: 1.5, fontSize: 13 }}
+              >
+                <UiIcon icon={KeyRound} scale="metadata" />
+                Alterar minha senha
+              </MenuItem>
+            )}
             <MenuItem
               onClick={() => {
                 setUserAnchor(null);
@@ -648,6 +669,12 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
               Sair
             </MenuItem>
           </Menu>
+          {changingPassword && canChangePassword && !impersonating && (
+            <ChangeMyPasswordDialog
+              key={storageKey}
+              onClose={() => setChangingPassword(false)}
+            />
+          )}
           <NotificationPreferencesModal
             open={notificationSettingsOpen}
             onClose={() => setNotificationSettingsOpen(false)}

@@ -11,20 +11,23 @@ const stubs = {
   "app-context": `export { AppContext, useAppContext } from '${doubles}'`,
   "whatsapp-context": `export { WhatsappContext, useWhatsappContext } from '${doubles}'`,
   "@/lib/sdk-local":
-    "export const UserRole = { ADMIN: 'ADMIN' }; export const FileDirType = { PUBLIC: 'PUBLIC' }",
+    "export const UserRole = { ADMIN: 'ADMIN' }; export const FileDirType = { PUBLIC: 'PUBLIC' }; export class UsersClient {}",
   "@/lib/services/customers.service": `export { customersService as default } from '${doubles}'`,
   "@/lib/sdk-local/telephony-finish.client":
     "export default class { async options() { return { enabled: false }; } }",
   "@/lib/sdk-local/crm-proposals.client":
     `import { finishResults } from '${doubles}'; export default class { async results() { return finishResults; } }`,
   "@/lib/services/crm-users.service": `export { crmUsersService as default } from '${doubles}'`,
+  "@/lib/services/users.service": "export default { getUserSipConfig: async () => null };",
+  "@/lib/services/crm-user-settings.service": `export { operatorSettings as default } from '${doubles}'`,
+  "@/lib/services/parameter-settings.service": "export default {};",
   "@/lib/services/files.service": `export { filesService as default } from '${doubles}'`,
   "users-context": `export { useUsersContext } from '${doubles}'`,
   "next/link":
     "import React from 'react'; export default function Link(props) { return React.createElement('a', props); }",
 };
 const server = await createServer({
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify("") },
+  define: { "process.env": JSON.stringify({ NEXT_PUBLIC_FRONTEND_BASE_PATH: "" }) },
   configFile: false,
   root,
   cacheDir: "node_modules/.vite-crm-users",
@@ -46,6 +49,12 @@ const server = await createServer({
           return "\0catalogs:@/lib/sdk-local/telephony-finish.client";
         if (source.endsWith("/crm-proposals.client"))
           return "\0catalogs:@/lib/sdk-local/crm-proposals.client";
+        if (source.endsWith("/crm-user-settings.service"))
+          return "\0catalogs:@/lib/services/crm-user-settings.service";
+        if (source.endsWith("/users.service"))
+          return "\0catalogs:@/lib/services/users.service";
+        if (source.endsWith("/parameter-settings.service"))
+          return "\0catalogs:@/lib/services/parameter-settings.service";
         if (source.endsWith("/crm-users.service"))
           return "\0catalogs:@/lib/services/crm-users.service";
         if (source.endsWith("/files.service")) return "\0catalogs:@/lib/services/files.service";

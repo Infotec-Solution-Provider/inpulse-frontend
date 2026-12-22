@@ -32,7 +32,7 @@ interface AuthSessionConfiguration {
 
 const REFRESH_EARLY_MS = 60_000;
 
-function accessClaims(token: string | null): { exp?: unknown; sid?: unknown } | null {
+function accessClaims(token: string | null): { exp?: unknown; sid?: unknown; accessExpiresAt?: unknown } | null {
   if (!token) return null;
   try {
     const encodedPayload = (token.split(".")[1] || "").replace(/-/g, "+").replace(/_/g, "/");
@@ -42,14 +42,41 @@ function accessClaims(token: string | null): { exp?: unknown; sid?: unknown } | 
   }
 }
 
-function tokenExpiresAt(token: string | null): number | null {
-  const expiry = accessClaims(token)?.exp;
-  return typeof expiry === "number" && Number.isFinite(expiry) ? expiry * 1000 : null;
+export function accessFailureMessage(error: unknown): string | null {
+  const failure = error instanceof Error && error.cause ? error.cause : error;
+  if (!axios.isAxiosError(failure)) return null;
+  switch (failure.response?.data?.code) {
+    case "CRM_ACCESS_EXPIRED": return "Seu acesso venceu. Peça a renovação ao administrador.";
+    case "CRM_ACCESS_REVOKED": return "Sua sessão foi encerrada. Entre novamente.";
+    default: return null;
+  }
 }
 
 export function tokenSessionId(token: string | null): string | null {
   const id = accessClaims(token)?.sid;
   return typeof id === "string" && id ? id : null;
+}
+
+/** Background tabs can wake after a deadline and long timers overflow above ~24 days. */
+export function watchAccessDeadline(deadline: number, expire: () => void, source: EventTarget = document) {
+  let timer: ReturnType<typeof setTimeout>;
+  const stop = () => {
+    clearTimeout(timer);
+    source.removeEventListener("visibilitychange", schedule);
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      stop();
+      expire();
+      return;
+    }
+    timer = setTimeout(schedule, Math.min(remaining, 86_400_000));
+  };
+  source.addEventListener("visibilitychange", schedule);
+  schedule();
+  return stop;
 }
 
 function responseStatus(error: unknown): number | undefined {
@@ -83,8 +110,13 @@ class AuthSessionCoordinator {
   }
 
   public expiresWithin(milliseconds: number): boolean {
-    const expiresAt = tokenExpiresAt(this.accessToken);
-    return expiresAt !== null && expiresAt - Date.now() <= milliseconds;
+    const claims = accessClaims(this.accessToken);
+    if (typeof claims?.exp !== "number" || !Number.isFinite(claims.exp)) return false;
+    const expiresAt = claims.exp * 1000;
+    const remaining = expiresAt - Date.now();
+    // Renewing early cannot extend a token already capped by the account deadline.
+    if (remaining > 0 && claims.accessExpiresAt === expiresAt) return false;
+    return remaining <= milliseconds;
   }
 
   public async tokenForRequest(): Promise<string | null> {

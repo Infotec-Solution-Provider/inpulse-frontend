@@ -15,4 +15,5 @@ export interface CrmUserShiftAssignment { CODIGO: number; HORARIO: number | null
 export interface CrmUserOption { CODIGO: number; NOME: string; ATIVO?: string | null }
 export interface CrmUserRegistrationField { name: string; type: "text" | "password" | "number" | "date" | "select"; label: string; group: string; nullable: boolean; maxLength?: number; options?: string[]; requiredOnCreate?: boolean }
 export type CrmUserRegistrationRecord = Record<string, string | number | null> & { CODIGO: number };
-export interface CrmUserRegistrationDetail { record: CrmUserRegistrationRecord; version: string; fields: CrmUserRegistrationField[] }
+export interface CrmUserRegistrationSchema { fields: CrmUserRegistrationField[]; validityAvailable?: boolean }
+export interface CrmUserRegistrationDetail extends CrmUserRegistrationSchema { record: CrmUserRegistrationRecord; version: string }

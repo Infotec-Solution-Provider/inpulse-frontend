@@ -12,7 +12,8 @@ import {
   TablePagination,
   TableRow,
 } from "@mui/material";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import CrmUserHistoryDialog from "@/lib/components/crm-user-history-dialog";
 import { toast } from "react-toastify";
 import authService from "@/lib/services/auth.service";
 import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
@@ -27,6 +28,8 @@ export default function UsersTable() {
   const { state, dispatch, openUserModal } = useUsersContext();
   const { parameters } = useWhatsappContext();
   const [sipConfigUser, setSipConfigUser] = useState<User | null>(null);
+  const [historyUser, setHistoryUser] = useState<{ user: User; instance: string; actorId: number } | null>(null);
+  useEffect(() => { setHistoryUser(null); setSipConfigUser(null); }, [instance, actor?.CODIGO]);
   const canEdit = actor?.NIVEL === UserRole.ADMIN;
   const canUseSipConfig = canEdit && isFeatureEnabled(parameters, FEATURE_FLAGS.sipConfig);
 
@@ -124,6 +127,7 @@ export default function UsersTable() {
                     canImpersonate={!impersonating && canEdit && user.CODIGO !== actor?.CODIGO && user.ATIVO === "SIM"}
                     openImpersonationHandler={openImpersonation}
                     canEdit={canEdit}
+                    openHistoryHandler={canEdit && !impersonating && actor ? (user) => setHistoryUser({ user, instance, actorId: actor.CODIGO }) : undefined}
                     canUseSipConfig={canUseSipConfig}
                     openEditModalHandler={openEditUserModal}
                     openSipConfigModalHandler={openSipConfigModal}
@@ -152,12 +156,22 @@ export default function UsersTable() {
         />
       </div>
 
+      {historyUser && token && canEdit && !impersonating && historyUser.instance === instance && historyUser.actorId === actor?.CODIGO && (
+        <CrmUserHistoryDialog
+          key={`${instance}:${historyUser.user.CODIGO}`}
+          userId={historyUser.user.CODIGO}
+          name={historyUser.user.NOME || `Operador #${historyUser.user.CODIGO}`}
+          context={{ instance, token }}
+          onClose={() => setHistoryUser(null)}
+        />
+      )}
       {canUseSipConfig && sipConfigUser ? (
         <UserSipConfigModal
           open={Boolean(sipConfigUser)}
           userId={sipConfigUser.CODIGO}
           userName={sipConfigUser.NOME || `Operador #${sipConfigUser.CODIGO}`}
           token={token || undefined}
+          instance={instance}
           onClose={() => setSipConfigUser(null)}
         />
       ) : null}

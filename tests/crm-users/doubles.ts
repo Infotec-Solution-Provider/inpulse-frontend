@@ -37,6 +37,7 @@ export function useAuthContext() {
   );
   return auth;
 }
+const validityAvailable = !params.has("legacy-access");
 const fields: CrmUserRegistrationField[] = [
   {
     name: "NOME",
@@ -100,6 +101,25 @@ const fields: CrmUserRegistrationField[] = [
     maxLength: 100,
   },
 ];
+if (params.has("full")) {
+  fields.push(
+    { name: "NOME_EXIBICAO", label: "Nome de exibição", type: "text", group: "Identificação", nullable: true },
+    { name: "CADASTRO", label: "Cadastro", type: "select", options: ["TOTAL","NULOS"], group: "Permissões CRM", nullable: true },
+    { name: "VISUALIZA_COMPRAS", label: "Visualizar compras", type: "select", options: ["SIM","NAO"], group: "Permissões CRM", nullable: true },
+    { name: "EDITA_CONTATOS", label: "Editar", type: "select", options: ["SIM","NAO"], group: "Permissões CRM", nullable: true },
+    { name: "EXPIRA_EM", label: "Validade anterior", type: "date", group: "Acesso", nullable: true },
+    { name: "LIGA_REPRESENTANTE", label: "Representantes", type: "select", options: ["SIM","NAO"], group: "Telefonia", nullable: true },
+    { name: "LIGA_REPRESENTANTE_DIAS", label: "Dias", type: "number", group: "Telefonia", nullable: true },
+    { name: "CODEC", label: "Codec", type: "text", group: "Telefonia", nullable: true },
+    { name: "CODTELEFONIA", label: "Código", type: "text", group: "Telefonia", nullable: true },
+    { name: "LIMITE_DIARIO_AGENDAMENTO", label: "Limite", type: "number", group: "Agendamento", nullable: true },
+    { name: "WHATSAPP", label: "WhatsApp", type: "text", group: "WhatsApp", nullable: true },
+  );
+  if (validityAvailable) fields.push(
+    { name: "EXCLUI_CONTATOS", label: "Excluir", type: "select", options: ["SIM","NAO"], group: "Permissões CRM", nullable: true },
+    { name: "ALTERA_SENHA", label: "Senha própria", type: "select", options: ["SIM","NAO"], group: "Permissões CRM", nullable: true },
+  );
+}
 const shift = {
   CODIGO: 1,
   DESCRICAO: "Noturno",
@@ -171,11 +191,13 @@ window.userTest = {
       ATIVO: "SIM",
       SETOR: 0,
       DESATIVAR_EXIBICAO_WHATS: 0,
-      EMAIL: null,
+      ...(params.has("full") ? {CODEC:"0,15", LIGA_REPRESENTANTE: "NAO", LIGA_REPRESENTANTE_DIAS: 60, WHATSAPP:"antigo"} : {}),
+      EMAIL: params.has("full") ? "operador@example.invalid" : null,
       AVATAR_ID: null,
     },
     version: "opaque-v1",
     fields,
+    validityAvailable,
   },
   members: [],
   writes: [],
@@ -211,7 +233,7 @@ export function useAppContext() {
 }
 const whatsapp = {
   loaded: true,
-  parameters: { feature_crm_users_enabled: new URLSearchParams(location.search).has("flags-off") ? "false" : "true" },
+  parameters: { feature_crm_email_enabled: params.has("full") ? "true" : "false", feature_crm_users_enabled: new URLSearchParams(location.search).has("flags-off") ? "false" : "true" },
   currentChat: { id: 42 },
   wppApi: {
     current: {
@@ -286,6 +308,35 @@ export const customersService = {
   },
   async getCallSatisfaction() {
     return { required: false, questions: [] };
+  },
+};
+let access = {
+  status: params.has("exempt") ? "exempt" : params.has("pending") ? "pending" : "none",
+  date: params.has("pending") ? "2020-02-01" : null,
+  version: "access-v1",
+};
+export const operatorSettings = {
+  async getAccess() { state.reads.push("access"); return copy(access); },
+  async saveAccess(userId: number, input: { action: string; date: string | null }, context: CrmRequestContext) {
+    await write("access", input, context, undefined, userId);
+    access = { date: input.date, status: input.date === null ? "none" : input.date === "2020-02-01" ? "expired" : "valid", version: "access-v2" };
+    return copy(access);
+  },
+  async getFilters(){
+    return {available:{ddd:true,states:true},ddd:[51],states:["RS"],version:"v1"};
+  },
+  async saveFilters(userId:number, changes:object, version:string, context:CrmRequestContext){
+    await write("filters",{changes,version},context,undefined,userId);
+    return {...await operatorSettings.getFilters(), ...changes, version:"v2"};
+  },
+  async getEmail(){
+    return {account:null, mode:"INDIVIDUAL", signatureSupported:true, typesSupported:true,
+      types:[{id:1,description:"Boas-vindas"}],typeIds:[],signature:null};
+  },
+  async saveEmailAccount(userId:number, input:{password?:string}, context:CrmRequestContext){
+    const {password,...data}=input;
+    await write("smtp",{...data,passwordEntered:!!password},context,undefined,userId);
+    return {account:{...data,version:1,hasPassword:true},mode:"INDIVIDUAL"};
   },
 };
 export const filesService = {
@@ -435,7 +486,7 @@ export const crmUsersService = {
   },
   async registrationSchema() {
     state.reads.push("registration-schema");
-    return { data: { fields: copy(fields) } };
+    return { data: { fields: copy(fields), validityAvailable } };
   },
   async getRegistration(userId: number) {
     state.reads.push("registration");
@@ -445,8 +496,9 @@ export const crmUsersService = {
   },
   async createRegistration(data: CatalogRecord, context: CrmRequestContext) {
     await write("create-registration", data, context);
-    const { SENHA: _password, ...record } = data;
-    state.detail = { record: { ...record, CODIGO: 70 }, version: "opaque-v2", fields };
+    const record = { ...data };
+    delete record.SENHA;
+    state.detail = { record: { ...record, CODIGO: 70 }, version: "opaque-v2", fields, validityAvailable };
     return { data: copy(state.detail) };
   },
   async updateRegistration(
@@ -456,7 +508,8 @@ export const crmUsersService = {
     context: CrmRequestContext,
   ) {
     await write("update-registration", { changes, version }, context, undefined, userId);
-    const { SENHA: _password, ...record } = changes;
+    const record = { ...changes };
+    delete record.SENHA;
     state.detail = {
       ...state.detail,
       record: { ...state.detail.record, ...record },
