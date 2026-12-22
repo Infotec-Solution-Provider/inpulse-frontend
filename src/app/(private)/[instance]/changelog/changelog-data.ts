@@ -18,6 +18,16 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    requiresActivation: true,
+    feature: "schedule-batch",
+    category: "melhoria",
+    title: "Operador e prioridade no reagendamento telefônico",
+    description:
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem clicar no calendário de uma ligação para reagendá-la sem alterar as outras ligações marcadas. Para alterar várias de uma vez, use Reagendar em lote. Nos dois casos, é possível manter ou trocar o operador, escolher a prioridade Normal ou Supervisor e conferir a prévia antes de confirmar.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     category: "melhoria",
     title: "Revisão de clientes e solicitações em lote",
     description:
@@ -71,7 +81,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "melhoria",
     title: "Reagendamento em lote na Monitoria de Telefonia",
     description:
-      "Em Monitoria → Agenda telefônica, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém seu operador e sua campanha.",
+      "Em Monitoria → Agenda telefônica, administradores podem selecionar todos os registros da página, com até 100 por lote. Em Agendamentos, selecione as ligações desejadas, informe uma nova data e hora e confira na prévia quais podem ser reagendadas. Cada ligação mantém sua campanha e, por padrão, seu operador.",
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",

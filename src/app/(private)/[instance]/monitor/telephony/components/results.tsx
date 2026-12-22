@@ -3,11 +3,12 @@ import { monitorHighlight } from "../../(components)/monitor-highlight";
 import RecordLink from "@/lib/components/record-link";
 
 import { Checkbox, Tooltip } from "@mui/material";
-import { Headphones } from "lucide-react";
+import { CalendarClock, Headphones } from "lucide-react";
 import { OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { MonitorSearchMatches } from "../../(components)/search-field-controls";
 import formatCpfCnpj from "@/lib/utils/format-cnpj";
 import type { TelephonyMonitorItem, TelephonyMonitorMode, TelephonyMonitorView } from "../types";
+import type { IndividualSchedule } from "../schedule-batch";
 import { displayDate, displayDuration, displayMonth, telephonyModes } from "./presentation";
 import "./telephony-density.css";
 
@@ -19,6 +20,7 @@ interface TelephonyResultsProps {
   referenceMonth: string;
   onPreview: (customerId: number) => void;
   onEditSchedule: (scheduleId: number) => void;
+  onReschedule?: (schedule: IndividualSchedule) => void;
   onCreateSchedule: (customer: TelephonyMonitorItem["customer"]) => void;
   onCorrectResult: (scheduleId: number) => void;
   selection?: { maxItems?: number; itemId?: (item: TelephonyMonitorItem) => number | undefined; ids: ReadonlySet<number>; toggle: (id: number) => void; disabled: boolean };
@@ -166,6 +168,7 @@ export default function TelephonyResults({
   referenceMonth,
   onPreview,
   onEditSchedule,
+  onReschedule,
   onCreateSchedule,
   onCorrectResult,
   recordingHistoryIds,
@@ -190,6 +193,7 @@ export default function TelephonyResults({
     mode === "schedules" ? "Agendamento" : mode === "calls" ? "Ligação" : "Atividade recente";
   const actions = (item: TelephonyMonitorItem) => {
     const historyId = mode === "calls" ? monitorCallHistoryId(item) : null;
+    const schedule = item.schedule;
     return (
     <div
       className="ip-telephony-actions flex shrink-0 items-center gap-0.5"
@@ -220,11 +224,25 @@ export default function TelephonyResults({
         </OperationalIconButton>
       )}
       {mode === "calls" && item.schedule?.concluded && item.call?.finishedAt && <OperationalIconButton label="Alterar resultado da ficha" tooltip="Alterar resultado da ficha" onClick={() => onCorrectResult(item.schedule!.id)}><UiIcon name="edit" scale="row" /></OperationalIconButton>}
-      {mode === "schedules" && item.schedule && (
+      {mode === "schedules" && schedule && !schedule.concluded && onReschedule && (
         <OperationalIconButton
           size="small"
-          onClick={() => onEditSchedule(item.schedule!.id)}
-          label={`Editar agendamento ${item.schedule.id} de ${item.customer.name || item.customer.id}`}
+          label={`Reagendar ligação ${schedule.id} de ${item.customer.name || item.customer.id}`}
+          tooltip="Reagendar"
+          disabled={selection?.disabled}
+          onClick={() => onReschedule({
+            id: schedule.id, at: schedule.at, customer: item.customer.name || `Cliente #${item.customer.id}`,
+            operator: schedule.operatorName || (schedule.operatorId === 0 ? "Agenda pública" : null),
+          })}
+        >
+          <CalendarClock size={16} aria-hidden />
+        </OperationalIconButton>
+      )}
+      {mode === "schedules" && schedule && (
+        <OperationalIconButton
+          size="small"
+          onClick={() => onEditSchedule(schedule.id)}
+          label={`Editar agendamento ${schedule.id} de ${item.customer.name || item.customer.id}`}
           tooltip="Editar agendamento"
         >
           <UiIcon name="edit" scale="row" />
@@ -237,7 +255,7 @@ export default function TelephonyResults({
     <>
       {view === "compact" && (
         <div className="ip-results hidden lg:block" style={{ overflowX: "auto" }}>
-          <table className="ip-table ip-telephony-table w-full text-left text-sm">
+          <table className="ip-table ip-telephony-table w-full text-left text-sm" data-reschedule={onReschedule ? "true" : undefined}>
             <caption className="sr-only">{telephonyModes[mode].description}</caption>
             <thead>
               <tr>
@@ -253,7 +271,7 @@ export default function TelephonyResults({
                     <span tabIndex={0}>Atividade em {displayMonth(referenceMonth)}</span>
                   </Tooltip>
                 </th>
-                <th scope="col">Previsão de recompra</th>
+                <th scope="col" className="ip-telephony-repurchase-column">Previsão de recompra</th>
                 <th scope="col" className="ip-telephony-actions-column">
                   <span className="sr-only">Ações</span>
                 </th>
@@ -298,7 +316,7 @@ export default function TelephonyResults({
             key={item.id}
             className="ip-result-card ip-telephony-card flex min-w-0 flex-col gap-3 p-3 text-sm"
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className={onReschedule ? "grid grid-cols-[auto_1fr] items-start gap-2 sm:flex sm:justify-between" : "flex items-start justify-between gap-2"}>
               {select(item)}
               <CustomerInfo item={item} searchText={searchText} />
               {actions(item)}

@@ -1,13 +1,15 @@
 import axios from "axios";
 
 export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
-export type TemporaryValidity = { expiresOn: string; priority: "normal" | "supervisor" };
+export type BatchPriority = "normal" | "supervisor";
+export type IndividualSchedule = { id: number; customer: string; operator: string | null; at: string | null };
+export type TemporaryValidity = { expiresOn: string; priority: BatchPriority };
 export const batchLimit = 100;
 export type BatchSelection = { scheduledAt: string } & (
   { customerIds: number[]; destination: BatchDestination } |
   { scheduleIds: number[]; destination: BatchDestination; temporary: TemporaryValidity } |
   { scheduleIds: number[]; destination: BatchDestination; resolveReview: true } |
-  { scheduleIds: number[] }
+  { scheduleIds: number[]; destination?: BatchDestination; priority?: BatchPriority }
 );
 export type TemporaryReviews = {
   items: { scheduleId: number; customerName: string; reason: string }[];
@@ -43,7 +45,7 @@ const reasons: Record<string, string> = {
   SCHEDULE_INVALID_ORIGINAL: "A data original precisa ser corrigida antes do reagendamento temporário.",
   SCHEDULE_BUSY: "A ligação foi concluída, reservada ou está em atendimento.",
   SCHEDULE_VALIDITY: "A ligação já tem validade ou mudou de situação.",
-  SAME_DATE: "A ligação já está agendada para esse horário.",
+  SAME_DATE: "A ligação já tem esse horário, operador e prioridade.",
   INACTIVE: "Cliente inativo.",
   PENDING: "Já existe uma ligação pendente ou reservada.",
   CAMPAIGN: "Cliente sem campanha disponível.",

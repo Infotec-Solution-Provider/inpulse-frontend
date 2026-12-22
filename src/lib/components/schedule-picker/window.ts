@@ -10,6 +10,11 @@ export function crmScheduleInstant(value: string) {
   return dayjs.tz(value, "America/Sao_Paulo").toDate();
 }
 
+export function crmScheduleValue(instant: string) {
+  const date = dayjs(instant);
+  return date.isValid() ? date.tz("America/Sao_Paulo").format("YYYY-MM-DDTHH:mm:ss") : "";
+}
+
 export function crmNow() {
   return dayjs().tz("America/Sao_Paulo").format("YYYY-MM-DDTHH:mm:00");
 }
