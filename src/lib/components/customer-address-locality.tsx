@@ -12,6 +12,7 @@ export default function CustomerAddressLocality({
   onChange,
   showState = true,
   showCity = true,
+  searchableState = false,
   cityRequired,
   stateRequired,
   cityMaxLength,
@@ -24,6 +25,7 @@ export default function CustomerAddressLocality({
   onChange: (location: Locality) => void;
   showState?: boolean;
   showCity?: boolean;
+  searchableState?: boolean;
   cityRequired?: boolean;
   stateRequired?: boolean;
   cityMaxLength?: number;
@@ -39,6 +41,7 @@ export default function CustomerAddressLocality({
   const [cityList, setCityList] = useState<{ uf: string; cities: string[]; failed?: boolean }>();
   const editable = !disabled && !readOnly;
   const [retry, setRetry] = useState(0);
+  const [stateSearch, setStateSearch] = useState<string | null>(null);
   const [search, setSearch] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,7 +84,10 @@ export default function CustomerAddressLocality({
     onChange({ state: next, city: "" });
   };
   const currentCities = cityList?.uf === uf ? cityList : undefined;
-  const stateLabel = states.find((option) => option.code === uf)?.name ?? state;
+  const stateName = (code: string) => {
+    const name = states.find((option) => option.code === code)?.name;
+    return name ? (searchableState ? code + " · " + name : name) : state;
+  };
   const retryCatalog = (
     <>
       Lista indisponível.{" "}
@@ -99,7 +105,7 @@ export default function CustomerAddressLocality({
     </>
   );
   const stateField = {
-    label: "Estado",
+    label: searchableState ? "UF" : "Estado",
     size,
     fullWidth: true,
     required: stateRequired,
@@ -113,9 +119,44 @@ export default function CustomerAddressLocality({
         (readOnly || stateStatus === "error" ? (
           <TextField
             {...stateField}
-            value={stateLabel}
+            value={stateName(uf)}
             helperText={!readOnly ? retryCatalog : stateError}
             slotProps={{ input: { readOnly: true } }}
+          />
+        ) : searchableState ? (
+          <Autocomplete
+            fullWidth
+            size={size}
+            options={states.map(({ code }) => code)}
+            getOptionLabel={stateName}
+            value={uf || null}
+            inputValue={stateSearch ?? stateName(uf)}
+            disabled={disabled || stateStatus === "loading"}
+            onInputChange={(_, text, reason) => {
+              if (reason !== "input" && reason !== "clear") return;
+              setStateSearch(text);
+              if (uf) changeState("");
+            }}
+            onBlur={() => setStateSearch(null)}
+            onChange={(_, next) => {
+              setStateSearch(null);
+              changeState(next ?? "");
+            }}
+            noOptionsText="Nenhum estado encontrado"
+            openText="Abrir lista"
+            closeText="Fechar lista"
+            clearText="Limpar UF"
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                {...stateField}
+                disabled={disabled || stateStatus === "loading"}
+                placeholder={
+                  stateStatus === "loading" ? "Carregando estados…" : "Buscar por sigla ou nome"
+                }
+                helperText={stateError}
+              />
+            )}
           />
         ) : (
           <TextField
@@ -155,10 +196,13 @@ export default function CustomerAddressLocality({
           }
           loading={editable && /^[A-Z]{2}$/.test(uf) && !currentCities}
           noOptionsText="Nenhuma cidade encontrada"
+          openText="Abrir lista"
+          closeText="Fechar lista"
+          clearText="Limpar cidade"
           value={city || null}
           inputValue={search ?? city}
           onInputChange={(_, text, reason) => {
-            if (reason !== "input") return;
+            if (reason !== "input" && reason !== "clear") return;
             setSearch(text);
             if (city) onChange({ state, city: "" });
           }}

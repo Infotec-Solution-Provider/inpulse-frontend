@@ -18,6 +18,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    category: "melhoria",
+    title: "Seleção de exceções de campanhas",
+    description:
+      "Em Campanhas → Exceções, administradores podem buscar o estado pela sigla ou pelo nome e escolher uma cidade da UF selecionada. A UF apenas filtra a lista. A exceção vale para todas as cidades com o mesmo nome, em qualquer estado. Em Clientes, a busca avançada mostra cadastros com código ERP. Em Segmentos, pesquise pelo nome ou código. As listas de cidades, estados e segmentos agora permitem selecionar opções além das bordas da janela.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     requiresActivation: true,
     feature: "schedule-batch",
     category: "melhoria",

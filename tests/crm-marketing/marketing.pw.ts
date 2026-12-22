@@ -122,7 +122,19 @@ test("customer exceptions preserve ERP zeroes and support delete", async ({ page
   await page.getByRole("tab", { name: "Clientes", exact: true }).click();
   await page.getByRole("button", { name: "Nova exceção", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Código ERP do cliente", { exact: true }).fill("0009");
+  await dialog.getByRole("button", { name: "Cliente", exact: true }).click();
+  await page.getByRole("button", { name: "Filtros avançados" }).click();
+  await expect(page.getByLabel("Código ERP no cadastro")).toHaveCount(0);
+  await page.getByLabel("Código ERP", { exact: true }).fill("0009");
+  await page.getByRole("radio", { name: /Loja Sul/ }).check();
+  await page.getByRole("button", { name: "Selecionar", exact: true }).click();
+  await expect(dialog.getByText("0009", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).crmHarness.calls())).toContainEqual({
+    name: "customerPicker",
+    instance: "tenant-a",
+    token: "token-a",
+    payload: { mode: "release", filters: { erpCode: "0009", hasErpCode: "yes" }, page: 1 },
+  });
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Exceção salva.")).toBeVisible();
   await page.getByRole("button", { name: "Excluir exceção 0009", exact: true }).click();
@@ -138,7 +150,10 @@ test("exception ambiguity gate survives switching tabs", async ({ page }) => {
   await page.goto(`${base}?panel=exceptions`);
   await page.getByRole("button", { name: "Nova exceção", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Nome da cidade", { exact: true }).fill("Nova cidade");
+  await dialog.getByRole("combobox", { name: /UF/ }).click();
+  await page.getByRole("option", { name: /Santa Catarina/ }).click();
+  await dialog.getByRole("combobox", { name: /Cidade/ }).fill("Join");
+  await page.getByRole("option", { name: "Joinville" }).click();
   await page.evaluate(() => (window as any).crmHarness.fault("unknown"));
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
   await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
@@ -147,9 +162,11 @@ test("exception ambiguity gate survives switching tabs", async ({ page }) => {
   await page.getByRole("tab", { name: "Cidades", exact: true }).click();
   await expect(page.getByRole("button", { name: "Nova exceção", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Conferir dados", exact: true }).click();
-  await expect(page.getByRole("dialog").getByLabel("Nome da cidade", { exact: true })).toHaveValue(
-    "Nova cidade",
-  );
+  await expect(dialog.getByRole("combobox", { name: /Cidade/ })).toHaveValue("Joinville");
+  await expect(dialog.getByRole("combobox", { name: /UF/ })).toHaveValue("");
+  expect((await page.evaluate(() => (window as any).crmHarness.calls())).at(-1).payload).toEqual({
+    CIDADE: "Joinville",
+  });
 });
 test("configuration requires a preview before persisting structured criteria", async ({ page }) => {
   await page.goto(`${base}?panel=configuration`);
