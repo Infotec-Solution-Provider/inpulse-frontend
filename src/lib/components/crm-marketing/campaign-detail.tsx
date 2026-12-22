@@ -1,8 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowBack, EditOutlined, Pause, PlayArrow } from "@mui/icons-material";
+import {
+  ArrowBack,
+  EditOutlined,
+  GroupsOutlined,
+  ManageSearch,
+  Pause,
+  PhoneOutlined,
+  PlayArrow,
+} from "@mui/icons-material";
 import {
   Alert,
   Box,
@@ -33,7 +41,8 @@ const pauseOptions = [
   {
     field: "PAUSADA",
     label: "Campanha",
-    description: "Suspende a fila normal da campanha. Algumas ligações prioritárias continuam elegíveis.",
+    description:
+      "Suspende a fila normal da campanha. Algumas ligações prioritárias continuam elegíveis.",
     pause: "Pausar campanha",
     resume: "Retomar campanha",
     pausedMessage: "Campanha pausada.",
@@ -42,7 +51,8 @@ const pauseOptions = [
   {
     field: "PAUSAR_AG_PUBLICA",
     label: "Ligações sem operador",
-    description: "Suspende a fila compartilhada, inclusive as ligações prioritárias sem operador atribuído.",
+    description:
+      "Suspende a fila compartilhada, inclusive as ligações prioritárias sem operador atribuído.",
     pause: "Pausar ligações sem operador",
     resume: "Retomar ligações sem operador",
     pausedMessage: "Fila sem operador pausada.",
@@ -60,7 +70,11 @@ export default function CrmCampaignDetailPage({
 }) {
   return (
     <CrmMarketingFrame title="Ficha da campanha">
-      <CampaignDetail key={campaignId} campaignId={campaignId} initialSection={initialSection} />
+      {Number.isSafeInteger(campaignId) && campaignId >= -2147483648 && campaignId <= 2147483647 ? (
+        <CampaignDetail key={campaignId} campaignId={campaignId} initialSection={initialSection} />
+      ) : (
+        <Alert severity="error">Código de campanha inválido.</Alert>
+      )}
     </CrmMarketingFrame>
   );
 }
@@ -74,6 +88,7 @@ function CampaignDetail({
 }) {
   const { client, instance } = useCrmSession(),
     router = useRouter(),
+    pathname = usePathname(),
     params = useSearchParams(),
     mutation = useCrmMutation();
   const active = sections.indexOf(params.get("section") ?? initialSection),
@@ -111,9 +126,10 @@ function CampaignDetail({
   }, [client, campaignId, reload]);
   function navigateSection(index: number) {
     const next = new URLSearchParams(params.toString());
-    if (index) next.set("section", sections[index]);
+    if (sections[index] !== initialSection) next.set("section", sections[index]);
     else next.delete("section");
-    router.replace(`/${instance}/crm-campaigns/${campaignId}?${next}`, { scroll: false });
+    // Keep /configure mounted while switching tabs so pending edits survive.
+    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
   }
   const campaign = context?.campaign,
     rawReturn = params.get("returnTo"),
@@ -159,15 +175,16 @@ function CampaignDetail({
       });
     });
     if (result) {
-      setContext((previous) =>
-        previous && { ...previous, campaign: { ...previous.campaign, ...result.value } },
+      setContext(
+        (previous) =>
+          previous && { ...previous, campaign: { ...previous.campaign, ...result.value } },
       );
       setReload((r) => r + 1);
       mutation.setSuccess(selected.resume ? selected.resumedMessage : selected.pausedMessage);
     }
   }
   return (
-    <Stack gap={3} sx={workspaceSx}>
+    <Stack gap={2} sx={workspaceSx}>
       <Dialog
         open={Boolean(selected)}
         onClose={() => setConfirmation(null)}
@@ -190,7 +207,9 @@ function CampaignDetail({
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
-          <Button autoFocus onClick={() => setConfirmation(null)}>Cancelar</Button>
+          <Button autoFocus onClick={() => setConfirmation(null)}>
+            Cancelar
+          </Button>
           <Button variant="contained" disabled={!canConfirm} onClick={() => void toggle()}>
             {selected?.title}
           </Button>
@@ -200,14 +219,28 @@ function CampaignDetail({
         component={Link}
         href={returnTo}
         startIcon={<ArrowBack />}
-        sx={{ alignSelf: "flex-start" }}
+        sx={{ alignSelf: "flex-start", overflowWrap: "anywhere" }}
       >
-        {context?.unit
+        {context?.unit && returnTo.split("?")[0] === `/${instance}/crm-units/${context.unit.CODIGO}`
           ? `Voltar para ${context.unit.DESCRICAO ?? "unidade"}`
-          : "Todas as campanhas"}
+          : returnTo.split("?")[0] === `/${instance}/crm-units`
+            ? "Por unidade"
+            : "Todas as campanhas"}
       </Button>
       {loading && <LinearProgress aria-label="Carregando campanha" />}
-      {(error || mutation.error) && <Alert severity="error">{error || mutation.error}</Alert>}
+      {error && (
+        <Alert
+          severity="error"
+          action={
+            <Button disabled={loading} onClick={() => setReload((r) => r + 1)}>
+              Tentar novamente
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+      {mutation.error && <Alert severity="error">{mutation.error}</Alert>}
       {mutation.success && <Alert severity="success">{mutation.success}</Alert>}
       {mutation.gate && (
         <Alert severity="warning">
@@ -224,30 +257,41 @@ function CampaignDetail({
       )}
       {context && campaign && (
         <>
-          <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2}>
+          <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="h5" component="h2" sx={{ overflowWrap: "anywhere" }}>
-                {String(campaign.NOME ?? "Campanha sem nome")}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" mt={0.5}>
-                {context.unit?.DESCRICAO ?? "Sem unidade vinculada"} ·{" "}
-                {campaignRole({ ...campaign, OPERATION_MODE: context.operationMode })}
-              </Typography>
-              <Box mt={1}>
+              <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+                <Typography variant="h5" component="h2" sx={{ overflowWrap: "anywhere" }}>
+                  {String(campaign.NOME ?? "Campanha sem nome")}
+                </Typography>
                 <CampaignStatus value={campaign.PAUSADA} />
-              </Box>
+              </Stack>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                mt={0.5}
+                sx={{ overflowWrap: "anywhere" }}
+              >
+                {context.unit?.DESCRICAO ?? "Sem unidade vinculada"} ·{" "}
+                {campaignRole({ ...campaign, OPERATION_MODE: context.operationMode })} · Código{" "}
+                {campaign.CODIGO}
+              </Typography>
             </Box>
             {!editing && (
               <Button
                 startIcon={<EditOutlined />}
                 onClick={() => setEditing(true)}
-                disabled={loading || mutation.busy || mutation.gate}
-                sx={{ alignSelf: "flex-start" }}
+                disabled={locked || !context.capabilities.edit.allowed}
+                sx={{ alignSelf: "flex-start", flexShrink: 0 }}
               >
                 Editar dados
               </Button>
             )}
           </Stack>
+          {context.capabilities.edit.reasons.map((reason) => (
+            <Alert key={reason.code} severity="info">
+              {reason.message}
+            </Alert>
+          ))}
           {editing && (
             <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
               <Typography variant="h6" mb={2}>
@@ -258,7 +302,8 @@ function CampaignDetail({
                 unitName={context.unit?.DESCRICAO}
                 renameReason={
                   !context.capabilities.rename.allowed
-                    ? context.capabilities.rename.reasons.map((r) => r.message).join(" ")
+                    ? context.capabilities.rename.reasons.map((r) => r.message).join(" ") ||
+                      "O nome desta campanha é fixo."
                     : undefined
                 }
                 onCancel={() => {
@@ -276,132 +321,176 @@ function CampaignDetail({
           <Box hidden={editing}>
             <Tabs
               value={section}
+              sx={{ mb: 2 }}
               onChange={(_, next) => navigateSection(next)}
               variant="scrollable"
               allowScrollButtonsMobile
               aria-label="Seções da campanha"
             >
               {["Resumo", "Público", "Equipe", "Operação"].map((label, i) => (
-                <Tab key={label} label={label} id={`campaign-detail-tab-${i}`} />
+                <Tab
+                  key={label}
+                  label={label}
+                  id={`campaign-detail-tab-${i}`}
+                  aria-controls={`campaign-detail-panel-${i}`}
+                />
               ))}
             </Tabs>
-            <Box hidden={section !== 0} role="tabpanel" aria-labelledby="campaign-detail-tab-0">
+            <Box
+              hidden={section !== 0}
+              role="tabpanel"
+              id="campaign-detail-panel-0"
+              aria-labelledby="campaign-detail-tab-0"
+            >
               <Stack gap={2}>
                 {campaign.DESCRICAO && (
                   <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {String(campaign.DESCRICAO)}
                   </Typography>
                 )}
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
-                    gap: 2,
-                  }}
-                >
-                  {[
-                    {
-                      name: "Público da campanha",
-                      body: campaign.SQL_CAMPANHA
-                        ? "Seleção salva. Confira os critérios e a prévia antes de gerar."
-                        : "Defina quais clientes devem participar da campanha.",
-                      action: "Configurar público",
-                      tab: 1,
-                    },
-                    {
-                      name: "Equipe vinculada",
-                      body: "Gerencie as pessoas vinculadas. O responsável pelos novos agendamentos é escolhido em cada lote.",
-                      action: "Gerenciar equipe",
-                      tab: 2,
-                    },
-                    {
-                      name: "Operação",
-                      body: "Gerencie a pausa das ligações e prepare lotes de agendamentos.",
-                      action: "Abrir operação",
-                      tab: 3,
-                    },
-                  ].map((item) => (
-                    <Paper variant="outlined" key={item.name} sx={{ p: 2 }}>
-                      <Typography fontWeight={700}>{item.name}</Typography>
-                      <Typography variant="body2" color="text.secondary" mt={1} mb={1}>
-                        {item.body}
-                      </Typography>
-                      <Button onClick={() => navigateSection(item.tab)}>{item.action}</Button>
-                    </Paper>
-                  ))}
-                </Box>
+                <Paper variant="outlined">
+                  <Stack divider={<Divider />}>
+                    {[
+                      {
+                        Icon: ManageSearch,
+                        name: "Público da campanha",
+                        body: !campaign.SQL_CAMPANHA
+                          ? "Escolha os clientes e confira a prévia antes de salvar."
+                          : context.capabilities.generate.allowed
+                            ? "Critérios salvos. Você pode revisar a seleção antes de gerar agendamentos."
+                            : "A seleção é anterior a este cadastro. Revise e salve os critérios para preparar um lote.",
+                        action: "Configurar público",
+                        tab: 1,
+                      },
+                      {
+                        Icon: GroupsOutlined,
+                        name: "Equipe vinculada",
+                        body: "Vincule pessoas à campanha. Você escolhe o responsável pelos agendamentos em cada lote.",
+                        action: "Gerenciar equipe",
+                        tab: 2,
+                      },
+                      {
+                        Icon: PhoneOutlined,
+                        name: "Operação",
+                        body:
+                          campaign.GERADO_LISTA === "SIM"
+                            ? "Lista gerada. Confira novos clientes elegíveis ou ajuste as pausas."
+                            : "Prepare os agendamentos e controle as pausas das ligações.",
+                        action: "Abrir operação",
+                        tab: 3,
+                      },
+                    ].map((item) => (
+                      <Stack
+                        direction={{ xs: "column", sm: "row" }}
+                        alignItems={{ sm: "center" }}
+                        gap={1.5}
+                        key={item.name}
+                        sx={{ p: 2 }}
+                      >
+                        <item.Icon color="action" sx={{ display: { xs: "none", sm: "block" } }} />
+                        <Box sx={{ flex: 1 }}>
+                          <Typography fontWeight={700}>{item.name}</Typography>
+                          <Typography variant="body2" color="text.secondary" mt={0.5}>
+                            {item.body}
+                          </Typography>
+                        </Box>
+                        <Button
+                          variant={
+                            item.tab ===
+                            (context.capabilities.generate.allowed && campaign.SQL_CAMPANHA ? 3 : 1)
+                              ? "contained"
+                              : "text"
+                          }
+                          onClick={() => navigateSection(item.tab)}
+                        >
+                          {item.action}
+                        </Button>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Paper>
                 <Typography variant="caption" color="text.secondary">
-                  Código {campaign.CODIGO}
-                  {campaign.TIPO ? ` · Papel legado: ${campaign.TIPO}` : ""} · Salvar dados ou
-                  público não ativa a campanha nem gera agendamentos.
+                  {campaign.TIPO ? `Papel no ciclo de compra · ${campaign.TIPO}. ` : ""}
+                  Salvar os dados ou o público mantém a situação da campanha e os agendamentos
+                  atuais.
                 </Typography>
               </Stack>
             </Box>
-            {section === 3 && (
-              <Paper
-                component="section"
-                aria-labelledby="campaign-pause-title"
-                variant="outlined"
-                sx={{ p: { xs: 2, md: 3 }, mb: 2 }}
-              >
-                <Stack gap={2}>
-                  <Typography variant="h6" component="h2" id="campaign-pause-title">
-                    Pausa de ligações
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Cada pausa pode ser ativada e retomada separadamente.
-                  </Typography>
-                  {actions.map((action) => (
-                    <Stack key={action.field} gap={1.5}>
-                      <Divider />
-                      <Stack
-                        direction={{ xs: "column", sm: "row" }}
-                        alignItems={{ xs: "flex-start", sm: "center" }}
-                        justifyContent="space-between"
-                        gap={1.5}
-                      >
-                        <Stack gap={0.5}>
-                          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
-                            <Typography component="h3" fontWeight={700}>{action.label}</Typography>
-                            {action.available && (action.field === "PAUSADA" ? (
-                              <CampaignStatus value={campaign.PAUSADA} />
-                            ) : (
-                              <Chip
-                                size="small"
-                                label={action.resume ? "Pausa ativa" : "Pausa desativada"}
-                                color={action.resume ? "warning" : "default"}
-                              />
-                            ))}
-                          </Stack>
-                          <Typography variant="body2" color="text.secondary">
-                            {action.available ? action.description : "Pausa indisponível para esta campanha."}
-                          </Typography>
-                        </Stack>
-                        {action.available && (
-                          <Button
-                            startIcon={action.resume ? <PlayArrow /> : <Pause />}
-                            disabled={locked || !action.capability?.allowed}
-                            onClick={() => setConfirmation({ field: action.field, original: campaign })}
-                            variant="outlined"
-                            sx={{ flexShrink: 0 }}
-                          >
-                            {action.title}
-                          </Button>
-                        )}
-                      </Stack>
-                      {action.capability?.reasons.map((reason) => (
-                        <Alert key={reason.code} severity="info">{reason.message}</Alert>
-                      ))}
-                    </Stack>
-                  ))}
-                </Stack>
-              </Paper>
-            )}
             <Box hidden={section === 0}>
+              {section === 3 && (
+                <Paper
+                  component="section"
+                  aria-labelledby="campaign-pause-title"
+                  variant="outlined"
+                  sx={{ p: { xs: 2, md: 3 }, mb: 2 }}
+                >
+                  <Stack gap={2}>
+                    <Typography variant="h6" component="h2" id="campaign-pause-title">
+                      Pausa de ligações
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Cada pausa pode ser ativada e retomada separadamente.
+                    </Typography>
+                    {actions.map((action) => (
+                      <Stack key={action.field} gap={1.5}>
+                        <Divider />
+                        <Stack
+                          direction={{ xs: "column", sm: "row" }}
+                          alignItems={{ xs: "flex-start", sm: "center" }}
+                          justifyContent="space-between"
+                          gap={1.5}
+                        >
+                          <Stack gap={0.5}>
+                            <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+                              <Typography component="h3" fontWeight={700}>
+                                {action.label}
+                              </Typography>
+                              {action.available &&
+                                (action.field === "PAUSADA" ? (
+                                  <CampaignStatus value={campaign.PAUSADA} />
+                                ) : (
+                                  <Chip
+                                    size="small"
+                                    label={action.resume ? "Pausa ativa" : "Pausa desativada"}
+                                    color={action.resume ? "warning" : "default"}
+                                  />
+                                ))}
+                            </Stack>
+                            <Typography variant="body2" color="text.secondary">
+                              {action.available
+                                ? action.description
+                                : "Pausa indisponível para esta campanha."}
+                            </Typography>
+                          </Stack>
+                          {action.available && (
+                            <Button
+                              startIcon={action.resume ? <PlayArrow /> : <Pause />}
+                              disabled={locked || !action.capability?.allowed}
+                              onClick={() =>
+                                setConfirmation({ field: action.field, original: campaign })
+                              }
+                              variant="outlined"
+                              sx={{ flexShrink: 0 }}
+                            >
+                              {action.title}
+                            </Button>
+                          )}
+                        </Stack>
+                        {action.capability?.reasons.map((reason) => (
+                          <Alert key={reason.code} severity="info">
+                            {reason.message}
+                          </Alert>
+                        ))}
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Paper>
+              )}
               <ConfigurationPanel
                 onChanged={() => setReload((value) => value + 1)}
+                onSectionChange={(next) => navigateSection(next + 1)}
                 campaignId={campaignId}
-                sectionOverride={Math.max(0, section - 1)}
+                sectionOverride={section - 1}
                 hideTabs
               />
             </Box>

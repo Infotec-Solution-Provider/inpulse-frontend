@@ -17,7 +17,7 @@ import { VisualOrderList, type VisualOrderItem } from "./visual-order-list";
 type Option = { id: string; name: string; uf?: string };
 const keyOf = (city: GeoMunicipality): Option => ({ id: String(city.id), name: city.name, uf: city.uf });
 
-export function LocalityOrderingPanel({ active }: { active: boolean }) {
+export function LocalityOrderingPanel({ active, mark }: { active: boolean; mark: (key: string, dirty: boolean) => void }) {
   const { client, instance } = useCrmSession();
   const mutation = useCrmMutation();
   const [snapshot, setSnapshot] = useState<LocalityOrdering>();
@@ -34,6 +34,9 @@ export function LocalityOrderingPanel({ active }: { active: boolean }) {
   const [legacy, setLegacy] = useState<"states" | "cities">();
   const dirty = draft !== undefined;
   useCrmLeaveGuard(dirty, mutation.busy, mutation.gate);
+  useEffect(() => {
+    mark("localities", dirty || mutation.gate);
+  }, [dirty, mark, mutation.gate]);
 
   useEffect(() => {
     if (!active || dirty || mutation.gate) return;

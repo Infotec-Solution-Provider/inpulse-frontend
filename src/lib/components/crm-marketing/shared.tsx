@@ -2,7 +2,7 @@
 import { CrmPage } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useAuthContext } from "@/app/auth-context";
-import CrmMarketingClient from "@/lib/sdk-local/crm-marketing.client";
+import CrmMarketingClient, { type CrmResultAction } from "@/lib/sdk-local/crm-marketing.client";
 import { crmError } from "@/lib/crm-marketing-form";
 import {
   Alert,
@@ -17,7 +17,6 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import Link from "next/link";
 import {
   createContext,
   useContext,
@@ -155,12 +154,14 @@ export type LookupKind =
   | "operators"
   | "cities"
   | "states";
+type LookupOption = { id: string; label: string | null };
 export function CrmLookup({
   kind,
   label,
   value,
   onChange,
   multiple = false,
+  required = false,
   disabled = false,
   onLabelChange,
 }: {
@@ -169,11 +170,13 @@ export function CrmLookup({
   value: string | string[] | null;
   onChange: (value: string | string[] | null) => void;
   multiple?: boolean;
+  required?: boolean;
   disabled?: boolean;
   onLabelChange?: (label: string | null) => void;
 }) {
   const { client } = useCrmSession(),
-    [options, setOptions] = useState<{ id: string; label: string | null }[]>([]),
+    [options, setOptions] = useState<LookupOption[]>([]),
+    [selected, setSelected] = useState<LookupOption[]>([]),
     [search, setSearch] = useState(""),
     [page, setPage] = useState(1),
     [hasNext, setNext] = useState(false),
@@ -215,7 +218,8 @@ export function CrmLookup({
   const ids = Array.isArray(value) ? value : value === null ? [] : [value],
     chosen = ids.map(
       (id) =>
-        options.find((option) => option.id === id) ?? {
+        options.find((option) => option.id === id) ??
+        selected.find((option) => option.id === id) ?? {
           id,
           label: ["cities", "states"].includes(kind) ? id : `Código ${id}`,
         },
@@ -239,11 +243,16 @@ export function CrmLookup({
         isOptionEqualToValue={(option, chosen) => option.id === chosen.id}
         onInputChange={(_event, term, reason) => {
           if (reason === "input" || reason === "clear") {
+            // Keep labels from the previous page while fetching a different search.
+            setSelected(chosen);
             setSearch(term);
             setPage(1);
           }
         }}
         onChange={(_event, option) => {
+          setSelected(Array.isArray(option) ? option : option ? [option] : []);
+          setSearch("");
+          setPage(1);
           onChange(Array.isArray(option) ? option.map((item) => item.id) : (option?.id ?? null));
           onLabelChange?.(
             Array.isArray(option)
@@ -252,7 +261,7 @@ export function CrmLookup({
           );
         }}
         renderInput={(params) => (
-          <TextField {...params} label={label} error={!!error} helperText={error || undefined} />
+          <TextField {...params} label={label} required={required} error={!!error} helperText={error || undefined} />
         )}
       />
       {hasNext && (
@@ -352,61 +361,95 @@ export function NullableCrmField({
   );
 }
 export function CrmActionField({
+  actions,
+  field,
   value,
   onChange,
   disabled,
+  error,
 }: {
+  actions: CrmResultAction<number | string>[];
+  field: CrmMarketingField;
   value: string | null;
   onChange: (value: string | null) => void;
   disabled: boolean;
+  error?: string;
 }) {
-  const { client } = useCrmSession(),
-    [rows, setRows] = useState<{ CODIGO: number; NOME: string }[]>([]),
-    [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    setFailed(false);
-    void client
-      .actions()
-      .then((response) => {
-        if (active) {
-          setRows(response.data);
-          setFailed(!response.supported);
-        }
-      })
-      .catch(() => {
-        if (active) setFailed(true);
+  const whatsapp = field.key === "WHATS_ACAO";
+  const options = useMemo(() => {
+    const choices = actions.map((row) => ({
+      code: String(row.CODIGO) as string | null,
+      label: whatsapp ? row.NOME : `${row.NOME} (${row.CODIGO})`,
+      description: row.DESCRICAO,
+      historical: false,
+    }));
+    if (field.nullable || whatsapp) {
+      choices.unshift({
+        code: whatsapp && (!field.nullable || value === "") ? "" : null,
+        label: "Sem ação definida",
+        description: whatsapp
+          ? "Nenhuma ação adicional ao encerrar a conversa."
+          : "A telefonia avançada exige uma ação. Para finalizar sem retorno, escolha “Concluir sem reagendar”.",
+        historical: false,
       });
-    return () => {
-      active = false;
-    };
-  }, [client]);
-  const historical = value !== null && !rows.some((row) => String(row.CODIGO) === value);
+    }
+    if (value !== null && !choices.some((option) => option.code === value)) {
+      choices.unshift({
+        code: value,
+        label: `Ação anterior (${value || "vazia"})`,
+        description: "Esta ação não consta no catálogo. O valor será mantido até você escolher outra opção.",
+        historical: true,
+      });
+    }
+    return choices;
+  }, [actions, field.nullable, value, whatsapp]);
+  const selected = options.find((option) => option.code === value) ?? null;
   return (
-    <TextField
+    <Autocomplete
       fullWidth
-      select
-      label="Ação do CRM"
-      value={value ?? "__null"}
+      size="small"
+      options={options}
+      value={selected}
+      getOptionDisabled={(option) => option.historical}
+      getOptionKey={(option) => option.code ?? "none"}
+      filterOptions={(choices, { inputValue }) => {
+        const normalize = (text: string) =>
+          text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+        const query = normalize(inputValue);
+        if (!query) return choices;
+        const matches = choices.filter((item) =>
+          normalize(`${item.label} ${item.description}`).includes(query),
+        );
+        // An exact code must come before a duration such as "20 minutos".
+        return matches.sort((a, b) => Number(b.code === query) - Number(a.code === query));
+      }}
+      disableClearable={selected !== null}
+      autoHighlight
       disabled={disabled}
-      helperText={
-        failed
-          ? "Não foi possível carregar as ações. O valor atual foi preservado."
-          : "Define o tratamento aplicado à finalização."
-      }
-      onChange={(event) => onChange(event.target.value === "__null" ? null : event.target.value)}
-    >
-      <MenuItem value="__null">Sem ação</MenuItem>
-      {historical && (
-        <MenuItem value={value!} disabled>
-          Código {value} (atual)
-        </MenuItem>
+      openText="Mostrar ações"
+      closeText="Fechar opções"
+      noOptionsText="Nenhuma ação encontrada."
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
+      onChange={(_, option) => onChange(option?.code ?? null)}
+      renderOption={({ key, ...props }, option) => (
+        <li key={key} {...props} aria-label={option.label}>
+          <Stack sx={{ py: 0.5, overflowWrap: "anywhere" }}>
+            <Typography variant="body2" fontWeight={600}>{option.label}</Typography>
+            <Typography variant="caption" color="text.secondary">{option.description}</Typography>
+          </Stack>
+        </li>
       )}
-      {rows.map((row) => (
-        <MenuItem key={row.CODIGO} value={String(row.CODIGO)}>
-          {row.NOME} ({row.CODIGO})
-        </MenuItem>
-      ))}
-    </TextField>
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={whatsapp ? "Ação no WhatsApp" : "Ação do CRM"}
+          placeholder={whatsapp ? "Buscar ação" : "Buscar por nome ou código"}
+          error={Boolean(error)}
+          helperText={error || selected?.description}
+        />
+      )}
+    />
   );
 }

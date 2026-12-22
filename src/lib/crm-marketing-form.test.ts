@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { crmDraft, crmExpected, crmPayload } from "./crm-marketing-form";
+import {
+  crmDraft,
+  crmExpected,
+  crmPayload,
+  initialSelection,
+  sameSelection,
+} from "./crm-marketing-form";
 import type { CrmMarketingField } from "./sdk-local/types/crm-marketing.types";
+it("compares audience filters by value without depending on property or selection order", () => {
+  const selected = { ...initialSelection, groupIds: [4, 3], city: "Caxias do Sul" };
+  const { city, ...rest } = selected;
+  const preview = { city, ...rest, groupIds: [3, 4] };
+  expect(sameSelection(preview, selected)).toBe(true);
+  expect(sameSelection({ ...preview, city: null }, selected)).toBe(false);
+  expect(sameSelection({ ...preview, groupIds: [4, 4] }, selected)).toBe(false);
+  expect(sameSelection({ ...preview, groupIds: [3, 5] }, selected)).toBe(false);
+});
 const fields: CrmMarketingField[] = [
   { key: "NOME", type: "text", nullable: true, defaultValue: null, maxLength: 50, readOnly: false },
   {

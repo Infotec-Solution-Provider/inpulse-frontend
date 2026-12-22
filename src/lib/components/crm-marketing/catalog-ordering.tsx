@@ -16,14 +16,17 @@ import type {
   CatalogOrderSnapshot,
 } from "@/lib/sdk-local/types/crm-marketing.types";
 import { useCrmMutation, useCrmSession } from "./shared";
+import { formActionsSx } from "./workspace-styles";
 import { VisualOrderList, type VisualOrderItem } from "./visual-order-list";
 
 export function CatalogOrderingPanel({
   kind,
   active,
+  mark,
 }: {
   kind: CatalogOrderKind;
   active: boolean;
+  mark?: (key: string, dirty: boolean) => void;
 }) {
   const { client } = useCrmSession(),
     mutation = useCrmMutation();
@@ -52,6 +55,9 @@ export function CatalogOrderingPanel({
         JSON.stringify(original.items.map((item) => item.id)),
   );
   useCrmLeaveGuard(dirty, mutation.busy, mutation.gate);
+  useEffect(() => {
+    mark?.(kind, dirty || mutation.gate);
+  }, [mark, kind, dirty, mutation.gate]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -114,7 +120,7 @@ export function CatalogOrderingPanel({
     if (result) {
       setOriginal(result.value);
       setDraft(result.value.items);
-      mutation.setSuccess("Prioridades salvas. Posições numeradas de 1 em diante.");
+      mutation.setSuccess("Prioridades salvas.");
     }
   }
   const disabled = mutation.busy || mutation.gate || loading || Boolean(error);
@@ -159,13 +165,14 @@ export function CatalogOrderingPanel({
           )}
         </>
       )}
-      <Typography variant="body2">
-        O primeiro item tem maior prioridade. Ao salvar, toda esta lista recebe posições
-        consecutivas; os demais dados são preservados.
-      </Typography>
-      {dirty && <Alert severity="info">Há movimentos não salvos nesta lista.</Alert>}
+      {!normalized && (
+        <Typography variant="body2" color="text.secondary">
+          Ao salvar, as posições serão numeradas de 1 em diante, sem saltos ou empates.
+        </Typography>
+      )}
       {original && (
         <VisualOrderList
+          key={scope + original.revision}
           items={draft}
           disabled={disabled}
           onChange={(items) => {
@@ -174,19 +181,26 @@ export function CatalogOrderingPanel({
           }}
         />
       )}
-      <Stack direction="row" flexWrap="wrap" gap={1}>
+      <Stack gap={1} sx={formActionsSx} alignItems="center" justifyContent="flex-end">
+        {dirty && (
+          <Typography variant="body2" color="text.secondary" sx={{ mr: { sm: "auto" } }}>
+            Alterações não salvas
+          </Typography>
+        )}
         <Button disabled={mutation.busy || loading} onClick={() => reload()}>
           {mutation.gate ? "Conferir lista" : "Recarregar"}
         </Button>
-        <Button
-          disabled={disabled || !dirty}
-          onClick={() => {
-            setDraft(original?.items ?? []);
-            mutation.setSuccess("");
-          }}
-        >
-          Desfazer movimentos
-        </Button>
+        {dirty && (
+          <Button
+            disabled={disabled}
+            onClick={() => {
+              setDraft(original?.items ?? []);
+              mutation.setSuccess("");
+            }}
+          >
+            Desfazer movimentos
+          </Button>
+        )}
         <Button
           variant="contained"
           disabled={disabled || !original || (!dirty && normalized)}

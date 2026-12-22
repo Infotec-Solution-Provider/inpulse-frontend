@@ -164,3 +164,19 @@ export const initialSelection: CrmSelectionCriteria = {
   city: null,
   state: null,
 };
+
+// The API sorts multi-select IDs. Their selection order and the order of the JSON keys
+// do not affect the audience. Keep every actual filter in the comparison.
+export function sameSelection(a: CrmSelectionCriteria, b: CrmSelectionCriteria) {
+  return (Object.keys(initialSelection) as (keyof CrmSelectionCriteria)[]).every((key) => {
+    const left = a[key],
+      right = b[key];
+    if (!Array.isArray(left) || !Array.isArray(right)) return left === right;
+    const ids = new Set(left);
+    return (
+      left.length === right.length &&
+      ids.size === right.length &&
+      right.every((id) => ids.delete(id))
+    );
+  });
+}

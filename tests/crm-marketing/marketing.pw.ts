@@ -102,20 +102,59 @@ test("creates a result and displays its generated code without requesting input"
   const calls = await page.evaluate(() => (window as any).crmHarness.calls());
   expect(calls.at(-1).payload).not.toHaveProperty("CODIGO");
 });
-test("result editor uses tenant actions and keeps explicit outcome flags", async ({ page }) => {
+test("result editor searches supported CRM actions and keeps explicit outcome flags", async ({ page }) => {
   await page.goto(`${base}?panel=results`);
   await page.getByRole("button", { name: "Editar Contato", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Ação do CRM", { exact: true }).click();
-  await page.getByRole("option", { name: "Reagendar (10)", exact: true }).click();
+  await expect(dialog.getByLabel("Nome da ação")).toHaveCount(0);
+  const action = dialog.getByRole("combobox", { name: "Ação do CRM", exact: true });
+  await action.fill("20");
+  await expect(page.getByRole("option").first()).toHaveAccessibleName("Reagendar em 4 ou 40 dias (20)");
+  await action.press("Enter");
+  await expect(action).toHaveValue("Reagendar em 4 ou 40 dias (20)");
+  await action.fill("10");
+  await page.getByRole("option", { name: "Concluir sem reagendar (10)", exact: true }).click();
+  await expect(dialog.getByText("Finaliza a ligação sem gerar um novo agendamento telefônico.")).toBeVisible();
   await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
   await expect(page.getByText("Cadastro salvo.")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Concluir sem reagendar (10)" })).toBeVisible();
   expect(
     (await page.evaluate(() => (window as any).crmHarness.calls())).at(-1).payload,
   ).toMatchObject({
     changes: { COD_ACAO: 10 },
     expected: { ECONTATO: "SIM", EVENDA: null, COD_ACAO: null },
   });
+});
+test("editing a name preserves historical CRM and WhatsApp actions", async ({ page }) => {
+  await page.goto(`${base}?panel=results`);
+  await page.getByRole("button", { name: "Editar Histórico", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Ação do CRM", { exact: true })).toHaveValue("Ação anterior (97)");
+  await dialog.getByRole("button", { name: "WhatsApp", exact: true }).click();
+  await expect(dialog.getByLabel("Ação no WhatsApp", { exact: true })).toHaveValue("Ação anterior (old-action)");
+  await dialog.getByLabel("Nome", { exact: false }).first().fill("Novo nome");
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Cadastro salvo.")).toBeVisible();
+  const payload = (await page.evaluate(() => (window as any).crmHarness.calls())).at(-1).payload;
+  expect(payload.changes).toEqual({ NOME: "Novo nome" });
+  expect(payload.expected).toMatchObject({ COD_ACAO: 97, NOME_ACAO: "Código antigo", WHATS_ACAO: "old-action" });
+});
+test("canceling proposals clears conflicting flags and preserves unrelated selections", async ({ page }) => {
+  await page.goto(`${base}?panel=results`);
+  await page.getByRole("button", { name: "Editar Contato", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const sale = dialog.getByRole("group", { name: "Venda", exact: true });
+  await sale.getByRole("button", { name: "Sim", exact: true }).click();
+  await dialog.getByRole("button", { name: "Propostas e pedidos" }).click();
+  await dialog.getByLabel("Cancelar proposta", { exact: true }).click();
+  await page.getByRole("option", { name: "Sim", exact: true }).click();
+  const no = sale.getByRole("button", { name: "Não", exact: true });
+  await expect(no).toHaveAttribute("aria-pressed", "true");
+  await expect(no).toBeDisabled();
+  await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Cadastro salvo.")).toBeVisible();
+  const payload = (await page.evaluate(() => (window as any).crmHarness.calls())).at(-1).payload;
+  expect(payload.changes).toEqual({ CANCELAPROPOSTA: "SIM", EPEDIDO: "NAO", EVENDA: "NAO" });
 });
 test("customer exceptions preserve ERP zeroes and support delete", async ({ page }) => {
   await page.goto(`${base}?panel=exceptions`);

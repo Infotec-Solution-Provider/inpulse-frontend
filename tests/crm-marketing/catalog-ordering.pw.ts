@@ -3,6 +3,22 @@ test.use({ hasTouch: true });
 const url = "/tests/crm-marketing/index.html?panel=ordering&list=segments";
 const list = (page: import("@playwright/test").Page) =>
   page.getByRole("list", { name: "Sequência completa de prioridades" });
+test("adds and removes queue criteria on the same row and reports saved precedence", async ({ page }) => {
+  await page.goto(url.replace("segments", "campaigns"));
+  await page.getByRole("button", { name: "Ver critérios" }).click();
+  const add = page.getByRole("combobox", { name: "Adicionar critério" });
+  await add.click();
+  await page.getByRole("option", { name: "Prioridade da campanha" }).click();
+  await page.getByRole("button", { name: "Retirar prioridade de Ordem de cadastro na campanha" }).click();
+  await expect(list(page).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Salvar ordem" }).click();
+  await expect(page.getByText("Ordem dos critérios salva.")).toBeVisible();
+  await page.getByRole("tab", { name: "Campanhas", exact: true }).click();
+  await expect(page.getByText("Prioridade da campanha é o 2º critério da fila.")).toBeVisible();
+  const calls = await page.evaluate(() => (window as any).crmHarness.calls());
+  expect(calls).toHaveLength(1);
+  expect(calls[0].payload.criteria).toEqual(["POTENCIAL", "PRIORIDADECAMPANHA"]);
+});
 test("virtual list searches without filtering, keyboard moves and saves the complete sequence", async ({
   page,
 }) => {
