@@ -1,0 +1,84 @@
+.ip-coverage .st-filters.release-filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.2fr) auto;
+  align-items: center;
+}
+.ip-coverage .release-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px 14px;
+}
+.ip-coverage .release-scroll,
+.ip-coverage .release-selected {
+  overflow: auto;
+  max-height: clamp(150px, 30dvh, 340px);
+  scrollbar-gutter: stable;
+}
+.ip-coverage .release-preview {
+  min-height: min(248px, 35dvh);
+}
+.ip-coverage .release-selected {
+  max-height: clamp(110px, 20dvh, 240px);
+  background: var(--ip-surface-muted);
+}
+.ip-coverage .release-selected > .st-pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 6px;
+}
+.ip-coverage .release-impact {
+  padding: 0 var(--st-gap) 16px;
+}
+.ip-coverage .release-impact h3 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+  font-weight: 620;
+}
+.ip-coverage .release-impact table {
+  table-layout: fixed;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+}
+.ip-coverage .release-impact :is(th, td) {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--ip-border-subtle);
+}
+.ip-coverage .release-impact th {
+  font-size: 12px;
+  color: var(--ip-muted);
+  font-weight: 600;
+  background: var(--ip-surface-muted);
+  position: sticky;
+  top: 0;
+}
+@container (max-width:805px) {
+  .ip-coverage .st-filters.release-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ip-coverage .st-filters.release-filters > * {
+    grid-column: auto;
+  }
+}
+@container (max-width:650px) {
+  .ip-coverage .release-line {
+    grid-template-columns: 1fr;
+  }
+  .ip-coverage .release-line .st-stack:not(:first-child) {
+    display: block;
+    font-size: 13px;
+  }
+  .ip-coverage .release-line .st-stack:not(:first-child) .st-meta {
+    margin-right: 6px;
+  }
+}
+@container (max-width:480px) {
+  .ip-coverage .st-filters.release-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ip-coverage .release-impact :is(th, td) {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+}

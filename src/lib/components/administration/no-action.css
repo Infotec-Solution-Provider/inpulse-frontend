@@ -1,0 +1,107 @@
+.ip-coverage .st-filters.na-filters {
+  grid-template-columns: minmax(185px, 1.4fr) minmax(120px, 0.8fr) repeat(
+      2,
+      minmax(165px, 1fr)
+    ) auto;
+}
+.ip-coverage .na-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(164px, 0.8fr);
+  gap: 6px 18px;
+}
+.ip-coverage .na-preview {
+  min-height: min(240px, 35dvh);
+}
+.ip-coverage .na-scroll {
+  max-height: clamp(220px, 45dvh, 520px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.ip-coverage .na-preview table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: left;
+}
+.ip-coverage .na-preview th,
+.ip-coverage .na-preview td {
+  padding: 10px var(--st-gap);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+  border-top: 1px solid var(--ip-border-subtle);
+}
+.ip-coverage .na-preview th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--ip-muted);
+  font-size: 12px;
+  background: var(--ip-surface-muted);
+}
+.ip-coverage .na-preview th:last-child {
+  width: 64px;
+}
+.ip-coverage .na-preview td:last-child {
+  padding-inline: 8px;
+  text-align: center;
+}
+.ip-coverage .na-preview :focus-visible {
+  scroll-margin-top: 75px;
+}
+@container (max-width: 880px) {
+  .ip-coverage .st-filters.na-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ip-coverage .na-filters > :is(:first-child, :nth-child(4)) {
+    grid-column: auto;
+  }
+  .ip-coverage .na-filters > .MuiButton-root {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+@container (max-width: 650px) {
+  .ip-coverage .na-line {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .ip-coverage .na-line .st-stack {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .ip-coverage .na-preview thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ip-coverage .na-preview tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    padding: 12px;
+    gap: 6px;
+    border-top: 1px solid var(--ip-border-subtle);
+  }
+  .ip-coverage .na-preview tr td {
+    grid-column: 1;
+    border: none;
+    padding: 0;
+  }
+  .ip-coverage .na-preview tr td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+    padding: 0;
+  }
+}
+@container (max-width: 385px) {
+  .ip-coverage .st-filters.na-filters {
+    grid-template-columns: 1fr;
+  }
+  .ip-coverage .na-filters > .MuiButton-root {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+}

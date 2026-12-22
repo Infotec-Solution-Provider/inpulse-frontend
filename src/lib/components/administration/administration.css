@@ -1,0 +1,35 @@
+.ip-coverage .adm-line {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 8px;
+}
+.ip-coverage .adm-line > .MuiButtonBase-root {
+  justify-self: center;
+}
+.ip-coverage .adm-item,
+.ip-coverage .adm-details {
+  min-width: 0;
+}
+.ip-coverage .adm-results {
+  border-top: 1px solid var(--ip-border-subtle);
+}
+.ip-coverage .adm-tools .MuiFormControlLabel-label {
+  font-size: 13px;
+}
+@container (max-width: 520px) {
+  .ip-coverage .adm-line {
+    grid-template-columns: 34px minmax(0, 1fr) 34px;
+    gap: 4px;
+    padding: 10px 4px;
+  }
+  .ip-coverage .adm-tools {
+    padding-block: 8px;
+    gap: 2px;
+  }
+  .ip-coverage .adm-tools > .st-row {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
