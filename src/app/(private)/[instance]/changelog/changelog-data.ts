@@ -18,6 +18,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    category: "correcao",
+    title: "Ordem dos grupos internos no Atendimento",
+    description:
+      "Na Área de Atendimento, quem participa de um grupo interno já vê a conversa subir na lista quando chega uma mensagem, mesmo que o grupo tenha acabado de ser criado. Com a ordem Última mensagem · Mais recentes, as conversas fixadas continuam no topo.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     requiresActivation: true,
     category: "novidade",
     title: "Clientes quase inativos na Monitoria",
