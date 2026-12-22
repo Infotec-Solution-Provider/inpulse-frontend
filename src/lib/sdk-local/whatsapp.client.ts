@@ -3,6 +3,7 @@ import ApiClient from "./api-client";
 import { authSession, type AuthRequestConfig } from "@/lib/auth-session";
 import { RequestFilters } from "./types";
 import { DataResponse, MessageResponse } from "./types/response.types";
+import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import {
   AppNotification,
   AutomaticResponseRule,
@@ -269,10 +270,14 @@ export default class WhatsappClient extends ApiClient {
     return response.data;
   }
 
-  public async finishChatById(id: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) {
+  public async finishChatById(
+    id: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal,
+    repurchase?: RepurchaseConfirmation,
+  ) {
     const url = `/api/whatsapp/chats/${id}/finish`;
-    const body = { resultId, scheduleDate };
-    await this.ax.post<MessageResponse>(url, body, { signal });
+    const body = { resultId, scheduleDate, ...(repurchase && { repurchase }) };
+    const response = await this.ax.post<MessageResponse & { repurchasePending?: boolean }>(url, body, { signal });
+    return response.data?.repurchasePending === true;
   }
 
   public async startChatByContactId(contactId: number, template?: any, destination?: StartChatDestination, monitor = false) {

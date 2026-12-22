@@ -35,6 +35,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    instances: ["infotec", "suprimaxxi"],
+    category: "novidade",
+    title: "Solicitações de agendamento fora do período de recompra",
+    description:
+      "Em Solicitações de recompra, supervisores escolhem como tratar datas fora do prazo do cliente na agenda do CRM. Podem bloquear, exigir aprovação ou permitir o agendamento. Ao solicitar aprovação, o operador pode incluir um motivo e acompanhar a decisão na mesma tela. Supervisores recebem um aviso e veem um ponto no menu enquanto houver pedidos pendentes. Ao aprovar, o supervisor efetiva o agendamento.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     requiresActivation: true,
     category: "novidade",
     title: "Permissões de clientes e validade de acesso",

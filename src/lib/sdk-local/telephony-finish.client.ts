@@ -21,6 +21,7 @@ export interface FinishOptions {
   operators?: { id: number; name: string }[];
 }
 export interface FinishReceipt {
+  repurchaseRequestId?: number;
   operationId: string;
   scheduleId: number;
   successorScheduleId: number | null;

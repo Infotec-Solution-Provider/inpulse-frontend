@@ -1,4 +1,5 @@
 "use client";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchaseConfirmation, type RepurchasePrompt } from "@/lib/components/repurchase-dialog";
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -32,7 +33,7 @@ interface Props {
   renderDateHint?: (scheduledAt: string) => React.ReactNode;
   scope?: "monitor" | "personal";
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (repurchaseRequestId?: number) => void;
 }
 
 const failureMessage = (failure: unknown, fallback: string) =>
@@ -40,6 +41,7 @@ const failureMessage = (failure: unknown, fallback: string) =>
 
 export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expectedCustomerId, renderDateHint, onClose, onSaved }: Props) {
   const personal = scope === "personal";
+  const [prompt, setPrompt] = useState<RepurchasePrompt | null>(null);
   const [detail, setDetail] = useState<TelephonyScheduleDetail | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [operator, setOperator] = useState<TelephonyLookupOption | null>(null);
@@ -108,7 +110,7 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expe
     value: detail?.editable ? scheduledAt : "", onChange: setScheduledAt, disabled: saving || verifying,
   });
 
-  const save = async () => {
+  const save = async (repurchase?: RepurchaseConfirmation) => {
     if (scheduleWindow.blocked || !detail?.editable || loading || busy.current || unknown || conflict) return;
     let changes: TelephonySchedulePatch["changes"];
     try {
@@ -128,6 +130,7 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expe
     const patch: TelephonySchedulePatch = {
       operationId: crypto.randomUUID(),
       version: detail.version,
+      ...(repurchase ? { repurchase } : {}),
       changes,
     };
     const controller = new AbortController();
@@ -136,10 +139,15 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expe
     setSaving(true);
     setError(null);
     try {
-      await telephonyMonitorService.updateSchedule(scheduleId, patch, controller.signal, scope);
-      if (mounted.current && !controller.signal.aborted) onSaved();
+      const result = await telephonyMonitorService.updateSchedule(scheduleId, patch, controller.signal, scope);
+      if (mounted.current && !controller.signal.aborted) onSaved(result.repurchaseRequestId);
     } catch (failure) {
       if (!mounted.current || controller.signal.aborted) return;
+      const repurchasePrompt = parseRepurchaseError(failure);
+      if (repurchasePrompt) {
+        setPrompt(repurchasePrompt);
+        return;
+      }
       const holidayError = scheduleHolidayError(failure);
       if (holidayError) {
         setError(holidayError.message);
@@ -175,7 +183,7 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expe
         scope,
       );
       if (!mounted.current || controller.signal.aborted) return;
-      if (receipt.status === "applied") onSaved();
+      if (receipt.status === "applied") onSaved(receipt.repurchaseRequestId);
       else
         setVerification(
           "A gravação ainda não pôde ser confirmada. Isso não confirma que ela foi desfeita. Aguarde e verifique novamente; os campos continuam bloqueados para evitar uma nova gravação.",
@@ -439,6 +447,8 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expe
           </DialogActions>
         )}
       </Dialog>
+      <RepurchaseDialog prompt={prompt} busy={saving} onCancel={() => setPrompt(null)}
+        onConfirm={confirmation => { setPrompt(null); void save(confirmation); }} />
     </>
   );
 }

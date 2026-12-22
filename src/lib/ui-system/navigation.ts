@@ -13,6 +13,7 @@ export interface NavigationRoute {
 }
 export type NavigationIcon =
   | "headset"
+  | "repurchase"
   | "monitor"
   | "records"
   | "customers"
@@ -29,6 +30,7 @@ interface NavigationBase {
   id: string;
   title: string;
   icon?: NavigationIcon;
+  pending?: boolean;
 }
 export type NavigationItem = NavigationBase &
   (
@@ -130,6 +132,7 @@ export function getNavigationItems(
   instance: string,
   triageDelegated = false,
   recordingsAllowed = false,
+  repurchase?: { pending: boolean } | null,
 ): NavigationItem[] {
   const isAdmin = role === UserRole.ADMIN;
   const ai = aiRoutes(parameters);
@@ -151,6 +154,13 @@ export function getNavigationItems(
   const items: NavigationItem[] = [
     { ...link("attendance", "Área de Atendimento", "/"), icon: "headset" },
   ];
+  if (repurchase && role && !isExternalOperator(role)) {
+    items.push({
+      ...link("repurchase-requests", "Solicitações de recompra", "/repurchase-requests"),
+      icon: "repurchase",
+      pending: repurchase.pending,
+    });
+  }
   const goals = userGoalsEnabled(instance);
   if (role && !isExternalOperator(role) && goals)
     items.push({ ...link("my-goals", "Minhas metas", "/my-goals"), icon: "reports" });
@@ -428,6 +438,7 @@ export function isModernCrmPath(pathname: string): boolean {
     "auto-response",
     "whatsapp-senders",
     "contact-requests",
+    "repurchase-requests",
     "parameters",
     "sip-config",
     "wallets",
