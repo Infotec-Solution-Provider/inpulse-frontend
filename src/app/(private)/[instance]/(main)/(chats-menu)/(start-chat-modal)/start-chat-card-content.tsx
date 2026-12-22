@@ -256,11 +256,13 @@ function LastMessage({ summary }: { summary: StartChatCardSummary }) {
   );
 }
 
+type CardCustomer = Pick<Customer, "CODIGO" | "COD_ERP" | "CPF_CNPJ">;
+
 function Details({
   customer,
   summary,
 }: {
-  customer: Customer | null;
+  customer: CardCustomer | null;
   summary: StartChatCardSummary;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -297,7 +299,7 @@ function Details({
 type ContentProps = StatusProps & {
   model: StartChatCardModel;
   summary: StartChatCardSummary;
-  customer: Customer | null;
+  customer: CardCustomer | null;
 };
 
 export function StartChatCardContent({ model, summary, customer, active, agent }: ContentProps) {
