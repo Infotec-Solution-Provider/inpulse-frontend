@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Clientes quase inativos na Monitoria",
+    description:
+      "Em Monitoria → Clientes → Clientes quase inativos, administradores podem ver quem está perto de ficar inativo e conferir se há retorno no prazo. Expanda o cliente para escolher uma ficha. Com as ações da Agenda habilitadas, agende ou reagende individualmente e em lote sem mudar a carteira do cliente. Em Campanhas → Gerenciar → Por unidade → Regras da unidade, defina a antecedência do aviso para a equipe. Para unidades sem aviso, ajuste sua preferência em Filtros.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     category: "melhoria",
     title: "Cadastro de usuários em abas",
     description:

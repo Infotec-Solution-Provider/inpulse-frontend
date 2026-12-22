@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isAxiosError } from "axios";
 import { readRequestLimitMessage } from "@/lib/utils/read-request-limit";
 import { MonitorRequestGate } from "../request-gate";
 import type { CrmMonitorPage } from "./crm-monitor-data";
+
+function queryError(failure: unknown) {
+  const cause = failure instanceof Error && failure.cause ? failure.cause : failure;
+  if (isAxiosError(cause)) {
+    switch (cause.response?.status) {
+      case 401: return "Sua sessão expirou. Entre novamente.";
+      case 403: return "Você não tem acesso a esta consulta de clientes.";
+      case 409: return "A empresa da sessão mudou. Reabra a Monitoria.";
+      case 503: return "Consulta temporariamente indisponível. Tente novamente em instantes.";
+    }
+  }
+  return readRequestLimitMessage(failure) || "Não foi possível carregar a consulta. Tente novamente.";
+}
 
 export function useCrmMonitorQuery<Data extends CrmMonitorPage<unknown>>(
   load: (page: number, pageSize: number, signal: AbortSignal) => Promise<Data>,
@@ -36,7 +50,7 @@ export function useCrmMonitorQuery<Data extends CrmMonitorPage<unknown>>(
         setBlockedUntil(controller.recordFailure(failure));
         setSettled({
           request,
-          error: readRequestLimitMessage(failure) || "Não foi possível carregar a consulta. Tente novamente.",
+          error: queryError(failure),
         });
       } finally {
         controller.complete(ticket);

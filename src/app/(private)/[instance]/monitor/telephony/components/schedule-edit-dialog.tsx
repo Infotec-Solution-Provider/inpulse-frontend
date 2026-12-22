@@ -28,6 +28,8 @@ import TelephonyLookupDialog, { type LookupPageRequest } from "./lookup-dialog";
 
 interface Props {
   scheduleId: number;
+  expectedCustomerId?: number;
+  renderDateHint?: (scheduledAt: string) => React.ReactNode;
   scope?: "monitor" | "personal";
   onClose: () => void;
   onSaved: () => void;
@@ -36,7 +38,7 @@ interface Props {
 const failureMessage = (failure: unknown, fallback: string) =>
   failure instanceof Error ? failure.message : fallback;
 
-export default function ScheduleEditDialog({ scheduleId, scope = "monitor", onClose, onSaved }: Props) {
+export default function ScheduleEditDialog({ scheduleId, scope = "monitor", expectedCustomerId, renderDateHint, onClose, onSaved }: Props) {
   const personal = scope === "personal";
   const [detail, setDetail] = useState<TelephonyScheduleDetail | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
@@ -62,6 +64,11 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", onCl
     try {
       const current = await telephonyMonitorService.schedule(scheduleId, controller.signal, scope);
       if (!mounted.current || controller.signal.aborted) return;
+      if (expectedCustomerId !== undefined && current.customer.id !== expectedCustomerId) {
+        setDetail(null);
+        setError("A ficha passou a pertencer a outro cliente. Feche a edição e atualize a lista.");
+        return;
+      }
       setDetail(current);
       setScheduledAt(current.scheduledAt ?? "");
       setOperator(
@@ -79,7 +86,7 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", onCl
     } finally {
       if (mounted.current && !controller.signal.aborted) setLoading(false);
     }
-  }, [scheduleId, scope]);
+  }, [scheduleId, scope, expectedCustomerId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -350,6 +357,7 @@ export default function ScheduleEditDialog({ scheduleId, scope = "monitor", onCl
                           : "Horário local do CRM."
                       }
                     />
+                    {renderDateHint?.(scheduledAt)}
                     {scheduleWindow.panel}
                   </div>
                   {!personal && <>

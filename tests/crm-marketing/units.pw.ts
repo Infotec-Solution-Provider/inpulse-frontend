@@ -191,6 +191,31 @@ async function openUnit(page: Page) {
   await page.goto(base);
   await page.getByRole("link", { name: "Abrir unidade", exact: true }).click();
 }
+test("aviso compartilhado da unidade preserva o ciclo e exige releitura após conflito", async ({ page }) => {
+  await openUnit(page);
+  await page.getByRole("tab", { name: "Regras da unidade" }).click();
+  const days = page.getByLabel("Dias antes da inatividade");
+  const save = page.getByRole("button", { name: "Salvar aviso" });
+  await expect(days).toHaveValue("");
+  await days.fill("0");
+  await expect(save).toBeDisabled();
+  await days.fill("15");
+  await page.getByRole("tab", { name: "Campanhas", exact: true }).click();
+  await page.getByRole("tab", { name: "Regras da unidade" }).click();
+  await expect(days).toHaveValue("15");
+  await save.click();
+  await expect(page.getByText(/Aviso da unidade salvo/)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).crmHarness.calls())).toMatchObject([
+    { name: "saveWarning", payload: { unitId: 1, days: 15, expectedDays: null } },
+  ]);
+  await page.evaluate(() => (window as any).crmHarness.fault("conflict"));
+  await days.fill("20");
+  await save.click();
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Recarregar aviso" }).click();
+  await expect(days).toHaveValue("15");
+  await expect(page.getByText(/Inativos recentes.*90 dias/)).toBeVisible();
+});
 test("unit list opens a dedicated named detail and explicit cancel preserves stored data", async ({
   page,
 }) => {

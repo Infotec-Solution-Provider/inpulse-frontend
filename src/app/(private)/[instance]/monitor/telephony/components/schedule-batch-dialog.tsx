@@ -17,14 +17,23 @@ interface Props {
   publicAvailable: boolean;
   flow?: "temporary" | "review" | "reschedule";
   individual?: IndividualSchedule;
+  initialCivilTime?: string;
+  requireReceiptCheck?: boolean;
+  renderDateHint?: (scheduledAt: string) => React.ReactNode;
+  renderItemHint?: (item: BatchPreview["items"][number], scheduledAt: string) => React.ReactNode;
+  validatePreview?: (preview: BatchPreview) => void;
   pending: BatchConfirmation | null;
   onPending: (value: BatchConfirmation | null) => void;
   onSaved: (receipt: Extract<BatchReceipt, { status: "applied" }>) => void;
   onClose: () => void;
 }
 
-export default function ScheduleBatchDialog({ instance, ids, publicAvailable, flow, individual, pending, onPending, onSaved, onClose }: Props) {
-  const [scheduledAt, setScheduledAt] = useState(() => pending?.scheduledAt ?? (individual?.at ? crmScheduleValue(individual.at) : ""));
+export default function ScheduleBatchDialog({
+  instance, ids, publicAvailable, flow, individual, pending, onPending, onSaved, onClose,
+  initialCivilTime, requireReceiptCheck, renderDateHint, renderItemHint, validatePreview,
+}: Props) {
+  const [scheduledAt, setScheduledAt] = useState(() => pending?.scheduledAt ?? initialCivilTime ?? (individual?.at ? crmScheduleValue(individual.at) : ""));
+  const [checkedOperation, setCheckedOperation] = useState<string>();
   const [expiresOn, setExpiresOn] = useState("");
   const [priority, setPriority] = useState<BatchPriority | "current">(flow === "reschedule" ? "current" : "normal");
   const [kind, setKind] = useState<BatchDestination["kind"]>("current");
@@ -92,12 +101,15 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
     setPreview(undefined);
     void perform(async signal => {
       const result = await telephonyMonitorService.previewScheduleBatch(instance, input, signal);
-      if (!signal.aborted) setPreview(result);
+      if (signal.aborted) return;
+      validatePreview?.(result);
+      setPreview(result);
     });
   }
 
   function confirm(confirmation: BatchConfirmation) {
     void perform(async signal => {
+      setCheckedOperation(undefined);
       onPending(confirmation);
       try {
         const receipt = await telephonyMonitorService.confirmScheduleBatch(instance, confirmation, signal);
@@ -138,7 +150,10 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
         if (receipt.items.length === ids.length && ids.every(id => appliedIds.has(id))) onSaved(receipt);
         else setError("Não foi possível validar os itens do comprovante.");
       }
-      else setError("A gravação ainda não foi confirmada. Você pode consultar novamente ou repetir esta mesma confirmação.");
+      else {
+        setCheckedOperation(pending.operationId);
+        setError("A gravação ainda não foi confirmada. Você pode consultar novamente ou repetir esta mesma confirmação.");
+      }
     });
   }
 
@@ -202,6 +217,7 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                     </TextField>
                   )}
                 </div>
+                {renderDateHint?.(scheduledAt)}
                 {kind === "operator" && (
                   <Button ref={operatorButton} variant="outlined" disabled={busy} onClick={() => setLookup(true)}>
                     {operator ? `Operador: ${operator.label}` : "Selecionar operador"}
@@ -221,7 +237,10 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
                         <tbody>
                           {preview.items.map(item => (
                             <tr key={item.scheduleId ?? item.customerId}>
-                              <th scope="row">{item.name} <span className="ip-muted">#{item.customerId}</span></th>
+                              <th scope="row">
+                                {item.name} <span className="ip-muted">#{item.customerId}</span>
+                                {renderItemHint?.(item, scheduledAt)}
+                              </th>
                               <td data-label="Campanha">{item.campaign ?? "—"}</td>
                               <td data-label="Destino">{item.destination ?? "—"}</td>
                               {flow === "reschedule" && <td data-label="Prioridade">{priority === "supervisor" ? "Supervisor" :
@@ -249,13 +268,15 @@ export default function ScheduleBatchDialog({ instance, ids, publicAvailable, fl
             <Button disabled={busy} onClick={close}>{pending ? "Fechar" : "Cancelar"}</Button>
             {pending ? (
               <>
-                <Button disabled={busy} onClick={() => confirm(pending)}>Repetir confirmação</Button>
+                {(!requireReceiptCheck || checkedOperation === pending.operationId) && (
+                  <Button disabled={busy} onClick={() => confirm(pending)}>Repetir confirmação</Button>
+                )}
                 <Button disabled={busy} variant="contained" onClick={checkReceipt}>Consultar comprovante</Button>
               </>
             ) : (
               <>
-                <Button disabled={busy || !validDate || !destination} onClick={loadPreview}>Gerar prévia</Button>
-                {preview?.version && validDate && destination && (
+                <Button disabled={busy || !ids.length || !validDate || !destination} onClick={loadPreview}>Gerar prévia</Button>
+                {preview?.version && eligible.length > 0 && validDate && destination && (
                   <Button disabled={busy} variant="contained" onClick={() => {
                     const input = selection(eligible.map(item => flow ? item.scheduleId! : item.customerId!));
                     if (input) confirm({ ...input, operationId: preview.operationId, version: preview.version! });

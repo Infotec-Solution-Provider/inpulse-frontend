@@ -378,6 +378,15 @@ export class MarketingClient {
       return { CODIGO: code };
     });
   }
+  async inactivityWarning(unitId: number) {
+    return { unitId, days: data[this.instance].warningDays?.[unitId] ?? null, canEdit: true };
+  }
+  async saveInactivityWarning(unitId: number, days: number, expectedDays: number | null) {
+    return mutate("saveWarning", this.instance, this.token, { unitId, days, expectedDays }, () => {
+      (data[this.instance].warningDays ??= {})[unitId] = days;
+      return { unitId, days, canEdit: true };
+    });
+  }
   async patchUnit(id: number, changes: any, expected: any) {
     return mutate("patchUnit", this.instance, this.token, { id, changes, expected }, () => {
       const row = data[this.instance].units.find((u: any) => u.CODIGO === id);
