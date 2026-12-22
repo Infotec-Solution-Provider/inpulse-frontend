@@ -1,0 +1,604 @@
+.ip-customer-field {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  border-radius: var(--ip-control-radius, 8px);
+  background: var(--ip-surface);
+  color: var(--ip-text);
+  box-shadow: inset 0 0 0 1px var(--ip-border);
+  font-size: 14px;
+}
+
+.ip-customer-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ip-focus);
+}
+.ip-customer-field > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ip-muted);
+  padding: 0 10px;
+}
+.ip-customer-field > button:first-child {
+  flex: 1;
+  justify-content: space-between;
+  color: inherit;
+  padding-left: 14px;
+}
+.ip-customer-field > button:first-child span:last-of-type {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ip-customer-field > button:not(:disabled):hover {
+  color: var(--ip-accent);
+}
+.ip-customer-field > button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ip-customer-field .cp-label {
+  position: absolute;
+  left: 10px;
+  top: 0;
+  padding: 0 4px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--ip-muted);
+  background: var(--ip-surface);
+  border-radius: 4px;
+}
+
+.ip-customer-picker {
+  --cp-pad: 20px;
+  background: var(--ip-surface);
+  color: var(--ip-text);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.ip-customer-picker * {
+  min-width: 0;
+}
+.ip-customer-picker svg,
+.ip-customer-field > button svg {
+  flex: none;
+}
+.ip-customer-picker [hidden] {
+  display: none !important;
+}
+.ip-customer-picker .cp-flex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ip-customer-picker .cp-muted {
+  display: block;
+  font-size: 12px;
+  color: var(--ip-muted);
+}
+.ip-customer-picker h2 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: inherit;
+  margin: 3px 0 14px;
+}
+.ip-customer-picker button,
+.ip-customer-picker input:not([type="checkbox"], [type="radio"]) {
+  min-height: 36px;
+  max-width: 100%;
+  padding: 7px 11px;
+  background: var(--ip-surface);
+  color: var(--ip-text);
+  border: 1px solid var(--ip-border);
+  border-radius: var(--ip-control-radius, 8px);
+  font: inherit;
+  font-size: 13px;
+}
+.ip-customer-picker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.ip-customer-picker button:not(:disabled):hover {
+  background: var(--ip-surface-muted);
+}
+.ip-customer-picker :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ip-customer-picker .cp-link {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 0;
+  gap: 3px;
+  color: var(--ip-accent);
+  background: transparent;
+  border-color: transparent;
+}
+.ip-customer-picker .cp-link:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+.ip-customer-picker .cp-head {
+  flex: none;
+  padding: 18px var(--cp-pad) 8px;
+}
+.ip-customer-picker .cp-find {
+  position: relative;
+  flex: 1;
+}
+.ip-customer-picker .cp-find svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--ip-muted);
+}
+.ip-customer-picker .cp-find input[type="search"] {
+  width: 100%;
+  min-height: 39px;
+  padding-left: 35px;
+}
+.ip-customer-picker .cp-tools button {
+  min-height: 39px;
+  width: 40px;
+  padding: 0;
+  flex: none;
+  color: var(--ip-muted);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.ip-customer-picker .cp-tools button[aria-expanded="true"],
+.ip-customer-picker .cp-tools button:hover {
+  color: var(--ip-accent);
+}
+.ip-customer-picker .cp-tools button:focus-visible {
+  outline: 2px solid var(--ip-focus);
+  outline-offset: 1px;
+}
+.ip-customer-picker .cp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ip-customer-picker .cp-filters {
+  flex: none;
+  max-height: max(150px, calc(100% - 160px));
+  overflow: auto;
+}
+.ip-customer-picker .cp-active-filters {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px var(--cp-pad) 8px;
+  max-height: clamp(82px, calc(100% - 160px), 148px);
+  overflow: auto;
+}
+.ip-customer-picker .cp-active-filters button {
+  background: var(--ip-surface-muted);
+  border-radius: 8px;
+  min-height: 30px;
+  padding: 4px 8px 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ip-customer-picker .cp-active-filters span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ip-customer-picker .cp-active-filters button:not(:disabled):hover {
+  color: var(--ip-accent);
+  border-color: currentColor;
+}
+.ip-customer-picker .cp-advanced {
+  background: var(--ip-surface-muted);
+  border-radius: 9px;
+  margin: 4px var(--cp-pad) 8px;
+  padding: 10px 14px 14px;
+}
+.ip-customer-picker .cp-groups {
+  gap: 3px 14px;
+}
+.ip-customer-picker .cp-groups button {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--ip-muted);
+  font-weight: 500;
+  padding: 5px 1px;
+}
+.ip-customer-picker .cp-groups button[aria-pressed="true"] {
+  color: var(--ip-accent);
+  border-color: currentColor;
+  font-weight: 650;
+}
+.ip-customer-picker .cp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 10px 0 0;
+}
+.ip-customer-picker .cp-grid label,
+.ip-customer-picker .cp-grid .cp-select-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.ip-customer-picker .cp-grid input {
+  width: 100%;
+}
+.ip-customer-picker .cp-combo input::placeholder {
+  color: var(--ip-muted);
+  opacity: 1;
+}
+.ip-customer-picker .cp-combo-summary {
+  position: absolute;
+  inset: 0 54px 0 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ip-text);
+}
+.ip-customer-picker .cp-combo-summary > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ip-customer-picker .cp-combo-summary b {
+  background: var(--ip-accent-soft);
+  color: var(--ip-accent);
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+.ip-customer-picker .cp-visually-hidden {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cp-option-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ip-muted, currentColor);
+  border-radius: 4px;
+}
+[aria-selected="true"] > .cp-option-check {
+  color: var(--ip-on-accent, white);
+  background: var(--ip-accent, #6f4abd);
+  border-color: transparent;
+}
+.ip-customer-picker .cp-combo-input {
+  position: relative;
+}
+.ip-customer-picker .cp-combo-input input[role="combobox"] {
+  padding-right: 32px;
+  text-overflow: ellipsis;
+}
+.ip-customer-picker .MuiAutocomplete-hasClearIcon .cp-combo-input input[role="combobox"] {
+  padding-right: 58px;
+}
+.ip-customer-picker .cp-combo .MuiAutocomplete-endAdornment {
+  display: flex;
+  align-items: center;
+  right: 4px;
+}
+.ip-customer-picker .cp-combo button.MuiIconButton-root {
+  width: 25px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ip-muted);
+}
+.ip-customer-picker .cp-combo .MuiAutocomplete-popupIndicator svg {
+  width: 19px;
+}
+.ip-customer-picker .cp-combo .MuiAutocomplete-clearIndicator {
+  visibility: visible;
+}
+.ip-customer-picker .cp-combo input:disabled {
+  background: var(--ip-surface-muted);
+}
+@container (min-width: 680px) {
+  .ip-customer-picker .cp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.ip-customer-picker .cp-meta {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 5px 16px;
+  color: var(--ip-muted);
+  font-size: 12px;
+  padding: 4px var(--cp-pad) 8px;
+  min-height: 42px;
+  background: var(--ip-surface);
+  border-bottom: 1px solid var(--ip-border);
+}
+.ip-customer-picker .cp-meta strong {
+  color: var(--ip-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ip-customer-picker .cp-meta strong[aria-busy="true"] {
+  opacity: 0.55;
+}
+.ip-customer-picker .cp-summary {
+  flex: 1;
+  gap: 0 16px;
+}
+.ip-customer-picker .cp-summary button:disabled,
+.ip-customer-picker .cp-page[aria-hidden="true"] {
+  visibility: hidden;
+}
+.ip-customer-picker .cp-page {
+  flex-wrap: nowrap;
+  text-align: center;
+}
+.ip-customer-picker .cp-page > span {
+  width: 110px;
+}
+.ip-customer-picker .cp-page button {
+  flex: none;
+  min-height: 30px;
+  padding: 4px 6px;
+}
+.ip-customer-picker .cp-results {
+  flex: 1;
+  min-height: min(95px, 20dvh);
+}
+.ip-customer-picker .cp-results .ip-stable-content {
+  height: 100%;
+  overflow: hidden;
+}
+.ip-customer-picker .cp-list {
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.ip-customer-picker .cp-message {
+  padding: 34px var(--cp-pad);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  color: var(--ip-muted);
+}
+.ip-customer-picker .cp-message[role="alert"] {
+  color: var(--ip-danger);
+}
+.ip-customer-picker .cp-record {
+  padding: 11px var(--cp-pad) 9px;
+}
+.ip-customer-picker .cp-record + .cp-record {
+  border-top: 1px solid var(--ip-border-subtle);
+}
+.ip-customer-picker .cp-choice:not(:has(.cp-quantity)) {
+  grid-template-columns: 17px minmax(0, 1.3fr) minmax(0, 1fr);
+}
+.ip-customer-picker .cp-record:hover {
+  background: var(--ip-surface-muted);
+}
+.ip-customer-picker .cp-record[data-checked="true"] {
+  background: var(--ip-accent-soft);
+  box-shadow: inset 3px 0 var(--ip-accent);
+}
+.ip-customer-picker .cp-choice {
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ip-customer-picker .cp-choice input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ip-accent);
+  cursor: inherit;
+}
+.ip-customer-picker .cp-choice strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 2px;
+}
+.ip-customer-picker .cp-removed {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ip-warning);
+}
+.ip-customer-picker .cp-quantity {
+  text-align: right;
+  color: var(--ip-muted);
+  font-size: 12px;
+}
+.ip-customer-picker .cp-quantity strong {
+  color: var(--ip-text);
+  font-size: 16px;
+}
+.ip-customer-picker .cp-details {
+  margin: 4px 0 0 28px;
+}
+.ip-customer-picker .cp-details button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.ip-customer-picker .cp-details dd {
+  margin: 0;
+  font-size: 13px;
+}
+.ip-customer-picker .cp-selected {
+  padding: 10px var(--cp-pad);
+  max-height: min(104px, 18dvh);
+  overflow: auto;
+  flex: none;
+  gap: 6px;
+  border-top: 1px solid var(--ip-border);
+}
+.ip-customer-picker .cp-selected button {
+  padding: 4px 10px;
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--ip-accent);
+  background: var(--ip-accent-soft);
+}
+.ip-customer-picker .cp-selected button:not(:disabled):hover {
+  border-color: currentColor;
+  background: var(--ip-accent-soft);
+}
+.ip-customer-picker .cp-footer {
+  flex: none;
+  padding: 12px var(--cp-pad);
+  background: var(--ip-surface-muted);
+  border-top: 1px solid var(--ip-border);
+}
+.ip-customer-picker .cp-footer div {
+  flex: 1 1 140px;
+  font-size: 12px;
+}
+.ip-customer-picker .cp-primary,
+.ip-customer-picker .cp-primary:not(:disabled):hover {
+  min-width: min(132px, 100%);
+  background: var(--ip-accent);
+  color: var(--ip-on-accent);
+  border-color: transparent;
+}
+.ip-customer-picker .cp-primary:not(:disabled):hover {
+  filter: brightness(0.95);
+}
+@container (max-width: 550px) {
+  .ip-customer-picker .cp-choice:not(:has(.cp-quantity)) {
+    grid-template-columns: 17px minmax(0, 1fr);
+  }
+  .ip-customer-picker
+    :is(.cp-head, .cp-record, .cp-meta, .cp-selected, .cp-footer, .cp-active-filters) {
+    padding-inline: 12px;
+  }
+  .ip-customer-picker .cp-advanced {
+    margin-inline: 12px;
+  }
+  .ip-customer-picker .cp-active-filters {
+    max-height: clamp(104px, calc(100% - 160px), 254px);
+  }
+  .ip-customer-picker .cp-choice {
+    grid-template-columns: 17px 1fr auto;
+    gap: 4px 8px;
+  }
+  .ip-customer-picker .cp-place {
+    grid-column: 2;
+  }
+  .ip-customer-picker .cp-quantity {
+    grid-column: 3;
+    grid-row: 1/3;
+    max-width: 90px;
+  }
+  .ip-customer-picker .cp-grid {
+    grid-template-columns: 1fr;
+  }
+  .ip-customer-picker .cp-meta {
+    gap: 4px 12px;
+  }
+  .ip-customer-picker .cp-summary {
+    display: grid;
+    justify-items: start;
+    grid-template-rows: minmax(19px, auto) auto;
+  }
+  .ip-customer-picker .cp-footer div {
+    flex-basis: 100%;
+  }
+  .ip-customer-picker .cp-footer {
+    justify-content: flex-end;
+  }
+  .ip-customer-picker .cp-details {
+    margin-left: 25px;
+  }
+}
+@media (pointer: coarse) {
+  .ip-customer-picker button,
+  .ip-customer-picker .cp-active-filters button,
+  .ip-customer-picker .cp-selected button,
+  .ip-customer-picker .cp-page button,
+  .ip-customer-picker .cp-link,
+  .ip-customer-picker .cp-tools button,
+  .ip-customer-picker .cp-find input[type="search"],
+  .ip-customer-picker .cp-grid input,
+  .ip-customer-field > button {
+    min-height: 44px;
+  }
+  .ip-customer-picker .cp-find input[type="search"],
+  .ip-customer-picker .cp-combo-summary,
+  .ip-customer-picker .cp-grid input {
+    font-size: 16px;
+  }
+  .ip-customer-picker .cp-page button {
+    min-width: 44px;
+  }
+}
+@media (max-height: 530px) {
+  .ip-customer-picker {
+    overflow: auto;
+  }
+  .ip-customer-picker .cp-body {
+    min-height: 190px;
+  }
+}
+@container (max-width: 400px) {
+  .ip-customer-picker .cp-find input::placeholder {
+    font-size: 12px;
+  }
+  .ip-customer-picker .cp-page {
+    gap: 4px;
+  }
+  .ip-customer-picker .cp-page > span {
+    width: 64px;
+  }
+  .ip-customer-picker .cp-page-prefix {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}

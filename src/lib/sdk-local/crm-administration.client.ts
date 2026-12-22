@@ -1,17 +1,34 @@
 import ApiClient from "./api-client";
+import type { TransferCommands, TransferReplies } from "./schedule-transfers";
+import type { CustomerFilters, CustomerPage } from "../components/advanced-customer-picker";
+import type { LoadCatalog, LookupKind } from "../components/advanced-customer-picker/model";
 import { crmMutationConfig, type CrmRequestContext } from "./crm-request-context";
 export interface AdminOption {
   id: number;
   name: string;
   active?: string;
 }
-export interface AdminCustomer {
+interface CustomerSummary {
+  operatorName?: string | null;
+  tradeName?: string | null;
+  city?: string | null;
+  state?: string | null;
+  erp?: string | null;
+  active?: string | null;
+}
+export type PickerScope =
+  | { mode: "release"; operatorId?: number; campaignId?: number }
+  | { mode: "blocks"; campaignId?: number }
+  | ({ mode: "no-action" } & Pick<NoActionFilters, "from" | "to" | "erp" | "name">);
+export interface AdminCustomer extends CustomerSummary {
   id: number;
   name: string;
   operatorId: number | null;
   campaignId: number | null;
+  campaignName?: string | null;
 }
-export interface BlockRequest {
+export interface BlockRequest extends CustomerSummary {
+  resultName?: string | null;
   id: number;
   blocked: string;
   createdAt: string;
@@ -37,6 +54,7 @@ export interface BlockChange {
 }
 
 export interface AdminPreview {
+  campaigns?: AdminOption[];
   mode?: "transfer" | "release";
   customerIds?: number[];
   source?: number;
@@ -85,6 +103,7 @@ export type AdminDecisionReceipt =
   | { operationId: string; status: "unconfirmed" };
 export interface TransferHistory {
   id: number;
+  actorName?: string | null;
   occurredAt: string;
   actorId: number;
   sourceId: number;
@@ -93,6 +112,7 @@ export interface TransferHistory {
   destinationName: string | null;
 }
 export interface NoActionFilters {
+  customerIds?: number[];
   customerId?: number;
   erp?: string;
   name?: string;
@@ -100,6 +120,7 @@ export interface NoActionFilters {
   to?: string;
 }
 export interface NoActionCustomer {
+  campaignName?: string | null;
   id: number;
   name: string;
   erp: string | null;
@@ -144,6 +165,29 @@ export default class CrmAdministrationClient extends ApiClient {
   private config() {
     return crmMutationConfig(this.context);
   }
+  async customerPicker(
+    scope: PickerScope,
+    filters: CustomerFilters,
+    page: number,
+  ): Promise<CustomerPage> {
+    return (
+      await this.ax.post(
+        "/api/crm-administration/customer-picker",
+        { ...scope, filters, page },
+        this.config(),
+      )
+    ).data.data;
+  }
+  async scheduleTransfer<T extends TransferCommands[keyof TransferCommands]>(
+    command: T,
+  ): Promise<TransferReplies[T["action"]]> {
+    const { data } = await this.ax.post(
+      "/api/crm-administration/schedule-transfers",
+      command,
+      this.config(),
+    );
+    return data.data;
+  }
   async noActionSearch(
     filters: NoActionFilters, after: number,
   ): Promise<{ items: NoActionCustomer[]; nextAfter: number | null }> {
@@ -159,17 +203,40 @@ export default class CrmAdministrationClient extends ApiClient {
     return (await this.ax.get(noActionPath + "/operations/" + encodeURIComponent(operationId), this.config())).data.data;
   }
   async options(
-    kind: "operators" | "campaigns",
+    kind: LookupKind,
     search: string,
     activeOnly = false,
+    after = 0,
+    signal?: AbortSignal,
   ): Promise<AdminPage<AdminOption>> {
     return (
       await this.ax.get(`/api/crm-administration/options/${kind}`, {
         ...this.config(),
-        params: { search, ...(kind === "operators" ? { activeOnly: String(activeOnly) } : {}) },
+        signal,
+        params: {
+          search,
+          ...(after ? { after } : {}),
+          ...(kind === "operators" ? { activeOnly: String(activeOnly) } : {}),
+        },
       })
     ).data.data;
   }
+  readonly customerFilterOptions: LoadCatalog = async (kind, signal) => {
+    const options = [];
+    let after = 0;
+    while (!signal.aborted) {
+      const page = await this.options(kind, "", false, after, signal);
+      for (const { id, name, active } of page.items) {
+        if (!name?.trim() || !Number.isSafeInteger(id) || id <= 0) continue;
+        const suffix = kind === "operators" && active === "NAO" ? " (inativo)" : "";
+        options.push({ value: String(id), label: name.trim() + suffix });
+      }
+      if (!page.hasMore) break;
+      if (!page.nextAfter || page.nextAfter <= after) throw new Error("Paginação inválida.");
+      after = page.nextAfter;
+    }
+    return options.sort((a, b) => a.label.localeCompare(b.label, "pt-BR", { numeric: true }));
+  };
   async customers(filters: Record<string, string | number>): Promise<AdminPage<AdminCustomer>> {
     return (
       await this.ax.get("/api/crm-administration/customers", { ...this.config(), params: filters })
@@ -241,7 +308,7 @@ export default class CrmAdministrationClient extends ApiClient {
   async historyItems(
     id: number,
     after?: number,
-  ): Promise<AdminPage<AdminOption & { campaignId: number | null }>> {
+  ): Promise<AdminPage<AdminOption & { campaignId: number | null; campaignName?: string | null }>> {
     return (
       await this.ax.get(`/api/crm-administration/transfers/${id}/items`, {
         ...this.config(),

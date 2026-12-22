@@ -1,0 +1,46 @@
+.ip-coverage.st-history {
+  height: calc(100% - 5px);
+}
+.ip-coverage.st-history > * {
+  flex-shrink: 0;
+}
+.st-history .st-history-results,
+.st-history-results > .ip-stable-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.st-history .st-history-scroll,
+.st-history .st-history-details {
+  flex: 1 0 min(160px, 25dvh);
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.st-history .st-history-pager {
+  min-height: 34px;
+  display: flex;
+  justify-content: end;
+}
+@container (max-width: 650px) {
+  .ip-coverage.st-history .st-filters {
+    padding: 12px 8px;
+    gap: 8px;
+  }
+  .st-history .st-history-results .st-pad {
+    padding: 4px;
+  }
+}
+@container (min-width: 290px) and (max-width: 450px) {
+  .ip-coverage.st-history .st-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ip-coverage.st-history .st-filters input[type="date"] {
+    padding-inline: 8px;
+  }
+  .ip-coverage.st-history .st-filters .MuiFormControlLabel-root {
+    margin-right: 0;
+  }
+  .ip-coverage.st-history .st-filters .MuiFormControlLabel-label {
+    font-size: 13px;
+  }
+}

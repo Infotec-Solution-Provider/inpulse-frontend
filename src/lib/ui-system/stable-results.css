@@ -1,0 +1,80 @@
+.ip-stable-results {
+  position: relative;
+  min-width: 0;
+}
+.ip-stable-content {
+  min-width: 0;
+}
+.ip-stable-content[data-dimmed="true"] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.ip-stable-track {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ip-stable-track[data-active="true"] {
+  background: var(--ip-accent-soft);
+}
+.ip-stable-track[data-active="true"]::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--ip-accent);
+}
+.ip-stable-status {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ip-stable-skeleton {
+  display: grid;
+  gap: 1px;
+  padding: 0 18px;
+}
+.ip-stable-skeleton span {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  min-height: 58px;
+}
+.ip-stable-skeleton span::before,
+.ip-stable-skeleton span::after {
+  content: "";
+  border-radius: 5px;
+  height: 10px;
+  background: color-mix(in srgb, var(--ip-muted) 14%, transparent);
+  width: min(60%, 370px);
+}
+.ip-stable-skeleton span::after {
+  height: 8px;
+  width: min(36%, 200px);
+}
+.ip-stable-skeleton span:nth-child(even)::before {
+  width: min(46%, 290px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ip-stable-content {
+    transition: opacity 120ms ease-out;
+  }
+  .ip-stable-content[data-dimmed="true"] {
+    transition-delay: 60ms;
+  }
+  .ip-stable-track[data-active="true"]::before {
+    animation: ip-stable-progress 1.25s ease-in-out infinite alternate;
+  }
+}
+@keyframes ip-stable-progress {
+  to {
+    transform: translateX(150%);
+  }
+}

@@ -16,6 +16,23 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-22",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Revisão de clientes e solicitações em lote",
+    description:
+      "Em Administração de clientes, abra Clientes e clique no ícone de filtros ao lado da busca. Escolha várias opções por lista, como segmentos, responsáveis, UFs e cidades. Combine esses filtros com bairro, CEP e dados de contato. Recolha os filtros para remover escolhas individuais sem perder os clientes marcados. A pesquisa formata CPF, CNPJ, inscrição estadual e RG enquanto você digita. Em Desfidelização, confira as agendas e os contadores afetados. Em Clientes a bloquear, compare a situação do cadastro antes e depois da decisão. Em Clientes sem ação, revise o último atendimento e as pendências antes de inativar."
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Transferência de agendamentos durante afastamentos",
+    description:
+      "Em Administração de clientes, na aba Transferência, administradores podem filtrar vários clientes sem perder as marcações. A janela mantém o tamanho durante a busca. Os resultados anteriores ficam atenuados até a nova lista chegar. É possível distribuir agendamentos entre substitutos ou enviá-los à Agenda Pública sem mudar os horários. O Histórico aceita nomes antigos e permite devolver itens ou conferir quantas pendências de cada lote terão a programação alterada, inclusive fora do filtro. A engrenagem define a regra de carteira para novas transferências."
+  },
+  {
     date: "2026-12-18",
     homologOnly: true,
     requiresActivation: true,

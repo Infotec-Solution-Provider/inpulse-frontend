@@ -1,0 +1,109 @@
+.ip-coverage .st-filters.ab-filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  align-items: center;
+}
+.ip-coverage .ab-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(155px, 0.75fr);
+  align-items: center;
+  gap: 8px 18px;
+}
+.ip-coverage .ab-preview {
+  height: clamp(326px, 44dvh, 510px);
+}
+.ip-coverage .ab-preview > .ip-stable-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+.ip-coverage .ab-scroll {
+  flex: 1 0 170px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.ip-coverage .ab-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: left;
+}
+.ip-coverage .ab-table th,
+.ip-coverage .ab-table td {
+  padding: 9px var(--st-gap);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.ip-coverage .ab-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--ip-muted);
+  font-size: 12px;
+  background: var(--ip-surface-muted);
+}
+.ip-coverage .ab-table th:first-child {
+  width: 50%;
+}
+.ip-coverage .ab-table td {
+  border-top: 1px solid var(--ip-border-subtle);
+}
+.ip-coverage .ab-table td[colspan] {
+  padding-top: 0;
+  border-top: none;
+}
+.ip-coverage .ab-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--ip-muted);
+  font-size: 13px;
+}
+.ip-coverage .ab-review-row + .ab-review-row {
+  border-top: 1px dashed var(--ip-border);
+  padding-block: 4px;
+}
+.ip-coverage .ab-review-row .st-row {
+  gap: 4px 20px;
+}
+.ip-coverage .ab-review-row :focus-visible {
+  scroll-margin-top: 65px;
+}
+@container (max-width: 805px) {
+  .ip-coverage .ab-action-prefix {
+    display: none;
+  }
+  .ip-coverage .ab-action-label {
+    text-transform: capitalize;
+  }
+  .ip-coverage .st-filters.ab-filters {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ip-coverage .ab-request {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .ip-coverage .ab-request .st-stack {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+  }
+  .ip-coverage .ab-table th,
+  .ip-coverage .ab-table td {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .ip-coverage .ab-table th:first-child {
+    width: 42%;
+  }
+}
+@container (max-width: 450px) {
+  .ip-coverage .st-filters.ab-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ip-coverage .ab-table th:first-child {
+    width: 40%;
+  }
+}
