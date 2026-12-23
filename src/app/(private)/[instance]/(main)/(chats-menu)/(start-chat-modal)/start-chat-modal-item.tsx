@@ -20,7 +20,7 @@ interface StartChatModalItemProps {
   cardModel: StartChatCardModel;
   summary?: StartChatCardSummary;
   summaryLoading?: boolean;
-  contact: WppContact;
+  contact: WppContact & { createdAt?: Date };
   customer?: Customer | null;
   chatingWith?: string | null;
   hasActiveChat: boolean;
@@ -77,6 +77,8 @@ export default function StartChatModalItem({
   const customerId = contact.customerId ?? linkedCustomer?.CODIGO;
   const current = summary?.contactId === contact.id ? summary : undefined;
   const matchesCustomer = current?.status === "ok" && current.customerId === customerId;
+  const matchesContact =
+    current?.status === "unlinked" && current.customerId === null && customerId == null;
   // The general contact directory can return a customer before the card checks its sector.
   // Keep its fallback only for explicitly unrestricted contacts outside a scoped directory.
   const allowDirectoryFallback =
@@ -90,7 +92,7 @@ export default function StartChatModalItem({
   const showCustomer =
     matchesCustomer || (allowDirectoryFallback && (!current || current.status === "unavailable"));
   const customer = showCustomer && linkedCustomer?.CODIGO === customerId ? linkedCustomer : null;
-  const data = matchesCustomer && !summaryLoading ? current : undefined;
+  const data = !summaryLoading && (matchesCustomer || matchesContact) ? current : undefined;
   const active = !!chatingWith || hasActiveChat || !!transferChatId;
   const showStatus = data && !["team", "compact", "profile", "timeline"].includes(cardModel);
   const compact = cardModel === "compact";
@@ -329,6 +331,7 @@ export default function StartChatModalItem({
         <StartChatCardContent
           model={cardModel}
           summary={data}
+          contactCreatedAt={contact.createdAt}
           customer={customer}
           active={active}
           agent={chatingWith}
