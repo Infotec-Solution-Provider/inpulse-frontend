@@ -1,9 +1,12 @@
-import { MessageTemplate, useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
+import type { MessageTemplate } from "@/app/(private)/[instance]/whatsapp-context";
+import { useSendableTemplates } from "@/lib/hooks/use-sendable-templates";
 import { useAuthContext } from "@/app/auth-context";
 import { Customer, User, WppContact } from "@/lib/sdk-local";
 import CloseIcon from "@mui/icons-material/Close";
-import { Autocomplete, Button, IconButton, MenuItem, TextField } from "@mui/material";
-import { useState } from "react";
+import { Autocomplete, Button, FormControlLabel, IconButton, MenuItem, Radio, RadioGroup, TextField } from "@mui/material";
+import { useRef, useState } from "react";
+import { cardSendValues, completeCards, previewButtonDestination, templateButtons, templateCards } from "../utils/template-buttons";
+import TemplateInteractions from "./template-interactions";
 import { TemplateVariables } from "../types/chats.types";
 import {
   legacyTemplateVariableSource,
@@ -16,6 +19,7 @@ import { getFirstName, getFullName } from "../utils/name";
 import WhatsAppMessageText from "./whatsapp-message-text";
 
 export interface SendTemplateData {
+  expectedClientId?: number;
   template: MessageTemplate;
   templateVariables: TemplateVariables;
   components: string[];
@@ -27,9 +31,11 @@ interface TemplateRecipient {
 }
 
 interface Props extends TemplateRecipient {
+  channelId?: number;
   onClose?: () => void;
-  onSendTemplate?: (data: SendTemplateData) => void;
-  onSendBatch?: (data: SendTemplateData[]) => void;
+  allowWait?: boolean;
+  onSendTemplate?: (data: SendTemplateData, wait: boolean) => void | Promise<void>;
+  onSendBatch?: (data: SendTemplateData[], wait: boolean) => void | Promise<void>;
   recipients?: TemplateRecipient[];
   transferCount?: number;
   sending?: boolean;
@@ -92,13 +98,26 @@ function getAutomaticValues(user: User | null, { contact, customer }: TemplateRe
 }
 
 export default function SendTemplateModal({
-  onClose, onSendTemplate, onSendBatch, recipients, transferCount = 0, sending = false, destinationLabel, progressLabel, customer, contact,
+  channelId, allowWait, onClose, onSendTemplate, onSendBatch, recipients, transferCount = 0, sending: externalSending = false, destinationLabel, progressLabel, customer, contact,
 }: Props) {
-  const { templates } = useWhatsappContext();
-  const [selectedTemplate, setSelectedTemplate] = useState<MessageTemplate | null>(null);
+  const { templates, loading, error, reload, uploadMedia, clientId } = useSendableTemplates(channelId);
+  const [selection, setSelectedTemplate] = useState<MessageTemplate | null>(null);
+  const selectedTemplate = selection && templates.includes(selection) ? selection : null;
   const [overrides, setOverrides] = useState<Record<number, VariableOverride>>({});
+  const [links, setLinks] = useState<Record<number, VariableOverride>>({});
+  const [cardFields, setCardFields] = useState<Record<string, string>>({});
+  const [wait, setWait] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState<number | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const submittingRef = useRef(false);
+  const sending = submitting || externalSending || uploading !== null;
   const { user } = useAuthContext();
   const isWaba = selectedTemplate?.source === "waba";
+  const waiting = !!allowWait && isWaba && wait;
+  const buttons = templateButtons(selectedTemplate);
+  const cards = templateCards(selectedTemplate);
+  const dynamicLinks = buttons.filter((button) => button.dynamic);
   const wabaFields = wabaBodyFields(selectedTemplate);
   const positionalFields = positions(selectedTemplate?.text ?? "", gupshupPlaceholder).map((position) => ({
     position, example: "", source: undefined, value: overrides[position]?.manualValue ?? "",
@@ -111,7 +130,12 @@ export default function SendTemplateModal({
         const value = source === "manual" ? override?.manualValue ?? "" : automaticValues[source];
         return { ...field, source, value };
       }) : positionalFields;
-    return { ...recipient, fields };
+    const urlValues: Record<string, string> = {};
+    for (const { index } of dynamicLinks) {
+      const source = links[index]?.source ?? "manual";
+      urlValues[index] = (source === "manual" ? links[index]?.manualValue ?? "" : automaticValues[source]).trim();
+    }
+    return { ...recipient, fields, urlValues };
   });
   const fieldValues = prepared[0]?.fields ?? [];
   const valuesByPosition = new Map(fieldValues.map(({ position, value }) => [position, value]));
@@ -120,29 +144,57 @@ export default function SendTemplateModal({
   );
   const invalidPositions = isWaba && wabaFields.some((field, index) => field.position !== index + 1);
   const missing = prepared.find(({ fields }) => fields.some(({ value }) => isWaba ? !value.trim() : !value));
-  const disabled = sending || !selectedTemplate || !templateText || invalidPositions || !prepared.length || Boolean(missing);
+  const invalidLink = prepared.find(({ urlValues }) => dynamicLinks.some((button) => !previewButtonDestination(button, urlValues[button.index])));
+  const disabled = sending || !selectedTemplate || !templateText || invalidPositions || !prepared.length ||
+    Boolean(missing || invalidLink) || !completeCards(cards, cardFields);
 
-  const handleSend = () => {
-    if (disabled || !selectedTemplate) return;
-    const payloads = prepared.map(({ contact, customer, fields }) => {
+  const handleUpload = async (index: number, file: File) => {
+    if (sending || submittingRef.current || !uploadMedia || !cards[index]) return;
+    const isVideo = cards[index].format === "VIDEO";
+    if (!file.size || file.size > (isVideo ? 16 : 5) * 1024 * 1024 ||
+      (isVideo ? file.type !== "video/mp4" : !["image/png", "image/jpeg"].includes(file.type))) {
+      setUploadError(`Cartão ${index + 1} · ${isVideo ? "Escolha um MP4 de até 16 MB." : "Escolha um JPEG ou PNG de até 5 MB."}`);
+      return;
+    }
+    submittingRef.current = true;
+    setUploading(index);
+    setUploadError("");
+    try {
+      const mediaId = await uploadMedia(file);
+      setCardFields((current) => ({ ...current, [`card:${index}:media`]: mediaId }));
+    } catch {
+      setUploadError(`Não foi possível enviar o arquivo do cartão ${index + 1} à Meta. Verifique o arquivo e o canal.`);
+    } finally {
+      submittingRef.current = false;
+      setUploading(null);
+    }
+  };
+
+  const handleSend = async () => {
+    if (disabled || !selectedTemplate || submittingRef.current) return;
+    const payloads = prepared.map(({ contact, customer, fields, urlValues }) => {
       const values = fields.map(({ value }) => value);
       return {
+        expectedClientId: clientId,
         template: selectedTemplate,
         components: isWaba ? [] : values,
         templateVariables: {
-          atendente_nome: user?.NOME || "atendente",
-          atendente_nome_exibição: user?.NOME_EXIBICAO || "vendedor",
-          cliente_cnpj: customer?.CPF_CNPJ || "000.000.000-00",
-          cliente_razao: customer?.RAZAO || "CLIENTE NÃO CADASTRADO",
-          contato_nome_completo: getFullName(contact?.name) || "Contato Nome Completo",
-          contato_primeiro_nome: getFirstName(contact?.name) || "Contato",
-          saudação_tempo: "Saudação Tempo",
+          ...getAutomaticValues(user, { contact, customer }),
           ...(isWaba && values.length ? { bodyValues: values } : {}),
+          ...(dynamicLinks.length ? { urlValues } : {}),
+          ...(cards.length ? { cards: cardSendValues(cards, cardFields) } : {}),
         },
       };
     });
-    if (recipients) onSendBatch?.(payloads);
-    else if (payloads[0]) onSendTemplate?.(payloads[0]);
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      if (recipients) await onSendBatch?.(payloads, waiting);
+      else if (payloads[0]) await onSendTemplate?.(payloads[0], waiting);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -157,17 +209,42 @@ export default function SendTemplateModal({
         </IconButton>
       </header>
       <div className="p-2">
-        {destinationLabel && <p className="mb-2 text-sm">Destino do atendimento · {destinationLabel}</p>}
+        {allowWait && isWaba && (
+          <RadioGroup row aria-label="Abertura do atendimento" value={waiting ? "wait" : "now"}
+            onChange={(_, mode) => setWait(mode === "wait")}>
+            <FormControlLabel value="now" control={<Radio size="small" />} label="Abrir atendimento agora" disabled={sending} />
+            <FormControlLabel value="wait" control={<Radio size="small" />} label="Aguardar resposta" disabled={sending} />
+          </RadioGroup>
+        )}
+        {waiting ? <p className="mb-2 text-sm">O envio não abre atendimento. Quando o cliente responder, o CRM seguirá a regra do template.</p>
+          : destinationLabel && <p className="mb-2 text-sm">Destino do atendimento · {destinationLabel}</p>}
         {recipients && <p className="mb-2 text-sm">O template será enviado para {recipients.length} {recipients.length === 1 ? "contato" : "contatos"}. Os valores de cadastro são preenchidos para cada contato. Os valores manuais são iguais para todos.</p>}
-        {transferCount > 0 && <p className="mb-2 text-sm">{transferCount} {transferCount === 1 ? "atendimento em andamento também será transferido" : "atendimentos em andamento também serão transferidos"}.</p>}
+        {transferCount > 0 && <p className="mb-2 text-sm">{transferCount} {waiting
+          ? transferCount === 1 ? "atendimento em andamento ficará sem alterações" : "atendimentos em andamento ficarão sem alterações"
+          : transferCount === 1 ? "atendimento em andamento também será transferido" : "atendimentos em andamento também serão transferidos"}.</p>}
         {progressLabel && <p role="status">{progressLabel}</p>}
+        {error && (
+          <div role="alert" className="mb-2 text-sm">
+            {error} <Button size="small" onClick={reload}>Tentar novamente</Button>
+          </div>
+        )}
+        {!error && !loading && selection && !selectedTemplate && (
+          <p role="status" className="mb-2 text-sm">O catálogo mudou. Selecione o template novamente.</p>
+        )}
         <Autocomplete
-          disabled={sending}
+          disabled={sending || !!error}
+          loading={loading}
+          loadingText="Consultando templates…"
+          noOptionsText="Nenhum template disponível"
           options={templates}
           value={selectedTemplate}
           onChange={(_, value) => {
             setSelectedTemplate(value);
             setOverrides({});
+            setLinks({});
+            setCardFields({});
+            setUploadError("");
+            if (value && value.source !== "waba") setWait(false);
           }}
           renderInput={(p) => <TextField label="Template" {...p} />}
           getOptionLabel={templateLabel}
@@ -181,7 +258,33 @@ export default function SendTemplateModal({
             <div className="mb-2 bg-slate-300 p-2 dark:bg-slate-700">
               {recipients && <p className="mb-1 text-sm font-medium">Prévia para {prepared[0]?.contact?.name}</p>}
               {templateText && <WhatsAppMessageText text={templateText} />}
+              {buttons.map((button) => (
+                <div key={button.index} className="mt-2 border-t border-current/20 pt-1 text-center text-sm">
+                  <strong>{button.label}</strong>
+                  {button.destination && <span className="block break-all">{previewButtonDestination(button, prepared[0]?.urlValues[button.index]) || button.destination}</span>}
+                </div>
+              ))}
             </div>
+            {uploading !== null && <p role="status" className="text-sm">Enviando mídia do cartão {uploading + 1} à Meta…</p>}
+            {uploadError && <p role="alert" className="text-sm">{uploadError}</p>}
+            <TemplateInteractions template={selectedTemplate} values={cardFields} onChange={setCardFields} disabled={sending}
+              upload={uploadMedia ? handleUpload : undefined} />
+            {dynamicLinks.map(({ label, index }) => {
+              const source = links[index]?.source ?? "manual";
+              return (
+                <div key={index} className="my-3 grid gap-2 sm:grid-cols-2">
+                  <TextField size="small" select label={`Origem do link “${label}”`} value={source} disabled={sending}
+                    onChange={(event) => setLinks((current) => ({ ...current, [index]: { source: event.target.value as TemplateVariableSource } }))}>
+                    {templateVariableOptions.map((option) => <MenuItem key={option.source} value={option.source}>{option.label}</MenuItem>)}
+                  </TextField>
+                  <TextField size="small" label={`Valor do link “${label}”`}
+                    value={source === "manual" ? links[index]?.manualValue ?? "" : prepared[0]?.urlValues[index] ?? ""}
+                    disabled={sending || source !== "manual"} required
+                    onChange={(event) => setLinks((current) => ({ ...current, [index]: { source: "manual", manualValue: event.target.value } }))} />
+                </div>
+              );
+            })}
+            {invalidLink && <p role="alert" className="mb-2 text-sm">Confira os valores dos links{recipients && invalidLink.contact?.name ? ` para ${invalidLink.contact.name}` : ""}.</p>}
             {invalidPositions && <p role="alert">As variáveis do template precisam estar numeradas em sequência.</p>}
             {recipients && missing?.contact?.name && isWaba && missing.fields.some(field => field.source !== "manual" && !field.value.trim()) && (
               <p role="alert">Faltam dados no cadastro de {missing.contact.name}. Escolha outra origem para a variável ou informe um valor manual.</p>
@@ -237,7 +340,7 @@ export default function SendTemplateModal({
           Cancelar
         </Button>
         <Button variant="outlined" color="success" onClick={handleSend} disabled={disabled}>
-          Enviar
+          {waiting ? "Enviar e aguardar resposta" : "Enviar"}
         </Button>
       </div>
     </div>

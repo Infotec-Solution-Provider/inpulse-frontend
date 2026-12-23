@@ -21,6 +21,7 @@ import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
 import { ActionIcon } from "@/lib/ui-system/action-icons";
 import { PilotDesignProvider } from "@/lib/ui-system/provider";
+import { runConversationBatch, type BatchResult } from "@/lib/utils/conversation-batch";
 import {
   Alert,
   Box,
@@ -193,11 +194,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
   const [batchProgress, setBatchProgress] = useState<{ completed: number; total: number } | null>(
     null,
   );
-  const [batchResult, setBatchResult] = useState<{
-    started: number;
-    transferred: number;
-    failures: { id: number; name: string; message: string }[];
-  } | null>(null);
+  const [batchResult, setBatchResult] = useState<BatchResult | null>(null);
   const [review, setReview] = useState<{ batch: ConversationBatch; single: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [transferringChatId, setTransferringChatId] = useState<number | null>(null);
@@ -477,6 +474,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     contactId: number,
     target: StartChatDestination,
     template?: SendTemplateData,
+    wait = false,
   ) => {
     if (
       !scope.isActive() ||
@@ -488,6 +486,14 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     startInProgress.current = true;
     setStartingContactId(contactId);
     try {
+      if (wait && template) {
+        await wppApi.current.sendTemplateAndWait(contactId, template, directed);
+        if (scope.isActive()) {
+          toast.success("Template enviado. Aguardando resposta do cliente.");
+          onClose();
+        }
+        return;
+      }
       const { id } = await startChatByContactId(contactId, template, target, !directed, directed);
       if (scope.isActive()) {
         onStarted?.(id);
@@ -585,7 +591,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     setSearchAttempt((attempt) => attempt + 1);
   };
 
-  const runBatch = async (batch: ConversationBatch, templates?: SendTemplateData[]) => {
+  const runBatch = async (batch: ConversationBatch, templates?: SendTemplateData[], wait = false) => {
     if (
       !scope.isActive() ||
       batchInProgress.current ||
@@ -596,37 +602,21 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     batchInProgress.current = true;
     setBatchResult(null);
     setBatchProgress({ completed: 0, total: batch.items.length });
-    const result: NonNullable<typeof batchResult> = { started: 0, transferred: 0, failures: [] };
-    let templateIndex = 0;
     try {
-      for (const [index, { contact, transferChatId }] of batch.items.entries()) {
-        if (!scope.isActive()) break;
-        try {
-          if (transferChatId !== null) {
-            await transferAttendance(transferChatId, batch.transferTarget, undefined, batch.reason);
-            result.transferred++;
-          } else {
-            const template = templates?.[templateIndex++];
-            await startChatByContactId(contact.id, template, batch.destination, false);
-            result.started++;
-          }
-        } catch (error) {
-          result.failures.push({
-            id: contact.id,
-            name: contact.name,
-            message:
-              error instanceof Error ? error.message : "Não foi possível confirmar o atendimento.",
-          });
-        }
-        if (scope.isActive()) setBatchProgress({ completed: index + 1, total: batch.items.length });
-      }
+      const result = await runConversationBatch(batch.items, templates, wait, {
+        isActive: scope.isActive,
+        transfer: (id) => transferAttendance(id, batch.transferTarget, undefined, batch.reason),
+        start: (id, template) => startChatByContactId(id, template, batch.destination, false),
+        sendAndWait: (id, template) => wppApi.current.sendTemplateAndWait(id, template),
+        progress: (completed) => setBatchProgress({ completed, total: batch.items.length }),
+      });
+      if (scope.isActive()) setBatchResult(result);
     } finally {
       batchInProgress.current = false;
       if (scope.isActive()) {
         setSelection(new Map());
         setBatchProgress(null);
         setTemplateBatch(null);
-        setBatchResult(result);
         setSearchAttempt((attempt) => attempt + 1);
         getChats();
         resultsArea.current?.scrollTo({ top: 0 });
@@ -685,8 +675,9 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
         }}
       >
         <SendTemplateModal
+          allowWait
           onClose={() => setTemplateBatch(null)}
-          onSendBatch={(templates) => void runBatch(templateBatch, templates)}
+          onSendBatch={(templates, wait) => runBatch(templateBatch, templates, wait)}
           sending={batchProgress !== null}
           destinationLabel={templateBatch.destinationLabel}
           progressLabel={progressLabel}
@@ -705,8 +696,9 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     const { contact, destination: target, label } = templateStart;
     return (
       <SendTemplateModal
+        allowWait
         onClose={() => setTemplateStart(null)}
-        onSendTemplate={(data) => void handleStart(contact.id, target, data)}
+        onSendTemplate={(data, wait) => handleStart(contact.id, target, data, wait)}
         sending={startingContactId !== null}
         destinationLabel={label}
         contact={contact}
@@ -1073,6 +1065,8 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
               {batchResult.started} {batchResult.started === 1 ? "iniciado" : "iniciados"} ·{" "}
               {batchResult.transferred}{" "}
               {batchResult.transferred === 1 ? "transferido" : "transferidos"}
+              {batchResult.awaiting > 0 && ` · ${batchResult.awaiting} aguardando resposta`}
+              {batchResult.preserved > 0 && ` · ${batchResult.preserved} em atendimento, sem envio ou transferência`}
               {!!batchResult.failures.length && (
                 <>
                   <Typography variant="body2">
