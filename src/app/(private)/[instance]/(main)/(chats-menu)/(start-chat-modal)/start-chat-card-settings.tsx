@@ -6,7 +6,6 @@ import { crmMutationConfig } from "@/lib/sdk-local/crm-request-context";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
 import {
-  Box,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -15,17 +14,8 @@ import {
   Menu,
   MenuItem,
   Switch,
-  Typography,
 } from "@mui/material";
-import {
-  ArrowRight,
-  Building2,
-  LockKeyhole,
-  PanelsTopLeft,
-  RotateCcw,
-  Settings,
-  Users,
-} from "lucide-react";
+import { ArrowRight, Building2, PanelsTopLeft, RotateCcw, Settings, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { START_CHAT_MODELS, type StartChatCardModel } from "./start-chat-card.types";
@@ -164,47 +154,20 @@ export function StartChatCardSettings({
       </OperationalIconButton>
     );
 
+  if (readOnly || (!snapshot.management && !snapshot.allowPersonal)) return null;
+
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0, maxWidth: "100%" }}>
-      {snapshot.allowPersonal ? (
-        <div className={styles.personalPicker}>
-          <span>Meu modelo</span>
-          <button
-            className={styles.personal}
-            type="button"
-            aria-label="Meu modelo"
-            aria-haspopup="dialog"
-            disabled={disabled || saving || readOnly}
-            onClick={() => setTarget("personal")}
-          >
-            <UiIcon name="cards" scale="metadata" />
-            {snapshot.preference
-              ? START_CHAT_MODELS[snapshot.preference]
-              : "Padrão · " + START_CHAT_MODELS[snapshot.defaultModel]}
-          </button>
-        </div>
-      ) : (
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
-        >
-          <UiIcon icon={LockKeyhole} scale="metadata" />
-          Padrão · {START_CHAT_MODELS[snapshot.defaultModel]}
-        </Typography>
-      )}
-      {snapshot.management && !readOnly && (
-        <OperationalIconButton
-          label="Configurar modelos de card"
-          aria-haspopup="dialog"
-          onClick={() => setTarget("company")}
-          disabled={disabled || saving}
-          sx={iconSx}
-        >
-          <UiIcon icon={Settings} />
-        </OperationalIconButton>
-      )}
-      {target !== null && !readOnly && (
+    <>
+      <OperationalIconButton
+        label="Configurar modelos de card"
+        aria-haspopup="dialog"
+        onClick={() => setTarget(snapshot.management ? "company" : "personal")}
+        disabled={disabled || saving}
+        sx={iconSx}
+      >
+        <UiIcon icon={Settings} />
+      </OperationalIconButton>
+      {target !== null && (
         <CardPolicyDialog
           snapshot={snapshot}
           settings={settings}
@@ -213,7 +176,7 @@ export function StartChatCardSettings({
           onClose={() => setTarget(null)}
         />
       )}
-    </Box>
+    </>
   );
 }
 
