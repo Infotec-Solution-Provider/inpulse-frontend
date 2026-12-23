@@ -18,6 +18,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-23",
     homologOnly: true,
+    category: "melhoria",
+    title: "Modelos de card na engrenagem",
+    description:
+      "Em Atendimento → Iniciar conversa, clique na engrenagem ao lado dos resultados para visualizar os modelos de card. Conforme suas permissões, você pode escolher seu modelo ou configurar o padrão da empresa e dos setores.",
+  },
+  {
+    date: "2026-12-23",
+    homologOnly: true,
     category: "correcao",
     title: "Cards de contatos sem cliente vinculado",
     description:
