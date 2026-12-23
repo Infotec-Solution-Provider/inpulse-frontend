@@ -96,7 +96,91 @@ const highlights: Record<StartChatCardModel, string> = {
   details: 'aria-expanded="false"',
 };
 
+const contactOnly = {
+  id: 8,
+  name: "Camila",
+  phone: "5455551234",
+  instance: "teste",
+  isOnlyAdmin: false,
+  isBlocked: false,
+  createdAt: new Date("2026-11-11T15:00:00Z"),
+};
+const unlinked: StartChatCardSummary = {
+  contactId: contactOnly.id,
+  status: "unlinked",
+  customerId: null,
+  owner: null,
+  agenda: "ok",
+  whatsapp,
+  next: whatsapp,
+  telephony: null,
+};
+
 describe("Cards de iniciar conversa", () => {
+  it.each([
+    ["team", "Próximo · WhatsApp"],
+    ["compact", "WhatsApp · "],
+    ["agenda", "Agendado para Helena Alves"],
+    ["profile", "Código do contato"],
+    ["timeline", "Agora"],
+    ["channels", "Requer cliente vinculado"],
+    ["purchases", "O histórico de compras depende de um cliente vinculado"],
+    ["message", "Última mensagem do contato"],
+    ["portfolio", "Carteira · Varejo"],
+    ["details", 'aria-expanded="false"'],
+  ] as const)("mantém o modelo %s sem vínculo com o CRM", (model, highlight) => {
+    const html = render(model, {
+      contact: contactOnly,
+      customer: null,
+      summary: {
+        ...unlinked,
+        wallet: "Varejo",
+        sector: "Comercial",
+        messageAccess: "ok",
+        message: summary.message,
+      },
+    });
+    expect(html).toContain("Sem cliente vinculado");
+    expect(html).toContain(highlight);
+    expect(html).toContain("11/11/2026");
+    expect(html).toContain("Helena Alves");
+    expect(html).toContain('aria-label="Iniciar conversa com Camila"');
+    expect(html).not.toMatch(/Detalhes do cliente|Responsável|CPF\/CNPJ|Código ERP|0 pedidos/);
+    if (model === "message") expect(html).toContain("Pode ligar amanhã?");
+    if (["profile", "details", "portfolio"].includes(model)) expect(html).toContain("Comercial");
+  });
+
+  it("diferencia as duas agendas mesmo sem nenhum agendamento do contato", () => {
+    const props = {
+      contact: { ...contactOnly, createdAt: new Date(NaN) },
+      customer: null,
+      summary: { ...unlinked, whatsapp: null, next: null },
+    };
+    const html = render("channels", props);
+    expect(html).toContain("Código do contato");
+    expect(html).toContain("WhatsApp");
+    expect(html).toContain("Sem agendamento");
+    expect(html).toContain("Telefonia");
+    expect(html).toContain("Requer cliente vinculado");
+    expect(render("agenda", props)).toContain("Próximo agendamento · WhatsApp");
+  });
+
+  it("não reutiliza a mensagem de um contato após alteração de vínculo ou acesso", () => {
+    const data = { ...unlinked, messageAccess: "ok", message: summary.message } as const;
+    const props = { contact: contactOnly, customer: null, summary: data };
+    for (const override of [
+      { summaryLoading: true },
+      { summary: { ...data, status: "restricted" } },
+      { summary: { ...data, contactId: 7 } },
+      { summary: { ...data, customerId: 3 } },
+      { summary: { ...data, messageAccess: "restricted" } },
+      { contact: { ...contactOnly, customerId: 0 } },
+      { contact: { ...contactOnly, customerId: -1 } },
+    ] as const) {
+      expect(render("message", { ...props, ...override })).not.toContain("Pode ligar amanhã?");
+    }
+  });
+
   it.each(Object.keys(START_CHAT_MODELS) as StartChatCardModel[])(
     "exibe os dados e o próximo agendamento em %s",
     (model) => {

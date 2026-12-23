@@ -89,6 +89,7 @@
 .columns { grid-template-columns: 1fr 1fr 1.25fr; }
 .columns > div + div { border-left: 1px solid var(--ip-border-subtle); padding-left: 14px; }
 .profile { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.contactProfile { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .profile .value { font-size: 13px; }
 .card[data-model="compact"] .header { padding-bottom: 8px; }
 .fallback, .strip, .inline { gap: 7px 16px; }

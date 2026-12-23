@@ -137,6 +137,14 @@ function HighlightSchedule({ summary }: { summary: StartChatCardSummary }) {
   const schedule = summary.agenda === "ok" && summary.next;
   const date = schedule && new Date(schedule.at);
   if (!date || !Number.isFinite(date.getTime())) {
+    if (summary.status === "unlinked") {
+      return (
+        <div className={styles.calendar}>
+          <UiIcon name="calendar" />
+          <Field label="Próximo agendamento · WhatsApp">{unavailable(summary.agenda)}</Field>
+        </div>
+      );
+    }
     return (
       <div className={styles.inline}>
         <NextSchedule summary={summary} inline />
@@ -166,7 +174,8 @@ function HighlightSchedule({ summary }: { summary: StartChatCardSummary }) {
 }
 
 function ChannelSchedules({ summary }: { summary: StartChatCardSummary }) {
-  if (summary.agenda === "restricted" || (!summary.whatsapp && !summary.telephony)) {
+  const unlinked = summary.status === "unlinked";
+  if (summary.agenda === "restricted" || (!unlinked && !summary.whatsapp && !summary.telephony)) {
     return (
       <div className={styles.inline}>
         {summary.agenda === "ok"
@@ -176,7 +185,7 @@ function ChannelSchedules({ summary }: { summary: StartChatCardSummary }) {
     );
   }
   const next = summary.agenda === "ok" ? summary.next?.channel : undefined;
-  const first = next ?? (summary.whatsapp ? "WHATSAPP" : "TELEFONIA");
+  const first = next ?? (unlinked || summary.whatsapp ? "WHATSAPP" : "TELEFONIA");
   const order: CardSchedule["channel"][] = [first, first === "WHATSAPP" ? "TELEFONIA" : "WHATSAPP"];
   return (
     <div className={styles.dual}>
@@ -189,7 +198,9 @@ function ChannelSchedules({ summary }: { summary: StartChatCardSummary }) {
               {channels[channel].label}
               {next === channel && " · Próximo"}
             </div>
-            {schedule ? (
+            {unlinked && channel === "TELEFONIA" ? (
+              <span className={styles.muted}>Requer cliente vinculado</span>
+            ) : schedule ? (
               <>
                 <b>{recipient(schedule)}</b>
                 <ScheduleTime schedule={schedule} />
@@ -206,6 +217,17 @@ function ChannelSchedules({ summary }: { summary: StartChatCardSummary }) {
 
 function PurchaseSummary({ summary }: { summary: StartChatCardSummary }) {
   const { commercial, purchases } = summary;
+  if (summary.status === "unlinked") {
+    return (
+      <div className={styles.sales}>
+        <div className={styles.label}>
+          <UiIcon icon={Store} scale="metadata" />
+          <strong>Resumo de compras</strong>
+        </div>
+        O histórico de compras depende de um cliente vinculado.
+      </div>
+    );
+  }
   if (commercial !== "ok" || !purchases) {
     return (
       <div className={styles.inline}>
@@ -241,29 +263,46 @@ function LastMessage({ summary }: { summary: StartChatCardSummary }) {
       </div>
     );
   }
-  if (!summary.message)
+  const unlinked = summary.status === "unlinked";
+  if (!summary.message && !unlinked)
     return <div className={styles.inline}>Sem mensagem de texto disponível</div>;
   return (
     <div className={styles.bubble}>
       <div className={styles.bubbleTop}>
         <span>
-          <UiIcon name="conversations" scale="metadata" /> Última mensagem do cliente
+          <UiIcon name="conversations" scale="metadata" /> Última mensagem do{" "}
+          {unlinked ? "contato" : "cliente"}
         </span>
-        <time dateTime={summary.message.at}>{formatScheduleDate(summary.message.at)}</time>
+        {summary.message && (
+          <time dateTime={summary.message.at}>{formatScheduleDate(summary.message.at)}</time>
+        )}
       </div>
-      {summary.message.text}
+      {summary.message?.text ?? "Sem mensagem de texto disponível"}
     </div>
   );
 }
 
 type CardCustomer = Pick<Customer, "CODIGO" | "COD_ERP" | "CPF_CNPJ">;
 
+function ContactProfile({ summary, since }: { summary: StartChatCardSummary; since?: string }) {
+  return (
+    <div className={`${styles.profile} ${styles.contactProfile}`}>
+      <Field label="Código do contato">{summary.contactId}</Field>
+      <Field label="Contato desde">{since}</Field>
+      <Field label="Setor">{summary.sector}</Field>
+      <Field label="Carteira">{summary.wallet}</Field>
+    </div>
+  );
+}
+
 function Details({
   customer,
   summary,
+  since,
 }: {
   customer: CardCustomer | null;
   summary: StartChatCardSummary;
+  since?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
@@ -281,16 +320,20 @@ function Details({
         </OperationalIconButton>
       </div>
       <div id={id} hidden={!expanded}>
-        <div className={styles.expanded}>
-          <Meta label="Função">{role}</Meta>
-          <Meta label="Cidade">{city}</Meta>
-          <Meta label="Unidade">{unit}</Meta>
-          <Meta label="Código do cliente">{customer?.CODIGO}</Meta>
-          {note && <span className={styles.note}>{note}</span>}
-          {!role && !city && !unit && !customer?.CODIGO && !note && (
-            <span>Sem detalhes adicionais</span>
-          )}
-        </div>
+        {summary.status === "unlinked" ? (
+          <ContactProfile summary={summary} since={since} />
+        ) : (
+          <div className={styles.expanded}>
+            <Meta label="Função">{role}</Meta>
+            <Meta label="Cidade">{city}</Meta>
+            <Meta label="Unidade">{unit}</Meta>
+            <Meta label="Código do cliente">{customer?.CODIGO}</Meta>
+            {note && <span className={styles.note}>{note}</span>}
+            {!role && !city && !unit && !customer?.CODIGO && !note && (
+              <span>Sem detalhes adicionais</span>
+            )}
+          </div>
+        )}
       </div>
     </>
   );
@@ -300,16 +343,30 @@ type ContentProps = StatusProps & {
   model: StartChatCardModel;
   summary: StartChatCardSummary;
   customer: CardCustomer | null;
+  contactCreatedAt?: Date;
 };
 
-export function StartChatCardContent({ model, summary, customer, active, agent }: ContentProps) {
+export function StartChatCardContent({
+  model,
+  summary,
+  customer,
+  active,
+  agent,
+  contactCreatedAt,
+}: ContentProps) {
   const { lastEvent, agenda, city, unit, role, sector, wallet } = summary;
   const next = agenda === "ok" ? summary.next : null;
-  const owner = summary.owner || "Não informado";
-  const ownerTag = (
+  const unlinked = summary.status === "unlinked";
+  const created = unlinked && contactCreatedAt ? new Date(contactCreatedAt).getTime() : NaN;
+  const since = Number.isFinite(created) ? shortDate.format(created) : undefined;
+  const contactLabel = since ? "Contato desde" : "Código do contato";
+  const contactValue = since ?? summary.contactId;
+  const label = unlinked ? contactLabel : "Responsável";
+  const value = unlinked ? contactValue : summary.owner || "Não informado";
+  const identityTag = (
     <span className={styles.meta}>
       <UiIcon name="operator" scale="metadata" />
-      Responsável <strong>{owner}</strong>
+      {label} <strong>{value}</strong>
     </span>
   );
   const status = <ChatStatus active={active} agent={agent} />;
@@ -320,8 +377,8 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
     case "team":
       return (
         <div className={styles.columns}>
-          <Field label="Responsável" icon="operator">
-            {owner}
+          <Field label={label} icon="operator">
+            {value}
           </Field>
           <Field
             label={agent ? "Em atendimento com" : "Atendimento"}
@@ -337,7 +394,7 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
       return (
         <div className={styles.inline}>
           {status}
-          {ownerTag}
+          {identityTag}
           {nextTag}
         </div>
       );
@@ -346,7 +403,7 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
         <>
           <HighlightSchedule summary={summary} />
           <div className={styles.strip}>
-            {ownerTag}
+            {identityTag}
             <Meta label="Unidade">{unit}</Meta>
           </div>
         </>
@@ -354,14 +411,18 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
     case "profile":
       return (
         <>
-          <div className={styles.profile}>
-            <Field label="Código ERP">{customer?.COD_ERP}</Field>
-            <Field label="CPF/CNPJ">{formatCpfCnpj(customer?.CPF_CNPJ ?? null)}</Field>
-            <Field label="Cidade">{city}</Field>
-            <Field label="Unidade">{unit}</Field>
-            <Field label="Responsável">{owner}</Field>
-            <Field label="Função do contato">{role}</Field>
-          </div>
+          {unlinked ? (
+            <ContactProfile summary={summary} since={since} />
+          ) : (
+            <div className={styles.profile}>
+              <Field label="Código ERP">{customer?.COD_ERP}</Field>
+              <Field label="CPF/CNPJ">{formatCpfCnpj(customer?.CPF_CNPJ ?? null)}</Field>
+              <Field label="Cidade">{city}</Field>
+              <Field label="Unidade">{unit}</Field>
+              <Field label="Responsável">{value}</Field>
+              <Field label="Função do contato">{role}</Field>
+            </div>
+          )}
           <div className={styles.strip}>
             {status}
             {nextTag}
@@ -373,11 +434,20 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
         <>
           <div className={styles.timeline}>
             <div className={styles.event}>
-              <span className={styles.muted}>
-                {lastEvent ? formatScheduleDate(lastEvent.at) : "Última atividade"}
-              </span>
-              <b>{lastEvent?.label || "Sem registro disponível"}</b>
-              {lastEvent?.operator}
+              {unlinked ? (
+                <>
+                  <span className={styles.muted}>{contactLabel}</span>
+                  <b>{contactValue}</b>
+                </>
+              ) : (
+                <>
+                  <span className={styles.muted}>
+                    {lastEvent ? formatScheduleDate(lastEvent.at) : "Última atividade"}
+                  </span>
+                  <b>{lastEvent?.label || "Sem registro disponível"}</b>
+                  {lastEvent?.operator}
+                </>
+              )}
             </div>
             <div className={styles.event}>
               <span className={styles.muted}>Agora</span>
@@ -394,12 +464,14 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
               {next && recipient(next)}
             </div>
           </div>
-          <div className={styles.strip}>
-            {ownerTag}
-            {summary.commercial === "ok" && summary.purchases?.lastAt && (
-              <Meta label="Última compra">{formatScheduleDate(summary.purchases.lastAt)}</Meta>
-            )}
-          </div>
+          {!unlinked && (
+            <div className={styles.strip}>
+              {identityTag}
+              {summary.commercial === "ok" && summary.purchases?.lastAt && (
+                <Meta label="Última compra">{formatScheduleDate(summary.purchases.lastAt)}</Meta>
+              )}
+            </div>
+          )}
         </>
       );
     case "channels":
@@ -407,7 +479,7 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
         <>
           <ChannelSchedules summary={summary} />
           <div className={styles.strip}>
-            {ownerTag}
+            {identityTag}
             <Meta label="Setor">{sector}</Meta>
           </div>
         </>
@@ -422,7 +494,7 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
             <LastMessage summary={summary} />
           )}
           <div className={styles.strip}>
-            {ownerTag}
+            {identityTag}
             {nextTag}
           </div>
         </>
@@ -439,8 +511,8 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
             <Meta label="Unidade">{unit}</Meta>
           </div>
           <div className={styles.owner}>
-            <Field label="Responsável pelo cliente" icon="operator">
-              {owner}
+            <Field label={unlinked ? contactLabel : "Responsável pelo cliente"} icon="operator">
+              {value}
             </Field>
             <NextSchedule summary={summary} />
           </div>
@@ -450,10 +522,10 @@ export function StartChatCardContent({ model, summary, customer, active, agent }
       return (
         <>
           <div className={styles.inline}>
-            {ownerTag}
+            {identityTag}
             {nextTag}
           </div>
-          <Details customer={customer} summary={summary} />
+          <Details customer={customer} summary={summary} since={since} />
         </>
       );
   }

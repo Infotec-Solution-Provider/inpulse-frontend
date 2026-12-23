@@ -18,6 +18,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-23",
     homologOnly: true,
+    category: "correcao",
+    title: "Cards de contatos sem cliente vinculado",
+    description:
+      "Em Atendimento → Iniciar conversa, os contatos sem cliente vinculado também usam o modelo escolhido. Conforme o modelo e suas permissões, você pode consultar a agenda do WhatsApp, a última mensagem, a carteira e o setor do contato. Compras e agenda telefônica dependem do vínculo com um cliente.",
+  },
+  {
+    date: "2026-12-23",
+    homologOnly: true,
     category: "melhoria",
     title: "Novos filtros para iniciar uma conversa",
     description:
