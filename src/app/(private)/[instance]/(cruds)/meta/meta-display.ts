@@ -6,6 +6,7 @@ export function formatMetaChannel({ name, phone }: MetaChannel) {
 
 const templateStatuses: Record<string, string> = {
   APPROVED: "Aprovado",
+  ARCHIVED: "Arquivado na Meta",
   PENDING: "Em análise",
   REJECTED: "Rejeitado",
   PAUSED: "Pausado",

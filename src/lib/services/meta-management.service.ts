@@ -64,6 +64,61 @@ export interface MetaNumber extends MetaChannel {
   qualityRating: string | null;
 }
 
+export type MetaButton = (
+  | { type: "QUICK_REPLY"; text: string }
+  | { type: "URL"; text: string; url: string; example?: string }
+  | { type: "PHONE_NUMBER"; text: string; phone_number: string }
+  | { type: "FLOW"; text: string; flow_id: string; flow_action: "navigate" | "data_exchange"; navigate_screen?: string }
+) & { index?: number };
+
+export interface MetaCard {
+  format: "IMAGE" | "VIDEO";
+  body: string;
+  buttons: MetaButton[];
+}
+
+export type MetaCardInput = MetaCard & { handle: string };
+export type PublishedMetaFlow = { id: string; name: string; status: string };
+export interface MetaFlowInputField {
+  key: string;
+  label: string;
+  kind: "text" | "number" | "email" | "phone" | "textarea";
+  required: boolean;
+}
+export interface MetaFlowInput {
+  name: string;
+  category: "APPOINTMENT_BOOKING" | "LEAD_GENERATION" | "CONTACT_US" | "OTHER";
+  screens: { title: string; fields: MetaFlowInputField[] }[];
+}
+
+export type MetaDestination =
+  | { type: "normal" | "record" | "origin" }
+  | { type: "sector"; sectorId: number }
+  | { type: "bot"; sectorId: number; botId: number };
+
+export interface MetaFlowField {
+  key: string;
+  label: string;
+  operator: boolean;
+  ai: boolean;
+  bot: boolean;
+  crm?: string;
+  equals?: string;
+  sectorId?: number;
+}
+
+export interface MetaReplyRules {
+  fallback: MetaDestination;
+  buttons: { index: number; cardIndex?: number; target: MetaDestination }[];
+  fields?: MetaFlowField[];
+}
+
+export interface MetaReplyOptions {
+  rules: MetaReplyRules;
+  sectors: { id: number; name: string }[];
+  bots: { id: number; name: string; sectorId: number }[];
+}
+
 export interface MetaTemplate {
   id: string;
   name: string;
@@ -74,7 +129,24 @@ export interface MetaTemplate {
   rejectionReason: string | null;
   variableSources?: TemplateVariableSource[];
   variableSourcesSaved?: boolean;
+  localArchivedAt?: string | null;
+  metaArchivedAt?: string | null;
+  buttons?: MetaButton[];
+  cards?: MetaCard[];
 }
+
+export type MetaTemplateView = "active" | "archived";
+export type MetaTemplateAction = "archive-local" | "restore-local" | "archive-meta" | "restore-meta" | "delete";
+
+export interface MetaTemplateImpact {
+  accountId: string;
+  channels: { id: number; name: string; phone: string | null }[];
+  confirmed: string[];
+  possible: string[];
+  confirmation: string;
+}
+
+type TemplateActionInput = Pick<MetaTemplate, "name" | "language"> & { action: MetaTemplateAction };
 
 export interface CreateMetaTemplate {
   name: string;
@@ -83,6 +155,8 @@ export interface CreateMetaTemplate {
   body: string;
   examples: string[];
   variableSources?: TemplateVariableSource[];
+  buttons?: MetaButton[];
+  cards?: MetaCardInput[];
 }
 
 export interface MetaProfile {
@@ -146,7 +220,7 @@ export const metaManagementService = {
   },
   async listTemplates(
     clientId: number,
-    params: { after?: string; status?: string; language?: string },
+    params: { view: MetaTemplateView; after?: string; status?: string; language?: string },
     signal: AbortSignal,
   ) {
     const { data } = await client.ax.get<{ templates: MetaTemplate[]; nextCursor: string | null }>(
@@ -154,6 +228,75 @@ export const metaManagementService = {
       { params, signal },
     );
     return data;
+  },
+  async previewTemplateAction(
+    clientId: number,
+    templateId: string,
+    input: TemplateActionInput,
+    token: string,
+    signal: AbortSignal,
+  ) {
+    const { data } = await client.ax.post<MetaTemplateImpact>(
+      `${channelPath(clientId)}/templates/${encodeURIComponent(templateId)}/preview`,
+      input,
+      mutationConfig(token, signal),
+    );
+    return data;
+  },
+  async listPublishedFlows(clientId: number, token: string, signal: AbortSignal) {
+    const { data } = await client.ax.get<{ flows: PublishedMetaFlow[] }>(
+      `${channelPath(clientId)}/flows`, mutationConfig(token, signal),
+    );
+    return data.flows.filter(flow => flow.status === "PUBLISHED");
+  },
+  async publishFlow(clientId: number, input: MetaFlowInput, token: string, signal: AbortSignal) {
+    const { data } = await client.ax.post<{ id: string; status: "PUBLISHED" }>(
+      `${channelPath(clientId)}/flows`, input, mutationConfig(token, signal),
+    );
+    if (data?.status !== "PUBLISHED" || !data.id) throw new Error("Publicação não confirmada. Confira o formulário na Meta antes de tentar novamente.");
+    return data;
+  },
+  async uploadTemplateMedia(clientId: number, media: File, token: string, signal: AbortSignal) {
+    const input = new FormData();
+    input.append("media", media);
+    const config = mutationConfig(token, signal);
+    const { data } = await client.ax.post<{ handle: string }>(
+      `${channelPath(clientId)}/template-media`, input,
+      { ...config, headers: { ...config.headers, "Content-Type": "multipart/form-data" } },
+    );
+    if (!data?.handle) throw new Error("A Meta não confirmou a referência da mídia.");
+    return data.handle;
+  },
+  async getTemplateReplies(clientId: number, template: MetaTemplate, token: string, signal: AbortSignal) {
+    const { id, name, language } = template;
+    const { data } = await client.ax.get<MetaReplyOptions>(
+      `${channelPath(clientId)}/templates/${encodeURIComponent(id)}/replies`,
+      { ...mutationConfig(token, signal), params: { name, language } },
+    );
+    return data;
+  },
+  async saveTemplateReplies(clientId: number, template: MetaTemplate, rules: MetaReplyRules, token: string, signal: AbortSignal) {
+    const { id, name, language } = template;
+    const { data } = await client.ax.put<{ success: true }>(
+      `${channelPath(clientId)}/templates/${encodeURIComponent(id)}/replies`,
+      { name, language, rules },
+      mutationConfig(token, signal),
+    );
+    if (data?.success !== true) throw new Error("Não foi possível confirmar as regras de resposta.");
+  },
+  async applyTemplateAction(
+    clientId: number,
+    templateId: string,
+    input: TemplateActionInput & { confirmation: string; acceptPossible: boolean },
+    token: string,
+    signal: AbortSignal,
+  ) {
+    const { data } = await client.ax.post<{ success: true }>(
+      `${channelPath(clientId)}/templates/${encodeURIComponent(templateId)}/apply`,
+      input,
+      mutationConfig(token, signal),
+    );
+    if (data?.success !== true) throw new Error("Não foi possível confirmar a alteração. Consulte a situação atual do template.");
   },
   async createTemplate(clientId: number, input: CreateMetaTemplate, token: string, signal: AbortSignal) {
     const { data } = await client.ax.post<{ template: MetaTemplate }>(

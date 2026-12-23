@@ -281,8 +281,8 @@ export default function TelephoneAttendanceDrawer({
     };
     if (!canOpen() || pendingOpening.current?.scope === contactScope || openExisting()) return;
 
-    const startConversation = async (template?: SendTemplateData) => {
-      if (!canOpen() || pendingOpening.current?.scope === contactScope || openExisting()) return;
+    const startConversation = async (template?: SendTemplateData, wait = false) => {
+      if (!canOpen() || pendingOpening.current?.scope === contactScope || (!wait && openExisting())) return;
       const operation = { scope: contactScope, id: contact.id };
       pendingOpening.current = operation;
       setOpeningContact(operation);
@@ -290,6 +290,11 @@ export default function TelephoneAttendanceDrawer({
       try {
         const api = wppApi.current;
         api.setAuth(token);
+        if (wait && template) {
+          await api.sendTemplateAndWait(contact.id, template);
+          if (canOpen()) toast.success("Template enviado. Aguardando resposta do cliente.");
+          return;
+        }
         const { id } = await api.startChatByContactId(contact.id, template);
         if (!canOpen()) return;
         const { messages, ...chat } = await api.getChatById(id);
@@ -316,12 +321,13 @@ export default function TelephoneAttendanceDrawer({
     if (parameters["is_official"] === "true") {
       openModal(
         <SendTemplateModal
+          allowWait
           contact={contact}
           customer={appointmentDetail?.customer ?? null}
           onClose={closeModal}
-          onSendTemplate={(data) => {
+          onSendTemplate={(data, wait) => {
             closeModal();
-            void startConversation(data);
+            return startConversation(data, wait);
           }}
         />,
       );

@@ -1,5 +1,6 @@
 import FormData from "form-data";
 import ApiClient from "./api-client";
+import type { SendTemplateData } from "../components/send-template-modal";
 import { authSession, type AuthRequestConfig } from "@/lib/auth-session";
 import { RequestFilters } from "./types";
 import { DataResponse, MessageResponse } from "./types/response.types";
@@ -280,6 +281,32 @@ export default class WhatsappClient extends ApiClient {
     const body = { contactId, template, destination, ...(monitor ? { monitor: true } : {}) };
     const { data: response } = await this.ax.post<DataResponse<{ id: number }>>(url, body);
     return response.data;
+  }
+
+  public async uploadTemplateMedia(clientId: number, file: File) {
+    const form = new FormData();
+    form.append("media", file);
+    const { data } = await this.ax.post<{ mediaId: string }>(`/api/whatsapp/${clientId}/templates/media`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: ApiClient.UPLOAD_TIMEOUT_MS,
+    });
+    if (typeof data?.mediaId !== "string" || !/^[1-9]\d{0,31}$/.test(data.mediaId)) {
+      throw new Error("A Meta não confirmou o ID da mídia para este número.");
+    }
+    return data.mediaId;
+  }
+
+  public async sendTemplateAndWait(contactId: number, template: SendTemplateData, monitor = false): Promise<void> {
+    const body = { contactId, template, ...(monitor && { monitor: true }) };
+    try {
+      const { data } = await this.ax.post<{ accepted: boolean }>("/api/whatsapp/chats/templates/wait", body);
+      if (data?.accepted === true) return;
+    } catch (error) {
+      const failure = (error instanceof Error && error.cause ? error.cause : error) as { response?: { data?: { message?: string }; status?: number } };
+      if (typeof failure?.response?.data?.message === "string") throw new Error(failure.response.data.message);
+      if (error instanceof Error && failure?.response?.status && failure.response.status < 500) throw error;
+    }
+    throw new Error("Não foi possível confirmar o envio. Confira o histórico antes de tentar novamente.");
   }
 
   public async getResults(signal?: AbortSignal) {

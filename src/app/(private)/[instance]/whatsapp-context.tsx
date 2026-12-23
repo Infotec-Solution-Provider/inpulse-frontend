@@ -185,7 +185,6 @@ interface IWhatsappContext {
   notificationPreferences: UserNotificationPreferences;
   updateNotificationPreferences: (payload: Partial<UserNotificationPreferences>) => Promise<void>;
   refreshNotificationPreferences: () => Promise<void>;
-  templates: MessageTemplate[];
   parameters: Record<string, string>;
   tenantPolicy: TenantUiPolicy | null;
   whatsappSectorId: number | null;
@@ -330,7 +329,6 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   const [monitorChats, setMonitorChats] = useState<DetailedChat[]>([]);
   const [monitorSchedules, setMonitorSchedules] = useState<DetailedSchedule[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [templates, setTemplates] = useState<Array<MessageTemplate>>([]);
   const [parameters, setParameters] = useState<Record<string, string>>(DEFAULT_FEATURE_PARAMETERS);
   const [tenantPolicy, setTenantPolicy] = useState<TenantUiPolicy | null>(null);
   const [sectorSessionScope, setSectorSessionScope] = useState("");
@@ -1209,7 +1207,7 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
       refreshNotificationPreferences();
       void loadWhatsappSectorSession<WppClient>(api.current.ax, {
         instance, crmSectorId: sessionUser.SETOR, token: session.token, isCurrent,
-      }).then(async (snapshot) => {
+      }).then((snapshot) => {
         if (!snapshot || !isCurrent()) return;
         const { channels: channelsData, parameters } = snapshot;
         const activeChannel = channelsData.find(channel => channel.id === snapshot.defaultClientId) || channelsData[0] || null;
@@ -1223,14 +1221,6 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         setChannels(channelsData);
         setInitializationFailedScope(null);
         setLoaded(true);
-        if (parameters["is_official"] === "true" && activeChannel?.id) {
-          try {
-            const response = await api.current.ax.get(`/api/whatsapp/${activeChannel.id}/templates`);
-            if (isCurrent()) setTemplates(response.data.templates ?? []);
-          } catch {
-            if (isCurrent()) setTemplates([]);
-          }
-        } else setTemplates([]);
         if (isCurrent()) void getNotifications({ page: 1, pageSize: NOTIFICATIONS_PER_PAGE }).catch(() => {});
       }).catch(() => {
         if (!isCurrent()) return;
@@ -1247,7 +1237,6 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         sectorSnapshotKey.current = "";
         setChats([]);
         setMessages([]);
-        setTemplates([]);
         setParameters(DEFAULT_FEATURE_PARAMETERS);
         setTenantPolicy(null);
         setNotifications([]);
@@ -1451,7 +1440,6 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
         notifications,
         getNotifications,
         markAllAsReadNotification,
-        templates,
         parameters,
         tenantPolicy,
         refreshParameters,
