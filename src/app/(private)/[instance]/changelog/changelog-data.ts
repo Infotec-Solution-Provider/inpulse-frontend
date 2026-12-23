@@ -16,20 +16,20 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-23",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Novos filtros para iniciar uma conversa",
+    description:
+      "Em Atendimento → Iniciar conversa → Filtros CRM, encontre contatos com ou sem cliente, por DDD, carteira, atendente e tempo sem atendimento. Combine o prazo do agendamento com o operador do retorno. Para clientes, filtre por responsável, último resultado, cadastro e endereço. Estados e cidades vêm do catálogo geográfico do IBGE. Quem tem acesso às compras também pode definir valores, número de pedidos e dias sem comprar.",
+  },
+  {
     date: "2026-12-22",
     homologOnly: true,
     category: "melhoria",
     title: "Modelos de card ao iniciar uma conversa",
     description:
       "Em Atendimento → Iniciar conversa → Nova conversa com cliente, veja o responsável pelo cliente e o próximo retorno de WhatsApp ou telefonia. Na engrenagem, a supervisão define o modelo da empresa ou do setor e pode liberar Meu modelo para cada operador. Selecione um dos dez modelos para ver uma prévia com dados fictícios. A escolha só muda ao confirmar. Quando habilitado, o motivo aparece ao clicar em Transferir e vale para todas as transferências do lote, sem afetar as novas conversas.",
-  },
-  {
-    date: "2026-12-22",
-    homologOnly: true,
-    category: "melhoria",
-    title: "Novos filtros para iniciar uma conversa",
-    description:
-      "Em Atendimento → Iniciar conversa → Filtros CRM, encontre contatos com ou sem cliente, por DDD, carteira, atendente e tempo sem atendimento. Combine o prazo do agendamento com o operador do retorno. Para clientes, filtre por responsável, último resultado, cadastro e endereço. Estados e cidades vêm do catálogo geográfico do IBGE. Quem tem acesso às compras também pode definir valores, número de pedidos e dias sem comprar.",
   },
   {
     date: "2026-12-22",
