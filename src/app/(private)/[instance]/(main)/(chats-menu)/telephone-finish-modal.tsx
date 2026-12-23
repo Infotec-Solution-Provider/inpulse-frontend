@@ -1,5 +1,6 @@
 "use client";
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchaseConfirmation, type RepurchasePrompt } from "@/lib/components/repurchase-dialog";
 import TelephoneSurveyFields from "@/lib/components/telephone-survey-fields";
 import { completeSurvey, surveyPayload, type SurveyQuestion } from "@/lib/satisfaction";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
@@ -119,6 +120,7 @@ export default function TelephoneFinishModal({
   const [surveyError, setSurveyError] = useState("");
   const [surveyReload, setSurveyReload] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [prompt, setPrompt] = useState<RepurchasePrompt | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -302,7 +304,7 @@ export default function TelephoneFinishModal({
     disabled: saving || blocked,
   });
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (repurchase?: RepurchaseConfirmation) => {
     if (!surveyReady || !selectedResult || blocked || submitting.current || !scope.isActive())
       return;
     if (requiresScheduleDate && (!scheduleDate || scheduleWindow.blocked)) return;
@@ -349,12 +351,12 @@ export default function TelephoneFinishModal({
           return;
         }
       }
-      setHolidayConfirmation(null);
       const attempt = (operation.current ??= { id: crypto.randomUUID(), finishedAt: new Date().toISOString() });
       if (advanced && finishApi) {
         await beforeV2Confirm?.();
         const receipt = await finishApi.finish(appointment.id, {
           operationId: attempt.id,
+          ...(repurchase ? { repurchase } : {}),
           resultId: selectedResult.id,
           observation,
           ...(phaseContactId ? { phaseContactId: Number(phaseContactId) } : {}),
@@ -389,6 +391,8 @@ export default function TelephoneFinishModal({
             : {}),
         });
         if (!scope.isActive()) return;
+        if (receipt.repurchaseRequestId)
+          toast.success(`Solicitação de retorno #${receipt.repurchaseRequestId} enviada para aprovação.`);
         await onV2Committed?.(attempt.id, false, receipt.blockRequestId);
       } else
         await onConfirm(
@@ -398,6 +402,7 @@ export default function TelephoneFinishModal({
           attempt.finishedAt,
           {
             ...(selectedResult.COD_ACAO === 6 ? { blockApprovalRequired } : {}),
+            ...(repurchase ? { repurchase } : {}),
             ...(requiresRedial ? { redialPhone } : {}),
             ...(requiresDelegation ? { delegateOperatorId: Number(delegateOperatorId) } : {}),
             ...(hasSatisfaction && surveyState?.required
@@ -424,6 +429,17 @@ export default function TelephoneFinishModal({
         return;
       }
       const detail = getCustomerSegmentsError(failure);
+      const repurchasePrompt = parseRepurchaseError(failure);
+      if (detail.outcome !== "UNKNOWN" && repurchasePrompt) {
+        operation.current = null;
+        setPrompt(repurchasePrompt);
+        return;
+      }
+      if (detail.outcome === "NOT_COMMITTED" && detail.code?.startsWith("REPURCHASE_")) {
+        operation.current = null;
+        setError(failure instanceof Error ? failure.message : "Confira o horário e as solicitações de recompra.");
+        return;
+      }
       if (detail.status === 409 && detail.code === "SCHEDULE_WINDOW_BLOCKED" && detail.outcome !== "UNKNOWN") {
         operation.current = null;
         scheduleWindow.refresh();
@@ -458,6 +474,8 @@ export default function TelephoneFinishModal({
         : { status: await onCheckConfirmation(operationId), receipt: undefined };
       if (!scope.isActive()) return;
       if (checked.status === "applied") {
+        if (checked.receipt?.repurchaseRequestId)
+          toast.success(`Solicitação de retorno #${checked.receipt.repurchaseRequestId} enviada para aprovação.`);
         if (advanced) await onV2Committed?.(operationId, true, checked.receipt?.blockRequestId);
         if (scope.isActive()) closeModal();
       } else
@@ -790,7 +808,7 @@ export default function TelephoneFinishModal({
             className="ip-action-solid"
             data-action-tone="success"
             startIcon={<ActionIcon name="check-circle" />}
-            onClick={handleConfirm}
+            onClick={() => void handleConfirm()}
             disabled={
               loadingResults ||
               !finishOptions ||
@@ -815,6 +833,8 @@ export default function TelephoneFinishModal({
           </Button>
         </div>
       </form>
+      <RepurchaseDialog prompt={prompt} busy={saving} onCancel={() => setPrompt(null)}
+        onConfirm={confirmation => { setPrompt(null); void handleConfirm(confirmation); }} />
     </div>
   );
 }

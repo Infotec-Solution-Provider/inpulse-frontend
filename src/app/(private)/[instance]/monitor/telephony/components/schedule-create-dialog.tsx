@@ -1,7 +1,8 @@
 "use client";
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchaseConfirmation, type RepurchasePrompt } from "@/lib/components/repurchase-dialog";
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
@@ -26,6 +27,7 @@ export default function ScheduleCreateDialog({ instance, customer, renderDateHin
   const [options, setOptions] = useState<Partial<Record<Field, TelephonyLookupOption>>>({});
   const [lookup, setLookup] = useState<Field | null>(null);
   const [saving, setSaving] = useState(false);
+  const [prompt, setPrompt] = useState<RepurchasePrompt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshOnClose, setRefreshOnClose] = useState(false);
   const pendingRequest = useRef<AbortController | null>(null);
@@ -52,8 +54,7 @@ export default function ScheduleCreateDialog({ instance, customer, renderDateHin
     operatorId: Number(options.operators?.id), disabled: saving,
   });
 
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const save = async (repurchase?: RepurchaseConfirmation) => {
     if (scheduleWindow.blocked || pendingRequest.current || refreshOnClose) return;
     const civil = civilScheduleValue(scheduledAt);
     const campaignId = Number(options.campaigns?.id);
@@ -69,10 +70,12 @@ export default function ScheduleCreateDialog({ instance, customer, renderDateHin
     setError(null);
     try {
       await telephonyMonitorService.createSchedule(instance, customer.id,
-        { scheduledAt: civil, campaignId, operatorId }, controller.signal);
+        { scheduledAt: civil, campaignId, operatorId, ...(repurchase ? { repurchase } : {}) }, controller.signal);
       if (!controller.signal.aborted) onSaved();
     } catch (failure) {
       if (controller.signal.aborted) return;
+      const rule = parseRepurchaseError(failure);
+      if (rule) return setPrompt(rule);
       scheduleWindow.refresh();
       const holidayError = scheduleHolidayError(failure);
       if (holidayError) {
@@ -115,7 +118,7 @@ export default function ScheduleCreateDialog({ instance, customer, renderDateHin
           }}
         />
       ) : (
-        <form onSubmit={save}>
+        <form onSubmit={event => { event.preventDefault(); void save(); }}>
           <DialogContent dividers className="space-y-4">
             <p className="font-medium">{customer.name?.trim() || `Cliente #${customer.id}`}</p>
             <TextField
@@ -144,6 +147,8 @@ export default function ScheduleCreateDialog({ instance, customer, renderDateHin
           </DialogActions>
         </form>
       )}
+      <RepurchaseDialog prompt={prompt} busy={saving} onCancel={() => setPrompt(null)}
+        onConfirm={confirmation => { setPrompt(null); void save(confirmation); }} />
     </Dialog>
   );
 }

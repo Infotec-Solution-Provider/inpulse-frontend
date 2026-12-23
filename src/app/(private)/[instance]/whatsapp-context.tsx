@@ -4,6 +4,7 @@ import { loadWhatsappSectorSession, readWhatsappSessionMetadata } from "@/lib/wh
 import { approvedWhatsappSectors, resolveSectorNamespace, sectorNamespaceKey } from "@/lib/sector-namespace";
 import { MessageSendStageError, type SendStage } from "@/lib/utils/message-send-diagnostics";
 import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
+import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import HorizontalLogo from "@/assets/img/hlogodark.png";
 import type { TemplateVariableSource } from "@/lib/utils/message-variables";
 import { SendTemplateData } from "@/lib/components/send-template-modal";
@@ -170,7 +171,7 @@ interface IWhatsappContext {
   getChatsMonitor: () => void;
   getMonitorSchedules: () => void;
   changeChatFilters: ActionDispatch<[ChangeFiltersAction]>;
-  finishChat: (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) => Promise<void>;
+  finishChat: (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal, repurchase?: RepurchaseConfirmation) => Promise<void>;
   startChatByContactId: (contactId: number, template?: SendTemplateData, destination?: StartChatDestination, openOnStart?: boolean, monitor?: boolean) => Promise<{ id: number }>;
   updateChatContact: (contactId: number, newName: string, newCustomer?: Customer | null, newPhone?: string) => void;
   currentChatRef: React.RefObject<DetailedChat | DetailedInternalChat | null>;
@@ -646,11 +647,14 @@ export default function WhatsappProvider({ children }: WhatsappProviderProps) {
   );
 
   const finishChat = useCallback(
-    async (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal) => {
+    async (chatId: number, resultId: number, scheduleDate?: Date | null, signal?: AbortSignal, repurchase?: RepurchaseConfirmation) => {
       const scope = liveAuth.current.scope;
       api.current.setAuth(token || "");
       try {
-        await api.current.finishChatById(chatId, resultId, scheduleDate, signal);
+        const pending = await api.current.finishChatById(chatId, resultId, scheduleDate, signal, repurchase);
+        if (pending && scope === liveAuth.current.scope) {
+          toast.info("Conversa finalizada. O retorno no CRM aguarda aprovação da supervisão.");
+        }
       } catch (failure) {
         if (scope === liveAuth.current.scope && scheduleHolidayError(failure)?.chatFinished) {
           setMonitorChats((prev) => prev.filter((chat) => chat.id !== chatId));

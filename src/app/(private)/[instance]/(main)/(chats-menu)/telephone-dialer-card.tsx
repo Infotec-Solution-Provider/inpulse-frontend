@@ -1,6 +1,7 @@
 "use client";
 
 import { useAppContext } from "@/app/(private)/[instance]/app-context";
+import { parseRepurchaseError } from "@/lib/components/repurchase-dialog";
 import { useAuthContext } from "@/app/auth-context";
 import customersService from "@/lib/services/customers.service";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
@@ -386,7 +387,7 @@ export default function TelephoneDialerCard({
       await phone.waitForSync();
       if (authScope.current.instance !== instance || authScope.current.userId !== user?.CODIGO)
         throw new Error("A empresa ou o usuário mudou. Releia a fila antes de finalizar.");
-      await customersService.finishTelephonySchedule(
+      const response = await customersService.finishTelephonySchedule(
         appointment.id,
         {
           operationId,
@@ -408,12 +409,14 @@ export default function TelephoneDialerCard({
       setPhoneSelection(undefined);
       closeAttendance();
       onFinished?.();
-      toast.success(extensions?.blockApprovalRequired
+      toast.success(response?.repurchaseRequestId
+        ? `Atendimento finalizado. Solicitação de retorno #${response.repurchaseRequestId} enviada para aprovação.`
+        : extensions?.blockApprovalRequired
         ? "Solicitação de bloqueio enviada para aprovação."
         : "Atendimento telefônico finalizado com sucesso.");
       refreshAfterFinish(operationId, appointment.id);
     } catch (err) {
-      toast.error(`Falha ao finalizar atendimento: ${sanitizeErrorMessage(err)}`);
+      if (!parseRepurchaseError(err)) toast.error(`Falha ao finalizar atendimento: ${sanitizeErrorMessage(err)}`);
       throw err;
     }
   };

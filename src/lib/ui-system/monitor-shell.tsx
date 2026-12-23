@@ -4,6 +4,8 @@ import { AuthContext } from "@/app/auth-context";
 import filesService from "@/lib/services/files.service";
 import { FEATURE_FLAGS } from "@/lib/feature-flags";
 import { useTriageDelegation } from "@/lib/permissions/use-triage-delegation";
+import { useRepurchaseNotifications } from "@/lib/hooks/use-repurchase-notifications";
+import { RepurchaseAvailability } from "@/lib/parameters/repurchase-availability";
 import { useCentralRecordingAccess } from "@/lib/telephony/central-recordings-access";
 import { AdminConsoleEntry } from "@/lib/admin/admin-console-entry";
 import { WhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
@@ -255,6 +257,9 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
   const { instance, user, signOut, impersonating, token, canChangePassword, checkAccess } = useContext(AuthContext);
   const { parameters, loaded } = useContext(WhatsappContext);
   const recordingsAllowed = useCentralRecordingAccess().state === "allowed";
+  const repurchase = useRepurchaseNotifications(
+    instance, token && user?.NIVEL && user.NIVEL !== "EXTERNO" ? user.CODIGO : undefined,
+  );
   const triageDelegated = useTriageDelegation(token, !!user && user.NIVEL !== "ADMIN" && parameters[FEATURE_FLAGS.triage] === "true");
   const { theme, profile, style, density, customPalette, font, textColor } = useThemeContext();
   const pathname = usePathname();
@@ -283,8 +288,9 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
     ? navigationSettings.preferences
     : defaultNavigationPreferences;
   const catalog = useMemo(
-    () => getNavigationItems(parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed),
-    [parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed],
+    () => getNavigationItems(parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed,
+      repurchase?.enabled ? repurchase : null),
+    [parameters, user?.NIVEL, instance, triageDelegated, recordingsAllowed, repurchase],
   );
   const items = useMemo(() => visibleNavigation(catalog, preferences), [catalog, preferences]);
   const activePath = useMemo(
@@ -694,7 +700,9 @@ export default function MonitorShell({ children }: { children: ReactNode }) {
           tabIndex={-1}
           sx={{ minHeight: 0, minWidth: 0, overflowY: "auto", flex: 1, outline: "none" }}
         >
-          {children}
+          <RepurchaseAvailability.Provider value={repurchase?.enabled ?? null}>
+            {children}
+          </RepurchaseAvailability.Provider>
         </Box>
       </Box>
     </Box>

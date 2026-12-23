@@ -2,6 +2,7 @@ import AccountTreeRounded from "@mui/icons-material/AccountTreeRounded";
 import AssessmentRounded from "@mui/icons-material/AssessmentRounded";
 import BadgeRounded from "@mui/icons-material/BadgeRounded";
 import CampaignRounded from "@mui/icons-material/CampaignRounded";
+import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded";
 import ForumRounded from "@mui/icons-material/ForumRounded";
 import GroupsRounded from "@mui/icons-material/GroupsRounded";
 import HandymanRounded from "@mui/icons-material/HandymanRounded";
@@ -17,6 +18,7 @@ import type { UiColors, UiMode } from "./tokens";
 
 const icons: Record<NavigationIcon, { Icon: typeof SupportAgentRounded } & Record<UiMode, string>> = {
   headset: { Icon: SupportAgentRounded, light: "#14734F", dark: "#83CCAB" },
+  repurchase: { Icon: EventAvailableRounded, light: "#206474", dark: "#84D7E6" },
   monitor: { Icon: SpaceDashboardRounded, light: "#275C9B", dark: "#8AB6E9" },
   records: { Icon: WidgetsRounded, light: "#666293", dark: "#A6A2D8" },
   customers: { Icon: BadgeRounded, light: "#755498", dark: "#C8ADE7" },
