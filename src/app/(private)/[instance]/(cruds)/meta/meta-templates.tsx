@@ -1,11 +1,12 @@
 "use client";
 
+import ArchiveOutlined from "@mui/icons-material/ArchiveOutlined";
+import ViewCarouselOutlined from "@mui/icons-material/ViewCarouselOutlined";
 import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import {
   Alert,
   Box,
   Button,
-  Chip,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -21,13 +22,15 @@ import {
   TableHead,
   TableRow,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
 import { type FormEvent, type MouseEvent, useCallback, useRef, useState } from "react";
 import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { CrmDialog } from "@/lib/ui-system/crm-dialog";
-import { metaManagementService, type MetaTemplate } from "@/lib/services/meta-management.service";
+import { metaManagementService, type MetaTemplate, type MetaTemplateView } from "@/lib/services/meta-management.service";
 import {
   templateVariableLabel,
   templateVariableOptions,
@@ -35,6 +38,11 @@ import {
 } from "@/lib/utils/message-variables";
 import { templateCategory, templateStatus, templateStatusOptions } from "./meta-display";
 import { useMetaMutation, useMetaQuery } from "./meta-query";
+import { TemplateActionDialog, TemplateActions, TemplateStatus, type TemplateSelection } from "./meta-template-actions";
+import { TemplateButtonEditor, TemplateButtonPreview } from "./meta-template-buttons";
+import { blankCard, TemplateCarouselEditor, TemplateCarouselPreview } from "./meta-template-carousel";
+import { TemplateRepliesDialog } from "./meta-template-replies";
+import { MetaFlowBuilder } from "./meta-flow-builder";
 import {
   getTemplateParameters,
   insertTemplateVariable,
@@ -52,29 +60,47 @@ import {
 const noFilters = { status: "", language: "" };
 const firstPage = [undefined];
 
-export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
+export function MetaTemplates({ clientId, channelLabel, token, allowCreate, allowRemoteActions }: {
   clientId: number;
   channelLabel: string;
   token: string;
   allowCreate: boolean;
+  allowRemoteActions: boolean;
 }) {
+  const [view, setView] = useState<MetaTemplateView>("active");
+  const [selection, setSelection] = useState<TemplateSelection | null>(null);
+  const [replies, setReplies] = useState<MetaTemplate | null>(null);
+  const [result, setResult] = useState("");
   const [filterInputs, setFilterInputs] = useState(noFilters);
   const [filters, setFilters] = useState(noFilters);
   const [filterError, setFilterError] = useState("");
   const [pages, setPages] = useState<(string | undefined)[]>(firstPage);
   const [selectedTemplate, setSelectedTemplate] = useState<MetaTemplate | null>(null);
   const [creating, setCreating] = useState(false);
+  const [building, setBuilding] = useState(false);
   const [created, setCreated] = useState<MetaTemplate | null>(null);
   const after = pages.at(-1);
   const load = useCallback(
     (signal: AbortSignal) => metaManagementService.listTemplates(clientId, {
+      view,
       after,
       status: filters.status || undefined,
       language: filters.language || undefined,
     }, signal),
-    [clientId, after, filters],
+    [clientId, view, after, filters],
   );
   const { state, reload } = useMetaQuery(load);
+
+  function changeView(next: MetaTemplateView | null) {
+    if (!next || next === view) return;
+    setView(next);
+    setPages(firstPage);
+    setFilterInputs({ ...filters, status: "" });
+    setFilters({ ...filters, status: "" });
+    setFilterError("");
+    setResult("");
+    setCreated(null);
+  }
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,16 +121,33 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
-        Os templates pertencem à conta WhatsApp Business vinculada ao canal selecionado.
-      </Typography>
+      <Stack direction={{ xs: "column", md: "row" }} gap={1.5} alignItems={{ md: "center" }}>
+        <ToggleButtonGroup
+          size="small"
+          color="primary"
+          aria-label="Exibição de templates"
+          exclusive
+          value={view}
+          onChange={(_, next) => changeView(next)}
+          sx={{ flexShrink: 0, "& .MuiToggleButton-root": { px: 2, textTransform: "none", gap: 0.75 } }}
+        >
+          <ToggleButton value="active">Ativos</ToggleButton>
+          <ToggleButton value="archived"><ArchiveOutlined fontSize="small" /> Arquivados</ToggleButton>
+        </ToggleButtonGroup>
+        <Typography variant="body2" color="text.secondary">
+          {view === "active"
+            ? "Os templates são compartilhados por todos os números da mesma conta do WhatsApp Business."
+            : "Arquivar no in.pulse oculta a versão nas novas seleções. Arquivar na Meta bloqueia o envio e leva à exclusão definitiva após 28 dias."}
+        </Typography>
+      </Stack>
+      {result && <Alert severity="success" role="status" onClose={() => setResult("")}>{result}</Alert>}
       {created && (
         <Alert severity={created.variableSourcesSaved === false ? "warning" : "success"} onClose={() => setCreated(null)} role="status">
           Template {created.name} enviado à Meta. Status atual: {templateStatus(created.status)}.
           {created.variableSourcesSaved === false && " As opções de preenchimento precisarão ser escolhidas no envio."}
         </Alert>
       )}
-      <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2}>
+      <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" gap={2} flexWrap="wrap">
         <Stack component="form" onSubmit={applyFilters} direction={{ xs: "column", sm: "row" }} gap={1}>
           <TextField
             size="small"
@@ -115,6 +158,7 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
             onChange={(event) => setFilterInputs({ ...filterInputs, status: event.target.value === "all" ? "" : event.target.value })}
           >
             <MenuItem value="all">Todos</MenuItem>
+            {view === "archived" && <MenuItem value="ARCHIVED">{templateStatus("ARCHIVED")}</MenuItem>}
             {templateStatusOptions.map((status) => (
               <MenuItem key={status} value={status}>{templateStatus(status)}</MenuItem>
             ))}
@@ -132,6 +176,9 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
         </Stack>
         <Stack direction={{ xs: "column", sm: "row" }} gap={1} alignItems={{ sm: "flex-start" }}>
           <Button onClick={refresh} variant="outlined">Atualizar</Button>
+          {allowCreate && allowRemoteActions && (
+            <Button onClick={() => setBuilding(true)} variant="outlined">Novo formulário</Button>
+          )}
           {allowCreate && (
             <Button onClick={() => setCreating(true)} variant="contained" disableElevation>
               Novo template
@@ -150,13 +197,30 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
         <>
           {state.data.templates.length ? (
             <TableContainer>
-              <Table size="small" aria-label="Templates da Meta" sx={{ minWidth: 510 }}>
+              <Table
+                size="small"
+                aria-label="Templates da Meta"
+                sx={(theme) => ({
+                  [theme.breakpoints.down("sm")]: {
+                    display: "block",
+                    "& thead": { display: "none" },
+                    "& tbody": { display: "block" },
+                    "& tr": {
+                      display: "grid", gridTemplateColumns: "1fr auto", alignItems: "center",
+                      py: 1, borderBottom: 1, borderColor: "divider",
+                    },
+                    "& th, & td": { border: 0, py: 0.25, px: 0.5, minWidth: 0 },
+                    "& td:last-child": { gridColumn: 2, gridRow: "1 / 3" },
+                    "& td:nth-of-type(3)": { gridColumn: "1 / -1" },
+                  },
+                })}
+              >
                 <TableHead>
                   <TableRow>
                     <TableCell>Template</TableCell>
                     <TableCell>Idioma</TableCell>
                     <TableCell>Categoria</TableCell>
-                    <TableCell>Status</TableCell>
+                    <TableCell>Status e arquivo</TableCell>
                     <TableCell align="center" sx={{ width: "1%" }}>Ações</TableCell>
                   </TableRow>
                 </TableHead>
@@ -167,19 +231,22 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
                         <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
                           {template.name}
                         </Typography>
+                        {!!template.buttons?.length && (
+                          <Typography variant="caption" color="text.secondary">
+                            {template.buttons.length === 1 ? "1 botão" : `${template.buttons.length} botões`}
+                          </Typography>
+                        )}
+                        {!!template.cards?.length && (
+                          <Typography variant="caption" color="text.secondary">Carrossel · {template.cards.length} cartões</Typography>
+                        )}
                       </TableCell>
                       <TableCell>{template.language}</TableCell>
                       <TableCell>{templateCategory(template.category)}</TableCell>
                       <TableCell>
-                        <Chip
-                          size="small"
-                          label={templateStatus(template.status)}
-                          color={template.status === "APPROVED" ? "success" : template.status === "REJECTED" ? "error" : "default"}
-                          variant="outlined"
-                        />
+                        <TemplateStatus template={template} />
                       </TableCell>
-                      <TableCell align="center">
-                        {(template.body || template.rejectionReason || Boolean(template.variableSources?.length)) && (
+                      <TableCell align="center" sx={{ whiteSpace: "nowrap" }}>
+                        {(template.body || template.rejectionReason || Boolean(template.variableSources?.length || template.buttons?.length || template.cards?.length)) && (
                           <Tooltip title="Ver detalhes">
                             <IconButton
                               size="small"
@@ -191,13 +258,16 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
                             </IconButton>
                           </Tooltip>
                         )}
+                        <TemplateActions template={template} allowRemoteActions={allowRemoteActions} onSelect={setSelection} onReplies={setReplies} />
                       </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             </TableContainer>
-          ) : <Alert severity="info">Nenhum template encontrado.</Alert>}
+          ) : <Alert severity="info">
+            {view === "archived" ? "Nenhuma versão arquivada encontrada." : "Nenhum template encontrado."}
+          </Alert>}
           {(pages.length > 1 || state.data.nextCursor) && (
             <Stack direction="row" spacing={1} justifyContent="flex-end">
               <Button disabled={pages.length === 1} onClick={() => setPages((current) => current.slice(0, -1))}>
@@ -221,6 +291,49 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
         <TemplateDetailsDialog template={selectedTemplate} onClose={() => setSelectedTemplate(null)} />
       )}
 
+      {replies && (
+        <TemplateRepliesDialog
+          clientId={clientId}
+          channelLabel={channelLabel}
+          token={token}
+          template={replies}
+          onClose={() => setReplies(null)}
+          onSaved={() => {
+            setResult(`Respostas de ${replies.name} (${replies.language}) salvas para o canal ${channelLabel}.`);
+            setCreated(null);
+            setReplies(null);
+          }}
+        />
+      )}
+
+      {selection && (
+        <TemplateActionDialog
+          clientId={clientId}
+          token={token}
+          selection={selection}
+          onClose={() => setSelection(null)}
+          onDone={(message) => {
+            setSelection(null);
+            setResult(message ?? "");
+            setCreated(null);
+            refresh();
+          }}
+        />
+      )}
+
+      {allowCreate && allowRemoteActions && building && (
+        <MetaFlowBuilder
+          clientId={clientId}
+          channelLabel={channelLabel}
+          token={token}
+          onClose={() => setBuilding(false)}
+          onPublished={(name, id) => {
+            setBuilding(false);
+            setCreated(null);
+            setResult(`Formulário ${name} (#${id}) publicado na Meta. Em Novo template, use o botão Formulário para vinculá-lo.`);
+          }}
+        />
+      )}
       {allowCreate && creating && (
         <TemplateDialog
           clientId={clientId}
@@ -228,6 +341,8 @@ export function MetaTemplates({ clientId, channelLabel, token, allowCreate }: {
           token={token}
           onClose={() => setCreating(false)}
           onCreated={(template) => {
+            changeView("active");
+            setResult("");
             setCreated(template);
             setCreating(false);
             refresh();
@@ -248,6 +363,8 @@ function TemplateDetailsDialog({ template, onClose }: { template: MetaTemplate; 
             {template.name}
           </Typography>
           {template.body && <WhatsAppMessageText text={template.body} />}
+          <TemplateButtonPreview buttons={template.buttons ?? []} />
+          {!!template.cards?.length && <TemplateCarouselPreview cards={template.cards} />}
           {!!template.variableSources?.length && (
             <Box component="ul" sx={{ m: 0, pl: 2.5, color: "text.secondary", typography: "body2" }}>
               {template.variableSources.map((source, index) => (
@@ -283,7 +400,9 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
   const insertionRange = useRef({ start: 0, end: 0 });
   const caretAfterInsertion = useRef<number | null>(null);
   const [variableMenu, setVariableMenu] = useState<HTMLButtonElement | null>(null);
-  const { saving, error, setError, run } = useMetaMutation();
+  const [uploading, setUploading] = useState(false);
+  const { saving: creating, error, setError, run } = useMetaMutation();
+  const saving = creating || uploading;
 
   function openVariables(event: MouseEvent<HTMLButtonElement>) {
     insertionRange.current = {
@@ -310,6 +429,7 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const payload = templatePayload(draft);
     if (typeof payload === "string") {
       setError(payload);
@@ -320,7 +440,7 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
 
   return (
     <CrmDialog open fullWidth maxWidth="sm" aria-labelledby="meta-template-title" onClose={saving ? undefined : onClose}>
-      <Box component="form" onSubmit={submit}>
+      <Box component="form" onSubmit={submit} sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
         <DialogTitle id="meta-template-title">Novo template</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
@@ -328,7 +448,6 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
               O template será enviado para análise na conta WhatsApp Business do canal {channelLabel}.
               Após a aprovação, ficará disponível aos números vinculados à conta.
             </Typography>
-            {error && <Alert severity="error">{error}</Alert>}
             <TextField
               required
               fullWidth
@@ -354,7 +473,7 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
                 select
                 label="Categoria"
                 value={draft.category}
-                disabled={saving}
+                disabled={saving || Boolean(draft.cards?.length)}
                 onChange={(event) => setDraft({ ...draft, category: event.target.value as TemplateDraft["category"] })}
               >
                 <MenuItem value="UTILITY">Utilidade</MenuItem>
@@ -440,16 +559,45 @@ function TemplateDialog({ clientId, channelLabel, token, onClose, onCreated }: {
                 />
               </Stack>
             ))}
-            {draft.body.trim() && (
+            {draft.cards?.length ? (
+              <TemplateCarouselEditor
+                cards={draft.cards} disabled={saving} clientId={clientId} token={token}
+                onUploading={setUploading}
+                onChange={(cards) => setDraft(current => ({ ...current, cards }))}
+                preview={templatePreview(draft)}
+              />
+            ) : (
+              <>
+                <TemplateButtonEditor
+                  buttons={draft.buttons ?? []}
+                  disabled={saving}
+                  onChange={(buttons) => setDraft({ ...draft, buttons })}
+                  account={{ clientId, token }}
+                />
+                {!draft.buttons?.length && (
+                  <Button
+                    startIcon={<ViewCarouselOutlined />}
+                    variant="outlined"
+                    disabled={saving}
+                    onClick={() => setDraft({ ...draft, category: "MARKETING", cards: [blankCard(), blankCard()] })}
+                  >
+                    Adicionar carrossel de marketing
+                  </Button>
+                )}
+              </>
+            )}
+            {!draft.cards?.length && (draft.body.trim() || Boolean(draft.buttons?.length)) && (
               <Box sx={{ p: 1.5, bgcolor: "action.hover", borderRadius: 1 }}>
                 <Typography variant="subtitle2">Prévia</Typography>
                 <Box sx={{ mt: 0.5 }}>
                   <WhatsAppMessageText text={templatePreview(draft)} />
+                  <TemplateButtonPreview buttons={draft.buttons ?? []} useExamples />
                 </Box>
               </Box>
             )}
           </Stack>
         </DialogContent>
+        {error && <Alert severity="error" onClose={() => setError("")}>{error}</Alert>}
         <DialogActions>
           <Button onClick={onClose} disabled={saving}>Cancelar</Button>
           <Button type="submit" variant="contained" disabled={saving} disableElevation>

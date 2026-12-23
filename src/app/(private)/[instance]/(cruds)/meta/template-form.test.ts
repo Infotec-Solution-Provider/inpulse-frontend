@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  buttonError,
+  cardError,
   insertTemplateVariable,
   removeTemplateVariable,
+  previewLink,
+  showMobileNotice,
   templatePayload,
   templatePreview,
   updateTemplateBody,
@@ -18,6 +22,52 @@ const draft: TemplateDraft = {
 };
 
 describe("Meta template form", () => {
+  const reply = { type: "QUICK_REPLY" as const, text: "Sim" };
+  const link = { type: "URL" as const, text: "Consultar pedido", url: "https://loja.example/pedidos" };
+  const phone = { type: "PHONE_NUMBER" as const, text: "Ligar", phone_number: "+55 (11) 99999-9999" };
+
+  it("exige botão exclusivo de Flow e um carrossel de marketing com cartões consistentes", () => {
+    const flow = { type: "FLOW" as const, text: "Abrir", flow_id: "123", flow_action: "navigate" as const };
+    expect(buttonError([flow])).toBeNull();
+    expect(buttonError([flow, reply])).toMatch(/apenas/);
+    expect(buttonError([{ ...flow, flow_id: "" }])).toMatch(/publicado/);
+    const card = { format: "IMAGE" as const, handle: "4::123", body: "Oferta", buttons: [reply] };
+    expect(cardError([card])).toMatch(/10/);
+    expect(cardError([card, { ...card, handle: "" }])).toMatch(/mídia/);
+    expect(cardError([card, { ...card, buttons: [link] }])).toMatch(/sequência/);
+    expect(cardError([card, { ...card, body: "" }])).toMatch(/texto/);
+    const cards = [card, { ...card, body: "Oferta B", handle: "4::456" }];
+    expect(templatePayload({ ...draft, cards })).toMatch(/marketing/);
+    expect(templatePayload({ ...draft, category: "MARKETING", cards })).toMatchObject({ cards });
+  });
+
+  it("mantém as variáveis dos links separadas das do corpo e codifica o sufixo na prévia", () => {
+    const url = link.url + "/{{1}}";
+    const buttons = [reply, { ...link, url, example: "João & Cia" }, phone];
+    expect(templatePayload({ ...draft, buttons })).toMatchObject({ buttons, examples: ["Ana", "123"] });
+    expect(previewLink(url, "João & Cia")).toBe(link.url + "/Jo%C3%A3o%20%26%20Cia");
+    expect(previewLink(url)).toBe(url);
+    expect(showMobileNotice(buttons)).toBe(true);
+    expect(showMobileNotice([phone, link])).toBe(false);
+    expect(showMobileNotice(Array(4).fill(reply))).toBe(true);
+  });
+
+  it("recusa destinos inválidos e quantidades ou agrupamentos incompatíveis com a Meta", () => {
+    expect(buttonError([reply, link, reply])).toMatch(/juntas/);
+    expect(buttonError([phone, reply, link])).toMatch(/juntas/);
+    expect(buttonError([phone, link, reply])).toBeNull();
+    expect(buttonError([phone, phone])).toMatch(/ligação/);
+    expect(buttonError([link, link, link])).toMatch(/dois/);
+    expect(buttonError(Array(11).fill(reply))).toMatch(/10/);
+    expect(buttonError([{ ...reply, text: "😃".repeat(25) }])).toBeNull();
+    expect(buttonError([{ ...reply, text: "😃".repeat(26) }])).toMatch(/25/);
+    expect(buttonError([{ ...phone, phone_number: "ramal" }])).toMatch(/telefone/);
+    expect(buttonError([{ ...link, url: link.url + "/{{1}}" }])).toMatch(/exemplo/);
+    for (const url of ["javascript:teste", "https://site.example{{1}}", "https://a:b@site.example", link.url + "/{{1}}/extra"]) {
+      expect(templatePayload({ ...draft, buttons: [{ ...link, url, example: "42" }] })).toMatch(/HTTP/);
+    }
+  });
+
   it("uses numeric order for examples and replaces repeated parameters in the preview", () => {
     expect(templatePayload(draft)).toMatchObject({ examples: ["Ana", "123"], variableSources: ["manual", "manual"] });
     expect(templatePreview(draft)).toBe("Pedido 123 de Ana. Confira sua entrega, Ana.");

@@ -44,6 +44,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     homologOnly: true,
     requiresActivation: true,
     category: "novidade",
+    title: "Gestão de templates da Meta e respostas dos clientes",
+    description:
+      "Em Meta > Templates, administradores podem ocultar uma versão das novas seleções em todos os números da conta, mantendo as automações existentes. Também podem consultar os arquivados, restaurar versões e verificar vínculos antes de arquivar na Meta ou excluir um idioma. No atendimento, operadores e agentes de IA podem usar botões, formulários e carrosséis. Ao iniciar uma conversa individual ou em lote, o operador pode escolher Aguardar resposta. Na ficha do cliente, revise as sugestões do formulário antes de salvar.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
     title: "Clientes quase inativos na Monitoria",
     description:
       "Em Monitoria → Clientes → Clientes quase inativos, administradores podem ver quem está perto de ficar inativo e conferir se há retorno no prazo. Expanda o cliente para escolher uma ficha. Com as ações da Agenda habilitadas, agende ou reagende individualmente e em lote sem mudar a carteira do cliente. Em Campanhas → Gerenciar → Por unidade → Regras da unidade, defina a antecedência do aviso para a equipe. Para unidades sem aviso, ajuste sua preferência em Filtros.",
