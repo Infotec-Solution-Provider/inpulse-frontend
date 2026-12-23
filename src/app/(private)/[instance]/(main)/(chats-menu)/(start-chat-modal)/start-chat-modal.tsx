@@ -1,4 +1,3 @@
-import CustomerBusinessFiltersPanel from "@/lib/components/customer-business-filters";
 import CustomerWhatsappContacts from "@/lib/components/customer-whatsapp-contacts";
 import { canOpenRecord } from "@/lib/components/record-link";
 import SendTemplateModal, { type SendTemplateData } from "@/lib/components/send-template-modal";
@@ -13,9 +12,8 @@ import type {
 } from "@/lib/sdk-local";
 import walletsService from "@/lib/services/wallets.service";
 import {
-  countCustomerBusinessFilters,
   createEmptyCustomerBusinessFilters,
-  type CustomerBusinessFilters,
+  type StartChatBusinessFilters,
 } from "@/lib/types/customer-business-filters";
 import { OperationalIconButton } from "@/lib/ui-system/actions";
 import { UiIcon } from "@/lib/ui-system/icons";
@@ -43,6 +41,8 @@ import { WhatsappContext } from "../../../whatsapp-context";
 import { ContactEditor } from "../../(chat)/(actions)/edit-contact-modal";
 import useChatActionScope from "../../(chat)/(actions)/use-chat-action-scope";
 import StartChatModalItem from "./start-chat-modal-item";
+import StartChatAdvancedFilters from "./start-chat-advanced-filters";
+import { filterCounts, filtersWithPresets, toContactFilters } from "./start-chat-filter-values";
 import { StartChatCardSettings, useStartChatCardSettings } from "./start-chat-card-settings";
 import { useStartChatSummaries } from "./use-start-chat-summaries";
 import StartChatTransferReview from "./start-chat-transfer-review";
@@ -80,20 +80,6 @@ interface ConversationBatch {
   destinationLabel: string;
 }
 
-function filtersWithPresets(
-  filters: CustomerBusinessFilters,
-  mineOnly: boolean,
-  purchasePresetApplied: boolean,
-) {
-  return {
-    ...filters,
-    ...(mineOnly ? { loyaltyOperatorIds: [] } : {}),
-    ...(purchasePresetApplied
-      ? { purchaseStatus: "" as const, purchaseFrom: "", purchaseTo: "" }
-      : {}),
-  };
-}
-
 function getSearchValue(value: string, key: string) {
   switch (key) {
     case "nome":
@@ -109,25 +95,6 @@ function getSearchValue(value: string, key: string) {
     default:
       return "";
   }
-}
-
-function toContactFilters(filters: CustomerBusinessFilters) {
-  return {
-    ...(filters.purchaseStatus ? { purchaseStatus: filters.purchaseStatus } : {}),
-    ...(filters.purchaseStatus !== "without_purchases" && filters.purchaseFrom
-      ? { purchaseFrom: filters.purchaseFrom }
-      : {}),
-    ...(filters.purchaseStatus !== "without_purchases" && filters.purchaseTo
-      ? { purchaseTo: filters.purchaseTo }
-      : {}),
-    ...(filters.campaignIds.length ? { campaignIds: filters.campaignIds } : {}),
-    ...(filters.segmentIds.length ? { segmentIds: filters.segmentIds } : {}),
-    ...(filters.registeredFrom ? { registeredFrom: filters.registeredFrom } : {}),
-    ...(filters.registeredTo ? { registeredTo: filters.registeredTo } : {}),
-    ...(filters.loyaltyOperatorIds.length
-      ? { loyaltyOperatorIds: filters.loyaltyOperatorIds }
-      : {}),
-  };
 }
 
 export type StartChatTarget =
@@ -201,7 +168,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
   const [review, setReview] = useState<{ batch: ConversationBatch; single: boolean } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [transferringChatId, setTransferringChatId] = useState<number | null>(null);
-  const { options: businessFilterOptions, loading: loadingBusinessFilterOptions } =
+  const { options: businessFilterOptions, loading: loadingBusinessFilterOptions, error: filterOptionsFailed } =
     useCustomerBusinessFilterOptions({ enabled: !directed });
   const [canTransfer, setCanTransfer] = useState(false);
   const [contacts, setContacts] = useState<WppContactWithCustomer[]>([]);
@@ -216,8 +183,10 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     }
     return "codigo-erp";
   });
-  const [businessFilters, setBusinessFilters] = useState(createEmptyCustomerBusinessFilters);
-  const [appliedBusinessFilters, setAppliedBusinessFilters] = useState(
+  const [businessFilters, setBusinessFilters] = useState<StartChatBusinessFilters>(
+    createEmptyCustomerBusinessFilters,
+  );
+  const [appliedBusinessFilters, setAppliedBusinessFilters] = useState<StartChatBusinessFilters>(
     createEmptyCustomerBusinessFilters,
   );
   const [filtersAnchor, setFiltersAnchor] = useState<HTMLButtonElement | null>(null);
@@ -257,7 +226,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     const params: NonNullable<Parameters<typeof wppApi.current.getContactsWithCustomer>[0]> = {
       page,
       perPage: 10,
-      ...toContactFilters(filtersWithPresets(appliedBusinessFilters, mineOnly, !!salesStage)),
+      ...toContactFilters(filtersWithPresets(appliedBusinessFilters, mineOnly, !!salesStage || !canFilterPurchases)),
       ...(mineOnly ? { mineOnly: true } : {}),
       ...(salesStage ? { salesStage } : {}),
     };
@@ -317,6 +286,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
   }, [
     appliedBusinessFilters,
     appliedSearchTerm,
+    canFilterPurchases,
     contactId,
     directed,
     instance,
@@ -343,7 +313,12 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     if (typeof window !== "undefined") localStorage.setItem("startChatModalFilterType", value);
   };
 
+  const customerSearch = !!getSearchValue(searchTerm, searchField) && !["nome", "telefone"].includes(searchField);
   const handleSearch = () => {
+    if (businessFilters.hasCustomer === false && customerSearch) {
+      toast.warning("Para buscar sem cliente, use o nome ou telefone do contato.");
+      return;
+    }
     setAppliedSearchTerm(searchTerm);
     setAppliedBusinessFilters({ ...businessFilters });
     setPage(1);
@@ -667,9 +642,9 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
     }
   };
 
-  const activeBusinessFiltersCount = countCustomerBusinessFilters(
-    filtersWithPresets(businessFilters, mineOnly, !!salesStage),
-  );
+  const activeBusinessFiltersCount = Object.values(filterCounts(
+    filtersWithPresets(appliedBusinessFilters, mineOnly, !!salesStage || !canFilterPurchases),
+  )).reduce((total, count) => total + count, 0);
 
   if (!scope.valid) return null;
 
@@ -840,6 +815,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
                     <OperationalIconButton
                       type="button"
                       label="Filtros CRM"
+                      disabled={user?.NIVEL === "EXTERNO"}
                       tooltip={
                         activeBusinessFiltersCount
                           ? `Filtros CRM (${activeBusinessFiltersCount})`
@@ -902,6 +878,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
                 <Chip
                   size="small"
                   label="Meus fidelizados"
+                  disabled={appliedBusinessFilters.hasCustomer === false || appliedBusinessFilters.ATIVO === "NAO"}
                   aria-pressed={mineOnly}
                   color={mineOnly ? "primary" : "default"}
                   variant={mineOnly ? "filled" : "outlined"}
@@ -916,6 +893,7 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
                       <Chip
                         label={label}
                         size="small"
+                        disabled={appliedBusinessFilters.hasCustomer === false || appliedBusinessFilters.ATIVO === "NAO"}
                         aria-pressed={salesStage === key}
                         color={salesStage === key ? "primary" : "default"}
                         variant={salesStage === key ? "filled" : "outlined"}
@@ -993,7 +971,11 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
             <Popover
               open={Boolean(filtersAnchor)}
               anchorEl={filtersAnchor}
-              onClose={() => setFiltersAnchor(null)}
+              sx={{ zIndex: "modal" }}
+              onClose={() => {
+                setBusinessFilters(appliedBusinessFilters);
+                setFiltersAnchor(null);
+              }}
               anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
               transformOrigin={{ vertical: "top", horizontal: "right" }}
               slotProps={{
@@ -1005,49 +987,37 @@ function ScopedStartChatModal({ onClose, onStarted, target }: StartChatModalProp
                     display: "flex",
                     flexDirection: "column",
                     overflow: "hidden",
-                    width: 620,
+                    width: 690,
                     maxWidth: "calc(100vw - 32px)",
-                    maxHeight: "min(32rem, calc(100dvh - 32px))",
+                    height: "min(35rem, calc(100dvh - 32px))",
+                    maxHeight: "calc(100dvh - 32px)",
                   },
                 },
               }}
             >
-              <DialogTitle id="start-chat-crm-heading">Filtros CRM</DialogTitle>
-              <DialogContent dividers sx={{ minHeight: 0, px: { xs: 1.5, sm: 2.5 }, py: 1.5 }}>
-                {loadingBusinessFilterOptions && (
-                  <Typography role="status" variant="body2" color="text.secondary" sx={{ pb: 1 }}>
-                    Carregando opções…
-                  </Typography>
-                )}
-                <CustomerBusinessFiltersPanel
-                  filters={businessFilters}
-                  options={businessFilterOptions}
-                  onChange={setBusinessFilters}
-                  purchasePresetApplied={!!salesStage}
-                  loyaltyPresetApplied={mineOnly}
-                />
-              </DialogContent>
-              <DialogActions>
-                <OperationalIconButton
-                  label="Cancelar"
-                  onClick={() => {
-                    setBusinessFilters(appliedBusinessFilters);
-                    setFiltersAnchor(null);
-                  }}
-                >
-                  <UiIcon name="close" />
-                </OperationalIconButton>
-                <OperationalIconButton
-                  label="Aplicar filtros"
-                  tone="success"
-                  onClick={() => {
-                    handleSearch();
-                    setFiltersAnchor(null);
-                  }}
-                >
-                  <UiIcon name="finish" />
-                </OperationalIconButton>
-              </DialogActions>
+              <DialogTitle id="start-chat-crm-heading" sx={{ py: 1 }}>Filtros CRM</DialogTitle>
+              <StartChatAdvancedFilters
+                filters={businessFilters}
+                onChange={setBusinessFilters}
+                options={businessFilterOptions}
+                loading={loadingBusinessFilterOptions}
+                failed={filterOptionsFailed}
+                wallets={wallets}
+                userId={userId}
+                canFilterPurchases={canFilterPurchases}
+                canFilterSchedule={user?.NIVEL !== "EXTERNO"}
+                purchasePresetApplied={!!salesStage}
+                loyaltyPresetApplied={mineOnly}
+                customerSearch={customerSearch}
+                onCancel={() => {
+                  setBusinessFilters(appliedBusinessFilters);
+                  setFiltersAnchor(null);
+                }}
+                onApply={() => {
+                  handleSearch();
+                  setFiltersAnchor(null);
+                }}
+              />
             </Popover>
           )}
 

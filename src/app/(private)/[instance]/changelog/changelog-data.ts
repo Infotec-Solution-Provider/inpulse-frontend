@@ -26,6 +26,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-22",
     homologOnly: true,
+    category: "melhoria",
+    title: "Novos filtros para iniciar uma conversa",
+    description:
+      "Em Atendimento → Iniciar conversa → Filtros CRM, encontre contatos com ou sem cliente, por DDD, carteira, atendente e tempo sem atendimento. Combine o prazo do agendamento com o operador do retorno. Para clientes, filtre por responsável, último resultado, cadastro e endereço. Estados e cidades vêm do catálogo geográfico do IBGE. Quem tem acesso às compras também pode definir valores, número de pedidos e dias sem comprar.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
     category: "correcao",
     title: "Ordem dos grupos internos no Atendimento",
     description:

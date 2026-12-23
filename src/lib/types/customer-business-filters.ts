@@ -1,4 +1,5 @@
 import type { CustomerLookupOption } from "@/lib/sdk-local";
+import type { CustomerSearchOption } from "@/lib/sdk-local/types/customer-search.types";
 
 export type CustomerPurchaseStatus = "" | "with_purchases" | "without_purchases";
 
@@ -70,7 +71,23 @@ export function createEmptyCustomerBusinessFilters(): CustomerBusinessFilters {
   };
 }
 
-export function countCustomerBusinessFilters(filters: CustomerBusinessFilters): number {
+export const contactCriteria = [
+  "chatStatus", "walletId", "agentId", "ownerIds", "scheduleWindow", "scheduledFor",
+  "idleDays", "ATIVO", "PESSOA", "ddd", "neighborhood", "zipFrom", "zipTo",
+  "noPurchaseDays", "spendMin", "spendMax", "ticketMin", "ticketMax", "ordersMin", "ordersMax",
+] as const;
+
+export type ContactCriteria = Partial<Record<(typeof contactCriteria)[number], string>> & {
+  hasCustomer?: boolean;
+  lastResultIds?: string[];
+};
+
+export type StartChatBusinessFilters = CustomerBusinessFilters & Omit<ContactCriteria, "lastResultIds"> & {
+  cityPairs?: string[];
+  lastResults?: CustomerSearchOption[];
+};
+
+export function countCustomerBusinessFilters(filters: StartChatBusinessFilters): number {
   return [
     filters.purchaseStatus || filters.purchaseFrom || filters.purchaseTo,
     filters.campaignIds.length,
@@ -84,6 +101,7 @@ export function countCustomerBusinessFilters(filters: CustomerBusinessFilters): 
     filters.brandIds.length,
     filters.positionIds.length,
     filters.states.length,
+    filters.cityPairs?.length,
     filters.phone,
     filters.email,
   ].filter(Boolean).length;

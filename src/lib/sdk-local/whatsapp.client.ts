@@ -2,6 +2,7 @@ import FormData from "form-data";
 import ApiClient from "./api-client";
 import { authSession, type AuthRequestConfig } from "@/lib/auth-session";
 import { RequestFilters } from "./types";
+import { contactCriteria, type ContactCriteria } from "../types/customer-business-filters";
 import { DataResponse, MessageResponse } from "./types/response.types";
 import {
   AppNotification,
@@ -23,7 +24,6 @@ import {
   SendFileMessageData,
   SendMessageData,
   StartChatDestination,
-  UnifiedSchedule,
   UnifiedScheduleFilters,
   MyScheduleFilters,
   UnifiedSchedulesResponse,
@@ -390,7 +390,7 @@ export default class WhatsappClient extends ApiClient {
     return res.data;
   }
 
-  public async getContactsWithCustomer(filters?: {
+  public async getContactsWithCustomer(filters?: ContactCriteria & {
     id?: number;
     monitor?: boolean;
     name?: string;
@@ -399,7 +399,6 @@ export default class WhatsappClient extends ApiClient {
     customerErp?: string;
     customerCnpj?: string;
     customerName?: string;
-    hasCustomer?: boolean;
     mineOnly?: boolean;
     salesStage?: "repurchase" | "inactive_90d" | "first_purchase";
     purchaseStatus?: "with_purchases" | "without_purchases";
@@ -410,6 +409,16 @@ export default class WhatsappClient extends ApiClient {
     registeredFrom?: string;
     registeredTo?: string;
     loyaltyOperatorIds?: number[];
+    groupIds?: number[];
+    originIds?: number[];
+    mediaIds?: number[];
+    unitIds?: number[];
+    brandIds?: number[];
+    positionIds?: number[];
+    states?: string[];
+    cityPairs?: string[];
+    customerPhone?: string;
+    customerEmail?: string;
     page?: number;
     perPage?: number;
   }, signal?: AbortSignal) {
@@ -426,6 +435,11 @@ export default class WhatsappClient extends ApiClient {
       if (filters.customerName) params.append("customerName", filters.customerName);
       if (filters.hasCustomer !== undefined)
         params.append("hasCustomer", String(filters.hasCustomer));
+      for (const key of contactCriteria) {
+        const value = filters[key]?.trim();
+        if (value) params.append(key, value);
+      }
+      if (filters.lastResultIds?.length) params.append("lastResultIds", filters.lastResultIds.join(","));
       if (filters.mineOnly) params.append("mineOnly", "true");
       if (filters.salesStage) params.append("salesStage", filters.salesStage);
       if (filters.purchaseStatus) params.append("purchaseStatus", filters.purchaseStatus);
@@ -437,6 +451,12 @@ export default class WhatsappClient extends ApiClient {
       if (filters.registeredTo) params.append("registeredTo", filters.registeredTo);
       if (filters.loyaltyOperatorIds?.length)
         params.append("loyaltyOperatorIds", filters.loyaltyOperatorIds.join(","));
+      for (const key of ["groupIds", "originIds", "mediaIds", "unitIds", "brandIds", "positionIds", "states"] as const) {
+        if (filters[key]?.length) params.append(key, filters[key].join(","));
+      }
+      if (filters.cityPairs?.length) params.append("cityPairs", filters.cityPairs.join("|"));
+      if (filters.customerPhone) params.append("customerPhone", filters.customerPhone);
+      if (filters.customerEmail) params.append("customerEmail", filters.customerEmail);
       if (filters.page !== undefined) params.append("page", String(filters.page));
       if (filters.perPage !== undefined) params.append("perPage", String(filters.perPage));
       const queryString = params.toString();
@@ -732,7 +752,7 @@ export default class WhatsappClient extends ApiClient {
   public async getMessages(token: string, filters: FetchMessagesFilters) {
     const params = new URLSearchParams(
       Object.entries(filters)
-        .filter(([_, v]) => v !== undefined && v !== null)
+        .filter(([, v]) => v !== undefined && v !== null)
         .reduce<Record<string, string>>((acc, [k, v]) => {
           acc[k] = String(v);
           return acc;
