@@ -46,6 +46,7 @@ export interface MessageProps {
   status?: WppMessageStatus | null;
   sendError?: string | null;
   sendStatus?: ReactNode;
+  templateDetails?: ReactNode;
   fileId?: number | null;
   fileName?: string | null;
   fileType?: string | null;
@@ -153,6 +154,7 @@ function Message({
   status,
   sendError,
   sendStatus,
+  templateDetails,
   fileId,
   fileName,
   fileType,
@@ -335,6 +337,7 @@ function Message({
               <MessageMentionText text={text} mentionEntities={mentionEntities} format={format} />
             )}
           </div>
+          {templateDetails}
           <MessageReactions
             identity={`wpp:${channelId}:${id}`}
             reactions={reactions}
@@ -469,6 +472,7 @@ function areMessagePropsEqual(previous: MessageProps, next: MessageProps) {
     previous.mentionEntities === next.mentionEntities &&
     previous.sendError === next.sendError &&
     previous.sendStatus === next.sendStatus &&
+    previous.templateDetails === next.templateDetails &&
     previous.channelId === next.channelId &&
     previous.agentId === next.agentId &&
     previous.quotedMessage?.id === next.quotedMessage?.id &&

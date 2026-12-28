@@ -67,6 +67,7 @@ import {
 } from "@mui/material";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { canSaveReview, customerFields, suggestionTab, type FlowReview, type FlowSuggestion } from "@/lib/flow-customer-fields";
 import { useAuthContext } from "../../../../../auth-context";
 import { CallRecordingAction, HistoryRecordingPlayer, useHistoryRecordings, useRecordingAdminSession } from "@/lib/telephony/call-recordings";
 import {
@@ -82,6 +83,7 @@ const CustomerCrmEditor = lazy(() =>
 );
 
 interface CustomerCrmDetailModalProps {
+  flowReview?: FlowReview;
   customerId: number;
   onClose: () => void;
   canEdit: boolean;
@@ -183,7 +185,7 @@ function getUniqueOptions(values: Array<string | null | undefined>) {
 
 export default function CustomerCrmDetailModal({
   customerId, onClose, canEdit, canEditRegistration = true, canManageWhatsappContacts = canEdit,
-  presentation = "modal", initialTab = "main", focusedContactId, onCustomerChange,
+  presentation = "modal", initialTab = "main", focusedContactId, onCustomerChange, flowReview,
   onRequestEdit, canRemoveContacts = canEdit, canEditAdminObservation = canEdit,
 }: CustomerCrmDetailModalProps) {
   const { token, user, instance } = useAuthContext();
@@ -195,7 +197,7 @@ export default function CustomerCrmDetailModal({
   const canRegisterManualAttendance =
     process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" &&
     ["homolog", "suprimaxxi", "infotec"].includes(instance) && user?.NIVEL === "ADMIN";
-  const { parameters } = useWhatsappContext();
+  const { parameters, wppApi } = useWhatsappContext();
   const tabId = useId();
   const recordingSession = useRecordingAdminSession();
   const segmentContext = useRef({ instance, customerId, token });
@@ -515,6 +517,19 @@ export default function CustomerCrmDetailModal({
     setSaving(true);
     try {
       customersService.setAuth(token);
+      if (flowReview?.fields.some(f => f.crm && Object.prototype.hasOwnProperty.call(changes, f.crm))) {
+        const [message, live] = await Promise.all([
+          wppApi.current.ax.get<{ customerId: number | null; review: FlowSuggestion[] } | null>(
+            `/api/whatsapp/messages/${flowReview.messageId}/template-details`, { headers: { Authorization: "Bearer " + token } }),
+          customersService.ax.get<{ data: CustomerFullDetail }>(`/api/customers/${customerId}/full`),
+        ]);
+        if (!isCurrentCustomerSession()) return;
+        const fresh = live.data.data.customer;
+        if (fresh.CODIGO !== customerId || !canSaveReview(customerId, detail.customer, fresh, flowReview.fields, changes, message.data)) {
+          toast.error("O cadastro ou o vínculo da resposta mudou. Reabra a ficha e confira os dados.");
+          return;
+        }
+      }
       await customersService.updateCustomer(customerId, {
         ...changes,
         ...(deactivating ? { deactivationReason } : {}),
@@ -2192,6 +2207,31 @@ export default function CustomerCrmDetailModal({
         <div className="min-h-0 flex-1 overflow-auto">{renderContacts()}</div>
       ) : (
         <>
+          {flowReview && <Stack spacing={1} sx={{ maxHeight: "26vh", overflow: "auto", p: 1.5 }}>
+            <Typography variant="subtitle2">Sugestões do formulário do WhatsApp</Typography>
+            <Typography variant="caption">Compare os valores. Use a sugestão para preencher o campo e salve a seção depois de revisar.</Typography>
+            {flowReview.fields.map(({ crm, label, value }) => {
+              const section = crm && suggestionTab(crm);
+              if (!crm || !section) return null;
+              const key = crm as keyof Customer;
+              const [draft, setDraft] = ({
+                main: [mainDraft, setMainDraft], phones: [phonesDraft, setPhonesDraft],
+                address: [addressDraft, setAddressDraft], origin: [originDraft, setOriginDraft],
+              } as const)[section];
+              const same = String(detail.customer[key] ?? "") === value;
+              const applied = String(draft[key] ?? "") === value;
+              return <Stack key={crm} direction="row" alignItems="center" gap={1}>
+                <Typography variant="body2" sx={{ flex: 1, overflowWrap: "anywhere" }}>
+                  <strong>{customerFields[crm]}</strong> ({label}) · {String(detail.customer[key] ?? "") || "Vazio"} → {value}
+                </Typography>
+                <Button size="small" disabled={same || applied || saving || locked(crm)} onClick={() => {
+                  setDraft(previous => ({ ...previous, [crm]: value }));
+                  if (section === "origin") setRegistrationVisited(true);
+                  setTab(section);
+                }}>{same ? "Já cadastrado" : applied ? "Preenchido" : locked(crm) ? "Somente leitura" : "Usar sugestão"}</Button>
+              </Stack>;
+            })}
+          </Stack>}
           <Stack direction="row" alignItems="center" sx={{
             flexShrink: 0, minWidth: 0,
             ...(isModal && { px: { xs: 0.5, sm: 2 }, borderBottom: "1px solid var(--ip-border, #d7dee8)" }),

@@ -1,6 +1,6 @@
 import type { TemplateVariables } from "@/lib/types/chats.types";
 
-export type InpulseMessageVariableKey = keyof Omit<TemplateVariables, "bodyValues">;
+export type InpulseMessageVariableKey = keyof Omit<TemplateVariables, "bodyValues" | "urlValues" | "cards">;
 export type TemplateVariableSource = InpulseMessageVariableKey | "manual";
 
 export const inpulseMessageVariables = [

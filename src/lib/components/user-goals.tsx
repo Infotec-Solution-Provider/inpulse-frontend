@@ -10,17 +10,12 @@ import { useAuthContext } from "@/app/auth-context";
 import { CrmPage } from "@/lib/ui-system";
 import {
   UserGoalsClient, userGoalsEnabled, type GoalDraft, type GoalIndicator, type GoalOptions,
-  type GoalVersion, type LegacyGoal, type Person, type UserGoal,
+  formatGoalValue as valueLabel, type GoalVersion, type LegacyGoal, type Person, type UserGoal,
 } from "@/lib/services/user-goals.service";
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "O cadastro de metas está indisponível.";
 const dateLabel = (date: string) => date.split("-").reverse().join("/");
 const instantLabel = (date: string, timeZone: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone }).format(new Date(date));
-function valueLabel(value: number | null, indicator?: GoalIndicator) {
-  if (value === null) return "Sem amostra";
-  if (indicator?.unit === "BRL") return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  return [value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }), indicator?.unit].filter(Boolean).join(" ");
-}
 
 function Progress({ version, indicator }: { version: GoalVersion; indicator: GoalIndicator | undefined }) {
   const reading = version.evaluation;

@@ -1,6 +1,8 @@
 export type ChatUrgency = "NORMAL" | "ALTA" | "URGENTE";
 
 export interface TemplateVariables {
+	cards?: Array<{ mediaId: string; bodyValues: string[]; urlValues: Record<string, string> }>;
+	urlValues?: Record<string, string>;
 	saudação_tempo: string;
 	cliente_cnpj: string;
 	cliente_razao: string;

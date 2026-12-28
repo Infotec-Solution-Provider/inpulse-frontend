@@ -49,6 +49,8 @@ import {
 import { useSchedulesQuery } from "./use-schedules-query";
 import { CUSTOMER_FILTER_LABELS } from "@/lib/components/customer-basic-filters";
 import { createEmptyCustomerBusinessFilters } from "@/lib/types/customer-business-filters";
+import { userGoalsEnabled } from "@/lib/services/user-goals.service";
+import { ScheduleGoals } from "./schedule-goals";
 
 const CustomerCrmDetailModal = lazy(() => import("../(start-chat-modal)/customer-crm-detail-modal"));
 const ScheduleEditDialog = lazy(() => import("../../../monitor/telephony/components/schedule-edit-dialog"));
@@ -328,6 +330,9 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
         </IconButton>
       </DialogTitle>
       <DialogContent dividers sx={{ minHeight: 0, px: { xs: 1.5, sm: 3 }, py: 2 }}>
+        {user && token && !impersonating && userGoalsEnabled(instance) && (
+          <ScheduleGoals token={token} instance={instance} onOpenGoals={close} />
+        )}
         <Box
           component="form"
           id="operator-schedules-filters"

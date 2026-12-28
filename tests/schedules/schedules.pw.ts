@@ -166,6 +166,35 @@ async function choose(page: Page, label: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+test("a agenda consulta metas pessoais e mostra apenas as que estão em andamento", async ({ page }) => {
+  const state = await setup(page);
+  const summary = dialog(page).getByRole("region", { name: "Andamento das metas" });
+  await expect(summary).toHaveCount(0);
+  await page.route("**/api/marketing/user-goals/options", (route) =>
+    route.fulfill({ json: { data: {
+      indicators: { customersCreated: { label: "Clientes cadastrados", unit: "clientes", direction: "higher" } },
+    } } }),
+  );
+  await page.route("**/api/marketing/user-goals?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("mine")).toBe("1");
+    expect(params.get("first")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(params.get("last")).toBe(params.get("first"));
+    expect(route.request().headers()["x-crm-instance"]).toBe("tenant-goals");
+    const goal = { indicator: "customersCreated", target: 10, kind: "individual", evaluation: { state: "available", total: { value: 2 } } };
+    await route.fulfill({ json: { data: {
+      items: [{ ...goal, id: "open", status: "open" }, { ...goal, id: "closed", status: "closed", target: 9 }],
+      next: null,
+    } } });
+  });
+  await page.evaluate(() => window.schedulesHarness.switchTenant("tenant-goals"));
+  await expect(summary.getByText("2 clientes · Alvo 10 clientes ou mais", { exact: true })).toBeVisible();
+  await expect(summary.getByText(/Alvo 9 clientes/)).toHaveCount(0);
+  await expect(summary.getByRole("link", { name: "Minhas metas" })).toHaveAttribute("href", "/tenant-goals/my-goals");
+  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  expect(state.errors).toEqual([]);
+});
+
 test("busca no servidor encontra item fora da primeira página e mantém navegação em resultado vazio", async ({
   page,
 }) => {

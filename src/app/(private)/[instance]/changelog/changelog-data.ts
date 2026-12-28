@@ -16,6 +16,99 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-28",
+    homologOnly: true,
+    feature: "user-goals",
+    category: "correcao",
+    title: "Apuração de vendas nas metas",
+    description:
+      "Em Minhas metas, Quantidade de vendas e Ticket médio são calculados com os lançamentos registrados no CRM. As metas ativas e as apurações pendentes são atualizadas automaticamente.",
+  },
+  {
+    date: "2026-12-28",
+    category: "melhoria",
+    title: "Reagendamento temporário na Agenda telefônica",
+    description:
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem selecionar ligações, clicar no calendário com relógio e preencher Válido até. Ao vencer a validade, as ligações pendentes e intactas voltam ao horário, à ordem, à prioridade e ao operador originais.",
+    homologOnly: true,
+    instances: ["infotec"],
+    feature: "schedule-temporary",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    category: "correcao",
+    title: "Estados e cidades no cadastro de clientes",
+    description:
+      "Em Clientes, use os estados e municípios do catálogo do IBGE ao cadastrar ou corrigir um endereço. A empresa pode salvar qualquer combinação válida sem cadastrar a UF em Outros → Estados.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    feature: "user-goals",
+    category: "melhoria",
+    title: "Andamento das metas em Meus Agendamentos",
+    description:
+      "Em Atendimento → Meus Agendamentos, operadores podem conferir o realizado e o alvo das metas em andamento que estão visíveis para eles. Use Minhas metas para consultar os detalhes. O indicador Clientes cadastrados apura os períodos com histórico auditado na empresa.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Edição dos prazos de inatividade por unidade",
+    description:
+      "Em Campanhas → Gerenciar → Por unidade → Editar dados, administradores podem ajustar os dias de inatividade recente e antiga de uma unidade já criada. Os novos prazos valem nos próximos cálculos do ciclo de compra.",
+  },
+  {
+    date: "2026-12-23",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Modelos de card na engrenagem",
+    description:
+      "Em Atendimento → Iniciar conversa, clique na engrenagem ao lado dos resultados para visualizar os modelos de card. Conforme suas permissões, você pode escolher seu modelo ou configurar o padrão da empresa e dos setores.",
+  },
+  {
+    date: "2026-12-23",
+    homologOnly: true,
+    category: "correcao",
+    title: "Cards de contatos sem cliente vinculado",
+    description:
+      "Em Atendimento → Iniciar conversa, os contatos sem cliente vinculado também usam o modelo escolhido. Conforme o modelo e suas permissões, você pode consultar a agenda do WhatsApp, a última mensagem, a carteira e o setor do contato. Compras e agenda telefônica dependem do vínculo com um cliente.",
+  },
+  {
+    date: "2026-12-23",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Novos filtros para iniciar uma conversa",
+    description:
+      "Em Atendimento → Iniciar conversa → Filtros CRM, encontre contatos com ou sem cliente, por DDD, carteira, atendente e tempo sem atendimento. Combine o prazo do agendamento com o operador do retorno. Para clientes, filtre por responsável, último resultado, cadastro e endereço. Estados e cidades vêm do catálogo geográfico do IBGE. Quem tem acesso às compras também pode definir valores, número de pedidos e dias sem comprar.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Modelos de card ao iniciar uma conversa",
+    description:
+      "Em Atendimento → Iniciar conversa → Nova conversa com cliente, veja o responsável pelo cliente e o próximo retorno de WhatsApp ou telefonia. Na engrenagem, a supervisão define o modelo da empresa ou do setor e pode liberar Meu modelo para cada operador. Selecione um dos dez modelos para ver uma prévia com dados fictícios. A escolha só muda ao confirmar. Quando habilitado, o motivo aparece ao clicar em Transferir e vale para todas as transferências do lote, sem afetar as novas conversas.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    category: "correcao",
+    title: "Ordem dos grupos internos no Atendimento",
+    description:
+      "Na Área de Atendimento, quem participa de um grupo interno já vê a conversa subir na lista quando chega uma mensagem, mesmo que o grupo tenha acabado de ser criado. Com a ordem Última mensagem · Mais recentes, as conversas fixadas continuam no topo.",
+  },
+  {
+    date: "2026-12-22",
+    homologOnly: true,
+    requiresActivation: true,
+    category: "novidade",
+    title: "Gestão de templates da Meta e respostas dos clientes",
+    description:
+      "Em Meta > Templates, administradores podem ocultar uma versão das novas seleções em todos os números da conta, mantendo as automações existentes. Também podem consultar os arquivados, restaurar versões e verificar vínculos antes de arquivar na Meta ou excluir um idioma. No atendimento, operadores e agentes de IA podem usar botões, formulários e carrosséis. Ao iniciar uma conversa individual ou em lote, o operador pode escolher Aguardar resposta. Na ficha do cliente, revise as sugestões do formulário antes de salvar.",
+  },
+  {
     date: "2026-12-22",
     homologOnly: true,
     requiresActivation: true,
@@ -162,6 +255,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-temporary",
+    instances: ["suprimaxxi"],
   },
   {
     date: "2026-12-16",

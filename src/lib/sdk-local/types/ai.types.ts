@@ -432,6 +432,7 @@ export interface AiAgent {
 	allowedActions: AiAgentActionType[];
 	proactiveConfig: AiAgentProactiveConfig | null;
 	templateName: string | null;
+	templateId?: string | null;
 	templateLanguage: string | null;
 	templateVariableMapping: Record<string, string> | null;
 	escalateToWalletId: number | null;
@@ -540,6 +541,8 @@ export interface CreateAiAgentInput {
 	allowedActions: AiAgentActionType[];
 	proactiveConfig?: AiAgentProactiveConfig | null;
 	templateName?: string;
+	templateId?: string;
+	templateClientId?: number;
 	templateLanguage?: string;
 	templateVariableMapping?: Record<string, string>;
 	escalateToWalletId?: number;

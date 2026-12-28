@@ -5,6 +5,7 @@ import WhatsAppMessageText from "@/lib/components/whatsapp-message-text";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 
 import { useAuthContext } from "@/app/auth-context";
+import { useSendableTemplates } from "@/lib/hooks/use-sendable-templates";
 import marketingService, {
   CampaignDispatchRow,
   MarketingCampaign,
@@ -44,7 +45,10 @@ import MassAudienceClient, {
   type AudienceCreationSummary,
 } from "@/lib/services/mass-audience.client";
 import { emptyMassAudienceValue } from "@/lib/mass-audience";
-import { WhatsappContext } from "../../whatsapp-context";
+import { type MessageTemplate, WhatsappContext } from "../../whatsapp-context";
+
+const templateKey = (template: MessageTemplate) =>
+  JSON.stringify([template.source, template.raw?.id ?? template.id, template.name, template.language]);
 
 type DraftForm = {
   name: string;
@@ -52,7 +56,7 @@ type DraftForm = {
   messageBody: string;
   senderClientId: string;
   contentMode: "text" | "template";
-  templateName: string;
+  templateKey: string;
   scheduleMode: "ONE_TIME" | "RECURRING";
   startDate: string;
   weekdays: string[];
@@ -252,7 +256,7 @@ export default function MassMessagesPage() {
 
 function MassMessagesScreen() {
   const { token, user } = useAuthContext();
-  const { channels, templates, sectors } = useContext(WhatsappContext);
+  const { channels, sectors } = useContext(WhatsappContext);
   const [filters, setFilters] = useCrmQueryState<ListFilters>("mass-messages-list", {
     campaignId: "",
     status: "",
@@ -292,7 +296,7 @@ function MassMessagesScreen() {
     messageBody: "",
     senderClientId: "",
     contentMode: "text",
-    templateName: "",
+    templateKey: "",
     scheduleMode: "ONE_TIME",
     startDate: dayjs().format("YYYY-MM-DD"),
     weekdays: ["1", "2", "3", "4", "5"],
@@ -303,10 +307,13 @@ function MassMessagesScreen() {
 
   const canShowEmpty = !loading && !listError && campaigns.length === 0;
   const availableChannels = channels;
-  const availableTemplates = templates;
+  const { templates: availableTemplates, loading: loadingTemplates, error: templateError, reload } = useSendableTemplates(
+    Number(draft.senderClientId),
+    createOpen && draft.contentMode === "template" && !!draft.senderClientId,
+  );
   const selectedTemplate = useMemo(
-    () => availableTemplates.find((template) => template.name === draft.templateName) || null,
-    [availableTemplates, draft.templateName],
+    () => availableTemplates.find((template) => templateKey(template) === draft.templateKey) || null,
+    [availableTemplates, draft.templateKey],
   );
   const templateVariables = useMemo<TemplateVariableMap>(
     () => ({
@@ -388,6 +395,10 @@ function MassMessagesScreen() {
       toast.warning("Selecione um canal disponível.");
       return;
     }
+    if (draft.contentMode === "template" && !selectedTemplate) {
+      toast.warning("Selecione um template disponível no canal de envio.");
+      return;
+    }
     if (!draft.name.trim()) {
       toast.warning("Informe um título para o disparo.");
       return;
@@ -421,12 +432,9 @@ function MassMessagesScreen() {
         description: draft.description,
         senderClientId: Number(draft.senderClientId),
         content:
-          draft.contentMode === "text"
-            ? { messageBody: draft.messageBody }
-            : {
-                templateName: draft.templateName,
-                templateLanguage: selectedTemplate?.language || "pt_BR",
-              },
+          draft.contentMode === "template" && selectedTemplate
+            ? { templateName: selectedTemplate.name, templateLanguage: selectedTemplate.language }
+            : { messageBody: draft.messageBody },
         audienceDefinition: audience.definition,
         scheduleRule: {
           sendMode: draft.scheduleMode,
@@ -454,7 +462,7 @@ function MassMessagesScreen() {
         messageBody: "",
         senderClientId: "",
         contentMode: "text",
-        templateName: "",
+        templateKey: "",
         scheduleMode: "ONE_TIME",
         startDate: dayjs().format("YYYY-MM-DD"),
         weekdays: ["1", "2", "3", "4", "5"],
@@ -840,7 +848,7 @@ function MassMessagesScreen() {
                     label="WhatsApp"
                     value={draft.senderClientId}
                     onChange={(event) =>
-                      setDraft((current) => ({ ...current, senderClientId: event.target.value }))
+                      setDraft((current) => ({ ...current, senderClientId: event.target.value, templateKey: "" }))
                     }
                     size="small"
                   >
@@ -1044,18 +1052,26 @@ function MassMessagesScreen() {
                   </div>
                 ) : (
                   <div className="grid gap-3">
+                    {templateError && (
+                      <Alert severity="error" action={<Button onClick={reload}>Tentar novamente</Button>}>{templateError}</Alert>
+                    )}
                     <Autocomplete
+                      disabled={!draft.senderClientId || !!templateError}
+                      loading={loadingTemplates}
+                      loadingText="Consultando templates…"
+                      noOptionsText="Nenhum template disponível"
                       options={availableTemplates}
                       value={selectedTemplate}
                       onChange={(_, option) => {
-                        setDraft((current) => ({ ...current, templateName: option?.name || "" }));
+                        setDraft((current) => ({ ...current, templateKey: option ? templateKey(option) : "" }));
                       }}
-                      getOptionLabel={(option) => option.name}
+                      getOptionLabel={(option) => `${option.name} · ${option.language}`}
+                      getOptionKey={templateKey}
                       renderInput={(params) => (
-                        <TextField {...params} label="Template" size="small" />
+                        <TextField {...params} label="Template" size="small" helperText={!draft.senderClientId ? "Selecione o canal de envio." : ""} />
                       )}
                       renderOption={(props, option) => (
-                        <li {...props} key={option.id}>
+                        <li {...props} key={templateKey(option)}>
                           <div>
                             <p className="text-sm font-medium">{option.name}</p>
                             <p className="text-xs text-[var(--ip-muted)]">

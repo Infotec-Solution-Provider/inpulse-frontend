@@ -1,0 +1,58 @@
+.modal .mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--ip-accent-soft);
+  color: var(--ip-accent);
+  border-radius: 9px;
+}
+
+.modal .toolbar {
+  margin-inline: -20px;
+  padding: 16px 20px 12px;
+  background: var(--ip-surface-raised);
+  border-bottom: 1px solid var(--ip-border);
+}
+
+.searchRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 740px) {
+  .searchRow:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 26%);
+  }
+}
+
+.modal :global(button.MuiIconButton-root.ip-icon-action) {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 6px;
+}
+
+.modal :global(button.MuiIconButton-root.ip-icon-action).primary {
+  background: var(--ip-accent);
+  color: var(--ip-surface-raised);
+}
+
+@media (max-width: 599px) {
+  .modal .toolbar {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .modal :global(button.MuiIconButton-root.ip-icon-action) {
+    min-height: 44px;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+  }
+}

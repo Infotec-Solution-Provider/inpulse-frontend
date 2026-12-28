@@ -10,6 +10,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useWhatsappContext } from "../../whatsapp-context";
 import getQuotedMsgProps from "./(utils)/getQuotedMsgProps";
 import { ChatContext } from "./chat-context";
+import TemplateHistory from "./template-history";
 import Message from "./message";
 import ChatPendingSends from "./chat-pending-sends";
 import PendingSendStatus from "./pending-send-status";
@@ -62,6 +63,15 @@ export default function RenderWhatsappChatMessages({
   showAttendanceActions = false,
 }: RenderWhatsappChatMessagesProps) {
   const { currentChatMessages, reactToMessage, channels, currentChat, parameters, wppApi } = useWhatsappContext();
+  const latestButton = useMemo(() => {
+    const result = new Map<number, number>();
+    for (const message of currentChatMessages) {
+      if (message.type === "button" && message.quotedId) {
+        result.set(message.quotedId, Math.max(result.get(message.quotedId) ?? 0, message.id));
+      }
+    }
+    return result;
+  }, [currentChatMessages]);
   // Homologação também executa versões do helper que recebem somente mensagem e provedor.
   const canReactInChat: (
     message: WppMessage,
@@ -306,6 +316,9 @@ export default function RenderWhatsappChatMessages({
               mentionEntities={m.mentionEntities}
               format="whatsapp"
               type={m.type}
+              templateDetails={!isSelectionMode && m.id > 0 &&
+                (m.type === "template" || m.type === "button" || (m.type === "interactive" && m.body === "Formulário recebido")) &&
+                <TemplateHistory id={m.id} readOnly={isReadOnlyMode} lastReply={latestButton.get(m.id)} />}
               date={when}
               status={m.status}
               sendError={m.sendError}

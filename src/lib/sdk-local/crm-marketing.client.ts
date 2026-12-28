@@ -118,7 +118,11 @@ export default class CrmMarketingClient {
       await this.ax.post<{ data: { CODIGO: number } }>(`${this.root}/units`, data, this.pinned())
     ).data.data;
   }
-  async patchUnit(id: number, changes: { DESCRICAO: string }, expected: CrmUnit) {
+  async patchUnit(
+    id: number,
+    changes: { DESCRICAO?: string; INATIVOS_RECENTES?: number; INATIVOS_ANTIGOS?: number },
+    expected: CrmUnit,
+  ) {
     const snapshot = {
       CODIGO: expected.CODIGO,
       DESCRICAO: expected.DESCRICAO,

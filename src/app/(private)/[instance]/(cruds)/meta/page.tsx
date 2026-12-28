@@ -105,8 +105,8 @@ function MetaChannelSections({ channel, missingChannelMessage, token }: {
       {isolated && (
         <Alert severity="info">
           O envio de mensagens está desativado neste canal. As alterações de perfil são aplicadas
-          diretamente na Meta.
-          {!allowCreate && " Os templates estão disponíveis apenas para consulta."}
+          diretamente na Meta. Neste canal, o arquivamento e a restauração de templates são locais.
+          A exclusão está indisponível.
         </Alert>
       )}
       <SettingsSections
@@ -124,6 +124,7 @@ function MetaChannelSections({ channel, missingChannelMessage, token }: {
                   channelLabel={channel.label}
                   token={token}
                   allowCreate={allowCreate}
+                  allowRemoteActions={!isolated}
                 />
               : missingChannel),
           },

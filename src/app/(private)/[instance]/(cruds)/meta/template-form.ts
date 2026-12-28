@@ -1,13 +1,104 @@
-import type { CreateMetaTemplate } from "@/lib/services/meta-management.service";
+import type { CreateMetaTemplate, MetaButton, MetaCardInput } from "@/lib/services/meta-management.service";
 import { templateVariableOptions, type TemplateVariableSource } from "@/lib/utils/message-variables";
 
 export const templateNameLimit = 512;
 export const templateBodyLimit = 1024;
+export const templateButtonLimit = 10;
+export const buttonLabelLimit = 25;
 export const metaLanguagePattern = /^[a-z]{2,3}(?:_[A-Z]{2})?$/;
 const positionalPlaceholder = /\{\{([1-9][0-9]*)\}\}/g;
 
 export interface TemplateDraft extends Omit<CreateMetaTemplate, "examples" | "variableSources"> {
   variables: Record<string, { example: string; source?: TemplateVariableSource }>;
+}
+
+export function showMobileNotice(buttons: MetaButton[]) {
+  const quick = buttons.filter((button) => button.type === "QUICK_REPLY").length;
+  return buttons.length > 3 || (quick > 0 && quick < buttons.length);
+}
+
+export function previewLink(url: string, example?: string) {
+  const trimmed = url.trim();
+  if (!trimmed.endsWith("{{1}}") || !example?.trim()) return trimmed;
+  try {
+    return trimmed.slice(0, -5) + encodeURIComponent(example.trim());
+  } catch {
+    return trimmed;
+  }
+}
+
+export function buttonError(buttons: MetaButton[]) {
+  if (buttons.length > templateButtonLimit) return "Use até 10 botões.";
+  if (buttons.filter(({ type }) => type === "URL").length > 2) return "Use no máximo dois links.";
+  if (buttons.filter(({ type }) => type === "PHONE_NUMBER").length > 1) return "Use apenas um botão de ligação.";
+  let quick: boolean | undefined;
+  let groups = 0;
+  for (const [index, button] of buttons.entries()) {
+    if (quick !== (button.type === "QUICK_REPLY")) groups++;
+    if (groups > 2) return "Mantenha as respostas rápidas juntas, antes ou depois dos links e do telefone.";
+    quick = button.type === "QUICK_REPLY";
+    const text = button.text.trim();
+    const label = "Botão " + (index + 1);
+    if (!text || [...text].length > buttonLabelLimit || /[\r\n]/.test(text)) {
+      return label + " precisa de um texto com até 25 caracteres em uma linha.";
+    }
+    if (button.type === "FLOW") {
+      if (buttons.length !== 1) return "Use apenas o botão do formulário.";
+      if (!/^[1-9]\d{0,31}$/.test(button.flow_id)) return "Selecione um formulário publicado na conta.";
+      if (button.navigate_screen && (button.flow_action !== "navigate" || /\s/.test(button.navigate_screen))) {
+        return "Confira o identificador da tela inicial do formulário.";
+      }
+    }
+    if (button.type === "PHONE_NUMBER") {
+      const phone = button.phone_number.trim().replace(/[ ()-]/g, "");
+      if (!/^\+?[1-9]\d{5,19}$/.test(phone) || phone.length > 20) {
+        return label + " precisa de um telefone com código do país e até 20 caracteres.";
+      }
+    }
+    if (button.type === "URL") {
+      const url = button.url.trim();
+      const dynamic = url.endsWith("{{1}}");
+      const base = dynamic ? url.slice(0, -5) : url;
+      const error = label + " precisa de um link HTTP ou HTTPS com até 2.000 caracteres. Use {{1}} apenas no final.";
+      if (!/^https?:\/\//i.test(base) || /[{}\\\s\u0000-\u001f]/.test(base) || [...url].length > 2000) return error;
+      try {
+        const parsed = new URL(base);
+        if (parsed.username || parsed.password) return error;
+      } catch {
+        return error;
+      }
+      if (dynamic) {
+        if (!/^https?:\/\/[^/?#]+[/?#]/i.test(base)) return error;
+        if (!button.example?.trim()) return "Informe um exemplo para a variável do botão " + (index + 1) + ".";
+        if ([...previewLink(url, button.example)].length > 2000) return error;
+      }
+    }
+  }
+  return null;
+}
+
+export function cardError(cards: MetaCardInput[]) {
+  if (cards.length < 2 || cards.length > 10) return "Inclua de 2 a 10 cartões.";
+  const first = cards[0];
+  for (const [index, card] of cards.entries()) {
+    const label = "Cartão " + (index + 1);
+    if (!card.handle.trim() || /\s|:\/\//.test(card.handle.trim()) || /^data:/i.test(card.handle.trim())) {
+      return label + " precisa de uma mídia enviada à Meta ou de uma referência de aprovação.";
+    }
+    if ([...card.body.trim()].length > 1024 || /[{}]{2}/.test(card.body)) {
+      return label + " aceita texto fixo de até 1.024 caracteres.";
+    }
+    if (card.format !== first.format || Boolean(card.body.trim()) !== Boolean(first.body.trim()) ||
+      card.buttons.length !== first.buttons.length || card.buttons.some((button, i) => button.type !== first.buttons[i].type)) {
+      return "Todos os cartões devem usar o mesmo tipo de mídia, presença de texto e sequência de botões.";
+    }
+    if (card.buttons.length > 2 || card.buttons.some(button => button.type === "FLOW")) {
+      return "Use até dois botões de resposta rápida, link ou ligação em cada cartão.";
+    }
+    const error = buttonError(card.buttons);
+    if (error) return label + " · " + error;
+  }
+  return null;
 }
 
 export function getTemplateParameters(body: string): string[] {
@@ -116,8 +207,18 @@ export function templatePayload(draft: TemplateDraft): CreateMetaTemplate | stri
   if (examples.some((example) => [...example].length > templateBodyLimit)) {
     return "Use até 1.024 caracteres em cada exemplo.";
   }
+  const buttons = draft.buttons ?? [];
+  const invalidButton = buttonError(buttons);
+  if (invalidButton) return invalidButton;
+  if (draft.cards?.length) {
+    if (draft.category !== "MARKETING" || buttons.length) return "O carrossel exige marketing e aceita botões apenas nos cartões.";
+    const invalidCard = cardError(draft.cards);
+    if (invalidCard) return invalidCard;
+  }
   return {
     name, language, category: draft.category, body, examples,
+    ...(buttons.length ? { buttons } : {}),
+    ...(draft.cards?.length ? { cards: draft.cards } : {}),
     ...(parameters.length && { variableSources: parameters.map((key) => draft.variables[key]?.source ?? "manual") }),
   };
 }

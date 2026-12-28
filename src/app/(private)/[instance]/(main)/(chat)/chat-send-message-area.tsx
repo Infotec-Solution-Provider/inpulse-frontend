@@ -174,24 +174,31 @@ export default function ChatSendMessageArea() {
   const openQuickTemplate = () => {
     if (isDisabled) return;
     if (currentChat && currentChat.chatType === "wpp") {
+      const channelId = selectedChannel?.id ?? globalChannel.current?.id;
+      if (!channelId) {
+        toast.error("Nenhum canal WhatsApp disponível para enviar template.");
+        return;
+      }
       openModal(
         <SendTemplateModal
+          channelId={channelId}
           onClose={closeModal}
           onSendTemplate={async (data) => {
-            const channelId = selectedChannel?.id ?? globalChannel.current?.id;
-
-            if (!channelId) {
-              toast.error("Nenhum canal WhatsApp disponível para enviar template.");
-              return;
+            try {
+              await wppApi.current.ax.post(`/api/whatsapp/${channelId}/templates/send`, {
+                chatId: currentChat.id,
+                contactId: currentChat.contactId,
+                data,
+              });
+              closeModal();
+            } catch (error) {
+              const response = ((error instanceof Error && error.cause ? error.cause : error) as {
+                response?: { data?: { message?: string } };
+              })?.response;
+              toast.error(response?.data?.message
+                ? response.data.message
+                : "Não foi possível confirmar o envio. Confira a conversa antes de tentar novamente.");
             }
-
-            await wppApi.current.ax.post(`/api/whatsapp/${channelId}/templates/send`, {
-              to: currentChat.contact?.phone,
-              chatId: currentChat.id,
-              contactId: currentChat.contactId,
-              data,
-            });
-            closeModal();
           }}
           contact={currentChat.contact}
           customer={(currentChat as any)?.customer || null}

@@ -44,6 +44,9 @@ import {
 } from "@/lib/utils/ai-agent-activation-rules";
 import { sanitizeErrorMessage } from "@in.pulse-crm/utils";
 import { type MessageTemplate, useWhatsappContext } from "../../../whatsapp-context";
+import { useSendableTemplates } from "@/lib/hooks/use-sendable-templates";
+import TemplateInteractions from "@/lib/components/template-interactions";
+import { completeCards, templateButtons, templateCards } from "@/lib/utils/template-buttons";
 import { Add as AddIcon } from "@/lib/ui-system/crm-icons";
 import { CheckBox as CheckBoxIcon } from "@/lib/ui-system/crm-icons";
 import { CheckBoxOutlineBlank as CheckBoxOutlineBlankIcon } from "@/lib/ui-system/crm-icons";
@@ -223,6 +226,7 @@ type FormState = {
   maxTurnsPerChat: number;
   allowedActions: AiAgentActionType[];
   templateName: string;
+  templateId: string;
   templateLanguage: string;
   escalateToWalletId: string;
   escalateToUserIds: number[];
@@ -263,6 +267,7 @@ const DEFAULT_FORM: FormState = {
   maxTurnsPerChat: 10,
   allowedActions: ["REPLY"],
   templateName: "",
+  templateId: "",
   templateLanguage: "pt_BR",
   escalateToWalletId: "",
   escalateToUserIds: [],
@@ -414,8 +419,8 @@ function getCustomerLabel(agentContact: WppContactWithCustomer) {
   return agentContact.customer?.FANTASIA?.trim() || agentContact.customer?.RAZAO?.trim() || "Sem cliente vinculado";
 }
 
-function getTemplateIdentity(template: Pick<MessageTemplate, "name" | "language">) {
-  return `${template.name}::${template.language}`;
+function getTemplateIdentity(template: MessageTemplate) {
+  return `${template.name}::${template.language}::${template.raw?.id ?? template.id}`;
 }
 
 function getTriggerConfig(trigger: AiAgentTriggerInput) {
@@ -487,7 +492,14 @@ function HelpLabel({ label, tooltip, required = false }: { label: string; toolti
 export default function AgentModal({ agent, onClose }: Props) {
   const theme = useTheme();
   const { instance } = useAuthContext();
-  const { templates } = useWhatsappContext();
+  const { wppApi, channels, globalChannel } = useWhatsappContext();
+  const officialChannels = channels.filter(channel => channel.type === "WABA" || channel.type === "GUPSHUP");
+  const [catalogChannel, setCatalogChannel] = useState<number>();
+  const clientId = catalogChannel ?? officialChannels.find(channel => channel.id === globalChannel.current?.id)?.id
+    ?? officialChannels[0]?.id;
+  const { templates, loading: loadingTemplates, error: templateError } = useSendableTemplates(clientId, !!clientId);
+  const [savedArchived, setSavedArchived] = useState(false);
+  const [interactionMap, setInteractionMap] = useState<Record<string, string>>(agent?.templateVariableMapping ?? {});
   const {
     agents,
     createAgent,
@@ -526,6 +538,7 @@ export default function AgentModal({ agent, onClose }: Props) {
           maxTurnsPerChat: agent.maxTurnsPerChat,
           allowedActions: agent.allowedActions,
           templateName: agent.templateName ?? "",
+          templateId: agent.templateId ?? "",
           templateLanguage: agent.templateLanguage ?? "pt_BR",
           escalateToWalletId: agent.escalateToWalletId?.toString() ?? "",
           escalateToUserIds: getEscalationOperatorIds(agent),
@@ -612,10 +625,12 @@ export default function AgentModal({ agent, onClose }: Props) {
     const exists = options.some(
       (template) =>
         template.name === currentTemplateName &&
+        (!form.templateId || form.templateId === template.raw?.id) &&
         (!currentTemplateLanguage || template.language === currentTemplateLanguage),
     );
 
-    if (!exists) {
+    if (!exists && agent?.templateName?.trim() === currentTemplateName && (agent.templateId ?? "") === form.templateId &&
+      (agent.templateLanguage?.trim() || "pt_BR") === currentTemplateLanguage) {
       options.unshift({
         id: `saved:${currentTemplateName}:${currentTemplateLanguage || "unknown"}`,
         name: currentTemplateName,
@@ -629,7 +644,7 @@ export default function AgentModal({ agent, onClose }: Props) {
     }
 
     return options;
-  }, [form.templateLanguage, form.templateName, templates]);
+  }, [agent?.templateLanguage, agent?.templateName, agent?.templateId, form.templateLanguage, form.templateName, form.templateId, templates]);
   const selectedTemplate = useMemo(() => {
     const currentTemplateName = form.templateName.trim();
     const currentTemplateLanguage = form.templateLanguage.trim();
@@ -642,13 +657,43 @@ export default function AgentModal({ agent, onClose }: Props) {
       availableTemplates.find(
         (template) =>
           template.name === currentTemplateName &&
+          (template.source === "saved" || !form.templateId || form.templateId === template.raw?.id) &&
           (!currentTemplateLanguage || template.language === currentTemplateLanguage),
       ) ||
-      availableTemplates.find((template) => template.name === currentTemplateName) ||
       null
     );
-  }, [availableTemplates, form.templateLanguage, form.templateName]);
+  }, [availableTemplates, form.templateLanguage, form.templateName, form.templateId]);
+  useEffect(() => {
+    setSavedArchived(false);
+    if (loadingTemplates || selectedTemplate?.source !== "saved") return;
+    const cancel = new AbortController();
+    void wppApi.current.ax.get<{ archived: boolean; instance: string }>("/api/whatsapp/template-availability", {
+      params: { name: selectedTemplate.name, language: selectedTemplate.language, savedId: agent?.templateId ?? undefined },
+      signal: cancel.signal,
+    }).then(({ data }) => {
+      if (!cancel.signal.aborted && data?.instance === instance) setSavedArchived(data.archived === true);
+    }).catch(() => {
+      // A consulta é informativa. A API valida novas escolhas no salvamento.
+    });
+    return () => cancel.abort();
+  }, [instance, wppApi, selectedTemplate, loadingTemplates, agent?.templateId]);
+  const templateHint = () => {
+    if (proactiveHasTemplateError) return "Selecione um template existente para a prospecção ativa.";
+    if (savedArchived) return "Arquivado no in.pulse · Em uso. Você pode manter o vínculo ou escolher outro template.";
+    if (templateError) return templateError;
+    if (selectedTemplate?.source === "saved") return "Vínculo salvo fora do catálogo atual. Você pode mantê-lo ao editar outros campos.";
+    if (loadingTemplates) return "Consultando templates…";
+    if (!availableTemplates.length) return "Nenhum template foi carregado para a sessão atual do WhatsApp.";
+    return "Pesquise e selecione um dos templates existentes da operação.";
+  };
   const selectedTemplatePreview = useMemo(() => selectedTemplate?.text?.trim() || "", [selectedTemplate]);
+  const interactionChanged = !agent || (agent.templateId ?? "") !== form.templateId || (agent.templateName ?? "") !== form.templateName ||
+    (agent.templateLanguage ?? "pt_BR") !== form.templateLanguage;
+  const mappingEdited = interactionMap !== agent?.templateVariableMapping &&
+    (!!agent?.templateVariableMapping || Object.keys(interactionMap).length > 0);
+  const missingInteractions = (interactionChanged || mappingEdited) &&
+    (templateButtons(selectedTemplate).some(button => button.dynamic && !interactionMap[`url:${button.index}`]) ||
+      !completeCards(templateCards(selectedTemplate), interactionMap));
   const escalationOperatorOptions = useMemo(() => {
     if (form.escalateToUserIds.length === 0) {
       return operatorOptions;
@@ -750,6 +795,7 @@ export default function AgentModal({ agent, onClose }: Props) {
     !proactiveHasBatchSizeError &&
     !proactiveHasCustomDaysError &&
     !proactiveHasTemplateError &&
+    !missingInteractions &&
     !hasEscalationTargetError;
 
   useEffect(() => {
@@ -919,6 +965,7 @@ export default function AgentModal({ agent, onClose }: Props) {
     try {
       const escalationUserIds = sanitizeIds(form.escalateToUserIds);
       const payload: CreateAiAgentInput = {
+        ...(mappingEdited ? { templateVariableMapping: interactionMap } : {}),
         name: form.name.trim(),
         description: form.description.trim() || undefined,
         enabled: form.enabled,
@@ -936,8 +983,12 @@ export default function AgentModal({ agent, onClose }: Props) {
           originalRules: agent?.activationRules,
         }),
         proactiveConfig,
-        ...(form.templateName.trim() && { templateName: form.templateName.trim() }),
-        ...(form.templateName.trim() && form.templateLanguage.trim() && { templateLanguage: form.templateLanguage.trim() }),
+        ...(interactionChanged && (form.templateName.trim() || agent?.templateName) && {
+          templateName: form.templateName.trim(),
+          ...(form.templateName.trim() && {
+            templateLanguage: form.templateLanguage.trim(), templateClientId: clientId, templateId: form.templateId,
+          }),
+        }),
         ...(form.escalateToWalletId && { escalateToWalletId: Number(form.escalateToWalletId) }),
         ...(escalationUserIds.length > 0 && { escalateToUserIds: escalationUserIds }),
       };
@@ -1878,15 +1929,39 @@ export default function AgentModal({ agent, onClose }: Props) {
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                   Este template pode ser reutilizado tanto nas ações do agente quanto como primeira mensagem da prospecção ativa.
                 </Typography>
+                {officialChannels.length > 1 && (
+                  <TextField
+                    select fullWidth label="Canal para consultar templates" value={clientId ?? ""} sx={{ mb: 2 }}
+                    helperText="Novos vínculos da Meta usam a versão desta conta. Trocar o catálogo mantém o vínculo salvo até você escolher outro template."
+                    onChange={(event) => {
+                      setCatalogChannel(Number(event.target.value));
+                      setInteractionMap(agent?.templateVariableMapping ?? {});
+                      setForm(current => ({
+                        ...current, templateName: agent?.templateName ?? "", templateId: agent?.templateId ?? "",
+                        templateLanguage: agent?.templateLanguage ?? "pt_BR",
+                      }));
+                    }}
+                  >
+                    {officialChannels.map(channel => <MenuItem value={channel.id} key={channel.id}>{channel.name}</MenuItem>)}
+                  </TextField>
+                )}
                 <Box>
                   <Autocomplete
                     options={availableTemplates}
                     value={selectedTemplate}
+                    loading={loadingTemplates}
+                    loadingText="Consultando templates…"
+                    getOptionDisabled={option => option.source === "saved"}
                     onChange={(_, option) => {
+                      if (option && selectedTemplate && getTemplateIdentity(option) === getTemplateIdentity(selectedTemplate)) return;
                       setField("templateName", option?.name ?? "");
+                      const restore = option && agent?.templateId && option.raw?.id === agent.templateId;
+                      setInteractionMap((current) => restore ? agent?.templateVariableMapping ?? {} :
+                        Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("url:") && !key.startsWith("card:"))));
+                      setField("templateId", option?.raw?.id ?? "");
                       setField("templateLanguage", option?.language ?? "");
                     }}
-                    getOptionLabel={(option) => option.name}
+                    getOptionLabel={(option) => `${option.name} · ${option.language}`}
                     isOptionEqualToValue={(option, value) => getTemplateIdentity(option) === getTemplateIdentity(value)}
                     noOptionsText="Nenhum template disponível"
                     renderOption={(props, option) => {
@@ -1899,7 +1974,9 @@ export default function AgentModal({ agent, onClose }: Props) {
                               {option.name}
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                              {option.category} • {option.language} • {option.status}
+                              {option.source === "saved"
+                                ? savedArchived ? "Arquivado no in.pulse · Em uso" : "Vínculo salvo · Fora do catálogo atual"
+                                : `${option.category} • ${option.language} • ${option.status}`}
                             </Typography>
                           </Box>
                         </li>
@@ -1912,18 +1989,14 @@ export default function AgentModal({ agent, onClose }: Props) {
                         fullWidth
                         required={proactiveNeedsTemplate}
                         error={proactiveHasTemplateError}
-                        helperText={
-                          proactiveHasTemplateError
-                            ? "Selecione um template existente para a prospecção ativa."
-                            : availableTemplates.length === 0
-                              ? "Nenhum template foi carregado para a sessão atual do WhatsApp."
-                              : "Pesquise e selecione um dos templates existentes da operação."
-                        }
+                        helperText={templateHint()}
                       />
                     )}
                   />
                 </Box>
 
+                {selectedTemplate && <TemplateInteractions agent template={selectedTemplate} values={interactionMap} onChange={setInteractionMap} disabled={saving} />}
+                {missingInteractions && <Typography color="error" variant="body2">Preencha a origem de cada variável e a mídia dos cartões antes de salvar.</Typography>}
                 {selectedTemplate && selectedTemplatePreview && (
                   <Box
                     sx={{

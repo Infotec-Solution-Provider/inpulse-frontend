@@ -1,7 +1,9 @@
 import FormData from "form-data";
 import ApiClient from "./api-client";
+import type { SendTemplateData } from "../components/send-template-modal";
 import { authSession, type AuthRequestConfig } from "@/lib/auth-session";
 import { RequestFilters } from "./types";
+import { contactCriteria, type ContactCriteria } from "../types/customer-business-filters";
 import { DataResponse, MessageResponse } from "./types/response.types";
 import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import {
@@ -24,7 +26,6 @@ import {
   SendFileMessageData,
   SendMessageData,
   StartChatDestination,
-  UnifiedSchedule,
   UnifiedScheduleFilters,
   MyScheduleFilters,
   UnifiedSchedulesResponse,
@@ -287,6 +288,32 @@ export default class WhatsappClient extends ApiClient {
     return response.data;
   }
 
+  public async uploadTemplateMedia(clientId: number, file: File) {
+    const form = new FormData();
+    form.append("media", file);
+    const { data } = await this.ax.post<{ mediaId: string }>(`/api/whatsapp/${clientId}/templates/media`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: ApiClient.UPLOAD_TIMEOUT_MS,
+    });
+    if (typeof data?.mediaId !== "string" || !/^[1-9]\d{0,31}$/.test(data.mediaId)) {
+      throw new Error("A Meta não confirmou o ID da mídia para este número.");
+    }
+    return data.mediaId;
+  }
+
+  public async sendTemplateAndWait(contactId: number, template: SendTemplateData, monitor = false): Promise<void> {
+    const body = { contactId, template, ...(monitor && { monitor: true }) };
+    try {
+      const { data } = await this.ax.post<{ accepted: boolean }>("/api/whatsapp/chats/templates/wait", body);
+      if (data?.accepted === true) return;
+    } catch (error) {
+      const failure = (error instanceof Error && error.cause ? error.cause : error) as { response?: { data?: { message?: string }; status?: number } };
+      if (typeof failure?.response?.data?.message === "string") throw new Error(failure.response.data.message);
+      if (error instanceof Error && failure?.response?.status && failure.response.status < 500) throw error;
+    }
+    throw new Error("Não foi possível confirmar o envio. Confira o histórico antes de tentar novamente.");
+  }
+
   public async getResults(signal?: AbortSignal) {
     const url = `/api/whatsapp/results`;
     const { data: res } = await this.ax.get<DataResponse<{ id: number; name: string; COD_ACAO?: number }[]>>(url, { signal });
@@ -395,7 +422,7 @@ export default class WhatsappClient extends ApiClient {
     return res.data;
   }
 
-  public async getContactsWithCustomer(filters?: {
+  public async getContactsWithCustomer(filters?: ContactCriteria & {
     id?: number;
     monitor?: boolean;
     name?: string;
@@ -404,7 +431,6 @@ export default class WhatsappClient extends ApiClient {
     customerErp?: string;
     customerCnpj?: string;
     customerName?: string;
-    hasCustomer?: boolean;
     mineOnly?: boolean;
     salesStage?: "repurchase" | "inactive_90d" | "first_purchase";
     purchaseStatus?: "with_purchases" | "without_purchases";
@@ -415,6 +441,16 @@ export default class WhatsappClient extends ApiClient {
     registeredFrom?: string;
     registeredTo?: string;
     loyaltyOperatorIds?: number[];
+    groupIds?: number[];
+    originIds?: number[];
+    mediaIds?: number[];
+    unitIds?: number[];
+    brandIds?: number[];
+    positionIds?: number[];
+    states?: string[];
+    cityPairs?: string[];
+    customerPhone?: string;
+    customerEmail?: string;
     page?: number;
     perPage?: number;
   }, signal?: AbortSignal) {
@@ -431,6 +467,11 @@ export default class WhatsappClient extends ApiClient {
       if (filters.customerName) params.append("customerName", filters.customerName);
       if (filters.hasCustomer !== undefined)
         params.append("hasCustomer", String(filters.hasCustomer));
+      for (const key of contactCriteria) {
+        const value = filters[key]?.trim();
+        if (value) params.append(key, value);
+      }
+      if (filters.lastResultIds?.length) params.append("lastResultIds", filters.lastResultIds.join(","));
       if (filters.mineOnly) params.append("mineOnly", "true");
       if (filters.salesStage) params.append("salesStage", filters.salesStage);
       if (filters.purchaseStatus) params.append("purchaseStatus", filters.purchaseStatus);
@@ -442,6 +483,12 @@ export default class WhatsappClient extends ApiClient {
       if (filters.registeredTo) params.append("registeredTo", filters.registeredTo);
       if (filters.loyaltyOperatorIds?.length)
         params.append("loyaltyOperatorIds", filters.loyaltyOperatorIds.join(","));
+      for (const key of ["groupIds", "originIds", "mediaIds", "unitIds", "brandIds", "positionIds", "states"] as const) {
+        if (filters[key]?.length) params.append(key, filters[key].join(","));
+      }
+      if (filters.cityPairs?.length) params.append("cityPairs", filters.cityPairs.join("|"));
+      if (filters.customerPhone) params.append("customerPhone", filters.customerPhone);
+      if (filters.customerEmail) params.append("customerEmail", filters.customerEmail);
       if (filters.page !== undefined) params.append("page", String(filters.page));
       if (filters.perPage !== undefined) params.append("perPage", String(filters.perPage));
       const queryString = params.toString();
@@ -737,7 +784,7 @@ export default class WhatsappClient extends ApiClient {
   public async getMessages(token: string, filters: FetchMessagesFilters) {
     const params = new URLSearchParams(
       Object.entries(filters)
-        .filter(([_, v]) => v !== undefined && v !== null)
+        .filter(([, v]) => v !== undefined && v !== null)
         .reduce<Record<string, string>>((acc, [k, v]) => {
           acc[k] = String(v);
           return acc;

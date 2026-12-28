@@ -13,7 +13,8 @@ interface Props {
   label: string;
   kind: CustomerSearchOptionKind;
   value: Array<string | number>;
-  onChange: (ids: string[]) => void;
+  onChange: (ids: string[], selected: CustomerSearchOption[]) => void;
+  selectedOptions?: CustomerSearchOption[];
   loadOnOpen?: boolean;
 }
 export default function CustomerSearchLookup({
@@ -21,6 +22,7 @@ export default function CustomerSearchLookup({
   kind,
   value,
   onChange,
+  selectedOptions,
   loadOnOpen = false,
 }: Props) {
   const { token, instance, user } = useAuthContext();
@@ -92,7 +94,9 @@ export default function CustomerSearchLookup({
   }, [token, scope, kind, search, page, shouldLoad, retry]);
   const selected = value.map((id) => ({
     id: String(id),
-    label: loadedScope === scope ? (labels.current.get(String(id)) ?? null) : null,
+    label: loadedScope === scope
+      ? (labels.current.get(String(id)) ?? selectedOptions?.find(item => item.id === String(id))?.label ?? null)
+      : null,
   }));
   return (
     <div>
@@ -110,7 +114,7 @@ export default function CustomerSearchLookup({
         getOptionLabel={(option) =>
           option.label?.trim() ? `${option.label} (#${option.id})` : `#${option.id}`
         }
-        onChange={(_, values) => onChange(values.map((item) => item.id))}
+        onChange={(_, values) => onChange(values.map((item) => item.id), values)}
         onInputChange={(_, input, reason) => {
           if (reason === "input" || reason === "clear") setSearch(input);
         }}

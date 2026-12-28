@@ -10,6 +10,12 @@ export interface GoalIndicator {
   direction: "higher" | "lower";
   aggregation: "count" | "distinct" | "sum" | "average";
 }
+
+export function formatGoalValue(value: number | null, indicator?: GoalIndicator) {
+  if (value === null) return "Sem amostra";
+  if (indicator?.unit === "BRL") return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return [value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }), indicator?.unit].filter(Boolean).join(" ");
+}
 export interface Person { id: number; name: string }
 export interface GoalDraft {
   kind: "individual" | "collective";

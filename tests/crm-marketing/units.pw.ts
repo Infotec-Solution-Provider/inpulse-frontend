@@ -229,6 +229,28 @@ test("unit list opens a dedicated named detail and explicit cancel preserves sto
   await expect(page.getByRole("heading", { name: "Matriz", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as any).crmHarness.calls())).toHaveLength(0);
 });
+test("a edição de unidade valida e grava novos períodos sem enviar o nome", async ({ page }) => {
+  await openUnit(page);
+  await page.getByRole("tab", { name: "Regras da unidade" }).click();
+  await page.getByRole("button", { name: "Editar dados", exact: true }).click();
+  const recent = page.getByLabel("Inativos recentes a partir de (dias)", { exact: true });
+  const old = page.getByLabel("Inativos antigos a partir de (dias)", { exact: true });
+  const save = page.getByRole("button", { name: "Salvar alterações", exact: true });
+  await expect(recent).toHaveValue("90");
+  await recent.fill("300");
+  await old.fill("100");
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Os inativos antigos devem começar depois dos recentes." })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).crmHarness.calls())).toHaveLength(0);
+  await old.fill("420");
+  await save.click();
+  await expect(page.getByText(/Inativos recentes: a partir de 300 dias. Inativos antigos: a partir de 420 dias/)).toBeVisible();
+  expect(await page.evaluate(() => (window as any).crmHarness.calls())).toMatchObject([
+    { name: "patchUnit", payload: { id: 1, changes: { INATIVOS_RECENTES: 300, INATIVOS_ANTIGOS: 420 } } },
+  ]);
+  const [call] = await page.evaluate(() => (window as any).crmHarness.calls());
+  expect(call.payload.changes).not.toHaveProperty("DESCRICAO");
+});
 test("unit creation allocates its identity on the server and continues to its detail", async ({
   page,
 }) => {
