@@ -508,9 +508,11 @@ function ScopedTelephonyMonitor() {
           key={editScheduleId}
           scheduleId={editScheduleId}
           onClose={() => setEditScheduleId(null)}
-          onSaved={() => {
+          onSaved={repurchaseRequestId => {
             setEditScheduleId(null);
-            setSavedNotice("Agendamento atualizado.");
+            setSavedNotice(repurchaseRequestId
+              ? `Solicitação #${repurchaseRequestId} enviada. O agendamento anterior permanece até a aprovação.`
+              : "Agendamento atualizado.");
             state.refetch();
           }}
         />

@@ -157,17 +157,19 @@ export interface TelephonyScheduleDetail {
 }
 
 export interface TelephonySchedulePatch {
+  repurchase?: import("@/lib/components/repurchase-dialog").RepurchaseConfirmation;
   operationId: string;
   version: string;
   changes: { scheduledAt?: string; operatorId?: number };
 }
 
 export interface TelephonyScheduleSaveResult {
+  repurchaseRequestId?: number;
   data: TelephonyScheduleDetail;
   operationId: string;
   status: "applied" | "replayed";
 }
 
 export type TelephonyScheduleReceipt =
-  | { status: "applied"; detail?: TelephonyScheduleDetail }
+  | { status: "applied"; detail?: TelephonyScheduleDetail; repurchaseRequestId?: number }
   | { status: "not_confirmed" };

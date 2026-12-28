@@ -1,5 +1,6 @@
 "use client";
 import RecordLink from "@/lib/components/record-link";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchasePrompt, type RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import { CrmDialog as Dialog } from "@/lib/ui-system/crm-dialog";
 import { CrmToolbar, OperationalIconButton, UiIcon } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
@@ -78,6 +79,7 @@ export default function GenerationPanel({
     ),
     mutation = useCrmMutation();
   const [confirm, setConfirm] = useState(false);
+  const [repurchasePrompt, setRepurchasePrompt] = useState<RepurchasePrompt | null>(null);
   const [operatorName, setOperatorName] = useState<string | null>(null);
   const [operator, setOperator] = useState<string | null>(null),
     [date, setDate] = useState(crmNow),
@@ -109,6 +111,7 @@ export default function GenerationPanel({
   useEffect(() => {
     sequence.current++;
     setPreview(null);
+    setRepurchasePrompt(null);
     setConfirm(false);
     setReading(false);
     setKnownGenerated(configuration?.GERADO_LISTA === "SIM");
@@ -160,7 +163,7 @@ export default function GenerationPanel({
       if (alive.current && version === sequence.current) setReading(false);
     }
   }
-  async function generate() {
+  async function generate(repurchase?: RepurchaseConfirmation) {
     if (!preview || cannotGenerate) return;
     const result = await mutation.write(async () => {
       try {
@@ -169,14 +172,21 @@ export default function GenerationPanel({
           scheduledAt: preview.scheduledAt,
           expectedCount: preview.batchCount,
           expected: preview.expected,
+          ...(repurchase ? { repurchase } : {}),
         });
         return { kind: "generated" as const, data };
       } catch (error) {
+        const prompt = parseRepurchaseError(error);
+        if (prompt) return { kind: "repurchase" as const, prompt };
         if (!isScheduleBlock(error)) throw error;
         return { kind: "blocked" as const, message: crmError(error).message };
       }
     });
     if (result) {
+      if (result.value.kind === "repurchase") {
+        setRepurchasePrompt(result.value.prompt);
+        return;
+      }
       if (result.value.kind === "blocked") {
         setPreview(null);
         mutation.setError(result.value.message);
@@ -418,6 +428,9 @@ export default function GenerationPanel({
           </Button>
         </DialogActions>
       </Dialog>
+      <RepurchaseDialog prompt={repurchasePrompt} busy={mutation.busy}
+        onCancel={() => setRepurchasePrompt(null)}
+        onConfirm={confirmation => { setRepurchasePrompt(null); void generate(confirmation); }} />
     </Paper>
   );
 }

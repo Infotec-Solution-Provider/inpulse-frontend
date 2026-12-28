@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 
 export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
 export type BatchPriority = "normal" | "supervisor";
@@ -15,7 +16,7 @@ export type TemporaryReviews = {
   items: { scheduleId: number; customerName: string; reason: string }[];
   next: number | null;
 };
-export type BatchConfirmation = BatchSelection & { operationId: string; version: string };
+export type BatchConfirmation = BatchSelection & { operationId: string; version: string; repurchase?: RepurchaseConfirmation };
 export type BatchOptions = {
   enabled: boolean;
   publicAvailable: boolean;
@@ -41,6 +42,7 @@ export type BatchReceipt =
       validity?: { scheduleId: number; status: string; reason: string | null; expiresOn: string }[] };
 
 const reasons: Record<string, string> = {
+  REPURCHASE_BLOCKED: "Data fora do período de recompra do cliente.",
   FORBIDDEN: "Cliente indisponível para este acesso.",
   SCHEDULE_INVALID_ORIGINAL: "A data original precisa ser corrigida antes do reagendamento temporário.",
   SCHEDULE_BUSY: "A ligação foi concluída, reservada ou está em atendimento.",

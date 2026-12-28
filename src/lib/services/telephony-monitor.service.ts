@@ -1,4 +1,5 @@
 import type { TemporaryReviews } from "@/app/(private)/[instance]/monitor/telephony/schedule-batch";
+import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import ApiClient from "../sdk-local/api-client";
 import { AxiosHeaders } from "axios";
 import { telephonyApiFilters } from "@/app/(private)/[instance]/monitor/telephony/api-filters";
@@ -77,7 +78,7 @@ export class TelephonyMonitorService extends ApiClient {
   public async createSchedule(
     instance: string,
     customerId: number,
-    schedule: { campaignId: number; operatorId: number; scheduledAt: string },
+    schedule: { campaignId: number; operatorId: number; scheduledAt: string; repurchase?: RepurchaseConfirmation },
     signal: AbortSignal,
   ): Promise<void> {
     const config: Partial<AuthRequestConfig> = { signal, skipAuthRefresh: true };

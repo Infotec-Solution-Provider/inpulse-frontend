@@ -6,11 +6,14 @@ import { ParameterSettingsPanel } from "@/lib/parameters/parameter-settings-pane
 import { WhatsappParameterSettings } from "@/lib/parameters/whatsapp-parameter-settings";
 import { UserRole } from "@/lib/sdk-local";
 import { Alert, Tab, Tabs } from "@mui/material";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { RepurchaseAvailability } from "@/lib/parameters/repurchase-availability";
 import type { ParameterSource } from "@/lib/parameters/parameter-settings.types";
 import { useWhatsappContext } from "../../whatsapp-context";
 
 function ParametersScreen() {
+  const { instance } = useAuthContext();
+  const repurchase = useContext(RepurchaseAvailability);
   const { refreshParameters } = useWhatsappContext();
   const [tab, setTab] = useState<ParameterSource>("whatsapp");
   const [visitedCrm, setVisitedCrm] = useState(false);
@@ -48,7 +51,8 @@ function ParametersScreen() {
           <WhatsappParameterSettings onSaved={refreshParameters} />
         </div>
         <div role="tabpanel" id="panel-crm" aria-labelledby="tab-crm" hidden={tab !== "crm"}>
-          {visitedCrm && <ParameterSettingsPanel source="crm" />}
+          {visitedCrm && <ParameterSettingsPanel source="crm"
+            repurchaseHref={repurchase === false ? undefined : repurchase ? `/${instance}/repurchase-requests` : null} />}
         </div>
       </CrmPage>
     </div>

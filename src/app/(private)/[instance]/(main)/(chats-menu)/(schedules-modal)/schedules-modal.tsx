@@ -163,9 +163,11 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
   });
   const result = useSchedulesQuery({ client: wppApi, token, scope, query });
   const data = result.data;
-  const scheduleSaved = () => {
+  const scheduleSaved = (repurchaseRequestId?: number) => {
     setEditing(null);
-    setNotice("Agendamento atualizado.");
+    setNotice(repurchaseRequestId
+      ? `Solicitação #${repurchaseRequestId} enviada. O agendamento anterior permanece até a aprovação.`
+      : "Agendamento atualizado.");
     result.refetch();
   };
   useEffect(() => {

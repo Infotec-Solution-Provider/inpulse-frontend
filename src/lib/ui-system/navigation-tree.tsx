@@ -103,6 +103,7 @@ function Entry({
     setTrail([]);
   }, [locationKey, active]);
   const groupId = `navigation-${item.id}`;
+  const accessibleTitle = item.pending ? `${item.title}, com pendências` : item.title;
   const sx = {
     minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
     "@media (pointer: coarse)": { minHeight: 44 },
@@ -152,6 +153,12 @@ function Entry({
           sx={{ m: 0 }}
         />
       )}
+      {item.pending && (
+        <Box component="span" role="img" aria-label="Com pendências" sx={{
+          flexShrink: 0, width: 9, height: 9, bgcolor: "error.main", borderRadius: "50%",
+          ...(expanded ? { ml: 1 } : { position: "absolute", right: 6, top: 6 }),
+        }} />
+      )}
       {expanded && item.kind === "group" && (
         <UiIcon icon={open ? ChevronDown : ChevronRight} scale="metadata" />
       )}
@@ -159,13 +166,13 @@ function Entry({
   );
   if (item.kind === "link") {
     const entry = (
-      <Tooltip title={expanded ? "" : item.title} placement="right">
+      <Tooltip title={expanded ? "" : accessibleTitle} placement="right">
         <ListItemButton
           component={Link}
           href={`/${instance}${item.href}`}
           onClick={onNavigate}
           selected={selected}
-          aria-label={expanded ? undefined : item.title}
+          aria-label={expanded ? undefined : accessibleTitle}
           aria-current={selected ? "page" : undefined}
           sx={
             reportShortcuts

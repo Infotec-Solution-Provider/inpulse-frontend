@@ -241,6 +241,7 @@ export interface CustomerTelephonySchedule extends CustomerScheduleDetail {
 }
 
 export interface FinishTelephonyScheduleDTO {
+  repurchase?: import("@/lib/components/repurchase-dialog").RepurchaseConfirmation;
   callId?: string;
   redialPhone?: string;
   delegateOperatorId?: number;

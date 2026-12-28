@@ -18,8 +18,12 @@ export const WhatsappContext = createContext({
   wppApi: { current: { getResults: async () => [
     { id: 2, name: "Agendar retorno", COD_ACAO: 2, FIDELIZARCOTACAO: "SIM" },
   ] } },
-  finishChat: async (_id: number, _resultId: number, value: Date) => {
+  finishChat: async (_id: number, _resultId: number, value: Date, _signal?: AbortSignal, repurchase?: unknown) => {
     document.body.dataset.instant = value.toISOString();
+    const mode = new URLSearchParams(location.search).get("recompra");
+    if (mode && !repurchase)
+      throw { response: { status: 409, data: { message: `[RECOMPRA_${mode}] Retorno fora do período.` } } };
+    if (repurchase) document.body.dataset.repurchase = JSON.stringify(repurchase);
     if (location.search.includes("lost"))
       throw { response: { status: 409, data: { code: "CHAT_FINISHED_SCHEDULE_UNCONFIRMED" } } };
   },

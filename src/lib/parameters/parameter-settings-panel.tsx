@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Alert,
   Button,
@@ -27,6 +28,7 @@ import type {
 
 interface Props {
   source: ParameterSource;
+  repurchaseHref?: string | null;
   onSaved?: () => Promise<void>;
   target?: ParameterTarget;
   operatorContext?: CrmRequestContext;
@@ -43,6 +45,7 @@ const searchable = (value: string) =>
 
 export function ParameterSettingsPanel({
   source,
+  repurchaseHref,
   onSaved,
   target,
   operatorContext,
@@ -100,10 +103,13 @@ export function ParameterSettingsPanel({
     };
   }, [source]);
 
+  // A regra de três opções tem uma gravação própria. Não reenviar o bloqueio binário legado.
+  const settings = snapshot?.catalog.filter(setting =>
+    source !== "crm" || repurchaseHref === undefined || setting.key !== "BLOQUEAR_AGENDAMENTO_FORA_PERIODO_RECOMPRA");
   const changes: ParameterChange[] =
-    snapshot?.catalog.flatMap((setting) => {
+    settings?.flatMap((setting) => {
       const value = draft[setting.key] ?? null;
-      const previousValue = snapshot.values[setting.key] ?? null;
+      const previousValue = snapshot?.values[setting.key] ?? null;
       const unchanged =
         setting.type === "handoff-destination"
           ? sameHandoffDestination(value, previousValue)
@@ -179,12 +185,15 @@ export function ParameterSettingsPanel({
   };
 
   const catalog =
-    snapshot?.catalog.filter((setting) =>
+    settings?.filter((setting) =>
       searchable(`${setting.label} ${setting.description} ${setting.group}`).includes(
         searchable(query),
       ),
     ) ?? [];
   const groups = [...new Set(catalog.map((setting) => setting.group))];
+  const showRepurchase = source === "crm" && repurchaseHref !== undefined &&
+    "agendamentos fora do periodo de recompra bloquear solicitar permitir".includes(searchable(query));
+  if (showRepurchase && !groups.includes("Recompra")) groups.push("Recompra");
   const disabled = loading || saving;
 
   return (
@@ -269,11 +278,25 @@ export function ParameterSettingsPanel({
                     {group}
                   </Typography>
                   <Chip
-                    label={catalog.filter((setting) => setting.group === group).length}
+                    label={catalog.filter((setting) => setting.group === group).length + (showRepurchase && group === "Recompra" ? 1 : 0)}
                     size="small"
                   />
                 </div>
                 <div className="px-4 sm:px-5">
+                  {showRepurchase && group === "Recompra" && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                      <div>
+                        <Typography variant="body2" fontWeight={600}>Agendamentos fora do período de recompra</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Escolha Bloquear, Solicitar ou Permitir em Solicitações de recompra.
+                        </Typography>
+                      </div>
+                      {repurchaseHref ? (
+                        <Button component={Link} href={repurchaseHref} variant="outlined"
+                          disabled={disabled || changes.length > 0}>Configurar regra</Button>
+                      ) : <Typography variant="body2">Verificando disponibilidade…</Typography>}
+                    </div>
+                  )}
                   {catalog
                     .filter((setting) => setting.group === group)
                     .map((setting) => (
@@ -308,7 +331,7 @@ export function ParameterSettingsPanel({
                 </div>
               </section>
             ))}
-            {!catalog.length && (
+            {!groups.length && (
               <div className="rounded-lg border border-[var(--ip-border)] bg-[var(--ip-surface)] p-8 text-center shadow-none">
                 <Typography color="text.secondary">
                   {snapshot.catalog.length

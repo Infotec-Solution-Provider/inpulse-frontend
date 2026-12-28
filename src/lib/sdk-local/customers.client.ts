@@ -298,7 +298,7 @@ class CustomersClient extends ApiClient {
 		data: FinishTelephonyScheduleDTO,
 		context: CrmRequestContext,
 	) {
-		const response = await this.ax.patch<MessageResponse>(
+		const response = await this.ax.patch<MessageResponse & { repurchaseRequestId?: number }>(
 			`/api/customers/schedules/telephony/${scheduleId}/finish`,
 			data,
 			crmMutationConfig(context),

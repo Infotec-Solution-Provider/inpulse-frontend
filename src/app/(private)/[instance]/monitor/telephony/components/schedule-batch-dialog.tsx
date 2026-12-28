@@ -4,6 +4,7 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuI
 import { useCallback, useEffect, useRef, useState } from "react";
 import telephonyMonitorService from "@/lib/services/telephony-monitor.service";
 import { crmScheduleValue } from "@/lib/components/schedule-picker/window";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchasePrompt } from "@/lib/components/repurchase-dialog";
 import { civilScheduleValue } from "../schedule-edit";
 import { batchErrorCode, batchReason, formatBatchDate, type BatchConfirmation, type BatchDestination,
   type BatchPreview, type BatchPriority, type BatchReceipt, type BatchSelection, type IndividualSchedule } from "../schedule-batch";
@@ -41,6 +42,7 @@ export default function ScheduleBatchDialog({
   const [lookup, setLookup] = useState(false);
   const [preview, setPreview] = useState<BatchPreview>();
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<{ prompt: RepurchasePrompt; input: BatchConfirmation } | null>(null);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   const operatorButton = useRef<HTMLButtonElement>(null);
@@ -116,6 +118,12 @@ export default function ScheduleBatchDialog({
         if (!signal.aborted) onSaved(receipt);
       } catch (failure) {
         if (signal.aborted) return;
+        const prompt = parseRepurchaseError(failure);
+        if (prompt) {
+          onPending(null);
+          setReview({ prompt, input: confirmation });
+          return;
+        }
         const code = batchErrorCode(failure);
         switch (code) {
           case "TENANT_SCHEDULE_BATCH_CHANGED":
@@ -289,6 +297,12 @@ export default function ScheduleBatchDialog({
           </DialogActions>
         </>
       )}
+      <RepurchaseDialog prompt={review?.prompt ?? null} busy={busy} onCancel={() => setReview(null)}
+        onConfirm={repurchase => {
+          if (!review) return;
+          setReview(null);
+          confirm({ ...review.input, repurchase });
+        }} />
     </Dialog>
   );
 }

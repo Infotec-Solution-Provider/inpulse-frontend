@@ -2,7 +2,10 @@
 import { crmScheduleInstant } from "@/lib/components/schedule-picker/window";
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 import SchedulePicker, { isHolidayBlocked, scheduleHolidayLabel, validateScheduleAvailability } from "@/lib/components/schedule-picker";
+import { holidayBlockedMessage } from "@/lib/components/schedule-picker/availability";
 import { scheduleHolidayError } from "@/lib/schedule-holiday-error";
+import { getCustomerSegmentsError } from "@/lib/customer-segments-error";
+import { RepurchaseDialog, parseRepurchaseError, type RepurchasePrompt, type RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 import { toast } from "react-toastify";
 import { ActionIcon } from "@/lib/ui-system/action-icons";
 import CloseIcon from "@mui/icons-material/Close";
@@ -31,6 +34,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
   const [resultId, setResultId] = useState<number | null>(null);
   const [scheduleDate, setScheduleDate] = useState<string>("");
   const [holidayConfirmation, setHolidayConfirmation] = useState<string | null>(null);
+  const [review, setReview] = useState<{ targetId: number; prompt: RepurchasePrompt } | null>(null);
   const [availabilityRevision, setAvailabilityRevision] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,8 +54,12 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
     disabled: isSubmitting,
   });
 
-  const handleFinishChat = async () => {
+  const handleFinishChat = async (repurchase?: RepurchaseConfirmation) => {
     const targetId = chatId ?? currentChat?.id;
+    if (repurchase && review?.targetId !== targetId) {
+      setError("A conversa mudou. Reabra a finalização para conferir o atendimento.");
+      return;
+    }
     if (targetId && resultId && !submitting.current && scope.isActive()) {
       const selectedResult = results.find((r) => r.id === resultId);
       const needsScheduleDate = selectedResult?.COD_ACAO === 2;
@@ -73,22 +81,41 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
           setHolidayConfirmation(holidayLabel);
           return;
         }
-        setHolidayConfirmation(null);
         finalizationStarted = true;
         const instant = needsScheduleDate
           ? (scheduleWindow.enabled ? crmScheduleInstant(scheduleDate) : new Date(scheduleDate))
           : null;
-        await finishChat(targetId, resultId, instant);
+        await finishChat(targetId, resultId, instant, undefined, repurchase);
         if (!scope.isActive()) return;
         closeModal();
         onSuccess?.();
       } catch (error) {
-        if (scope.isActive() && scheduleWindow.enabled) scheduleWindow.refresh();
         if (!scope.isActive()) return;
+        const prompt = finalizationStarted && parseRepurchaseError(error);
+        if (prompt) {
+          setReview({ targetId, prompt });
+          return;
+        }
+        if (scheduleWindow.enabled) scheduleWindow.refresh();
         setHolidayConfirmation(null);
-        if (isHolidayBlocked(error)) {
+        const { code } = getCustomerSegmentsError(error);
+        if (code === "CRM_SCHEDULE_CHECK_UNAVAILABLE") {
+          setError("Não foi possível validar o retorno no CRM. A conversa continua aberta.");
+          return;
+        }
+        if (code === "TENANT_SCHEDULE_WINDOW_BLOCKED") {
+          setError("O horário não está disponível. Escolha outro horário antes de finalizar.");
+          return;
+        }
+        if (code === "TENANT_REPURCHASE_CONFLICT") {
+          setError("A agenda mudou. Confira o retorno antes de finalizar a conversa.");
+          return;
+        }
+        if (code === "TENANT_SCHEDULE_HOLIDAY_BLOCKED" || isHolidayBlocked(error)) {
           setScheduleDate("");
           setAvailabilityRevision((revision) => revision + 1);
+          setError(holidayBlockedMessage);
+          return;
         }
         const holidayError = scheduleHolidayError(error);
         if (holidayError?.chatFinished) {
@@ -112,6 +139,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
   const onChangeResult = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     setResultId(value ? parseInt(value) : null);
+    setReview(null);
     changeScheduleDate("");
   };
 
@@ -230,7 +258,7 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
             className="ip-action-solid min-w-32"
             data-action-tone="success"
             startIcon={<ActionIcon name="check-circle" />}
-            onClick={handleFinishChat}
+            onClick={() => void handleFinishChat()}
             disabled={Boolean(
               isSubmitting ||
                 !resultId ||
@@ -243,6 +271,13 @@ export default function FinishChatModal({ chatId, onSuccess }: FinishChatModalPr
           </Button>
         </div>
       </form>
+      <RepurchaseDialog prompt={review?.prompt ?? null} busy={isSubmitting}
+        onCancel={() => setReview(null)}
+        onConfirm={(confirmation) => {
+          setReview(null);
+          void handleFinishChat(confirmation);
+        }}
+      />
     </div>
   );
 }

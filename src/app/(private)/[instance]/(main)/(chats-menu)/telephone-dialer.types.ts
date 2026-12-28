@@ -106,5 +106,5 @@ export function mapReservedTelephonySchedule(reservation: QueueReservation): Tel
 
 export type TelephoneFinishExtensions = Pick<
   FinishTelephonyScheduleDTO,
-  "proposalValue" | "cancelProposals" | "survey" | "blockApprovalRequired" | "redialPhone" | "delegateOperatorId"
+  "proposalValue" | "cancelProposals" | "survey" | "blockApprovalRequired" | "redialPhone" | "delegateOperatorId" | "repurchase"
 >;

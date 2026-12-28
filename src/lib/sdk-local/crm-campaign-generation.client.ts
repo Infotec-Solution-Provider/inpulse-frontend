@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
+import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
 export interface CrmGenerationExpected {
   SQL_CAMPANHA: string | null;
   GERADO_LISTA: "SIM" | "NAO" | null;
@@ -54,7 +55,7 @@ export default class CrmCampaignGenerationClient {
   }
   async generate(
     id: number,
-    input: CrmGenerationInput & { expectedCount: number; expected: CrmGenerationExpected },
+    input: CrmGenerationInput & { expectedCount: number; expected: CrmGenerationExpected; repurchase?: RepurchaseConfirmation },
   ) {
     return (
       await this.ax.post<{
