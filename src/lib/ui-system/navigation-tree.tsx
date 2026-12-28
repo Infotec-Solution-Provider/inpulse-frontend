@@ -17,7 +17,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { UiIcon, uiIconMetrics } from "./icons";
-import { navigationGroupTrail, type NavigationItem } from "./navigation";
+import { navigationGroupTrail, navigationLeaves, type NavigationItem } from "./navigation";
 import { getNavigationGlyph } from "./navigation-icons";
 import { ReportsNavigationEntry, type ReportShortcuts } from "./reports-navigation-entry";
 import { getUiPalette } from "./tokens";
@@ -31,6 +31,14 @@ type Props = {
   reportShortcuts: ReportShortcuts;
   onNavigate: () => void;
 };
+
+const pendingIndicator = {
+  flexShrink: 0,
+  width: 9,
+  height: 9,
+  bgcolor: "error.main",
+  borderRadius: "50%",
+} as const;
 
 export function NavigationTree({
   items,
@@ -103,7 +111,8 @@ function Entry({
     setTrail([]);
   }, [locationKey, active]);
   const groupId = `navigation-${item.id}`;
-  const accessibleTitle = item.pending ? `${item.title}, com pendências` : item.title;
+  const pending = item.pending || (item.kind === "group" && navigationLeaves(item.routes).some((route) => route.pending));
+  const accessibleTitle = pending ? `${item.title}, com pendências` : item.title;
   const sx = {
     minHeight: { xs: 44, lg: "var(--ip-nav-row-height)" },
     "@media (pointer: coarse)": { minHeight: 44 },
@@ -153,9 +162,9 @@ function Entry({
           sx={{ m: 0 }}
         />
       )}
-      {item.pending && (
+      {pending && (
         <Box component="span" role="img" aria-label="Com pendências" sx={{
-          flexShrink: 0, width: 9, height: 9, bgcolor: "error.main", borderRadius: "50%",
+          ...pendingIndicator,
           ...(expanded ? { ml: 1 } : { position: "absolute", right: 6, top: 6 }),
         }} />
       )}
@@ -209,12 +218,12 @@ function Entry({
 
   return (
     <>
-      <Tooltip title={expanded ? "" : item.title} placement="right">
+      <Tooltip title={expanded ? "" : accessibleTitle} placement="right">
         <ListItemButton
           onClick={(event) =>
             expanded ? setOpen((value) => !value) : setAnchor(event.currentTarget)
           }
-          aria-label={expanded ? undefined : item.title}
+          aria-label={expanded ? undefined : accessibleTitle}
           aria-expanded={expanded ? open : Boolean(anchor)}
           aria-controls={expanded && open ? groupId : undefined}
           aria-haspopup={expanded ? undefined : "menu"}
@@ -284,6 +293,9 @@ function Entry({
                 sx={{ minHeight: 44, fontSize: 13 }}
               >
                 {child.title}
+                {child.pending && (
+                  <Box component="span" role="img" aria-label="Com pendências" sx={{ ...pendingIndicator, ml: 1 }} />
+                )}
               </MenuItem>
             ) : (
               <MenuItem

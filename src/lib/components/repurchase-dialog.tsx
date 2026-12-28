@@ -56,7 +56,7 @@ function RepurchaseContent({ prompt, busy, onCancel, onConfirm }: Props & { prom
           <>
             <p className="my-4 text-sm">
               O agendamento só será efetivado após a aprovação de um supervisor.
-              Acompanhe o pedido em Solicitações de recompra.
+              Acompanhe o pedido em Monitoria → Solicitações de recompra.
             </p>
             <TextField fullWidth autoFocus multiline minRows={2} maxRows={6}
               label="Motivo da solicitação (opcional)" disabled={busy}
