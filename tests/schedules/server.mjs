@@ -12,6 +12,8 @@ const server = await createServer({
   define: {
     "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify("http://127.0.0.1:4193"),
     "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify("http://127.0.0.1:4193"),
+    "process.env.NEXT_PUBLIC_MARKETING_URL": JSON.stringify("http://127.0.0.1:4193"),
+    "process.env.NEXT_PUBLIC_USER_GOALS_TENANTS": JSON.stringify("tenant-goals"),
     "process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES": JSON.stringify(""),
   },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
