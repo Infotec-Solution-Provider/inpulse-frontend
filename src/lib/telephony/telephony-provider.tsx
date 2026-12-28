@@ -32,6 +32,7 @@ import { acquirePhoneTabLock } from "./phone-tab-lock";
 import { initialPhoneState, isCallBusy, minimumConversationRemaining, type PhoneState } from "./types";
 import { TelephonyPanel } from "./telephony-panel";
 import type { OperatorDashboardMetrics } from "./operator-dashboard";
+import { readCrmSessionPresence } from "../crm-session-presence";
 
 interface TelephonyContextValue {
   runtime: TelephonyRuntimeClient;
@@ -94,6 +95,7 @@ export function TelephonyProvider({ children }: { children: ReactNode }) {
       key={`${identity}:${enabled}`}
       identity={identity}
       token={token}
+      presenceInstance={instance && !impersonating ? instance : null}
       enabled={enabled}
       canAccessOperatorRuntime={canAccessOperatorRuntime}
       canAutoConnect={status === "authenticated" && !impersonating && canAccessOperatorRuntime && !recordReturnPath(pathname, instance)}
@@ -107,6 +109,7 @@ function PhoneSession({
   children,
   identity,
   token,
+  presenceInstance,
   enabled,
   canAccessOperatorRuntime,
   canAutoConnect,
@@ -114,6 +117,7 @@ function PhoneSession({
   children: ReactNode;
   identity: string;
   token: string | null;
+  presenceInstance: string | null;
   enabled: boolean;
   canAccessOperatorRuntime: boolean;
   canAutoConnect: boolean;
@@ -160,24 +164,41 @@ function PhoneSession({
   }
   useEffect(() => {
     if (!canAccessOperatorRuntime || !operatorState?.enabled) return;
-    let cancelled = false;
-    const run = () => {
-      void runtimeRef
-        .current!.metrics()
-        .then((next) => {
-          if (!cancelled) setMetrics(next);
-        })
-        .catch(() => {
-          if (!cancelled) setMetrics(null);
-        });
+    let pending: AbortController | null = null;
+    let stopped = false;
+    const run = async () => {
+      if (pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const authToken = tokenRef.current;
+      const presence = presenceInstance && authToken
+        ? readCrmSessionPresence(presenceInstance, authToken, controller.signal).catch(() => null)
+        : Promise.resolve(null);
+      const deadline = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const [next, session] = await Promise.all([runtimeRef.current!.metrics(), presence]);
+        if (!stopped) {
+          setMetrics({
+            ...next,
+            crmSessionSeconds: session?.crmDay === next.crmDay ? session.seconds : null,
+          });
+        }
+      } catch {
+        if (!stopped) setMetrics(null);
+      } finally {
+        controller.abort();
+        clearTimeout(deadline);
+        pending = null;
+      }
     };
-    run();
+    void run();
     const timer = setInterval(run, 30_000);
     return () => {
-      cancelled = true;
+      stopped = true;
+      pending?.abort();
       clearInterval(timer);
     };
-  }, [canAccessOperatorRuntime, operatorState?.enabled, operatorState?.version, state.phase]);
+  }, [canAccessOperatorRuntime, operatorState?.enabled, operatorState?.version, presenceInstance, state.phase]);
   useEffect(() => {
     if (!canAccessOperatorRuntime) return;
     let cancelled = false;

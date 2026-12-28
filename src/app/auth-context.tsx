@@ -75,11 +75,12 @@ export default function AuthProvider({ children }: ProviderProps) {
   const impersonationClaimRef = useRef<Promise<boolean> | null>(null);
   const impersonationRedeemRef = useRef<ReturnType<typeof authService.impersonation> | null>(null);
   const leavePresence = useAppPresence(
-    status === "authenticated" && token && user && !impersonating && isUserMonitorEnabled(instanceRef.current)
+    status === "authenticated" && token && user && !impersonating
       ? instanceRef.current
       : null,
     token,
     tokenRef,
+    isUserMonitorEnabled(instanceRef.current),
   );
 
   const claimImpersonationTab = useCallback(async (credential: string): Promise<boolean> => {
