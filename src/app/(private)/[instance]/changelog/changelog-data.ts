@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-28",
+    category: "melhoria",
+    title: "Reagendamento temporário na Agenda telefônica",
+    description:
+      "Em Monitoria → Agenda telefônica → Agendamentos, administradores podem selecionar ligações, clicar no calendário com relógio e preencher Válido até. Ao vencer a validade, as ligações pendentes e intactas voltam ao horário, à ordem, à prioridade e ao operador originais.",
+    homologOnly: true,
+    instances: ["infotec"],
+    feature: "schedule-temporary",
+  },
+  {
+    date: "2026-12-28",
     homologOnly: true,
     category: "correcao",
     title: "Estados e cidades no cadastro de clientes",
@@ -227,6 +237,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     homologOnly: true,
     requiresActivation: true,
     feature: "schedule-temporary",
+    instances: ["suprimaxxi"],
   },
   {
     date: "2026-12-16",
