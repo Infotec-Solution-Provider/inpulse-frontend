@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-28",
     homologOnly: true,
+    feature: "user-goals",
+    category: "melhoria",
+    title: "Progresso direto nos cards de metas",
+    description:
+      "Em Gestão de metas e Minhas metas, os cards destacam o realizado e o alvo. A barra mostra o progresso dos indicadores de crescimento, e os ícones identificam o estado da meta. As ações da supervisão estão no menu do card.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
     requiresActivation: true,
     category: "correcao",
     title: "Estimativa de custos da Meta em canais de consulta",

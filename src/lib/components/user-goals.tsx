@@ -10,12 +10,12 @@ import { useAuthContext } from "@/app/auth-context";
 import { CrmPage } from "@/lib/ui-system";
 import {
   UserGoalsClient, userGoalsEnabled, type GoalDraft, type GoalIndicator, type GoalOptions,
-  formatGoalValue as valueLabel, type GoalVersion, type LegacyGoal, type Person, type UserGoal,
+  formatGoalDate as dateLabel, formatGoalInstant as instantLabel, formatGoalValue as valueLabel,
+  type GoalVersion, type LegacyGoal, type Person, type UserGoal,
 } from "@/lib/services/user-goals.service";
+import { UserGoalProgressCard, type GoalCardAction } from "./user-goal-progress-card";
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "O cadastro de metas está indisponível.";
-const dateLabel = (date: string) => date.split("-").reverse().join("/");
-const instantLabel = (date: string, timeZone: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone }).format(new Date(date));
 
 function Progress({ version, indicator }: { version: GoalVersion; indicator: GoalIndicator | undefined }) {
   const reading = version.evaluation;
@@ -286,6 +286,10 @@ function ActiveUserGoals({ token, instance, mode, title }: {
   }, [client, filter, cursor, revision]);
 
   function refresh() { setDialog(null); setRevision((value) => value + 1); }
+  function openCardAction(goal: UserGoal, action: GoalCardAction) {
+    if (action === "close" || action === "cancel") { setReason(""); setDialogError(""); }
+    setDialog({ mode: action, goal });
+  }
   async function finish() {
     if (dialog?.mode !== "close" && dialog?.mode !== "cancel") return;
     setSaving(true);
@@ -318,7 +322,15 @@ function ActiveUserGoals({ token, instance, mode, title }: {
         {error && <Alert severity="error">{error}</Alert>}
         {loading && <CircularProgress size={22} aria-label="Carregando metas" />}
         {!loading && !error && goals.length === 0 && <Typography color="text.secondary">Nenhuma meta no período selecionado.</Typography>}
-        {!loading && goals.map((goal) => <Paper key={goal.id} variant="outlined" sx={{ p: 2 }}>
+        {!loading && mode !== "report" && goals.length > 0 && (
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 350px), 1fr))", gap: 2, alignItems: "start" }}>
+            {goals.map((goal) => (
+              <UserGoalProgressCard key={goal.id} goal={goal} indicator={visibleOption(goal.indicator)} mode={mode}
+                onAction={(action) => openCardAction(goal, action)} />
+            ))}
+          </Box>
+        )}
+        {!loading && mode === "report" && goals.map((goal) => <Paper key={goal.id} variant="outlined" sx={{ p: 2 }}>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} justifyContent="space-between">
             <Stack spacing={0.5}>
               <Typography fontWeight={700}>{visibleOption(goal.indicator)?.label}</Typography>
@@ -331,14 +343,6 @@ function ActiveUserGoals({ token, instance, mode, title }: {
               </Stack>
             </Stack>
             <Progress version={goal} indicator={visibleOption(goal.indicator)} />
-            {goal.canManage && mode === "manage" && <Stack direction="row" flexWrap="wrap" alignItems="start">
-              <Button onClick={() => setDialog({ mode: "history", goal })}>Histórico</Button>
-              {goal.status === "open" && <>
-                <Button onClick={() => setDialog({ mode: "edit", goal })}>Editar</Button>
-                <Button onClick={() => { setReason(""); setDialogError(""); setDialog({ mode: "close", goal }); }}>Encerrar</Button>
-                <Button color="error" onClick={() => { setReason(""); setDialogError(""); setDialog({ mode: "cancel", goal }); }}>Cancelar</Button>
-              </>}
-            </Stack>}
           </Stack>
         </Paper>)}
         {(cursor || next) && <Stack direction="row" spacing={1}>
