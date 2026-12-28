@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-28",
     homologOnly: true,
+    requiresActivation: true,
+    category: "correcao",
+    title: "Estimativa de custos da Meta em canais de consulta",
+    description:
+      "Em Comunicação → Meta → Custos e orçamentos, administradores de empresas com a gestão da Meta habilitada podem consultar a estimativa do in.pulse também para canais vinculados apenas para consulta. Ela considera os recibos de entrega e leitura disponíveis no CRM para o mês selecionado.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
     instances: ["infotec", "suprimaxxi"],
     category: "novidade",
     title: "Solicitações de agendamento fora do período de recompra",
