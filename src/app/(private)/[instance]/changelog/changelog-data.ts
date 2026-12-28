@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-28",
+    homologOnly: true,
+    feature: "user-goals",
+    category: "correcao",
+    title: "Apuração de vendas nas metas",
+    description:
+      "Em Minhas metas, Quantidade de vendas e Ticket médio são calculados com os lançamentos registrados no CRM. As metas ativas e as apurações pendentes são atualizadas automaticamente.",
+  },
+  {
+    date: "2026-12-28",
     category: "melhoria",
     title: "Reagendamento temporário na Agenda telefônica",
     description:
