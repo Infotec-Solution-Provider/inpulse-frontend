@@ -16,6 +16,12 @@ export function formatGoalValue(value: number | null, indicator?: GoalIndicator)
   if (indicator?.unit === "BRL") return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return [value.toLocaleString("pt-BR", { maximumFractionDigits: 2 }), indicator?.unit].filter(Boolean).join(" ");
 }
+
+export const formatGoalDate = (date: string) => date.split("-").reverse().join("/");
+export const formatGoalInstant = (date: string, timeZone: string) => new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short", timeStyle: "short", timeZone,
+}).format(new Date(date));
+
 export interface Person { id: number; name: string }
 export interface GoalDraft {
   kind: "individual" | "collective";
