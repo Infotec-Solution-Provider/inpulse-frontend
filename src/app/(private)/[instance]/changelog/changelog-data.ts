@@ -16,6 +16,31 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-28",
+    homologOnly: true,
+    category: "correcao",
+    title: "Estados e cidades no cadastro de clientes",
+    description:
+      "Em Clientes, use os estados e municípios do catálogo do IBGE ao cadastrar ou corrigir um endereço. A empresa pode salvar qualquer combinação válida sem cadastrar a UF em Outros → Estados.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    feature: "user-goals",
+    category: "melhoria",
+    title: "Andamento das metas em Meus Agendamentos",
+    description:
+      "Em Atendimento → Meus Agendamentos, operadores podem conferir o realizado e o alvo das metas em andamento que estão visíveis para eles. Use Minhas metas para consultar os detalhes. O indicador Clientes cadastrados apura os períodos com histórico auditado na empresa.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Edição dos prazos de inatividade por unidade",
+    description:
+      "Em Campanhas → Gerenciar → Por unidade → Editar dados, administradores podem ajustar os dias de inatividade recente e antiga de uma unidade já criada. Os novos prazos valem nos próximos cálculos do ciclo de compra.",
+  },
+  {
     date: "2026-12-23",
     homologOnly: true,
     category: "melhoria",

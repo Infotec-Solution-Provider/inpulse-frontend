@@ -67,7 +67,9 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
   const version = useRef(0),
     current = useRef(client);
   current.current = client;
-  const dirty = editing && JSON.stringify(draft) !== JSON.stringify(saved),
+  const dirty = editing && (
+    draft.name.trim() !== saved.name.trim() || draft.recent !== saved.recent || draft.old !== saved.old
+  ),
     locked = loading || mutation.busy || mutation.gate;
   useCrmLeaveGuard(dirty, mutation.busy, mutation.gate);
   useEffect(() => {
@@ -109,13 +111,35 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
     setDraft((d) => ({ ...d, [key]: value }));
   }
   async function save() {
-    if (!draft.name.trim()) {
+    const name = draft.name.trim();
+    const nameChanged = name !== saved.name.trim();
+    if ((create || nameChanged) && !name) {
       mutation.setError("Informe o nome da unidade.");
       return;
     }
+    const recentChanged = draft.recent !== saved.recent;
+    const oldChanged = draft.old !== saved.old;
+    const customPeriods = selected ? recentChanged || oldChanged : Boolean(draft.recent || draft.old);
+    const recent = selected && !recentChanged ? selected.data.INATIVOS_RECENTES : Number(draft.recent);
+    const old = selected && !oldChanged ? selected.data.INATIVOS_ANTIGOS : Number(draft.old);
+    if (customPeriods && (
+      recent === null || old === null || !Number.isInteger(recent) || !Number.isInteger(old) ||
+      recent < 1 || recent >= old || old > 2147483647
+    )) {
+      mutation.setError(
+        "Informe períodos inteiros positivos. Os inativos antigos devem começar depois dos recentes.",
+      );
+      return;
+    }
     if (selected) {
+      const changes = {
+        ...(nameChanged && { DESCRICAO: name }),
+        ...(recentChanged && { INATIVOS_RECENTES: Number(draft.recent) }),
+        ...(oldChanged && { INATIVOS_ANTIGOS: Number(draft.old) }),
+      };
+      if (!Object.keys(changes).length) return;
       const result = await mutation.write(() =>
-        client.patchUnit(selected.data.CODIGO, { DESCRICAO: draft.name.trim() }, selected.data),
+        client.patchUnit(selected.data.CODIGO, changes, selected.data),
       );
       if (result) {
         setSaved(draft);
@@ -124,25 +148,10 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
         mutation.setSuccess("Dados da unidade atualizados.");
       }
     } else {
-      const recent = Number(draft.recent),
-        old = Number(draft.old);
-      const customPeriods = Boolean(draft.recent || draft.old);
-      if (
-        customPeriods &&
-        (!/^[1-9]\d*$/.test(draft.recent) ||
-          !/^[1-9]\d*$/.test(draft.old) ||
-          recent >= old ||
-          old > 2147483647)
-      ) {
-        mutation.setError(
-          "Informe períodos inteiros positivos. Os inativos antigos devem começar depois dos recentes.",
-        );
-        return;
-      }
       const result = await mutation.write(() =>
         client.createUnit({
           fields: {
-            DESCRICAO: draft.name.trim(),
+            DESCRICAO: name,
             ...(customPeriods ? { INATIVOS_RECENTES: recent, INATIVOS_ANTIGOS: old } : {}),
           },
           campaigns: [],
@@ -213,6 +222,26 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
     router.replace(`${base}/${unitId}?${params}`, { scroll: false });
   }
   const renameReason = selected?.data.capabilities?.rename?.reasons.map((r) => r.message).join(" ");
+  const periods = (
+    <Stack gap={2}>
+      <TextField
+        type="number"
+        label="Inativos recentes a partir de (dias)"
+        value={draft.recent}
+        disabled={locked}
+        onChange={(e) => field("recent", e.target.value)}
+        inputProps={{ min: 1, max: 2147483647 }}
+      />
+      <TextField
+        type="number"
+        label="Inativos antigos a partir de (dias)"
+        value={draft.old}
+        disabled={locked}
+        onChange={(e) => field("old", e.target.value)}
+        inputProps={{ min: 1, max: 2147483647 }}
+      />
+    </Stack>
+  );
   return (
     <Stack gap={2} sx={workspaceSx}>
       {loading && <LinearProgress aria-label="Carregando unidades" />}
@@ -272,7 +301,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
               setSaved(value);
               setEditing(true);
             }}
-            disabled={adding}
+            disabled={adding || locked}
           >
             Editar dados
           </Button>
@@ -287,6 +316,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
         <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 }, maxWidth: 760 }}>
           <Stack
             component="form"
+            noValidate
             gap={2}
             onSubmit={(e) => {
               e.preventDefault();
@@ -294,10 +324,10 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
             }}
           >
             <Typography variant="h6">
-              {create ? "Dados da unidade" : "Editar identificação"}
+              {create ? "Dados da unidade" : "Editar dados da unidade"}
             </Typography>
             <TextField
-              required
+              required={create || draft.name !== saved.name}
               autoFocus
               label="Nome da unidade"
               value={draft.name}
@@ -306,7 +336,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
               inputProps={{ maxLength: 50 }}
               helperText={renameReason}
             />
-            {create && (
+            {create ? (
               <>
                 <Typography variant="body2" color="text.secondary">
                   A unidade usará os períodos padrão cadastrados no CRM. Personalize-os abaixo se
@@ -316,27 +346,16 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
                   <AccordionSummary expandIcon={<ExpandMore />}>
                     <Typography>Personalizar períodos do ciclo de compra</Typography>
                   </AccordionSummary>
-                  <AccordionDetails>
-                    <Stack gap={2}>
-                      <TextField
-                        type="number"
-                        label="Inativos recentes a partir de (dias)"
-                        value={draft.recent}
-                        disabled={locked}
-                        onChange={(e) => field("recent", e.target.value)}
-                        inputProps={{ min: 1, max: 2147483647 }}
-                      />
-                      <TextField
-                        type="number"
-                        label="Inativos antigos a partir de (dias)"
-                        value={draft.old}
-                        disabled={locked}
-                        onChange={(e) => field("old", e.target.value)}
-                        inputProps={{ min: 1, max: 2147483647 }}
-                      />
-                    </Stack>
-                  </AccordionDetails>
+                  <AccordionDetails>{periods}</AccordionDetails>
                 </Accordion>
+              </>
+            ) : (
+              <>
+                <Typography variant="body2" color="text.secondary">
+                  Os novos períodos serão usados nos próximos cálculos do ciclo de compra. Salvar
+                  os períodos preserva os agendamentos existentes.
+                </Typography>
+                {periods}
               </>
             )}
             {dirty && <Typography variant="caption">Alterações não salvas</Typography>}
@@ -344,7 +363,7 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
               <Button onClick={cancel} disabled={mutation.busy || mutation.gate}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="contained" disabled={locked || !draft.name.trim()}>
+              <Button type="submit" variant="contained" disabled={locked || !dirty}>
                 {mutation.busy ? "Salvando…" : create ? "Criar unidade" : "Salvar alterações"}
               </Button>
             </Stack>
@@ -430,10 +449,6 @@ function UnitsPanel({ unitId, create }: { unitId?: number; create: boolean }) {
                     Inativos recentes: a partir de{" "}
                     {selected.data.INATIVOS_RECENTES ?? "não definido"} dias. Inativos antigos: a
                     partir de {selected.data.INATIVOS_ANTIGOS ?? "não definido"} dias.
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Os períodos existentes são preservados. A edição exige definir os efeitos sobre
-                    clientes e agendamentos em andamento.
                   </Typography>
                   {rulesVisited && selected.data.CODIGO > 0 && (
                     <InactivityWarning key={`${instance}:${selected.data.CODIGO}`}
