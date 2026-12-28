@@ -13,7 +13,6 @@ export interface NavigationRoute {
 }
 export type NavigationIcon =
   | "headset"
-  | "repurchase"
   | "monitor"
   | "records"
   | "customers"
@@ -154,18 +153,18 @@ export function getNavigationItems(
   const items: NavigationItem[] = [
     { ...link("attendance", "Área de Atendimento", "/"), icon: "headset" },
   ];
-  if (repurchase && role && !isExternalOperator(role)) {
-    items.push({
-      ...link("repurchase-requests", "Solicitações de recompra", "/repurchase-requests"),
-      icon: "repurchase",
-      pending: repurchase.pending,
-    });
-  }
   const goals = userGoalsEnabled(instance);
   if (role && !isExternalOperator(role) && goals)
     items.push({ ...link("my-goals", "Minhas metas", "/my-goals"), icon: "reports" });
-  const monitor = monitorRoutes(parameters, isAdmin, recordingsAllowed, instance);
-  if (monitor.length) items.push(group("monitor", "Monitoria", monitor.map(({ id, title, href }) => link(id, title, href)), "monitor"));
+  const monitor = monitorRoutes(parameters, isAdmin, recordingsAllowed, instance)
+    .map(({ id, title, href }) => link(id, title, href));
+  if (repurchase && role && !isExternalOperator(role)) {
+    monitor.push({
+      ...link("repurchase-requests", "Solicitações de recompra", "/repurchase-requests"),
+      pending: repurchase.pending,
+    });
+  }
+  if (monitor.length) items.push(group("monitor", "Monitoria", monitor, "monitor"));
   if (!isExternalOperator(role)) {
     items.push(
       group(

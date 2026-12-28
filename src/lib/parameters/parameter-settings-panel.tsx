@@ -288,7 +288,7 @@ export function ParameterSettingsPanel({
                       <div>
                         <Typography variant="body2" fontWeight={600}>Agendamentos fora do período de recompra</Typography>
                         <Typography variant="body2" color="text.secondary">
-                          Escolha Bloquear, Solicitar ou Permitir em Solicitações de recompra.
+                          Escolha Bloquear, Solicitar ou Permitir em Monitoria → Solicitações de recompra.
                         </Typography>
                       </div>
                       {repurchaseHref ? (

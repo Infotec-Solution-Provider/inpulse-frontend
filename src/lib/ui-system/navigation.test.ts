@@ -34,13 +34,22 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
-  it("shows the repurchase queue to internal roles only and reflects pending requests", () => {
+  it("shows the repurchase queue under Monitoria for internal roles and preserves pending requests", () => {
     for (const role of [UserRole.ADMIN, UserRole.ACTIVE, UserRole.BOTH, UserRole.RECEPTIONIST]) {
       expect(routes(role, CRM_PARAMETERS)).not.toContain("/repurchase-requests");
       for (const pending of [false, true]) {
         const items = getNavigationItems(CRM_PARAMETERS, role, "homolog", false, false, { pending });
+        expect(navigationLeaves(items).filter(({ href }) => href === "/repurchase-requests")).toHaveLength(1);
         expect(activeNavigationPath(items, "/homolog/repurchase-requests", "homolog"))
-          .toEqual([expect.objectContaining({ title: "Solicitações de recompra", pending })]);
+          .toEqual([
+            expect.objectContaining({ id: "monitor", title: "Monitoria" }),
+            expect.objectContaining({ id: "repurchase-requests", title: "Solicitações de recompra", pending }),
+          ]);
+        if (role !== UserRole.ADMIN) {
+          expect(items.find(({ id }) => id === "monitor")).toMatchObject({
+            routes: [{ href: "/repurchase-requests" }],
+          });
+        }
       }
     }
     const external = getNavigationItems(CRM_PARAMETERS, UserRole.EXTERNAL, "homolog", false, false, { pending: true });
