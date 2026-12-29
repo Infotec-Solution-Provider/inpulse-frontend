@@ -21,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -34,6 +35,7 @@ import { useCrmQueryState } from "@/lib/ui-system/query-state";
 import { useWhatsappContext } from "../../../whatsapp-context";
 import { ScheduleFilterFields, type CampaignOption } from "./schedule-filters";
 import { ScheduleItem } from "./schedule-item";
+import { ScheduleQueue } from "./schedule-queue";
 import type { DialAgendaSchedule } from "./schedule-actions";
 import { normalizeWhatsappPhone } from "../telephone-attendance-format";
 import WhatsappRescheduleDialog from "./whatsapp-reschedule-dialog";
@@ -202,6 +204,13 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
     if (JSON.stringify(nextQuery) === JSON.stringify(query)) result.refetch();
     else setQuery(nextQuery);
   };
+  const changePeriod = (period: ScheduleFilters["period"]) => {
+    const withPeriod = (filters: ScheduleFilters) => ({ ...filters, period, dateFrom: "", dateTo: "" });
+    // O atalho só altera o período. As demais edições aguardam Aplicar filtros.
+    setDraft(withPeriod);
+    setValidation(null);
+    setQuery((current) => ({ ...current, filters: withPeriod(current.filters), page: 1 }));
+  };
   const removeChip = (clear: (filters: ScheduleFilters) => ScheduleFilters) => {
     setQuery((current) => ({ ...current, filters: clear(current.filters), page: 1 }));
     setDraft((current) => clear(current));
@@ -286,6 +295,7 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
       }}
       fullWidth
       maxWidth="md"
+      stableHeight={740}
       aria-labelledby="operator-schedules-title"
       aria-describedby="operator-schedules-description"
       slotProps={{
@@ -302,8 +312,12 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
     >
       <DialogTitle
         id="operator-schedules-header"
-        sx={{ display: "flex", alignItems: "center", gap: 1, py: 1.5 }}
+        sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, sm: 1 }, py: 1.25, px: { xs: 1.25, sm: 2.5 } }}
       >
+        <Box sx={{ display: { xs: "none", sm: "grid" }, placeItems: "center", height: 40, width: 40,
+          bgcolor: "action.selected", borderRadius: 2, mr: 0.5 }}>
+          <EventAvailableIcon color="primary" />
+        </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography id="operator-schedules-title" component="span" fontWeight={600}>
             Meus Agendamentos
@@ -315,9 +329,12 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
             color="text.secondary"
             sx={{ m: 0 }}
           >
-            Seus retornos pendentes · horário de Brasília
+            Horário de Brasília
           </Typography>
         </Box>
+        {user && token && !impersonating && userGoalsEnabled(instance) && (
+          <ScheduleGoals token={token} instance={instance} onOpenGoals={close} />
+        )}
         <IconButton
           aria-label="Atualizar agendamentos"
           onClick={result.refetch}
@@ -329,20 +346,21 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
           <CloseIcon />
         </IconButton>
       </DialogTitle>
-      <DialogContent dividers sx={{ minHeight: 0, px: { xs: 1.5, sm: 3 }, py: 2 }}>
-        {user && token && !impersonating && userGoalsEnabled(instance) && (
-          <ScheduleGoals token={token} instance={instance} onOpenGoals={close} />
-        )}
+      <DialogContent dividers sx={{ minHeight: 0, display: "flex", flexDirection: "column", p: 0,
+        "& > *": { flexShrink: 0 }, "& > .MuiAlert-root": { mx: 1.5 } }}>
         <Box
           component="form"
           id="operator-schedules-filters"
           onSubmit={apply}
           aria-label="Filtros de agendamentos"
-          sx={{ mb: 2 }}
+          sx={{ px: { xs: 1.25, sm: 2.5 }, py: 1.5 }}
         >
           <ScheduleFilterFields
             draft={draft}
             setDraft={setDraft}
+            activePeriod={query.filters.period}
+            onPeriod={changePeriod}
+            total={data?.pagination.totalRows}
             campaigns={campaigns}
             channels={capabilities.channels}
             commercial={capabilities.commercial}
@@ -353,7 +371,9 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
             </Alert>
           )}
         </Box>
-        <FilterChipBar items={chips} maxVisible={chips.length} onShowAll={() => {}} />
+        {hasFilters && <Box sx={{ px: 1.5, pb: 1 }}>
+          <FilterChipBar items={chips} maxVisible={chips.length} onShowAll={() => {}} />
+        </Box>}
         {notice && <Alert severity="success" sx={{ my: 1 }}>{notice}</Alert>}
         {actionError && !whatsappChoices && <Alert severity="error" sx={{ my: 1 }}>{actionError}</Alert>}
         {actionPending && !whatsappChoices && <Typography role="status" variant="body2">
@@ -385,7 +405,11 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
             {warning.message}
           </Alert>
         ))}
-        <Box aria-busy={result.loading} aria-label="Resultados dos agendamentos" sx={{ mt: 1.5 }}>
+        <Box aria-busy={result.loading} aria-label="Resultados dos agendamentos"
+          sx={{ display: "flex", flexDirection: "column", flexGrow: 1, flexBasis: 0,
+            minHeight: "min-content", borderTop: 1, borderColor: "divider",
+            "@media (min-width: 720px)": { minHeight: data?.data.length ? 290 : "min-content" },
+            "@media (max-width: 719px)": { flexBasis: "auto" } }}>
           {result.loading && !data ? (
             <Box role="status" sx={{ textAlign: "center", py: 4 }}>
               <CircularProgress size={24} />
@@ -395,12 +419,9 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
             </Box>
           ) : data?.data.length ? (
             <>
-              <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1 }}>
-                {data.pagination.totalRows} agendamento(s) encontrado(s)
-                {result.loading ? " · Atualizando…" : ""}
-              </Typography>
-              <Box component="ul" sx={{ display: "grid", gap: 1.25, p: 0, m: 0 }}>
-                {data.data.map((schedule) => {
+              {result.loading && <Typography variant="caption" role="status" sx={{ px: 2 }}>Atualizando…</Typography>}
+              <ScheduleQueue rows={data.data} referenceAt={data.referenceAt}>
+                {(schedule) => {
                   const linkedCustomer = recordId(schedule.customerId);
                   const canReadHistory = !disabledReason && linkedCustomer !== null &&
                     Boolean(schedule.customerName || schedule.customerFantasyName) &&
@@ -419,8 +440,8 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
                     onWhatsapp={() => void runAction((signal) => findWhatsappContact(schedule, signal))}
                     onReschedule={() => { setActionError(null); setNotice(null); setEditing(schedule); }}
                   />;
-                })}
-              </Box>
+                }}
+              </ScheduleQueue>
             </>
           ) : !result.error && data ? (
             <MonitorEmptyState
@@ -444,12 +465,12 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
           flexWrap: "wrap",
           gap: 1,
           justifyContent: "space-between",
-          px: { xs: 1.5, sm: 3 },
-          py: 1.5,
+          px: { xs: 1.25, sm: 2.5 },
+          py: 1,
           "& > :not(style) ~ :not(style)": { ml: 0 },
         }}
       >
-        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", flexGrow: 1 }}>
           <Button type="submit" form="operator-schedules-filters" variant="contained" size="small">
             Aplicar filtros
           </Button>
@@ -465,7 +486,7 @@ function SchedulesDialog({ scope, onClose, onDialSchedule }: SchedulesModalProps
           onChange={(event) =>
             setQuery((current) => ({ ...current, perPage: Number(event.target.value), page: 1 }))
           }
-          sx={{ minWidth: 130 }}
+          sx={{ minWidth: 122 }}
         >
           {[10, 25, 50].map((size) => (
             <MenuItem key={size} value={size}>

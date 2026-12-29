@@ -871,8 +871,9 @@ test("discagem pela agenda reserva a linha selecionada e ignora a próxima da fi
   await expect(queue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Consultar agendamentos", exact: true }).click();
   const agenda = page.getByRole("dialog", { name: "Meus Agendamentos", exact: true });
-  const selected = agenda.getByRole("listitem").filter({ hasText: "Paula da fila" });
-  await selected.getByRole("button", { name: /Ligar agora/ }).click();
+  await agenda.getByRole("button", { name: "Selecionar agendamento #1043 de Paula da fila", exact: true }).click();
+  await agenda.getByRole("region", { name: "Detalhes do agendamento #1043", exact: true })
+    .getByRole("button", { name: "Ligar agora para Paula da fila", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phoneHarness.calls))
     .toEqual(["sip:11900000005@pbx.example.test"]);
   await expect(agenda).toBeHidden();
@@ -889,8 +890,11 @@ test("ligar de um retorno WhatsApp disca o contato pelo ramal", async ({ page })
   await expect(queue.getByRole("status", { name: "Ramal conectado", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Consultar agendamentos", exact: true }).click();
   const agenda = page.getByRole("dialog", { name: "Meus Agendamentos", exact: true });
-  await agenda.getByRole("listitem").filter({ hasText: "Cliente de retorno WhatsApp" })
-    .getByRole("button", { name: /Ligar agora/ }).click();
+  await agenda.getByRole("button", {
+    name: "Selecionar agendamento #1043 de Cliente de retorno WhatsApp", exact: true,
+  }).click();
+  await agenda.getByRole("region", { name: "Detalhes do agendamento #1043", exact: true })
+    .getByRole("button", { name: "Ligar agora para Cliente de retorno WhatsApp", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.phoneHarness.calls))
     .toEqual(["sip:+5511900000007@pbx.example.test"]);
   expect(await page.evaluate(() => window.phoneHarness.reservationRequests)).toEqual([]);

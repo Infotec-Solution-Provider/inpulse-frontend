@@ -16,6 +16,14 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-29",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Fila com detalhes em Meus Agendamentos",
+    description:
+      "No Atendimento, operadores podem abrir Meus Agendamentos e selecionar um retorno para ver os dados do contato e as ações disponíveis ao lado da fila. No celular, os detalhes aparecem abaixo do item selecionado. Use os atalhos Atrasados e Hoje para filtrar a fila. Nas empresas com metas habilitadas, o resumo fica no cabeçalho.",
+  },
+  {
     date: "2026-12-28",
     homologOnly: true,
     requiresActivation: true,

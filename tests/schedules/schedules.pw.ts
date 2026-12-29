@@ -159,6 +159,11 @@ const apply = (page: Page) =>
   dialog(page).getByRole("button", { name: "Aplicar filtros", exact: true });
 const search = (page: Page) =>
   dialog(page).getByRole("textbox", { name: "Buscar agendamentos", exact: true });
+const filters = (page: Page) => dialog(page).getByRole("button", { name: "Filtros", exact: true });
+const entry = (page: Page, id: number, name = item(id).customerName) =>
+  dialog(page).getByRole("button", { name: `Selecionar agendamento #${id} de ${name}`, exact: true });
+const details = (page: Page, id: number) =>
+  dialog(page).getByRole("region", { name: `Detalhes do agendamento #${id}`, exact: true });
 async function choose(page: Page, label: string, option: string) {
   await dialog(page)
     .getByRole("combobox", { name: new RegExp(`^${label}`) })
@@ -168,7 +173,7 @@ async function choose(page: Page, label: string, option: string) {
 
 test("a agenda consulta metas pessoais e mostra apenas as que estão em andamento", async ({ page }) => {
   const state = await setup(page);
-  const summary = dialog(page).getByRole("region", { name: "Andamento das metas" });
+  const summary = dialog(page).getByRole("button", { name: "Andamento das metas", exact: true });
   await expect(summary).toHaveCount(0);
   await page.route("**/api/marketing/user-goals/options", (route) =>
     route.fulfill({ json: { data: {
@@ -188,10 +193,14 @@ test("a agenda consulta metas pessoais e mostra apenas as que estão em andament
     } } });
   });
   await page.evaluate(() => window.schedulesHarness.switchTenant("tenant-goals"));
-  await expect(summary.getByText("2 clientes · Alvo 10 clientes ou mais", { exact: true })).toBeVisible();
-  await expect(summary.getByText(/Alvo 9 clientes/)).toHaveCount(0);
-  await expect(summary.getByRole("link", { name: "Minhas metas" })).toHaveAttribute("href", "/tenant-goals/my-goals");
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await summary.click();
+  const goals = page.getByRole("region", { name: "Andamento das metas", exact: true });
+  await expect(goals.getByText("2 clientes · Alvo 10 clientes ou mais", { exact: true })).toBeVisible();
+  await expect(goals.getByText(/Alvo 9 clientes/)).toHaveCount(0);
+  await expect(goals.getByRole("link", { name: "Minhas metas" })).toHaveAttribute("href", "/tenant-goals/my-goals");
+  await page.keyboard.press("Escape");
+  await expect(goals).toBeHidden();
+  await expect(entry(page, 1)).toBeVisible();
   expect(state.errors).toEqual([]);
 });
 
@@ -199,11 +208,13 @@ test("busca no servidor encontra item fora da primeira página e mantém navega�
   page,
 }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toHaveCount(0);
+  await expect(entry(page, 1)).toBeVisible();
+  await expect(entry(page, 21)).toHaveCount(0);
   await search(page).fill("Zelia Sao Joao");
   await search(page).press("Enter");
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toBeVisible();
+  await expect(entry(page, 21)).toBeVisible();
+  await expect(details(page, 21)).toBeVisible();
+  await expect(details(page, 1)).toHaveCount(0);
   expect(state.requests.at(-1)?.get("search")).toBe("Zelia Sao Joao");
   expect(state.requests.at(-1)?.has("userId")).toBe(false);
   expect(state.requests.at(-1)?.has("sectorId")).toBe(false);
@@ -211,20 +222,57 @@ test("busca no servidor encontra item fora da primeira página e mantém navega�
   await search(page).fill("inexistente");
   await apply(page).click();
   await expect(dialog(page).getByText("Nenhum resultado para estes filtros")).toBeVisible();
+  await expect(details(page, 21)).toHaveCount(0);
+  await expect(dialog(page).getByRole("group", { name: /^Ações de / })).toHaveCount(0);
   await expect(dialog(page).getByRole("combobox", { name: "Itens por página" })).toBeVisible();
   await expect(dialog(page).getByText("0 no total · Página 1 de 1")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Limpar tudo", exact: true }).click();
   await expect(search(page)).toHaveValue("");
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   expect(state.requests.at(-1)?.has("search")).toBe(false);
   expect(state.errors).toEqual([]);
 });
 
+test("atalhos de período consultam o servidor na primeira página e preservam a busca aplicada", async ({ page }) => {
+  const { requests, errors } = await setup(page, async (route, params) => {
+    if (params.get("period") !== "overdue") return false;
+    const data = response(params);
+    data.data = [{ ...item(3), scheduleAt: "2026-11-13T14:30:00.000Z" }];
+    data.page.totalRows = 1;
+    data.pagination = { ...data.pagination, totalRows: 1, totalPages: 1, hasNext: false };
+    await route.fulfill({ json: data });
+    return true;
+  });
+  await expect(entry(page, 1)).toBeVisible();
+  const period = dialog(page).getByRole("combobox", { name: /^Período/ });
+  await expect(period).toBeHidden();
+  await search(page).fill("Cliente");
+  await apply(page).click();
+  await expect(dialog(page).getByText("20 no total · Página 1 de 2")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Go to page 2", exact: true }).click();
+  await expect(details(page, 11)).toBeVisible();
+  for (const [name, value] of [["Atrasados", "overdue"], ["Hoje", "today"], ["Todos", "all"]]) {
+    const count = requests.length;
+    await dialog(page).getByRole("button", { name, exact: true }).click();
+    await expect.poll(() => requests.length).toBe(count + 1);
+    expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({ period: value, page: "1", search: "Cliente" });
+    if (value === "overdue") {
+      await expect(details(page, 3)).toBeVisible();
+      await expect(details(page, 11)).toHaveCount(0);
+    } else {
+      await expect(entry(page, 1)).toBeVisible();
+    }
+    await expect(period).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("rascunho não consulta e Aplicar envia a combinação em uma requisição", async ({ page }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   const initial = state.requests.length;
   await search(page).fill("Cliente");
+  await filters(page).click();
   await choose(page, "Período", "Hoje");
   await choose(page, "Canal", "WhatsApp");
   await dialog(page)
@@ -261,7 +309,7 @@ test("falha inicial mostra erro e permite tentar novamente sem mostrar agenda va
   await expect(dialog(page).getByText("Sem agendamentos pendentes")).toHaveCount(0);
   await expect(dialog(page).getByRole("combobox", { name: "Itens por página" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Tentar novamente", exact: true }).click();
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   expect(state.requests).toHaveLength(2);
   expect(state.errors).toEqual([]);
 });
@@ -275,20 +323,20 @@ test("consulta nova falha sem exibir dados dos filtros anteriores; refresh conse
     await route.fulfill({ status: 503, json: { message: "Falha controlada" } });
     return true;
   });
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   fail = true;
   await dialog(page).getByRole("button", { name: "Atualizar agendamentos" }).click();
   await expect(dialog(page).getByRole("alert")).toContainText(
     "último resultado desta mesma consulta",
   );
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await search(page).fill("Zélia");
   await apply(page).click();
   await expect(dialog(page).getByRole("alert")).toContainText("Não foi possível carregar");
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toHaveCount(0);
+  await expect(entry(page, 1)).toHaveCount(0);
   fail = false;
   await dialog(page).getByRole("button", { name: "Tentar novamente", exact: true }).click();
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toBeVisible();
+  await expect(entry(page, 21)).toBeVisible();
   expect(state.errors).toEqual([]);
 });
 
@@ -296,7 +344,8 @@ test("período personalizado valida intervalo e usa Brasília mesmo com navegado
   page,
 }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
+  await filters(page).click();
   await choose(page, "Período", "Personalizado");
   await dialog(page).getByLabel("Agendado de", { exact: true }).fill("2026-11-14");
   await dialog(page).getByLabel("Agendado até", { exact: true }).fill("2026-11-13");
@@ -308,26 +357,29 @@ test("período personalizado valida intervalo e usa Brasília mesmo com navegado
   await expect.poll(() => state.requests.length).toBe(2);
   expect(state.requests.at(-1)?.get("scheduledFrom")).toBe("2026-11-13T03:00:00.000Z");
   expect(state.requests.at(-1)?.get("scheduledTo")).toBe("2026-11-14T03:00:00.000Z");
-  await expect(dialog(page).getByText("13/11/2026, 13:30", { exact: true }).first()).toBeVisible();
+  await expect(details(page, 1).getByText("13/11/2026, 13:30", { exact: true })).toBeVisible();
 });
 
 test("tamanho de página volta à primeira e consulta persiste ao reabrir sem vazar para outra sessão", async ({
   page,
 }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await dialog(page).getByRole("button", { name: "Go to page 2", exact: true }).click();
-  await expect(dialog(page).getByText("Cliente 11", { exact: true })).toBeVisible();
+  await expect(entry(page, 11)).toBeVisible();
   await choose(page, "Itens por página", "25");
   await expect.poll(() => state.requests.at(-1)?.get("perPage")).toBe("25");
   expect(state.requests.at(-1)?.get("page")).toBe("1");
   await search(page).fill("Zélia");
   await apply(page).click();
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toBeVisible();
+  await expect(entry(page, 21)).toBeVisible();
+  await filters(page).click();
+  await expect(dialog(page).getByRole("combobox", { name: /^Período/ })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Fechar agendamentos" }).click();
   await page.getByRole("button", { name: "Consultar agendamentos" }).click();
   await expect(search(page)).toHaveValue("Zélia");
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toBeVisible();
+  await expect(dialog(page).getByRole("combobox", { name: /^Período/ })).toBeHidden();
+  await expect(entry(page, 21)).toBeVisible();
   await page.evaluate(() => window.schedulesHarness.switchUser(2));
   await expect(search(page)).toHaveValue("");
   await expect.poll(() => state.requests.at(-1)?.has("search")).toBe(false);
@@ -345,7 +397,7 @@ test("ignora resposta antiga após consulta nova e troca de tenant", async ({ pa
     await route.fulfill({ json: response(params) }).catch(() => {});
     return true;
   });
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await search(page).fill("Cliente");
   await apply(page).click();
   await expect.poll(() => Boolean(release)).toBe(true);
@@ -353,9 +405,9 @@ test("ignora resposta antiga após consulta nova e troca de tenant", async ({ pa
   await expect(search(page)).toHaveValue("");
   await search(page).fill("Zélia");
   await apply(page).click();
-  await expect(dialog(page).getByText("Zélia São João", { exact: true })).toBeVisible();
+  await expect(entry(page, 21)).toBeVisible();
   release?.();
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toHaveCount(0);
+  await expect(entry(page, 1)).toHaveCount(0);
   expect(state.errors).toEqual([]);
 });
 
@@ -369,7 +421,8 @@ test("remover chip não aplica outras alterações do rascunho e campanha seleci
     await route.fulfill({ json: data });
     return true;
   });
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
+  await filters(page).click();
   await dialog(page)
     .getByRole("combobox", { name: "Campanha do cliente", exact: true })
     .fill("Primavera");
@@ -401,7 +454,8 @@ test("operador sem acesso financeiro mantém campanha e oculta perfil e recompra
     await route.fulfill({ json: data });
     return true;
   });
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
+  await filters(page).click();
   await expect(
     dialog(page).getByRole("combobox", { name: "Campanha do cliente", exact: true }),
   ).toBeVisible();
@@ -423,6 +477,7 @@ test("operador sem acesso financeiro mantém campanha e oculta perfil e recompra
 });
 
 async function advanced(page: Page) {
+  await filters(page).click();
   await dialog(page)
     .getByRole("button", { name: /Filtros avançados/ })
     .click();
@@ -441,7 +496,7 @@ test("avançados enviam os critérios cadastrais e comerciais do CRM sem anális
   page,
 }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await advanced(page);
   await expect(
     dialog(page).getByRole("combobox", { name: "Segmentos", exact: true }),
@@ -549,7 +604,7 @@ test("avançados enviam os critérios cadastrais e comerciais do CRM sem anális
 
 test("sem compras limpa e desabilita período de compra sem apagar o cadastro", async ({ page }) => {
   const state = await setup(page);
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await advanced(page);
   await dialog(page).getByLabel("Compra de", { exact: true }).fill("2026-01-01");
   await dialog(page).getByLabel("Compra até", { exact: true }).fill("2026-11-13");
@@ -570,7 +625,7 @@ test("namespace v2 ignora filtros automáticos e busca persistidos pela versão 
   page,
 }) => {
   const state = await setup(page, undefined, false, "legacy-query");
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await expect(search(page)).toHaveValue("");
   expect(Object.fromEntries(state.requests[0]!)).toEqual({
     view: "crm",
@@ -586,7 +641,7 @@ test("capacidade do servidor não libera compras para usuário sem permissão e 
   page,
 }) => {
   const state = await setup(page, undefined, false, "financial-denied");
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await advanced(page);
   await expect(dialog(page).getByRole("combobox", { name: /^Compras/ })).toBeDisabled();
   await expect(dialog(page).getByLabel("Compra de", { exact: true })).toBeDisabled();
@@ -628,7 +683,7 @@ test("catálogo pesquisável falha com aviso e retry sem consultar novamente a a
     fail = false;
     await route.fulfill({ status: 503, json: { message: "Catálogo indisponível" } });
   });
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 1)).toBeVisible();
   await advanced(page);
   await dialog(page).getByRole("combobox", { name: "Grupos de clientes", exact: true }).click();
   await expect(dialog(page).getByRole("alert")).toContainText(
@@ -651,7 +706,7 @@ for (const legacy of [false, true])
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const state = await setup(page, undefined, legacy);
-    await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+    await expect(entry(page, 1)).toBeVisible();
     await advanced(page);
     await expect(
       dialog(page).getByRole("button", { name: "Fechar agendamentos" }),
@@ -694,7 +749,7 @@ for (const legacy of [false, true])
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const state = await setup(page, undefined, legacy);
-    await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+    await expect(entry(page, 1)).toBeVisible();
     await expect(
       dialog(page).getByRole("button", { name: "Fechar agendamentos" }),
     ).toBeInViewport();
@@ -715,6 +770,9 @@ for (const legacy of [false, true])
       path: `test-results/schedules/${name}-mobile-dark.png`,
       animations: "disabled",
     });
+    await entry(page, 2).click();
+    await expect(details(page, 2)).toBeVisible();
+    await expect(details(page, 1)).toHaveCount(0);
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(dialog(page).getByRole("combobox", { name: "Itens por página" })).toBeInViewport();
     const box = await dialog(page).boundingBox();
@@ -725,6 +783,8 @@ for (const legacy of [false, true])
       animations: "disabled",
     });
     await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(entry(page, 2)).toHaveAttribute("aria-pressed", "true");
+    await expect(details(page, 2)).toBeVisible();
     await page.screenshot({
       path: `test-results/schedules/${name}-desktop-dark.png`,
       animations: "disabled",
@@ -757,6 +817,58 @@ function operatorRows(): [UnifiedSchedule, UnifiedSchedule] {
   ];
 }
 
+test("a atualização mantém a primeira seleção e substitui um retorno que saiu da fila", async ({ page }) => {
+  const rows = operatorRows();
+  await setup(page, operatorEntries(rows));
+  const refresh = dialog(page).getByRole("button", { name: "Atualizar agendamentos" });
+  await expect(details(page, 801)).toBeVisible();
+  rows.reverse();
+  await refresh.click();
+  await expect(dialog(page).getByRole("listitem").first()).toContainText("Cliente 2");
+  await expect(details(page, 801)).toBeVisible();
+  const removed = rows[1];
+  rows[1] = item(3);
+  await refresh.click();
+  await expect(details(page, 302)).toBeVisible();
+  rows[1] = removed;
+  await refresh.click();
+  await expect(entry(page, 801, "Cliente 1")).toBeVisible();
+  await expect(details(page, 302)).toBeVisible();
+});
+
+test("a fila distingue o mesmo número nos dois canais e preserva a seleção após reordenar", async ({ page }) => {
+  const rows = operatorRows();
+  rows[1] = { ...rows[1], id: "WHATSAPP-801", scheduleId: 801, description: "Confirmar pelo WhatsApp" };
+  const { requests, errors } = await setup(page, operatorEntries(rows));
+  const phone = entry(page, 801, "Cliente 1");
+  const whatsapp = entry(page, 801, "Cliente 2");
+  const panel = details(page, 801);
+  await expect(phone).toHaveAttribute("aria-pressed", "true");
+  await expect(whatsapp).toHaveAttribute("aria-pressed", "false");
+  await expect(panel).toContainText("Retorno solicitado pelo cliente.");
+  await whatsapp.press("Enter");
+  await expect(phone).toHaveAttribute("aria-pressed", "false");
+  await expect(whatsapp).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toContainText("Confirmar pelo WhatsApp");
+  await expect(panel.getByRole("group", { name: "Ações de Cliente 2", exact: true })).toBeVisible();
+  await expect(dialog(page).getByRole("group", { name: "Ações de Cliente 1", exact: true })).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+
+  rows[1].description = "Retorno atualizado";
+  await dialog(page).getByRole("button", { name: "Atualizar agendamentos" }).click();
+  await expect(panel).toContainText("Retorno atualizado");
+  await expect(whatsapp).toHaveAttribute("aria-pressed", "true");
+  rows.reverse();
+  rows[0].description = "Retorno reordenado";
+  await dialog(page).getByRole("button", { name: "Atualizar agendamentos" }).click();
+  await expect(panel).toContainText("Retorno reordenado");
+  await expect(whatsapp).toHaveAttribute("aria-pressed", "true");
+  await phone.click();
+  await expect(panel).toContainText("Retorno solicitado pelo cliente.");
+  expect(requests).toHaveLength(3);
+  expect(errors).toEqual([]);
+});
+
 test("agenda pede a ligação do item escolhido e mantém a janela até a confirmação", async ({ page }) => {
   await setup(page, operatorEntries(operatorRows()), false, "actions");
   const actions = dialog(page).getByRole("group", { name: "Ações de Cliente 1", exact: true });
@@ -771,6 +883,7 @@ test("agenda pede a ligação do item escolhido e mantém a janela até a confir
   ]);
   await page.evaluate(() => window.schedulesHarness.finishDial("Ligue o ramal antes de discar."));
   await expect(dialog(page).getByText("Ligue o ramal antes de discar.")).toBeVisible();
+  await entry(page, 302, "Cliente 2").click();
   await dialog(page).getByRole("button", { name: "Ligar agora para Cliente 2", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.schedulesHarness.dialed.at(-1))).toEqual(
     { scheduleId: 302, channel: "WHATSAPP", customerId: 2, contactPhone: "5554999990011" },
@@ -785,8 +898,9 @@ test("agenda consulta o cliente e reutiliza uma conversa de WhatsApp já aberta"
   const history = page.getByRole("dialog", { name: "Histórico do cliente", exact: true });
   await expect(history.getByText("Ficha do cliente #1")).toBeVisible();
   await history.getByRole("button", { name: "Fechar histórico do cliente" }).click();
-  await expect(dialog(page).getByText("Cliente 1", { exact: true })).toBeVisible();
+  await expect(entry(page, 801, "Cliente 1")).toHaveAttribute("aria-pressed", "true");
 
+  await entry(page, 302, "Cliente 2").click();
   await dialog(page).getByRole("button", { name: "Atender no WhatsApp: Cliente 2", exact: true }).click();
   await expect(dialog(page)).toBeHidden();
   expect(await page.evaluate(() => window.schedulesHarness.openedChat)).toBe(57);
@@ -801,6 +915,7 @@ test("agenda inicia atendimento do contato vinculado sem enviar modelo", async (
     started.push(route.request().postDataJSON());
     await route.fulfill({ json: { data: { id: 57 } } });
   });
+  await entry(page, 302, "Cliente 2").click();
   await dialog(page).getByRole("button", { name: "Atender no WhatsApp: Cliente 2", exact: true }).click();
   await expect(dialog(page)).toBeHidden();
   expect(started).toEqual([{ contactId: 71 }]);
@@ -844,14 +959,15 @@ test("agenda reagenda telefonia pessoal e WhatsApp e atualiza os resultados", as
   await editTelephone.getByLabel("Data e hora do agendamento").fill("2030-05-15T14:45");
   await editTelephone.getByRole("button", { name: "Salvar agendamento", exact: true }).click();
   await expect(dialog(page).getByText("Agendamento atualizado.", { exact: true })).toBeVisible();
-  await expect(dialog(page).getByText("15/05/2030, 14:45", { exact: true })).toBeVisible();
+  await expect(details(page, 801).getByText("15/05/2030, 14:45", { exact: true })).toBeVisible();
 
+  await entry(page, 302, "Cliente 2").click();
   await dialog(page).getByRole("button", { name: "Reagendar Cliente 2", exact: true }).click();
   const editWhatsapp = page.getByRole("dialog", { name: "Reagendar WhatsApp", exact: true });
   await expect(editWhatsapp.getByLabel("Data e hora do agendamento")).toHaveValue("2026-11-13T13:30");
   await editWhatsapp.getByLabel("Data e hora do agendamento").fill("2030-05-15T16:00");
   await editWhatsapp.getByRole("button", { name: "Salvar agendamento", exact: true }).click();
-  await expect(dialog(page).getByText("15/05/2030, 16:00", { exact: true })).toBeVisible();
+  await expect(details(page, 302).getByText("15/05/2030, 16:00", { exact: true })).toBeVisible();
 
   expect(paths).toEqual([
     { operationId: expect.any(String), version: "v1", changes: { scheduledAt: "2030-05-15T14:45:00" } },

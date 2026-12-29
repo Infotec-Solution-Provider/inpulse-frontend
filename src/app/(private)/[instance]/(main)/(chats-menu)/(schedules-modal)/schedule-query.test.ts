@@ -3,6 +3,7 @@ import {
   emptyScheduleFilters,
   formatScheduleDate,
   initialScheduleQuery,
+  queueTiming,
   scheduleTimeLabel,
   scheduleQueryKey,
   serializeScheduleQuery,
@@ -175,6 +176,21 @@ describe("consulta pessoal de agendamentos", () => {
   it("formata pelo fuso de negócio e tolera datas inválidas", () => {
     expect(formatScheduleDate("2026-11-14T01:30:00Z")).toBe("13/11/2026, 22:30");
     expect(formatScheduleDate("inválida")).toBe("Data indisponível");
+  });
+  it("distingue o atraso da data de um retorno futuro na fila de Brasília", () => {
+    const reference = "2026-11-14T01:30:00Z";
+    const timing = (scheduleAt: string) => queueTiming({ scheduleAt }, reference);
+    expect(timing("2026-11-14T01:10:00Z")).toEqual({
+      hour: "22:10",
+      caption: "20 min",
+      status: "Atrasado",
+    });
+    expect(timing("2026-11-13T23:00:00Z").caption).toBe("2 h");
+    expect(timing("2026-11-12T01:30:00Z").caption).toBe("2 d");
+    expect(timing(reference).caption).toBe("Hoje");
+    expect(timing("2026-11-14T03:00:00Z").caption).toBe("14/11");
+    expect(timing("inválida").caption).toBe("Sem data");
+    expect(queueTiming({ scheduleAt: reference }).status).toBe("Horário a confirmar");
   });
   it("prioriza atraso sobre hoje usando referência do servidor e não o relógio do browser", () => {
     const reference = "2026-11-14T01:30:00Z";

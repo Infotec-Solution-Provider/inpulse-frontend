@@ -156,14 +156,16 @@ export function serializeScheduleQuery(query: ScheduleQuery): MyScheduleFilters 
       : {}),
   };
 }
+const scheduleDate = new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short",
+  timeStyle: "short",
+  timeZone: SCHEDULE_TIME_ZONE,
+});
+const calendarDay = new Intl.DateTimeFormat("en-CA", { timeZone: SCHEDULE_TIME_ZONE });
+
 export function formatScheduleDate(value: string): string {
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "Data indisponível";
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-    timeZone: SCHEDULE_TIME_ZONE,
-  }).format(date);
+  return Number.isFinite(date.getTime()) ? scheduleDate.format(date) : "Data indisponível";
 }
 export function scheduleTimeLabel(
   schedule: Pick<UnifiedSchedule, "scheduleAt">,
@@ -173,7 +175,34 @@ export function scheduleTimeLabel(
     reference = referenceAt ? new Date(referenceAt).getTime() : NaN;
   if (!Number.isFinite(at) || !Number.isFinite(reference)) return "Horário a confirmar";
   if (at < reference) return "Atrasado";
-  const day = (ms: number) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: SCHEDULE_TIME_ZONE }).format(ms);
-  return day(at) === day(reference) ? "Hoje" : "Futuro";
+  return calendarDay.format(at) === calendarDay.format(reference) ? "Hoje" : "Futuro";
+}
+
+export function scheduleName(s: UnifiedSchedule) {
+  return s.customerName || s.customerFantasyName || s.contactName || "Cliente não vinculado";
+}
+
+const queueHour = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: SCHEDULE_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const queueDay = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: SCHEDULE_TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+});
+
+export function queueTiming(schedule: Pick<UnifiedSchedule, "scheduleAt">, referenceAt?: string) {
+  const status = scheduleTimeLabel(schedule, referenceAt);
+  const at = Date.parse(schedule.scheduleAt);
+  if (!Number.isFinite(at)) return { hour: "—", caption: "Sem data", status };
+  const hour = queueHour.format(at);
+  const caption = status === "Hoje" ? status : queueDay.format(at);
+  if (status !== "Atrasado" || !referenceAt) return { hour, caption, status };
+  const minutes = Math.floor((Date.parse(referenceAt) - at) / 60_000);
+  if (minutes < 1) return { hour, caption: "< 1 min", status };
+  if (minutes < 60) return { hour, caption: `${minutes} min`, status };
+  if (minutes < 1440) return { hour, caption: `${Math.floor(minutes / 60)} h`, status };
+  return { hour, caption: `${Math.floor(minutes / 1440)} d`, status };
 }
