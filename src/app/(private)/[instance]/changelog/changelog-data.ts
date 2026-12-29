@@ -19,6 +19,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: "2026-12-28",
     homologOnly: true,
     requiresActivation: true,
+    category: "novidade",
+    title: "Modelos de e-mail para atendimento e campanhas",
+    description:
+      "Em Comunicação → Email → Modelos, administradores podem criar modelos, delegar a edição e liberar o uso por setor, perfil ou usuário. Os vínculos diretos também valem no Delphi. Operadores podem escolher um modelo autorizado ao escrever um e-mail, durante uma conversa de WhatsApp ou ao finalizar uma ligação. Com campanhas habilitadas, administradores podem completar os dados e conferir a prévia de cada destinatário. O envio exige uma conta SMTP ativa.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
+    requiresActivation: true,
     category: "melhoria",
     title: "Indicadores do telefone no Atendimento",
     description:

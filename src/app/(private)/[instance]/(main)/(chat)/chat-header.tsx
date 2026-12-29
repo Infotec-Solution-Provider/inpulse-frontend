@@ -34,6 +34,7 @@ import { chatHasAgentMessages } from "@/lib/utils/ai-agent-labels";
 import { supervisorAssistantHref } from "@/lib/utils/supervisor-actions";
 import { attendanceViewItems, type AttendanceViewOptions } from "../attendance-view-menu";
 import { ChatPriorityButton, chatPriorityHighlight } from "@/lib/components/chat-priority";
+import { useAttendanceEmail } from "@/lib/components/use-attendance-email";
 import "./attendance-composer.css";
 
 const safeFormatPhone = (phone: string | null): string => {
@@ -89,6 +90,12 @@ export default function ChatHeader({
   const { applySuggestedText, isReadOnlyMode } = useContext(ChatContext);
   const canInteract = !isReadOnlyMode && currentChat?.isFinished === false;
   const whatsappCallChat = currentChat?.chatType === "wpp" ? currentChat : null;
+  const email = useAttendanceEmail({
+    location: "WHATSAPP",
+    id: canInteract ? whatsappCallChat?.id ?? null : null,
+    customerId: customerId ?? whatsappCallChat?.contact?.customerId ?? null,
+    title: `${name} · WhatsApp`,
+  });
   const userLevel = String(user?.NIVEL ?? "");
   const canExportChat =
     (userLevel === UserRole.ADMIN || userLevel === "SUPERVISOR") &&
@@ -273,6 +280,14 @@ export default function ChatHeader({
       run: openCustomerDetailModal,
     });
   if (currentChat?.chatType === "wpp" && canInteract) {
+    if (email.enabled)
+      extraActions.push({
+        key: "compose-email",
+        label: "Enviar e-mail",
+        tone: "info",
+        icon: "envelope-simple",
+        run: email.open,
+      });
     primaryActions.push({
       key: "edit",
       label: "Editar contato",
@@ -491,6 +506,7 @@ export default function ChatHeader({
         <AgentAuditDrawer chatId={currentChat.id} onClose={() => setAuditDrawerOpen(false)} />
       )}
       {manualBot.dialog}
+      {email.dialog}
     </>
   );
 }

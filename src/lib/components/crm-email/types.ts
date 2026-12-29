@@ -1,3 +1,7 @@
+export type EmailLocation = "INDIVIDUAL" | "CALL" | "WHATSAPP" | "CAMPAIGN";
+export type Variables = Record<string, string>;
+export type EmailRecipient = { email: string; variables: Variables; key?: string; label?: string };
+export type Attachment = { name: string; content: string };
 export type Content = {
   kind: "INDIVIDUAL" | "CAMPAIGN" | "TEST";
   name: string;
@@ -6,11 +10,47 @@ export type Content = {
   bcc: string[];
   subject: string;
   html: string;
-  attachments: { name: string; content: string }[];
+  attachments: Attachment[];
   excluded: string[];
   typeId?: number;
+  location?: EmailLocation;
+  expected?: string;
+  variables?: Variables;
+  recipients?: { email: string; variables: Variables }[];
 };
-export type EmailType = { id: number; description: string; subject: string; html: string; cc: string[]; bcc: string[] };
+export type EmailType = {
+  id: number;
+  description: string;
+  subject: string;
+  html: string;
+  cc: string[];
+  bcc: string[];
+  editable: boolean;
+  expected: string;
+  hasAttachments: boolean;
+  invalidCopies?: boolean;
+};
+export type EmailTemplate = Omit<EmailType, "hasAttachments"> & {
+  active: boolean;
+  locations: EmailLocation[];
+  userIds: number[];
+  blockedIds: number[];
+  sectorIds: number[];
+  profiles: string[];
+  editorIds: number[];
+  attachments: Attachment[];
+  compatibilityWarning: boolean;
+};
+export type TemplateChanges = Partial<
+  Omit<EmailTemplate, "id" | "expected" | "compatibilityWarning" | "invalidCopies">
+>;
+export type TemplateCatalog = {
+  admin: boolean;
+  templates: Pick<EmailTemplate, "id" | "description" | "active">[];
+  users: { id: number; name: string; sectorId: number | null; profile: string; active: boolean }[];
+  sectors: { id: number; name: string }[];
+  profiles: string[];
+};
 export type Account = {
   id: string;
   scope: "GENERAL" | "INDIVIDUAL";
@@ -31,6 +71,7 @@ export type Settings = {
   senderSmtpEnabled?: boolean;
 };
 export type Preview = Omit<Content, "attachments"> & {
+  template?: { html: string; subject: string };
   attachments: { name: string; bytes: number }[];
   token: string;
   total: number;

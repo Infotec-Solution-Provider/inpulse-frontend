@@ -8,7 +8,10 @@ const server = await createServer({
   root: fileURLToPath(new URL("../../", import.meta.url)),
   cacheDir: "node_modules/.vite-crm-email",
   optimizeDeps: { entries: ["tests/crm-email/index.html"] },
-  define: { "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""), "process.env.NEXT_PUBLIC_MARKETING_URL": JSON.stringify("http://email.fixture") },
+  define: {
+    "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
+    "process.env.NEXT_PUBLIC_MARKETING_URL": JSON.stringify("http://email.fixture"),
+  },
   resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
   plugins: [
     {
@@ -16,9 +19,14 @@ const server = await createServer({
       enforce: "pre",
       resolveId(source) {
         if (source.endsWith("/auth-context")) return "\0email:auth";
+        if (source.endsWith("/services/customers.service")) return "\0email:customers";
         if (source === "next/navigation") return "\0email:navigation";
       },
       load(id) {
+        if (id === "\0email:customers")
+          return `const customer={CODIGO:16,RAZAO:'Loja Solar',EMAIL:'solar@example.test',CONTATO_MAIL:'Marina'};
+            export default {getCustomers:async()=>({data:[customer]}),
+              ax:{get:async()=>({data:{data:{customer,contacts:[]}}})}};`;
         if (id === "\0email:navigation")
           return `export {usePathname,useSearchParams} from '/tests/monitor/navigation-doubles.tsx';import {navigate} from '/tests/monitor/navigation-doubles.tsx';export function useRouter(){return {push:navigate,replace:navigate}};`;
         if (id === "\0email:auth")

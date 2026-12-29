@@ -246,6 +246,7 @@ export function getNavigationItems(
       group("crm-email", "Email", [
         link("crm-email-send", "Enviar", "/crm-email"),
         link("crm-email-tracking", "Acompanhar", "/crm-email?tab=tracking"),
+        link("crm-email-templates", "Modelos", "/crm-email?tab=templates"),
         link("crm-email-accounts", "Contas", "/crm-email?tab=accounts"),
         ...(isAdmin ? [link("crm-email-importer", "Importador", "/crm-email?tab=importer")] : []),
       ]),
