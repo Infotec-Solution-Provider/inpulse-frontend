@@ -320,6 +320,7 @@ describe("hierarchical application navigation", () => {
     for (const [query, title] of [
       ["", "Enviar"],
       ["tab=tracking", "Acompanhar"],
+      ["tab=templates", "Modelos"],
       ["tab=accounts", "Contas"],
       ["tab=importer", "Importador"],
       ["tab=invalid", "Enviar"],
@@ -331,6 +332,7 @@ describe("hierarchical application navigation", () => {
       ).toEqual(["Comunicação", "Email", title]);
     }
     expect(routes(UserRole.ACTIVE, CRM_PARAMETERS)).toContain("/crm-email?tab=accounts");
+    expect(routes(UserRole.ACTIVE, CRM_PARAMETERS)).toContain("/crm-email?tab=templates");
     expect(routes(UserRole.ACTIVE)).not.toContain("/crm-email?tab=importer");
   });
 });

@@ -1,5 +1,18 @@
 import axios from "axios";
-import type { Content, EmailType, Importer, Job, Preview, Settings } from "./types";
+import type {
+  Attachment,
+  Content,
+  EmailLocation,
+  EmailTemplate,
+  EmailType,
+  Importer,
+  Job,
+  Preview,
+  Settings,
+  TemplateCatalog,
+  TemplateChanges,
+  Variables,
+} from "./types";
 
 /** A fixed session owns each screen; do not refresh or replay an email mutation. */
 export class EmailClient {
@@ -21,8 +34,32 @@ export class EmailClient {
   async account(data: unknown): Promise<Settings> {
     return (await this.ax.put("/account", data)).data;
   }
-  async types(signal: AbortSignal): Promise<EmailType[]> {
-    return (await this.ax.get<{ types: EmailType[] }>("/types", { signal })).data.types;
+  async types(location: EmailLocation, signal: AbortSignal) {
+    return (
+      await this.ax.get<{ types: EmailType[]; defaults: Variables }>("/types", {
+        params: { location },
+        signal,
+      })
+    ).data;
+  }
+  async attachments(id: number, location: EmailLocation): Promise<Attachment[]> {
+    return (
+      await this.ax.get<{ attachments: Attachment[] }>(`/types/${id}`, { params: { location } })
+    ).data.attachments;
+  }
+  async catalog(signal?: AbortSignal): Promise<TemplateCatalog> {
+    return (await this.ax.get("/templates", { signal })).data;
+  }
+  async template(id: number, signal?: AbortSignal): Promise<EmailTemplate> {
+    return (await this.ax.get(`/templates/${id}`, { signal })).data;
+  }
+  async saveTemplate(changes: TemplateChanges, previous?: EmailTemplate): Promise<{ id: number }> {
+    return (
+      await this.ax.put("/templates", {
+        changes,
+        ...(previous && { id: previous.id, expected: previous.expected }),
+      })
+    ).data;
   }
   async preview(content: Content): Promise<Preview> {
     return (await this.ax.post("/preview", content)).data;

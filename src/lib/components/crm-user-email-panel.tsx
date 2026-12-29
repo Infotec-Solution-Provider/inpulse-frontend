@@ -320,7 +320,7 @@ export default function CrmUserEmailPanel(
                           {...params}
                           label="Tipos de e-mail disponíveis"
                           placeholder="Buscar tipo"
-                          helperText="O usuário poderá escolher estes modelos ao escrever um e-mail."
+                          helperText="Estes vínculos diretos também valem no Delphi. Confira a herança por setor ou perfil, os bloqueios e os locais de uso em E-mail → Modelos → Acessos."
                         />
                       )}
                     />

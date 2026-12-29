@@ -2,6 +2,7 @@
 import { useScheduleWindow } from "@/lib/components/schedule-picker/use-schedule-window";
 import { RepurchaseDialog, parseRepurchaseError, type RepurchaseConfirmation, type RepurchasePrompt } from "@/lib/components/repurchase-dialog";
 import TelephoneSurveyFields from "@/lib/components/telephone-survey-fields";
+import { useAttendanceEmail } from "@/lib/components/use-attendance-email";
 import { completeSurvey, surveyPayload, type SurveyQuestion } from "@/lib/satisfaction";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
 import customersService from "@/lib/services/customers.service";
@@ -130,6 +131,13 @@ export default function TelephoneFinishModal({
   const [loadingProposals, setLoadingProposals] = useState(false);
   const [proposalError, setProposalError] = useState("");
   const [observation, setObservation] = useState("");
+  const email = useAttendanceEmail({
+    location: "CALL",
+    id: appointment.id,
+    customerId: appointment.customerId,
+    title: `${appointment.contactName} · Ligação`,
+    observation,
+  });
   const [redialPhone, setRedialPhone] = useState(selectedPhone);
   const [delegateOperatorId, setDelegateOperatorId] = useState("");
   const [phaseContactId, setPhaseContactId] = useState("");
@@ -188,7 +196,7 @@ export default function TelephoneFinishModal({
             fetchedResults.filter((result) => result.name.trim() !== "") as TelephoneFinishResult[],
           );
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           toast.error("Falha ao carregar resultados de atendimento.");
           setResults([]);
@@ -650,9 +658,14 @@ export default function TelephoneFinishModal({
                 }
               />
             )}
-            {[7, 14].includes(Number(selectedResult?.COD_ACAO)) && (
-              <Button href={`/${instance}/crm-email`} target="_blank" rel="noopener noreferrer">
-                Compor email
+            {email.enabled && [7, 14].includes(Number(selectedResult?.COD_ACAO)) && (
+              <Button
+                type="button"
+                startIcon={<ActionIcon name="envelope-simple" />}
+                disabled={saving || checking || blocked}
+                onClick={email.open}
+              >
+                Compor e-mail
               </Button>
             )}
             {requiresSale && (
@@ -833,6 +846,7 @@ export default function TelephoneFinishModal({
           </Button>
         </div>
       </form>
+      {email.dialog}
       <RepurchaseDialog prompt={prompt} busy={saving} onCancel={() => setPrompt(null)}
         onConfirm={confirmation => { setPrompt(null); void handleConfirm(confirmation); }} />
     </div>
