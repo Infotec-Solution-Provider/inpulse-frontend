@@ -14,4 +14,30 @@ describe("personal telephone indicators",()=>{
     const html=renderToStaticMarkup(<OperatorDashboard metrics={fixture} state={null} phone={{...initialPhoneState,phase:"active",startedAt:"2026-11-13T11:00:00Z"}}/>);
     expect(html).toContain("Conversa atual");expect(html).toContain("Indisponível");expect(html).toContain("sem encerramento confirmado");
   });
+  it("shows the seven agreed indicators and keeps CRM time separate from phone time", () => {
+    const metrics = {
+      ...fixture,
+      scheduledAppointments: 12,
+      outgoingCalls: 28,
+      outgoingUnansweredCalls: 7,
+      receptiveReceivedCalls: 0,
+      crmSessionSeconds: 3601,
+      connectedSeconds: 1800,
+    };
+    const html = renderToStaticMarkup(
+      <OperatorDashboard metrics={metrics} state={null} phone={initialPhoneState} />,
+    );
+    expect(html).toContain("Acompanhamento");
+    expect(html).toContain("Agendamentos Atrasados");
+    expect(html).toContain("Cotações para fechar");
+    expect(html).toContain("Ligações Feitas");
+    expect(html).toContain("Ligações sem resposta: 7");
+    expect(html).toContain("Ligações recebidas");
+    expect(html).toContain("(RECEPTIVO)");
+    expect(html).toContain("Tempo logado");
+    expect(html).toContain("01:00:01");
+    expect(html).toContain("Tempo conectado");
+    expect(html).toContain("00:30:00");
+    expect(html).toMatch(/Ligações recebidas[^]*?\(RECEPTIVO\)[^]*?<dd[^>]*>0<\/dd>/);
+  });
 });

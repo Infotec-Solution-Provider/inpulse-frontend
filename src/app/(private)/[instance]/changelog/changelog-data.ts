@@ -18,6 +18,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-28",
     homologOnly: true,
+    requiresActivation: true,
+    category: "melhoria",
+    title: "Indicadores do telefone no Atendimento",
+    description:
+      "Abra Meus indicadores de telefonia no telefone do Atendimento para consultar agendamentos, atrasos, cotações e atividade de ligações. As chamadas sem resposta aparecem junto às ligações feitas. O painel mostra também o receptivo e o tempo de sessão no CRM nas empresas com medição ativa.",
+  },
+  {
+    date: "2026-12-28",
+    homologOnly: true,
     feature: "user-goals",
     category: "melhoria",
     title: "Progresso direto nos cards de metas",
