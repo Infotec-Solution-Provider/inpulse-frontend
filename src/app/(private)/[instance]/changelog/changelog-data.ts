@@ -16,6 +16,15 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2026-12-30",
+    homologOnly: true,
+    feature: "user-goals",
+    category: "melhoria",
+    title: "Contagem automática de clientes cadastrados nas metas",
+    description:
+      "Em Gestão de metas, a supervisão pode escolher Clientes cadastrados sem solicitar a ativação do indicador. O CRM conta cada cliente uma vez, pelo primeiro cadastro registrado no período por um participante, e exclui as importações identificadas. Em Minhas metas, os operadores acompanham o resultado das metas visíveis.",
+  },
+  {
     date: "2026-12-29",
     homologOnly: true,
     category: "melhoria",
