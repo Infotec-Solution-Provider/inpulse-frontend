@@ -63,6 +63,12 @@ function CompanyRule({ instance, current, onSaved }: {
         <Box flex={1}>
           <Typography component="h2" fontWeight={600}>Agendamentos fora do período de recompra</Typography>
           <Typography variant="body2" color="text.secondary">{modes[selected][1]}</Typography>
+          {selected !== "ALLOW" && (
+            <Typography variant="body2" color="text.secondary">
+              O CRM soma à última compra o intervalo médio entre os dias de compra. Com menos de dois dias
+              de compras válidas, usa a última compra e o prazo do cadastro.
+            </Typography>
+          )}
         </Box>
         <TextField select size="small" label="Regra da empresa" sx={{ minWidth: 175 }}
           value={selected} disabled={saving} onChange={event => setSelected(event.target.value as RepurchaseMode)}>

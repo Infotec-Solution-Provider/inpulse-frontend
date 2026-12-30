@@ -7,7 +7,7 @@ function agenda(page: Page) {
 async function chooseSchedule(page: Page, day: number, time: string) {
   const date = String(day).padStart(2, "0");
   await agenda(page).getByRole("button", { name: new RegExp(`^${date}(?:/11/2026| )`) }).click();
-  await agenda(page).getByRole("button", { name: `${time} livre`, exact: true }).click();
+  await agenda(page).getByRole("button", { name: time, exact: true }).click();
 }
 
 test("telephone: uncertain finalization is checked by receipt without another write", async ({
@@ -122,7 +122,7 @@ for (const mode of ["telephone", "chat"]) {
     await expect(calendar.getByRole("alert")).toContainText("Feriado: Natal");
     await expect(calendar.getByRole("alert")).toContainText("A empresa não permite agendamentos em feriados.");
     await expect(calendar.getByLabel("Horário exato")).toBeDisabled();
-    await expect(calendar.getByRole("button", { name: "14:30 livre", exact: true })).toBeDisabled();
+    await expect(calendar.getByRole("button", { name: "14:30", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Finalizar", exact: true })).toBeDisabled();
     expect(await page.evaluate(() => window.userTest.finishes)).toEqual([]);
   });
@@ -135,7 +135,7 @@ for (const mode of ["telephone", "chat"]) {
     const calendar = agenda(page);
     await calendar.getByRole("button", { name: "25/12/2026, Feriado: Natal", exact: true }).click();
     await expect(calendar.getByRole("alert")).toContainText("A empresa permite agendamentos nesta data.");
-    await calendar.getByRole("button", { name: "14:30 livre", exact: true }).click();
+    await calendar.getByRole("button", { name: "14:30", exact: true }).click();
     await page.getByRole("button", { name: "Finalizar", exact: true }).click();
     await expect(page.getByText("Confirme a finalização com agendamento no feriado.", { exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.userTest.finishes)).toEqual([]);
@@ -153,7 +153,7 @@ for (const mode of ["telephone", "chat"]) {
     await page.getByRole("option", { name: "Reagendar", exact: true }).click();
     const calendar = agenda(page);
     await calendar.getByRole("button", { name: "25/12/2026, Feriado: Natal", exact: true }).click();
-    await calendar.getByRole("button", { name: "14:30 livre", exact: true }).click();
+    await calendar.getByRole("button", { name: "14:30", exact: true }).click();
     await page.getByRole("button", { name: "Finalizar", exact: true }).click();
     const confirm = page.getByRole("button", { name: "Finalizar em feriado", exact: true });
     await expect(confirm).toBeVisible();

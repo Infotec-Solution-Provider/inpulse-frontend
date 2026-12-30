@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { RepurchaseConfirmation } from "@/lib/components/repurchase-dialog";
+import { callWindowReason } from "@/lib/components/schedule-picker/window";
 
 export type BatchDestination = { kind: "current" | "public" } | { kind: "operator"; operatorId: number };
 export type BatchPriority = "normal" | "supervisor";
@@ -33,6 +34,7 @@ export type BatchItem = {
   destination: string | null;
   localAt: string | null;
   fallbackCount?: number;
+  repurchase?: { dueDate: string; daysOverdue: number; basis: "history" | "registration" };
   reason: string | null;
 };
 export type BatchPreview = { items: BatchItem[]; operationId: string; version: string | null };
@@ -63,7 +65,7 @@ const reasons: Record<string, string> = {
   DAY_LIMIT: "Data além do prazo de agendamento.",
   HOLIDAY: "Agendamento bloqueado no feriado.",
   WEEKEND: "Agendamento bloqueado no fim de semana.",
-  OCCUPIED: "O operador já tem ligação neste horário.",
+  OCCUPIED: callWindowReason("OCCUPIED"),
   DAILY_LIMIT: "Limite diário do operador atingido.",
   CUSTOMER_HOURS: "Horário fora da janela local do cliente.",
   OPERATOR_HOURS: "Horário fora do turno do operador.",
