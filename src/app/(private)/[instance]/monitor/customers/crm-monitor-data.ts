@@ -1,3 +1,4 @@
+import { createStateLookup } from "@/lib/geo-state-options";
 import ApiClient from "@/lib/sdk-local/api-client";
 import { toAlmostInactiveRequest, type AlmostInactiveFilters, type AlmostInactivePage } from "./almost-inactive-data";
 import type { LookupPageRequest } from "../telephony/components/lookup-dialog";
@@ -96,6 +97,16 @@ export async function searchAlmostInactive(
     throw new Error("Resposta inválida da consulta de clientes quase inativos.");
   }
   return result;
+}
+
+export function createCrmStateLookup() {
+  const lookup = createStateLookup();
+  return async ({ search, page, pageSize }: LookupPageRequest): Promise<TelephonyLookupResult> => {
+    const { data } = await lookup(search);
+    const start = (page - 1) * pageSize;
+    const items = data.slice(start, start + pageSize).map(({ id, label }) => ({ id, label: `${id} · ${label}` }));
+    return { items, totalCount: data.length, page, pageSize };
+  };
 }
 
 export async function loadCrmMonitorOptions(

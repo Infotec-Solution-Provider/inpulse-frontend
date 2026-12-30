@@ -30,6 +30,7 @@ const server = await createServer({
   define: { "process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS": JSON.stringify("true"), "process.env.NEXT_PUBLIC_FRONTEND_BASE_PATH": JSON.stringify(""),
     "process.env.NEXT_PUBLIC_WHATSAPP_URL": JSON.stringify(baseUrl),
     "process.env.NEXT_PUBLIC_CUSTOMERS_URL": JSON.stringify(baseUrl),
+    "process.env.NEXT_PUBLIC_INSTANCES_URL": JSON.stringify(baseUrl),
     "process.env.NEXT_PUBLIC_USERS_URL": JSON.stringify(baseUrl),
     "process.env.NEXT_PUBLIC_SCHEDULE_WINDOW_ENABLED_INSTANCES": JSON.stringify("tenant-geo"),
     "process.env.NEXT_PUBLIC_USER_MONITOR_ENABLED": JSON.stringify("true"),

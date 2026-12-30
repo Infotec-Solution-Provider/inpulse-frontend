@@ -9,6 +9,7 @@ import type {
   DeactivationDecision, DeactivationOption, DeactivationPreview, DeactivationReceipt, DeactivationReview, DeactivationSchedule,
 } from "@/lib/sdk-local/types/user-deactivation.types";
 import api from "@/lib/services/crm-users.service";
+import { formatDeactivationDate } from "./crm-user-deactivation-date";
 
 const pageSize = 30;
 type Confirmation = { operationId: string; version: string; decisions: DeactivationDecision[] };
@@ -177,6 +178,7 @@ export default function CrmUserDeactivationDialog({ userId, name, reviewing, con
   }, [preview, review, reviewMode]);
 
   const currentReceipt = review?.receipt ?? receipt;
+  const createdAt = review?.cases.find(item => item.operationId === currentReceipt?.operationId)?.createdAt;
   const visiblePreview = useMemo(() => {
     const next = new Map((preview?.next ?? []).map(schedule => [schedule.customerId, schedule]));
     const others = new Map<number, DeactivationSchedule[]>();
@@ -203,12 +205,15 @@ export default function CrmUserDeactivationDialog({ userId, name, reviewing, con
               setPage(0); setChoices({}); setCaseId(event.target.value);
             }}>
             {review.cases.map(item => <MenuItem key={item.operationId} value={item.operationId}>
-              {item.createdAt} · {item.operationId.slice(0, 8)}
+              {formatDeactivationDate(item.createdAt)} · {item.operationId.slice(0, 8)}
             </MenuItem>)}
           </TextField>}
           {review === null && !receipt && <Alert severity="info">Nenhuma desativação registrada para este usuário.</Alert>}
           {currentReceipt && <>
-            <Alert severity="success">Usuário desativado. {currentReceipt.loyaltyCount} fidelizações removidas. Comprovante {currentReceipt.operationId}.</Alert>
+            <Alert severity="success">
+              Usuário desativado. {currentReceipt.loyaltyCount} fidelizações removidas. Comprovante {currentReceipt.operationId}.
+              {createdAt && <div>Data da desativação: {formatDeactivationDate(createdAt)} (horário de Brasília).</div>}
+            </Alert>
             {currentReceipt.erpCustomers.length > 0 && <Stack direction="row" spacing={1} flexWrap="wrap">
               <Button onClick={() => exportErp(currentReceipt)}>Baixar lista para ajuste no ERP</Button>
               <Button disabled={busy || !review || review.erpConfirmed} onClick={() => void updateReview(

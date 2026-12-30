@@ -373,10 +373,21 @@ export const crmUsersService = {
       decisions: input.decisions, pendingReview: 1, erpCustomers: [deactivationCustomer] };
     return deactivationReceipt;
   },
-  async deactivationReview() {
+  async deactivationReview(operatorId: number, _context: CrmRequestContext, operationId?: string) {
+    if (params.has("deactivation-history")) {
+      const cases = [
+        { operationId: "12345678-0000-4000-8000-000000000001", createdAt: "2026-12-30 11:44:00" },
+        { operationId: "87654321-0000-4000-8000-000000000002", createdAt: "2026-12-21 01:15:00" },
+      ];
+      const receipt = { operationId: operationId ?? cases[0].operationId, operatorId, loyaltyCount: 0,
+        decisions: [], pendingReview: 0, erpCustomers: [] };
+      return { receipt, cases, items: [], options: [], erpConfirmed: false };
+    }
     if (!deactivationReceipt) return null;
     return { receipt: deactivationReceipt, items: [{ ...nextSchedule, id: 56, resolved: reviewed,
-      alreadyResolved: false, blocked: false, version: "review-v1" }], cases: [], options: [], erpConfirmed };
+      alreadyResolved: false, blocked: false, version: "review-v1" }],
+      cases: [{ operationId: deactivationReceipt.operationId, createdAt: "2026-12-30 11:44:00" }],
+      options: [], erpConfirmed };
   },
   async resolveDeactivationSchedule(userId: number, input: unknown, context: CrmRequestContext) {
     await write("deactivation-review", input, context, undefined, userId);

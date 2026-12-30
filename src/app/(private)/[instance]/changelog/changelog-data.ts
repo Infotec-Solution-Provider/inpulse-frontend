@@ -18,6 +18,30 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-30",
     homologOnly: true,
+    category: "correcao",
+    title: "Transferência de ligações no mesmo horário",
+    description:
+      "Em Administração de clientes → Transferência, supervisores podem transferir ligações de clientes diferentes para o mesmo horário, mesmo que o substituto já tenha outra ligação marcada para esse horário. A prévia e a confirmação respeitam os limites diários da empresa e do operador. Entre horários diferentes, mantenha pelo menos 15 minutos.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
+    category: "correcao",
+    title: "Busca pelas 27 UFs na Monitoria",
+    description:
+      "Em Monitoria → Clientes → Filtro do CRM, a supervisão pode pesquisar qualquer uma das 27 UFs pela sigla ou pelo nome, com ou sem acentos. A lista inclui estados sem clientes no recorte consultado.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
+    category: "correcao",
+    title: "Horário de Brasília no comprovante de desativação",
+    description:
+      "Em Usuários → Acesso, administradores podem conferir a data da desativação no formato dia/mês/ano e a hora de Brasília no comprovante e na lista de desativações anteriores.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
     instances: ["infotec", "suprimaxxi"],
     category: "correcao",
     title: "Prazo de recompra na prévia da agenda",
