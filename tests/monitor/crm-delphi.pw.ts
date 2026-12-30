@@ -14,11 +14,9 @@ test("Filtro do CRM combina UF, falta de operador, compra e exceção e permite 
     const items = body.filters.missing ? [item] : [item, { ...item, customerId: 12, customerName: "Varejo Exemplo" }];
     return route.fulfill({ json: { data: { items, totalCount: items.length, page: 1, pageSize: 20 } } });
   });
-  await page.route("**/api/customers/monitor/crm/options", route => {
-    const query = route.request().postDataJSON();
-    expect(query.kind).toBe("states");
-    return route.fulfill({ json: { data: { items: [{ id: "RS", label: "RS" }], totalCount: 1, page: 1, pageSize: 20 } } });
-  });
+  await page.route("**/api/instances/geo/states", route => route.fulfill({ json: { data: [
+    { code: "RS", name: "Rio Grande do Sul" }, { code: "SP", name: "São Paulo" },
+  ] } }));
   await setupTelephony(page, {}, "?monitor-crm");
   await page.evaluate(() => window.monitorHarness.navigate("/tenant-a/monitor/customers"));
   await expect(page.getByRole("heading", { name: "Filtro do CRM" })).toBeVisible();
@@ -29,7 +27,11 @@ test("Filtro do CRM combina UF, falta de operador, compra e exceção e permite 
   await panel.getByLabel("Razão social").fill("MODELO");
   await panel.getByRole("button", { name: "Selecionar UF" }).click();
   const lookup = page.getByRole("dialog", { name: "Selecionar uf" });
-  await lookup.getByRole("checkbox", { name: "RS" }).check();
+  await lookup.getByRole("checkbox", { name: "RS · Rio Grande do Sul" }).check();
+  await lookup.getByLabel("Pesquisar uf").fill("sao paulo");
+  await lookup.getByLabel("Pesquisar uf").press("Enter");
+  await expect(lookup.getByRole("checkbox")).toHaveCount(1);
+  await lookup.getByRole("checkbox", { name: "SP · São Paulo" }).check();
   await lookup.getByRole("button", { name: "Confirmar seleção" }).click();
   await panel.getByRole("checkbox", { name: "Sem operador informado" }).check();
   await panel.getByLabel("Última compra cadastrada: de").fill("2026-12-01");
@@ -38,7 +40,7 @@ test("Filtro do CRM combina UF, falta de operador, compra e exceção e permite 
   await page.getByRole("option", { name: "Somente com exceção" }).click();
   await panel.getByRole("button", { name: "Aplicar filtros" }).click();
   await expect.poll(() => requests.at(-1)).toEqual({
-    customerName: "MODELO", states: ["RS"], missing: ["operator"], lastPurchaseFrom: "2026-12-01", lastPurchaseTo: "2026-12-16",
+    customerName: "MODELO", states: ["RS", "SP"], missing: ["operator"], lastPurchaseFrom: "2026-12-01", lastPurchaseTo: "2026-12-16",
     exceptions: { state: "include" },
   });
   await expect(table.locator("mark")).toHaveText("Modelo");

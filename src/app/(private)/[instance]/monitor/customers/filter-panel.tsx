@@ -5,7 +5,7 @@ import { useCallback, useState } from "react";
 import { OperationalPanel } from "@/lib/ui-system";
 import TelephonyLookupDialog, { type LookupPageRequest } from "../telephony/components/lookup-dialog";
 import { TelephonyDateField, TelephonyLookupField } from "../telephony/components/filter-fields";
-import { loadCrmMonitorOptions } from "./crm-monitor-data";
+import { createCrmStateLookup, loadCrmMonitorOptions } from "./crm-monitor-data";
 import {
   type CrmDraft, type LookupKind, type MoneyRange, type RepurchaseDraft,
   dateFields, dates, emptyDateRange, emptyMoneyRange, exceptionFields, exceptionOptions,
@@ -23,12 +23,14 @@ export function CrmFilterPanel({ instance, initial, onApply, onClose }: {
 }) {
   const [draft, setDraft] = useState(initial);
   const [lookup, setLookup] = useState<LookupKind>();
+  const [loadStates] = useState(createCrmStateLookup);
   const [error, setError] = useState<string>();
   const field = lookupFields.find((entry) => entry.kind === lookup);
   const loadPage = useCallback((request: LookupPageRequest) => {
     if (!lookup) throw new Error("Selecione um catálogo.");
+    if (lookup === "states") return loadStates(request);
     return loadCrmMonitorOptions(instance, lookup, request);
-  }, [instance, lookup]);
+  }, [instance, lookup, loadStates]);
 
   return (
     <FiltersPanel title={field ? `Selecionar ${field.label.toLowerCase()}` : "Filtros do CRM"} inLookup={Boolean(field)}
@@ -38,6 +40,7 @@ export function CrmFilterPanel({ instance, initial, onApply, onClose }: {
           key={field.kind}
           embedded
           title={field.label}
+          description={field.kind === "states" ? "Pesquise pela sigla ou pelo nome do estado." : undefined}
           initialSelection={draft.lookups[field.kind] ?? []}
           loadPage={loadPage}
           onConfirm={(selection) => {

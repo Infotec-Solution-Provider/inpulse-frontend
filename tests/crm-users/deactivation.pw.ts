@@ -20,6 +20,8 @@ test("requires an agenda destination, retries the same confirmation and enables 
 
   const review = page.getByRole("dialog", { name: /Revisar desativação · Maria/ });
   await expect(review.getByText(/Usuário desativado/)).toBeVisible();
+  await expect(review.getByText(/Data da desativação: 30\/12\/2026 08:44/)).toBeVisible();
+  await expect(review.getByText(/2026-12-17 14:00:00/)).toBeVisible();
   const writes = await page.evaluate(() => window.userTest.writes);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toMatchObject({ operation: "deactivate", data: {
@@ -35,6 +37,20 @@ test("requires an agenda destination, retries the same confirmation and enables 
   await page.getByRole("option", { name: "Agenda pública" }).click();
   await review.getByRole("button", { name: "Confirmar destino" }).click();
   await expect(review.getByText("Revisada", { exact: true })).toBeVisible();
+});
+
+test("mantém a hora de Brasília do comprovante selecionado ao revisar outra desativação", async ({ page }) => {
+  await page.goto(url + "&deactivation-history");
+  await page.getByRole("tab", { name: "Acesso", exact: true }).click();
+  await page.getByRole("button", { name: "Revisar desativação", exact: true }).click();
+  const review = page.getByRole("dialog", { name: /Revisar desativação · Maria/ });
+  const cases = review.getByRole("combobox", { name: "Desativação" });
+  await expect(cases).toHaveText("30/12/2026 08:44 · 12345678");
+  await cases.click();
+  await page.getByRole("option", { name: "20/12/2026 22:15 · 87654321" }).click();
+  await expect(review.getByText(/Data da desativação: 20\/12\/2026 22:15/)).toBeVisible();
+  await expect(review.getByText(/Comprovante 87654321-/)).toBeVisible();
+  expect(await page.evaluate(() => window.userTest.writes)).toEqual([]);
 });
 
 test("keeps a reserved attempt without a result from being silently transferred", async ({ page }) => {
