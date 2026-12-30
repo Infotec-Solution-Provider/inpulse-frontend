@@ -37,7 +37,7 @@ import {
   rules,
   toStamp,
 } from "./model";
-import { RequestState, ReturnTime, useRead, When } from "./shared";
+import { CoverageNotice, RequestState, ReturnTime, useRead, When } from "./shared";
 
 export function Distribution({
   customers,
@@ -389,6 +389,7 @@ export function Distribution({
         <DialogTitle id="st-review">Conferir transferência de {name(source.name)}</DialogTitle>
         <DialogContent>
           <div className="ip-coverage st-controls">
+            <CoverageNotice />
             {operators
               .filter((p) => !queue && eligible.some((item) => item.destinationId === p.id))
               .map((p) => (

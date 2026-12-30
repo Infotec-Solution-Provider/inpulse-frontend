@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Alert, Button } from "@mui/material";
 import { useAuthContext } from "@/app/auth-context";
 import customersService from "@/lib/services/customers.service";
-import { civilTimeLabel, type ScheduleWindowInput, type ScheduleWindow, windowReason } from "./window";
+import { callWindowReason, civilTimeLabel, type ScheduleWindowInput, type ScheduleWindow } from "./window";
 
 type Options = {
   value: string;
@@ -57,7 +57,7 @@ export function useScheduleWindow({ value, onChange, customerId, scheduleId, ope
         <div>CRM · {civilTimeLabel(scheduledAt)}{data.customerAt && <> · Cliente · {civilTimeLabel(data.customerAt)}</>}</div>
         {data.fallbackCount ? <div>Localização não identificada. Usamos o horário de Brasília.</div> : null}
         {blocked && <>
-          <div>{windowReason(data.reason)}</div>
+          <div>{callWindowReason(data.reason)}</div>
           {data.nextAt ? (
             <div>
               Próxima opção no CRM · {civilTimeLabel(data.nextAt)}

@@ -31,7 +31,7 @@ import type { CustomerOption } from "../advanced-customer-picker";
 import { ScheduleSelection } from "./selection";
 import { Distribution } from "./preview";
 import { History } from "./history";
-import { RequestState, useRead } from "./shared";
+import { CoverageNotice, RequestState, useRead } from "./shared";
 import { OperationNotice, useOperation } from "./operations";
 import { failure, rules } from "./model";
 import "./transfer.css";
@@ -263,6 +263,7 @@ export default function ScheduleTransfers({
       )}
       {options && (
         <>
+          <CoverageNotice />
           <div hidden={view !== "list"}>
             <ScheduleSelection
               api={api}

@@ -18,6 +18,32 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-30",
     homologOnly: true,
+    instances: ["infotec", "suprimaxxi"],
+    category: "correcao",
+    title: "Prazo de recompra na prévia da agenda",
+    description:
+      "Em Monitoria → Agenda telefônica, a prévia mostra a data de recompra e quantos dias o agendamento ultrapassa o prazo quando a empresa exige autorização ou bloqueia a data. O CRM usa o intervalo médio entre dias de compra. Se o histórico for insuficiente, vale o prazo do cadastro.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
+    instances: ["infotec", "suprimaxxi"],
+    category: "melhoria",
+    title: "Ligações no mesmo horário",
+    description:
+      "Operadores e supervisores podem agendar clientes diferentes para o mesmo operador no mesmo horário. A fila segue a prioridade das ligações. Para horários diferentes, mantenha o intervalo mínimo de 15 minutos.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Orientação na transferência temporária de agendamentos",
+    description:
+      "Em Administração de clientes → Transferência, supervisores veem um lembrete antes de selecionar e confirmar os agendamentos. Use a transferência temporária somente em caso de férias, recesso ou afastamento por atestado médico.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
     category: "melhoria",
     title: "Estados do IBGE nos filtros do CRM",
     description:

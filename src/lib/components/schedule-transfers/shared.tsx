@@ -5,6 +5,15 @@ import type { Person } from "@/lib/sdk-local/schedule-transfers";
 import { useStableResults } from "@/lib/ui-system/stable-results";
 import { dateText, failure, operatorLabel } from "./model";
 
+export function CoverageNotice() {
+  return (
+    <Alert severity="info" role="note">
+      Use esta transferência temporária somente em caso de férias, recesso ou afastamento por
+      atestado médico.
+    </Alert>
+  );
+}
+
 export function useRead<T>(
   request: () => Promise<T>,
   enabled = true,
