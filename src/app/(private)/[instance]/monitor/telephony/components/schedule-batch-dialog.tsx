@@ -48,6 +48,7 @@ export default function ScheduleBatchDialog({
   const operatorButton = useRef<HTMLButtonElement>(null);
   const eligible = preview?.items.filter(item => item.reason === null) ?? [];
   const blocked = (preview?.items.length ?? 0) - eligible.length;
+  const outside = eligible.filter(item => item.repurchase).length;
   const civil = civilScheduleValue(scheduledAt);
   const destination: BatchDestination | null = kind === "operator"
     ? operator ? { kind, operatorId: Number(operator.id) } : null : { kind };
@@ -234,6 +235,12 @@ export default function ScheduleBatchDialog({
                 {preview && (
                   <div className="space-y-2">
                     <p role="status">{eligible.length} {eligible.length === 1 ? "apto" : "aptos"} · {blocked} {blocked === 1 ? "impedido" : "impedidos"}</p>
+                    {outside > 0 && (
+                      <Alert severity="warning">
+                        {outside === 1 ? "1 agendamento ultrapassa" : `${outside} agendamentos ultrapassam`} o prazo de recompra.
+                        {" "}Você precisará autorizar a exceção ao confirmar.
+                      </Alert>
+                    )}
                     <div className="overflow-x-auto">
                       <table className="ip-table w-full text-left text-sm" data-schedule-flow={flow}>
                         <thead><tr>
@@ -260,7 +267,16 @@ export default function ScheduleBatchDialog({
                               {flow === "temporary" && <td>{item.original ?
                                 <>{item.original.operator} · {item.original.scheduledAt ?
                                   formatBatchDate(item.original.scheduledAt) : "Sem data"} · Prioridade {item.original.agenda ?? "—"} · Ordem {item.original.order ?? "—"}</> : "—"}</td>}
-                              <td data-label="Situação">{item.reason ? batchReason(item.reason) : "Apto"}</td>
+                              <td data-label="Situação">
+                                {item.repurchase ? (
+                                  <>
+                                    <strong>{item.reason ? "Bloqueado" : "Exige confirmação"}</strong>
+                                    <div>Recompra em {item.repurchase.dueDate.split("-").reverse().join("/")} pela{" "}
+                                      {item.repurchase.basis === "history" ? "média histórica" : "regra do cadastro"}.</div>
+                                    <div>{item.repurchase.daysOverdue} {item.repurchase.daysOverdue === 1 ? "dia" : "dias"} além do prazo.</div>
+                                  </>
+                                ) : item.reason ? batchReason(item.reason) : "Apto"}
+                              </td>
                             </tr>
                           ))}
                         </tbody>

@@ -75,7 +75,7 @@ test("delegates with selected operator/date/observation and commits once", async
   await page.getByRole("option", { name: "Ana" }).click();
   const agenda = page.getByRole("region", { name: "Agenda do operador" });
   await agenda.getByRole("button", { name: "14 0 ag.", exact: true }).click();
-  await agenda.getByRole("button", { name: "11:30 livre", exact: true }).click();
+  await agenda.getByRole("button", { name: "11:30", exact: true }).click();
   await page.getByRole("button", { name: "Finalizar", exact: true }).click();
   await expect.poll(() => commands.length).toBe(1);
   expect(commands[0]).toMatchObject({
@@ -111,7 +111,7 @@ for (const delegated of [false, true]) {
     }
     const agenda = page.getByRole("region", { name: "Agenda do operador" });
     await agenda.getByRole("button", { name: "14 0 ag.", exact: true }).click();
-    await agenda.getByRole("button", { name: "11:30 livre", exact: true }).click();
+    await agenda.getByRole("button", { name: "11:30", exact: true }).click();
     await finish.click();
     await expect.poll(() => page.evaluate(() => window.finishHarness.legacyResult))
       .toEqual({ resultId: delegated ? 2 : 6, scheduleDate: "2026-11-14T11:30" });
@@ -252,13 +252,15 @@ test("bloqueia fora do horário do cliente e aguarda aceite da próxima janela",
   await page.getByRole("option", { name: "Ana" }).click();
   const agenda = page.getByRole("region", { name: "Agenda do operador" });
   await agenda.getByRole("button", { name: "14 0 ag.", exact: true }).click();
-  await agenda.getByRole("button", { name: "09:00 livre", exact: true }).click();
+  await agenda.getByRole("button", { name: "09:00", exact: true }).click();
   const save = page.getByRole("button", { name: "Finalizar", exact: true });
   await expect(page.getByText("Fora do horário local de atendimento ao cliente.")).toBeVisible();
   await expect(save).toBeDisabled();
   await expect(page.getByText(/Próxima opção no CRM/)).toContainText("16/11/2026 às 09:30");
   await page.getByRole("button", { name: "Usar este horário" }).click();
-  await expect(agenda.getByRole("button", { name: "10:30 livre" })).toHaveAttribute("aria-pressed", "true");
+  await expect(agenda.getByRole("button", { name: "16 1 ag.", exact: true })).toBeVisible();
+  await expect(agenda.getByRole("button", { name: "10:30", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(agenda.getByText(/ocupado/i)).toHaveCount(0);
   await expect(save).toBeEnabled();
   expect(commands).toHaveLength(0);
   await save.click();

@@ -42,7 +42,6 @@ export default function SchedulePicker({
   }, [from, to, token, attempt, availabilityRevision]);
   const days = Array.from({ length: Number(to.slice(-2)) }, (_,i) => `${from.slice(0,8)}${String(i+1).padStart(2,"0")}`);
   const selectedHoliday = data?.holidays?.find((holiday) => holiday.date === day);
-  const occupied = data?.appointments.filter(a => a.startsWith(day+"T")) || [];
   const times = Array.from({ length: 96 }, (_,i) => `${String(Math.floor(i/4)).padStart(2,"0")}:${String(i%4*15).padStart(2,"0")}`);
   const chooseDay = (next: string) => { setDay(next); onChange(""); };
   return <section aria-label="Agenda do operador" className="flex flex-col gap-3">
@@ -105,8 +104,19 @@ export default function SchedulePicker({
         <p className="text-sm">{day.split("-").reverse().join("/")} · Expediente: {data.periods.map(p=>`${p.start}–${p.end}`).join(", ") || "não configurado"}</p>
         <div className="grid max-h-36 grid-cols-4 gap-1 overflow-y-auto">
           {times.filter(t=>data.periods.some(p=>t>=p.start && t<p.end)).map(t=>{
-            const at=day+"T"+t, busy=occupied.includes(at);
-            return <button key={t} type="button" disabled={disabled || !!availabilityError(data,at,checkLocalTime,!checkLocalTime)} aria-pressed={value===at} onClick={()=>onChange(at)} className={`rounded border p-1 text-xs disabled:opacity-40 ${value===at ? "bg-blue-600 text-white" : busy ? "border-amber-500 bg-amber-100 text-slate-900" : "border-emerald-500"}`}>{t}{busy ? " ocupado" : " livre"}</button>;
+            const at = day + "T" + t;
+            return (
+              <button
+                key={t}
+                type="button"
+                disabled={disabled || !!availabilityError(data, at, checkLocalTime, !checkLocalTime)}
+                aria-pressed={value === at}
+                onClick={() => onChange(at)}
+                className={`rounded border p-1 text-xs disabled:opacity-40 ${value === at ? "bg-blue-600 text-white" : "border-emerald-500"}`}
+              >
+                {t}
+              </button>
+            );
           })}
         </div>
         <TextField type="time" label="Horário exato" value={value.startsWith(day)?value.slice(11):""} disabled={disabled || (!checkLocalTime && (individualScheduleLimitReached(data, day) || (Boolean(selectedHoliday) && data.blockHolidays)))} slotProps={{inputLabel:{shrink:true}}} onChange={e=> { const next=day+"T"+e.target.value; onChange(e.target.value && (checkLocalTime || !availabilityError(data,next)) ? next : ""); }} />

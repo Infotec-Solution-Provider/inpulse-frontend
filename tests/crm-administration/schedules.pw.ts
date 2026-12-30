@@ -924,6 +924,22 @@ test("mantém o bloqueio em 404 genérico e só libera quando o comprovante est�
     operatorIds: [2],
   });
 });
+test("avisa sobre o uso temporário na seleção, na prévia e na confirmação", async ({ page }) => {
+  const { calls } = await mock(page);
+  const notice = page.getByRole("note").filter({
+    hasText: /somente em caso de férias, recesso ou afastamento por atestado médico/,
+  });
+  await page.goto(url);
+  await expect(notice).toBeVisible();
+  await preview(page);
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Confirmar transferência" }).click();
+  const dialog = page.getByRole("dialog", { name: /Conferir transferência/ });
+  await expect(dialog.locator(notice)).toBeVisible();
+  await dialog.getByRole("button", { name: "Voltar à prévia" }).click();
+  expect(calls.some((cmd) => cmd.action === "confirm")).toBe(false);
+});
+
 test("agenda pública inicial, confirmação alterada e configurações da empresa", async ({
   page,
 }) => {

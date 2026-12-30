@@ -372,6 +372,39 @@ test("reagenda só a linha acionada e preserva outras marcações do mesmo clien
   await expect(page.getByRole("dialog", { name: "Reagendar em lote" }).getByText("1 ligação selecionada")).toBeVisible();
 });
 
+test("prévia mostra a recompra histórica e mantém a confirmação só para os aptos", async ({ page }) => {
+  await setupTelephony(page, {
+    batchEnabled: () => true, batchReschedule: true,
+    schedules: async route => {
+      expect(route.request().url().endsWith("/preview")).toBeTruthy();
+      const blocked = route.request().postDataJSON().scheduledAt.startsWith("2027-01-04");
+      const item = { scheduleId: 1, customerId: 1, name: "Cliente telefonia 1", campaign: "Campanha",
+        destination: "Bruno", localAt: null, reason: blocked ? "REPURCHASE_BLOCKED" : null,
+        repurchase: { dueDate: "2027-01-01", basis: blocked ? "registration" : "history", daysOverdue: blocked ? 3 : 1 } };
+      await route.fulfill({ json: { data: { operationId, version: blocked ? null : version, items: [item] } } });
+      return true;
+    },
+  });
+  await page.getByRole("button", { name: "Reagendar ligação 1 de Cliente telefonia 1", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Reagendar ligação" });
+  const preview = form.getByRole("button", { name: "Gerar prévia" });
+  const confirm = form.getByRole("button", { name: "Confirmar 1 reagendamento" });
+  const date = form.getByLabel("Data e hora do CRM");
+  await date.fill("2027-01-02T10:00");
+  await preview.click();
+  await expect(form.getByRole("alert")).toContainText("1 agendamento ultrapassa o prazo de recompra");
+  await expect(form.getByText("Recompra em 01/01/2027 pela média histórica.")).toBeVisible();
+  await expect(form.getByText("1 dia além do prazo.")).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await date.fill("2027-01-04T10:00");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await preview.click();
+  await expect(form.getByText("Bloqueado", { exact: true })).toBeVisible();
+  await expect(form.getByText("Recompra em 01/01/2027 pela regra do cadastro.")).toBeVisible();
+  await expect(form.getByText("3 dias além do prazo.")).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+});
+
 test("reagenda com outro operador e exige nova prévia após trocar a prioridade", async ({ page }) => {
   const selection = { scheduleIds: [1], scheduledAt: "2027-01-02T10:00:00", destination: { kind: "operator", operatorId: 2 } };
   const previews: BatchSelection[] = [];

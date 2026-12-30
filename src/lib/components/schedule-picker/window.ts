@@ -58,6 +58,12 @@ export function windowReason(reason: string | null) {
   return reasons[reason ?? ""] ?? "O horário escolhido não está disponível.";
 }
 
+export function callWindowReason(reason: string | null) {
+  return reason === "OCCUPIED"
+    ? "Para horários diferentes, deixe pelo menos 15 minutos entre as ligações do operador."
+    : windowReason(reason);
+}
+
 export function civilTimeLabel(value: string) {
   const [year, month, day] = value.slice(0, 10).split("-");
   return `${day}/${month}/${year} às ${value.slice(11, 16)}`;

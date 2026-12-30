@@ -39,7 +39,7 @@ export const customersService = {
   },
   scheduleAvailability: async () => ({
     periods: [{ start: "08:00", end: "18:00" }],
-    appointments: [],
+    appointments: ["2026-11-16T10:30"],
     dailyLimit: 0,
     blockDailyLimit: false,
   }),
