@@ -220,7 +220,6 @@ export function LocalityOrderingPanel({ active, mark }: { active: boolean; mark:
       {snapshot && !snapshot.active && (
         <>
           <Stack direction="row" flexWrap="wrap" gap={1}>
-            <Button component={Link} href={`/${instance}/crm-catalogs/states`}>Cadastro anterior de estados</Button>
             <Button component={Link} href={`/${instance}/crm-catalogs/cities`}>Cadastro anterior de cidades</Button>
             <Button onClick={() => setLegacy(legacy === "states" ? undefined : "states")}>Ordem anterior dos estados</Button>
             <Button onClick={() => setLegacy(legacy === "cities" ? undefined : "cities")}>Ordem anterior das cidades</Button>

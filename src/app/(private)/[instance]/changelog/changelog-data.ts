@@ -18,6 +18,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-30",
     homologOnly: true,
+    category: "melhoria",
+    title: "Estados do IBGE nos filtros do CRM",
+    description:
+      "Nos filtros de Clientes, Meus Agendamentos, Disparos e público de campanhas, pesquise pela sigla ou pelo nome de qualquer uma das 27 UFs do IBGE. O cadastro manual de estados saiu do menu Outros dos administradores. As prioridades de campanha foram preservadas.",
+  },
+  {
+    date: "2026-12-30",
+    homologOnly: true,
     feature: "user-goals",
     category: "melhoria",
     title: "Contagem automática de clientes cadastrados nas metas",
@@ -102,7 +110,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     category: "correcao",
     title: "Estados e cidades no cadastro de clientes",
     description:
-      "Em Clientes, use os estados e municípios do catálogo do IBGE ao cadastrar ou corrigir um endereço. A empresa pode salvar qualquer combinação válida sem cadastrar a UF em Outros → Estados.",
+      "Em Clientes, use os estados e municípios do catálogo do IBGE ao cadastrar ou corrigir um endereço. A empresa pode salvar qualquer combinação válida sem cadastrar a UF manualmente.",
   },
   {
     date: "2026-12-28",

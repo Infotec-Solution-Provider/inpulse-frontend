@@ -9,6 +9,11 @@ const stubs = {
   "@/app/auth-context": `export { useAuthContext } from '${doubles}'`,
   "@/lib/sdk-local": "export const UserRole = { ADMIN: 'ADMIN' }",
   "@/lib/services/customers.service": `export { customersService as default } from '${doubles}'`,
+  "next/navigation": `
+    export const useSearchParams = () => new URLSearchParams(location.search);
+    export const usePathname = () => location.pathname;
+    export const useParams = () => ({ catalog: useSearchParams().get("catalog") ?? "customer-groups" });
+  `,
   "next/link":
     "import React from 'react'; export default function Link(props) { return React.createElement('a', props); }",
 };

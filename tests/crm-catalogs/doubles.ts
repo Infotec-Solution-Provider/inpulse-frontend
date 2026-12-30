@@ -37,7 +37,6 @@ const rows: Record<CrmCatalogName, CatalogRecord[]> = {
   cities: [
     { CODIGO: 1, NOME: "Cidade inicial", UF: "SP", ORDEM: 0, ORDEMESTADO: null, ORDEMCIDADE: 0 },
   ],
-  states: [{ UF: "SP", NOME: "São Paulo", ORDEM: null, FUSOHORARIO: -3 }],
 };
 interface State {
   rows: typeof rows;
@@ -162,9 +161,7 @@ export const customersService = {
         ),
       );
     if (filters.id !== undefined)
-      selected = selected.filter(
-        (row) => String(row[catalog === "states" ? "UF" : "CODIGO"]) === String(filters.id),
-      );
+      selected = selected.filter((row) => String(row.CODIGO) === String(filters.id));
     await wait(window.catalogTest.listDelay);
     if (window.catalogTest.failRead) throw new Error("failed read");
     return {
@@ -179,7 +176,7 @@ export const customersService = {
   async getCrmCatalog(catalog: CrmCatalogName, id: number | string) {
     if (window.catalogTest.failRead) throw new Error("failed read");
     return {
-      data: { ...rows[catalog].find((row) => row[catalog === "states" ? "UF" : "CODIGO"] === id)! },
+      data: { ...rows[catalog].find((row) => row.CODIGO === id)! },
     };
   },
   async getCrmCatalogUnits() {
@@ -197,7 +194,7 @@ export const customersService = {
     window.catalogTest.creates.push(data);
     await wait(window.catalogTest.delay);
     fail();
-    const row = { ...rows[catalog][0], ...data, ...(catalog !== "states" && !Object.hasOwn(data, "CODIGO") ? { CODIGO: 22 } : {}) };
+    const row = { ...rows[catalog][0], ...data, ...(!Object.hasOwn(data, "CODIGO") ? { CODIGO: 22 } : {}) };
     rows[catalog].push(row);
     return { data: row };
   },
@@ -209,7 +206,7 @@ export const customersService = {
     window.catalogTest.updates.push(data);
     await wait(window.catalogTest.delay);
     fail();
-    const row = rows[catalog].find((row) => row[catalog === "states" ? "UF" : "CODIGO"] === id)!;
+    const row = rows[catalog].find((row) => row.CODIGO === id)!;
     Object.assign(row, data.changes);
     return { data: row };
   },
@@ -218,7 +215,7 @@ export const customersService = {
     await wait(window.catalogTest.delay);
     fail();
     rows[catalog].splice(
-      rows[catalog].findIndex((row) => row[catalog === "states" ? "UF" : "CODIGO"] === id),
+      rows[catalog].findIndex((row) => row.CODIGO === id),
       1,
     );
     return { message: "OK" };

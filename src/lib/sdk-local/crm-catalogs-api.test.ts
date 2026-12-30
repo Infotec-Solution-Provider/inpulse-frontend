@@ -41,7 +41,7 @@ describe("CRM catalog transport", () => {
     await client.reviewDddCities("11/../../x", context);
     expect(get).toHaveBeenCalledExactlyOnceWith("/api/crm-catalogs/phone-areas/11%2F..%2F..%2Fx/cities", crmMutationConfig(context));
   });
-  it("encodes literal search and textual state keys without selecting a tenant", async () => {
+  it("encodes literal search and textual DDD keys without selecting a tenant", async () => {
     const client = new CustomersClient("http://localhost:8002");
     const get = vi
       .spyOn(client.ax, "get")
@@ -54,17 +54,17 @@ describe("CRM catalog transport", () => {
       page: "2",
       perPage: "20",
     });
-    await client.getCrmCatalog("states", "A/");
-    expect(get.mock.calls[1][0]).toBe("/api/crm-catalogs/states/A%2F");
+    await client.getCrmCatalog("phone-areas", "A/");
+    expect(get.mock.calls[1][0]).toBe("/api/crm-catalogs/phone-areas/A%2F");
   });
   it("sends complete delete preconditions in the body and keeps null values", async () => {
     const client = new CustomersClient("http://localhost:8002");
     const remove = vi
       .spyOn(client.ax, "delete")
       .mockResolvedValue({ data: { message: "Excluído" } });
-    const expected = { NOME: null, ORDEM: 0, FUSOHORARIO: -3 };
-    await client.deleteCrmCatalog("states", "SP", expected, context);
-    expect(remove).toHaveBeenCalledExactlyOnceWith("/api/crm-catalogs/states/SP", {
+    const expected = { NOME: null, ORDEM: 0, UF: "SP", ORDEMESTADO: null, ORDEMCIDADE: 9 };
+    await client.deleteCrmCatalog("cities", 12, expected, context);
+    expect(remove).toHaveBeenCalledExactlyOnceWith("/api/crm-catalogs/cities/12", {
       ...crmMutationConfig(context),
       data: { expected },
     });

@@ -1,5 +1,6 @@
 "use client";
 import { useAuthContext } from "@/app/auth-context";
+import { createStateLookup } from "@/lib/geo-state-options";
 import CustomerSearchClient from "@/lib/sdk-local/customer-search.client";
 import type {
   CustomerSearchOption,
@@ -26,6 +27,7 @@ export default function CustomerSearchLookup({
   loadOnOpen = false,
 }: Props) {
   const { token, instance, user } = useAuthContext();
+  const [stateOptions] = useState(createStateLookup);
   const scope = `${instance}:${user?.CODIGO}:${token}`;
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false),
@@ -56,14 +58,18 @@ export default function CustomerSearchLookup({
       setLoading(false);
       return;
     }
-    let active = true;
-    const timer = setTimeout(async () => {
+    const loadOptions = () => {
+      if (kind === "states") return stateOptions(search);
       const client = new CustomerSearchClient(baseUrl);
       client.setAuth(token);
+      return client.getSearchOptions(kind, search, page);
+    };
+    let active = true;
+    const timer = setTimeout(async () => {
       setLoading(true);
       setError(false);
       try {
-        const result = await client.getSearchOptions(kind, search, page);
+        const result = await loadOptions();
         if (!active || current.current !== scope) return;
         result.data.forEach((item) => labels.current.set(item.id, item.label));
         setLoadedScope(scope);
@@ -91,7 +97,7 @@ export default function CustomerSearchLookup({
       active = false;
       clearTimeout(timer);
     };
-  }, [token, scope, kind, search, page, shouldLoad, retry]);
+  }, [token, scope, kind, search, page, shouldLoad, retry, stateOptions]);
   const selected = value.map((id) => ({
     id: String(id),
     label: loadedScope === scope

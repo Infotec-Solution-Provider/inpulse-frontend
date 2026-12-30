@@ -120,6 +120,13 @@ async function setup(
       return;
     }
     const kind = url.pathname.split("/").at(-1)!;
+    if (url.pathname === "/api/instances/geo/states") {
+      await route.fulfill({ json: { data: [
+        { code: "RS", name: "Rio Grande do Sul" },
+        { code: "SP", name: "São Paulo" },
+      ] } });
+      return;
+    }
     if (url.pathname.startsWith("/api/customers/search-options/")) {
       const options: Record<string, Array<{ id: string; label: string }>> = {
         groups: [
@@ -131,10 +138,6 @@ async function setup(
         brands: [{ id: "5", label: "Marca A" }],
         units: [{ id: "6", label: "Unidade A" }],
         positions: [{ id: "7", label: "Comprador" }],
-        states: [
-          { id: "RS", label: "Rio Grande do Sul" },
-          { id: "SP", label: "São Paulo" },
-        ],
       };
       if (options[kind]) {
         await route.fulfill({
@@ -666,7 +669,11 @@ test("componentes compartilhados mantêm campanhas e carregamento padrão nas ou
       () =>
         state.lookupRequests.filter((request) => request.path.includes("search-options")).length,
     )
-    .toBe(7);
+    .toBe(6);
+  await expect
+    .poll(() => state.lookupRequests.filter(({ path }) => path === "/api/instances/geo/states"))
+    .toHaveLength(1);
+  expect(state.lookupRequests.some(({ path }) => path.endsWith("/search-options/states"))).toBe(false);
   expect(state.errors).toEqual([]);
 });
 

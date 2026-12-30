@@ -2,6 +2,7 @@
 import { CrmPage } from "@/lib/ui-system";
 import { useCrmLeaveGuard } from "@/lib/ui-system/leave-guard";
 import { useAuthContext } from "@/app/auth-context";
+import { createStateLookup } from "@/lib/geo-state-options";
 import CrmMarketingClient, { type CrmResultAction } from "@/lib/sdk-local/crm-marketing.client";
 import { crmError } from "@/lib/crm-marketing-form";
 import {
@@ -175,6 +176,7 @@ export function CrmLookup({
   onLabelChange?: (label: string | null) => void;
 }) {
   const { client } = useCrmSession(),
+    [stateOptions] = useState(createStateLookup),
     [options, setOptions] = useState<LookupOption[]>([]),
     [selected, setSelected] = useState<LookupOption[]>([]),
     [search, setSearch] = useState(""),
@@ -187,8 +189,8 @@ export function CrmLookup({
     setLoading(true);
     setError("");
     const timer = setTimeout(() => {
-      void client
-        .options(kind, search, page)
+      const request = kind === "states" ? stateOptions(search) : client.options(kind, search, page);
+      void request
         .then((response) => {
           if (active) {
             setOptions((previous) =>
@@ -214,7 +216,7 @@ export function CrmLookup({
       active = false;
       clearTimeout(timer);
     };
-  }, [client, kind, search, page]);
+  }, [client, kind, search, page, stateOptions]);
   const ids = Array.isArray(value) ? value : value === null ? [] : [value],
     chosen = ids.map(
       (id) =>

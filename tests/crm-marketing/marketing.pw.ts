@@ -212,6 +212,8 @@ test("configuration requires a preview before persisting structured criteria", a
   await expect(page.getByRole("button", { name: "Salvar critérios", exact: true })).toBeDisabled();
   await page.getByLabel("Situação dos clientes", { exact: true }).click();
   await page.getByRole("option", { name: "Inativos", exact: true }).click();
+  await page.getByRole("combobox", { name: "Estado", exact: true }).fill("sc");
+  await page.getByRole("option", { name: "Santa Catarina", exact: true }).click();
   await page.getByRole("button", { name: "Prévia do público", exact: true }).click();
   await expect(page.getByText("3 clientes na prévia", { exact: true })).toBeVisible();
   await page
@@ -228,8 +230,8 @@ test("configuration requires a preview before persisting structured criteria", a
   expect(
     (await page.evaluate(() => (window as any).crmHarness.calls())).find(
       (call: any) => call.name === "configure",
-    ).payload.criteria.active,
-  ).toBe("NAO");
+    ).payload.criteria,
+  ).toMatchObject({ active: "NAO", state: "SC" });
 });
 test("unsaved configuration criteria survive a token refresh", async ({ page }) => {
   await page.goto(`${base}?panel=configuration`);
