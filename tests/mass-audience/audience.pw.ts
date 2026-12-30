@@ -97,10 +97,12 @@ async function fixture(page: Page) {
     }
     if (path === "/api/marketing/campaigns")
       return route.fulfill({ json: { data: [], page: { totalRows: 0, current: 1 } } });
+    if (path === "/api/instances/geo/states")
+      return route.fulfill({ json: { data: [{ code: "RS", name: "Rio Grande do Sul" }] } });
     if (/\/search-options\//.test(path))
       return route.fulfill({
         json: {
-          data: [{ id: path.endsWith("/states") ? "RS" : "1", label: "Opção fictícia" }],
+          data: [{ id: "1", label: "Opção fictícia" }],
           page: { current: 1, hasNext: false },
         },
       });
@@ -380,6 +382,9 @@ test("zero eligible selection remains blocked and full filter controls serialize
   ])
     await expect(dialog.getByRole("combobox", { name: label, exact: true })).toBeVisible();
   await dialog.getByLabel("Código do contato", { exact: true }).fill("2");
+  await dialog.getByRole("combobox", { name: "Estados", exact: true }).click();
+  await page.getByRole("option", { name: "Rio Grande do Sul (#RS)", exact: true }).click();
+  await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
   await expect(page.getByTestId("audience-summary")).toHaveText(
     /1 resultados · 0 elegíveis · 1 bloqueados/,
@@ -388,10 +393,10 @@ test("zero eligible selection remains blocked and full filter controls serialize
   await expect(
     page.getByRole("button", { name: "Selecionar todos os 1 resultados", exact: true }),
   ).toBeDisabled();
-  expect(
-    requests.filter((request) => request.path.endsWith("/customer/search")).at(-1)!.body
-      .contactFilters,
-  ).toEqual({ id: 2 });
+  const body = requests.filter((request) => request.path.endsWith("/customer/search")).at(-1)!.body;
+  expect(body.contactFilters).toEqual({ id: 2 });
+  expect(body.customerFilters.states).toBe("RS");
+  expect(requests.some(({ path }) => path.endsWith("/search-options/states"))).toBe(false);
 });
 
 test("capture desktop mobile and landscape with fictitious data in both themes", async ({

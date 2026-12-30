@@ -153,7 +153,7 @@ export function GenericCatalogManagement({
           })),
         ]
       : [
-          { key: definition.identity, label: definition.identity === "UF" ? "UF" : "Código" },
+          { key: definition.identity, label: "Código" },
           ...definition.fields.filter(
             (field) =>
               field.key !== "ID_COUNT" && !["ORDEMESTADO", "ORDEMCIDADE"].includes(field.key),
@@ -432,10 +432,6 @@ export function GenericCatalogManagement({
       setFilterError("Informe um código inteiro válido.");
       return;
     }
-    if (value && definition.identity === "UF" && value.length > 2) {
-      setFilterError("A sigla do estado possui até duas letras.");
-      return;
-    }
     setFilterError("");
     setPage(0);
     setFiltersOpen(false);
@@ -557,8 +553,8 @@ export function GenericCatalogManagement({
       count={loading ? undefined : total}
       breadcrumbs={[
         {
-          label: ["cities", "states", "medias"].includes(catalog) ? "Outros" : parentTitle,
-          href: ["cities", "states", "medias"].includes(catalog)
+          label: ["cities", "medias"].includes(catalog) ? "Outros" : parentTitle,
+          href: ["cities", "medias"].includes(catalog)
             ? undefined
             : `/${instance}${parentHref}`,
         },
@@ -576,7 +572,7 @@ export function GenericCatalogManagement({
         </Button>
       }
     >
-      {(["cities", "states"] as string[]).includes(catalog) && (
+      {catalog === "cities" && (
         <Button component={NextLink} href={`/${instance}/crm-ordering?list=${catalog}`}>
           Organizar prioridades
         </Button>
@@ -685,7 +681,7 @@ export function GenericCatalogManagement({
         >
           <TextField
             fullWidth
-            label={definition.identity === "UF" ? "Sigla exata" : "Código exato"}
+            label="Código exato"
             value={idFilter}
             onChange={(event) => setIdFilter(event.target.value)}
             error={Boolean(filterError)}
@@ -844,12 +840,11 @@ export function GenericCatalogManagement({
           </DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>
-              {(["cities", "states"] as string[]).includes(catalog) && (
+              {catalog === "cities" && (
                 <>
                   <Typography variant="body2">
-                    {catalog === "cities"
-                      ? `Posição no estado: ${editor?.original?.ORDEM ?? "ao final após cadastrar"} · Nacional: ${editor?.original?.ORDEMCIDADE ?? "ao final após cadastrar"}`
-                      : `Posição: ${editor?.original?.ORDEM ?? "ao final após cadastrar"}`}
+                    Posição no estado: {editor?.original?.ORDEM ?? "ao final após cadastrar"} · Nacional:{" "}
+                    {editor?.original?.ORDEMCIDADE ?? "ao final após cadastrar"}
                   </Typography>
                   <Button component={NextLink} href={`/${instance}/crm-ordering?list=${catalog}`}>
                     Organizar prioridades
@@ -870,7 +865,7 @@ export function GenericCatalogManagement({
               )}
               {definition.identityInput && (
                 <TextField
-                  label={definition.identityInput === "state" ? "Sigla do estado" : "DDD"}
+                  label="DDD"
                   value={editor?.draft[definition.identity] ?? ""}
                   disabled={Boolean(editor?.original) || saving}
                   helperText={validation?.errors[definition.identity]}

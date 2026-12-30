@@ -34,6 +34,14 @@ const routes = (role: UserRole, parameters: Record<string, string> = {}, instanc
 ];
 
 describe("shared navigation authorization", () => {
+  it("retires the state catalog even for administrators with both CRM modules enabled", () => {
+    for (const tenant of ["infotec", "suprimaxxi", "new-tenant"]) {
+      const admin = routes(UserRole.ADMIN, CRM_PARAMETERS, tenant);
+      expect(admin).not.toContain("/crm-catalogs/states");
+      expect(admin).toContain("/crm-catalogs/medias");
+      expect(admin).toContain("/crm-exceptions?kind=states");
+    }
+  });
   it("shows the repurchase queue under Monitoria for internal roles and preserves pending requests", () => {
     for (const role of [UserRole.ADMIN, UserRole.ACTIVE, UserRole.BOTH, UserRole.RECEPTIONIST]) {
       expect(routes(role, CRM_PARAMETERS)).not.toContain("/repurchase-requests");

@@ -19,7 +19,7 @@ const server = await createServer({
   },
   cacheDir: "node_modules/.vite-mass-audience",
   define: Object.fromEntries(
-    ["WHATSAPP", "CUSTOMERS", "MARKETING"].map((name) => [
+    ["WHATSAPP", "CUSTOMERS", "MARKETING", "INSTANCES"].map((name) => [
       `process.env.NEXT_PUBLIC_${name}_URL`,
       JSON.stringify("http://127.0.0.1:4206"),
     ]),
@@ -39,7 +39,7 @@ const server = await createServer({
         if (id === "\0mass:auth")
           return "export {AuthContext,useAuthContext} from '/tests/mass-audience/doubles.tsx'";
         if (id === "\0mass:whatsapp")
-          return "export {WhatsappContext} from '/tests/mass-audience/doubles.tsx'";
+          return "export {WhatsappContext,useWhatsappContext} from '/tests/mass-audience/doubles.tsx'";
         if (id === "\0mass:nav")
           return "export {usePathname,useSearchParams} from '/tests/monitor/navigation-doubles.tsx'";
         if (id === "\0mass:link")

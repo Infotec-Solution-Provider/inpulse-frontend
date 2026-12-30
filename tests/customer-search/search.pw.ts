@@ -1,5 +1,15 @@
 import{test,expect}from'@playwright/test';
-test.beforeEach(async({page})=>{await page.route('**/options/**',async route=>{const kind=new URL(route.request().url()).pathname.split('/').pop();const records:Record<string,Array<{id:string,label:string}>>={groups:[{id:'2',label:'Grupo A'}],brands:[{id:'7',label:'Marca A'}],states:[{id:'SP',label:'São Paulo'}]};await route.fulfill({json:{data:records[kind!]??[],page:{current:1,hasNext:false}}})})});
+test.beforeEach(async ({page}) => {
+  await page.route("**/api/instances/geo/states", route =>
+    route.fulfill({json: {data: [{code: "SP", name: "São Paulo"}]}}));
+  await page.route("**/options/**", async route => {
+    const kind = new URL(route.request().url()).pathname.split("/").pop();
+    const records: Record<string, Array<{id: string, label: string}>> = {
+      groups: [{id: "2", label: "Grupo A"}], brands: [{id: "7", label: "Marca A"}],
+    };
+    await route.fulfill({json: {data: records[kind!] ?? [], page: {current: 1, hasNext: false}}});
+  });
+});
 test('combines real catalog picks with phone/email and serializes all criteria',async({page})=>{
   await page.goto('/tests/customer-search/index.html');
   for(const[label,option]of[['Grupos de clientes','Grupo A (#2)'],['Marcas','Marca A (#7)'],['Estados','São Paulo (#SP)']]){await page.getByRole('combobox',{name:label,exact:true}).click();await page.getByRole('option',{name:option,exact:true}).click();await page.keyboard.press('Escape')}

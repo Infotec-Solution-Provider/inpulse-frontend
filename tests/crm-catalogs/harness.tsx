@@ -3,9 +3,8 @@ import { createRoot } from "react-dom/client";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import lightTheme from "../../src/lib/themes/light";
 import darkTheme from "../../src/lib/themes/dark";
-import CrmCatalogManagement from "../../src/lib/components/crm-catalog-management";
+import CrmCatalogPage from "../../src/app/(private)/[instance]/(cruds)/crm-catalogs/[catalog]/page";
 import PhoneDigitRulesPage from "../../src/app/(private)/[instance]/(cruds)/sip-config/phone-digit-rules/page";
-import type { CrmCatalogName } from "../../src/lib/sdk-local/types/crm-catalogs.types";
 import { switchAuth } from "./doubles";
 const params = new URLSearchParams(location.search);
 createRoot(document.getElementById("root")!).render(
@@ -19,7 +18,7 @@ createRoot(document.getElementById("root")!).render(
         </div>
         {params.get("catalog") === "phone-digit-rules"
           ? <PhoneDigitRulesPage />
-          : <CrmCatalogManagement catalog={(params.get("catalog") ?? "customer-groups") as CrmCatalogName} />}
+          : <CrmCatalogPage />}
       </div>
     </PilotDesignProvider>
   </ThemeProvider>,

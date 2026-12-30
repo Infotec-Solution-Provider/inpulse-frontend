@@ -20,7 +20,7 @@ export interface CatalogDefinition {
   singular: string;
   description: string;
   identity: string;
-  identityInput?: "ddd" | "state";
+  identityInput?: "ddd";
   deleteUnavailable?: string;
   expectedIncludesIdentity?: boolean;
   sortable?: boolean;
@@ -114,24 +114,7 @@ export const CRM_CATALOGS: Record<CrmCatalogName, CatalogDefinition> = {
         key: "UF",
         label: "Estado",
         maxLength: 50,
-        help: "Selecione um estado cadastrado. Referências históricas são preservadas.",
-      },
-    ],
-  },
-  states: {
-    title: "Estados CRM",
-    singular: "estado",
-    description: "Cadastre sigla, descrição e diferença de horário em relação ao relógio do CRM.",
-    identity: "UF",
-    identityInput: "state",
-    fields: [
-      { ...name(35), label: "Descrição" },
-      { ...order("ORDEM", "Posição"), readOnly: true },
-      {
-        key: "FUSOHORARIO",
-        label: "Fuso horário CRM",
-        kind: "integer",
-        help: "Campo legado. A agenda e a fila da versão Web calculam o fuso automaticamente pela localização do cliente.",
+        help: "Esta lista usa as UFs da ordenação anterior. Para endereços de clientes, use a lista do IBGE em Clientes.",
       },
     ],
   },
@@ -199,8 +182,6 @@ export function validateCatalogDefinition(
     const value = (draft[definition.identity] ?? "").trim();
     if (definition.identityInput === "ddd" && !/^[1-9]\d$/.test(value))
       errors[definition.identity] = "Informe um DDD de dois dígitos, sem zero ou prefixo.";
-    if (definition.identityInput === "state" && !/^[A-Z]{2}$/.test(value))
-      errors[definition.identity] = "Informe uma sigla com duas letras maiúsculas.";
     changes[definition.identity] = value;
   }
   for (const field of definition.fields) {
@@ -218,14 +199,8 @@ export function validateCatalogDefinition(
       if (!value && field.required) errors[field.key] = "Selecione uma unidade cadastrada.";
       if (value && field.minimum !== undefined && Number(value) < field.minimum)
         errors[field.key] = `Informe um inteiro a partir de ${field.minimum}.`;
-      if (value && field.key === "FUSOHORARIO" && Math.abs(Number(value)) > 23)
-        errors[field.key] = "Informe a diferença de horário em horas, de -23 a 23.";
       if (value) changes[field.key] = Number(value);
-      else if (original) {
-        if (field.key === "FUSOHORARIO")
-          errors[field.key] = "Informe o valor numérico de fuso do CRM.";
-        else changes[field.key] = null;
-      }
+      else if (original) changes[field.key] = null;
     } else if (field.kind === "enum" || field.kind === "time" || field.kind === "decimal") {
       if (!value && field.required) errors[field.key] = "Informe um valor.";
       if (

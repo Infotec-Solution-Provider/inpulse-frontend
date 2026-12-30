@@ -230,7 +230,6 @@ export function getNavigationItems(
     items.push(
       group("general", "Outros", [
         link("holidays", "Feriados", "/holidays", ["/closed-dates"]),
-        link("states", "Estados", "/crm-catalogs/states"),
         link("phone-areas", "Áreas telefônicas e DDD", "/crm-catalogs/phone-areas"),
         link("medias", "Mídias", "/crm-catalogs/medias"),
         link("satisfaction", "Pesquisa da ligação", "/crm-satisfaction"),

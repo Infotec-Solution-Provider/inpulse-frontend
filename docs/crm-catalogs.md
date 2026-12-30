@@ -1,13 +1,15 @@
 # Cadastros auxiliares CRM
 
-O hub `/{instance}/crm-catalogs` reúne Segmentos e os sete catálogos administrados pelo customers-service: grupos de clientes, cargos de contatos, origens, marcas, mídias CRM, cidades CRM e estados CRM. A administração é restrita a ADMIN; a API aplica a mesma autorização.
+Os cadastros auxiliares de Clientes incluem grupos, cargos de contatos, origens e marcas. Em Outros ficam as áreas telefônicas e as mídias. A manutenção de cidades do CRM anterior continua acessível em Campanhas → Ordenação → Localidades enquanto a empresa usa a ordenação anterior. A administração é restrita a ADMIN. A API aplica a mesma autorização.
 
-O formulário mostra os campos reais, usa unidades e estados consultados no tenant e preserva referências históricas desconhecidas quando não são alteradas. Códigos numéricos são informados no cadastro, exceto em Marcas, cujo código é gerado pelo banco. A sigla identifica o Estado. A identificação de um registro existente é permanente.
+O cadastro manual de estados foi desativado para todas as empresas. Favoritos de `/{instance}/crm-catalogs/states` mostram uma orientação sem consultar o catálogo. A API administrativa recusa leitura e gravação. A lista de UFs dos filtros de Clientes, Meus Agendamentos, Disparos e público das campanhas vem de `/api/instances/geo/states`. A busca aceita sigla ou nome sem acentos e envia a sigla para o filtro.
+
+O formulário anterior de Cidades continua usando `/api/crm-catalogs/options/states` para escolher uma UF existente na empresa. As referências históricas ficam preservadas quando o campo permanece intacto. A ordenação anterior e a importação de prioridades ainda usam a tabela `uf`. Desativar o cadastro não migra prioridades nem altera o fuso dos clientes.
 
 Edição e exclusão enviam o snapshot completo original. Conflito preserva o rascunho e exige recarregar o registro. Uma resposta com `outcome: UNKNOWN`, inclusive HTTP 409, bloqueia reenvio. O usuário deve conferir a lista antes de iniciar outra alteração. Nenhuma escrita é repetida automaticamente. Renovação da sessão durante uma escrita conserva esse bloqueio; mudança de tenant descarta o estado visual anterior e ignora respostas atrasadas.
 
-Exclusão utiliza o endpoint protegido pelo serviço; a UI não remove vínculos e mostra a recusa por dependências. Cidades com referências textuais podem manter sua identidade e editar seus campos de ordem; renomear segue a proteção da API. Campos de ordenação e fuso mantêm os valores do CRM e não são apresentados como configuração de calendário ou ativação de uma campanha.
+O serviço verifica os vínculos antes da exclusão. Cidades com referências textuais têm proteção contra mudanças de nome e UF. Para alterar prioridades, use Campanhas → Ordenação.
 
-SDK: `listCrmCatalog`, `getCrmCatalog`, `createCrmCatalog`, `updateCrmCatalog`, `deleteCrmCatalog`, `getCrmCatalogUnits`, `getCrmCatalogStates`. Contratos publicados em `types/crm-catalogs.types.ts` são mantidos iguais na cópia sdk-local e na fonte inpulse-libs. Esta alteração não publica pacote npm.
+Os contratos de `types/crm-catalogs.types.ts` no SDK local e em inpulse-libs excluem `states` das operações de manutenção. `getCrmCatalogStates` permanece disponível para a consulta de opções de Cidades.
 
 Verificação local: `npx vitest run src/lib/crm-catalogs-form.test.ts src/lib/sdk-local/crm-catalogs-api.test.ts src/lib/ui-system/navigation.test.ts`, `npm run test:crm-catalogs:e2e`, `npx tsc --noEmit`, `npx next build --webpack`. O navegador isolado usa fixtures sem API remota; não equivale a uma sessão autenticada em homologação.

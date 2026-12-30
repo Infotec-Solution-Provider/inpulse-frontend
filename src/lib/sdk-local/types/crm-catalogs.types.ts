@@ -18,32 +18,24 @@ export interface CrmCatalogRecords {
     ORDEM: number | null;
     ORDEMCIDADE: number | null;
   };
-  states: { UF: string; NOME: string | null; ORDEM: number | null; FUSOHORARIO: number };
 }
 
 export type CrmCatalogName = keyof CrmCatalogRecords;
 export type CrmCatalogRow = CrmCatalogRecords[CrmCatalogName];
-export type CrmCatalogExpected<K extends CrmCatalogName> = Omit<
-  CrmCatalogRecords[K],
-  K extends "states" ? "UF" : "CODIGO"
->;
+export type CrmCatalogExpected<K extends CrmCatalogName> = Omit<CrmCatalogRecords[K], "CODIGO">;
 export type CreateCrmCatalogRequest<K extends CrmCatalogName> = K extends "phone-areas"
   ? { CODIGO: string; DESCRICAO: string }
   : K extends "brands"
     ? Omit<CrmCatalogRecords[K], "CODIGO" | "COD_ERPMARCA"> & { COD_ERPMARCA?: string | null }
-    : K extends "states"
-      ? { UF: string; NOME: string } & Partial<
-          Pick<CrmCatalogRecords["states"], "ORDEM" | "FUSOHORARIO">
+    : K extends "medias"
+      ? { CODIGO?: number; NOME: string } & Partial<
+          Pick<CrmCatalogRecords["medias"], "PRIORIDADE" | "COD_UNIDADE">
         >
-      : K extends "medias"
+      : K extends "cities"
         ? { CODIGO?: number; NOME: string } & Partial<
-            Pick<CrmCatalogRecords["medias"], "PRIORIDADE" | "COD_UNIDADE">
+            Pick<CrmCatalogRecords["cities"], "UF" | "ORDEMESTADO" | "ORDEM" | "ORDEMCIDADE">
           >
-        : K extends "cities"
-          ? { CODIGO?: number; NOME: string } & Partial<
-              Pick<CrmCatalogRecords["cities"], "UF" | "ORDEMESTADO" | "ORDEM" | "ORDEMCIDADE">
-            >
-          : { CODIGO?: number; DESCRICAO: string };
+        : { CODIGO?: number; DESCRICAO: string };
 export interface UpdateCrmCatalogRequest<K extends CrmCatalogName> {
   changes: Partial<CrmCatalogExpected<K>>;
   expected: CrmCatalogExpected<K>;

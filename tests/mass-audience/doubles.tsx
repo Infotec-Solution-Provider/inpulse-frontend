@@ -6,6 +6,8 @@ export const AuthContext = createContext({
 });
 export const useAuthContext = () => useContext(AuthContext);
 export const WhatsappContext = createContext({
+  loaded: true,
+  globalChannel: { current: null },
   channels: [{ id: 1, name: "Canal fictício", type: "REMOTE" }],
   templates: [],
   sectors: [
@@ -13,3 +15,4 @@ export const WhatsappContext = createContext({
     { id: 2, name: "Suporte" },
   ],
 });
+export const useWhatsappContext = () => useContext(WhatsappContext);

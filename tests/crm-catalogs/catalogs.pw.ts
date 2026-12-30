@@ -12,12 +12,18 @@ const catalogCases = [
   { catalog: "brands", title: "Marcas", singular: "marca", field: "Descrição" },
   { catalog: "medias", title: "Mídias CRM", singular: "mídia", field: "Nome" },
   { catalog: "cities", title: "Cidades CRM", singular: "cidade", field: "Nome" },
-  { catalog: "states", title: "Estados CRM", singular: "estado", field: "Descrição" },
 ];
 async function initial(page: Page, query = "") {
   await page.goto(`${url}${query}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: "Atualizar lista", exact: true })).toBeEnabled();
 }
+
+test("old state bookmarks show guidance without loading the catalog", async ({ page }) => {
+  await page.goto(`${url}?catalog=states`);
+  await expect(page.getByRole("alert")).toContainText("O cadastro de estados foi desativado");
+  await expect(page.getByRole("button", { name: "Novo estado" })).toHaveCount(0);
+  expect(await page.evaluate(() => window.catalogTest.reads)).toEqual([]);
+});
 
 test("brands fill the available desktop height and keep pagination visible", async ({ page }) => {
   const height = 900;
@@ -120,13 +126,7 @@ for (const fixture of catalogCases)
       })
       .click();
     let dialog = page.getByRole("dialog");
-    if (fixture.catalog === "states") {
-      await dialog.getByLabel("Sigla do estado", { exact: true }).fill("RS");
-      const offset = dialog.getByLabel("Fuso horário CRM", { exact: true });
-      await expect(offset).toBeVisible();
-      await offset.fill("-1");
-    } else
-      await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
+    await expect(dialog.getByLabel("Código", { exact: true })).toHaveCount(0);
     await dialog.getByLabel(fixture.field, { exact: false }).first().fill("Cadastro de teste");
     if (fixture.catalog === "brands") {
       await dialog.getByRole("combobox", { name: "Unidade" }).click();
@@ -139,11 +139,8 @@ for (const fixture of catalogCases)
     await dialog.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Registro salvo com sucesso.")).toBeVisible();
     await expect(page.getByRole("cell", { name: "Cadastro de teste", exact: true })).toBeVisible();
-    const id = fixture.catalog === "states" ? "RS" : "22";
-    if (fixture.catalog === "states")
-      expect(await page.evaluate(() => window.catalogTest.creates[0])).toMatchObject({ UF: "RS", FUSOHORARIO: -1 });
-    if (fixture.catalog !== "states")
-      expect((await page.evaluate(() => window.catalogTest.creates[0])).CODIGO).toBeUndefined();
+    const id = "22";
+    expect((await page.evaluate(() => window.catalogTest.creates[0])).CODIGO).toBeUndefined();
     await page.getByRole("button", { name: `Editar ${id}`, exact: true }).click();
     dialog = page.getByRole("dialog");
     await dialog.getByLabel(fixture.field, { exact: false }).first().fill("Cadastro alterado");

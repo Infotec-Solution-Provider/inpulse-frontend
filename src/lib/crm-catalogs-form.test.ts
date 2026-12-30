@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogDraft, catalogExpected, validateCatalogDraft } from "./crm-catalogs-form";
+import { catalogDraft, catalogExpected, isCrmCatalog, validateCatalogDraft } from "./crm-catalogs-form";
 
 describe("CRM catalog drafts", () => {
   it("keeps DDD identity textual, validates the new two-digit code and preserves historical keys", () => {
@@ -58,11 +58,11 @@ describe("CRM catalog drafts", () => {
       }).changes,
     ).toEqual({ DESCRICAO: "Marca", COD_ERPMARCA: null, UNIDADE: 2 });
   });
-  it("requires uppercase state identities and preserves historical city state text", () => {
-    expect(
-      validateCatalogDraft("states", { UF: "sp", NOME: "São Paulo", ORDEM: "", FUSOHORARIO: "" })
-        .valid,
-    ).toBe(false);
+  it("rejects the legacy states route while keeping cities available", () => {
+    expect(isCrmCatalog("states")).toBe(false);
+    expect(isCrmCatalog("cities")).toBe(true);
+  });
+  it("preserves historical city state text", () => {
     const original = {
       CODIGO: 2,
       NOME: "Cidade",
