@@ -203,6 +203,7 @@ test("cliente e contato do CRM mantêm o vínculo mesmo com códigos compartilha
   const contact = page.getByRole("button", { name: "Contato do cadastro CRM", exact: true });
   await contact.click();
   await expect(page.getByRole("dialog").getByText("fixture@example.test")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Remover contato/ })).toHaveCount(0);
   expect(page.context().pages()).toHaveLength(1);
   await page.keyboard.press("Escape");
   await expect(contact).toBeFocused();

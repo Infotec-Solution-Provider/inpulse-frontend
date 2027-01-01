@@ -332,7 +332,7 @@ export default function CustomerCrmDetailModal({
   const access = detail?.customer.CODIGO === customerId ? detail.registrationAccess : null;
   const canEditModal = !readOnly && canEdit && !isSystemCustomer && Boolean(access);
   const canEditContacts = canEditModal && access?.editContacts === true;
-  const canDeleteContact = canEditModal && canRemoveContacts && access?.deleteContacts === true;
+  const canDeleteContact = focusedContactId === undefined && canEditModal && canRemoveContacts && access?.deleteContacts === true;
   const locked = (name: string) => !canEditModal || !canFillCustomerField(access, detail?.customer[name as keyof Customer]);
 
   const canEditMain = canEditModal;
