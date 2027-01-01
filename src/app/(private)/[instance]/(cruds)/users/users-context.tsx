@@ -26,7 +26,8 @@ import usersReducer, {
 } from "./(table)/users-reducer";
 
 interface IUsersProviderProps {
-  children: ReactNode;
+  children?: ReactNode;
+  standalone?: { userId: number; onClose: () => void };
 }
 
 interface IUsersContext {
@@ -52,7 +53,7 @@ export const useUsersContext = () => {
   return context;
 };
 
-export default function UsersProvider({ children }: IUsersProviderProps) {
+export default function UsersProvider({ children, standalone }: IUsersProviderProps) {
   const { sectors: whatsappSectors, tenantPolicy, loaded } = useContext(WhatsappContext);
   const { token, instance, user: actor } = useContext(AuthContext);
   const [query, setQuery] = useCrmQueryState<RequestFilters<User>>("users:list", {
@@ -65,7 +66,8 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
     filters: query,
     isLoading: false,
   });
-  const [modal, setModal] = useState<ReactNode>(null);
+  const [listModal, setModal] = useState<ReactNode>(null);
+  const modal = standalone ? <UsersModal userId={standalone.userId} /> : listModal;
   const namespace = useMemo(() => resolveSectorNamespace(instance, actor?.SETOR, tenantPolicy), [instance, actor?.SETOR, tenantPolicy]);
   const sectors = useMemo(() => loaded ? crmSectorOptions(namespace, whatsappSectors) : [], [loaded, namespace, whatsappSectors]);
   useEffect(() => { setModal(null); }, [instance, actor?.CODIGO, !!token]);
@@ -82,7 +84,7 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
     };
   }, []);
   useEffect(() => {
-    setQuery(state.filters);
+    if (!standalone) setQuery(state.filters);
   }, [JSON.stringify(state.filters)]);
 
   const createUser = useCallback(
@@ -108,7 +110,9 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
       try {
         if (!token || !loaded) throw new Error(SECTOR_MAPPING_ERROR);
         if (data.SETOR !== undefined) assertCrmSectorSelection(namespace, data.SETOR);
+        apiRef.current.setAuth(token);
         await apiRef.current.updateUser(String(userId), data);
+        if (!alive.current || currentToken.current !== token) return;
         toast.success("Usuário atualizado com sucesso!");
         closeModal();
       } catch (err) {
@@ -125,15 +129,16 @@ export default function UsersProvider({ children }: IUsersProviderProps) {
   }, []);
 
   const closeModal = useCallback(() => {
-    setModal(null);
-  }, []);
+    if (standalone) standalone.onClose();
+    else setModal(null);
+  }, [standalone?.onClose]);
 
   const loadUsers = useCallback(async () => {
     const auth = token,
       request = ++requestSequence.current;
     const active = () =>
       alive.current && currentToken.current === auth && requestSequence.current === request;
-    if (!token) return;
+    if (!token || standalone) return;
     apiRef.current.setAuth(token);
     dispatch({ type: "change-loading", isLoading: true });
     try {

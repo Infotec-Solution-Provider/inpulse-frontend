@@ -7,7 +7,7 @@ async function enabled(page: Page) {
 }
 test("disabled contact action and chat modal make no archive requests", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /^Contato sintético/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Contato sintético/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Histórico sem atendimento", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).historyTest.state.historyCalls)).toEqual([]);
   await page.goto("/?mode=chat");
@@ -16,7 +16,7 @@ test("disabled contact action and chat modal make no archive requests", async ({
 });
 test("contact archive requires ADMIN even when enabled", async ({ page }) => {
   await enabled(page); await page.goto("/?role=ATIVO");
-  await expect(page.getByRole("link", { name: /^Contato sintético/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Contato sintético/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Histórico sem atendimento", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).historyTest.state.historyCalls)).toEqual([]);
 });

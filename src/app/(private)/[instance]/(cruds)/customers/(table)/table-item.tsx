@@ -17,10 +17,10 @@ interface Props {
   openDetailsHandler: (customer: CustomerListRow) => void;
 }
 
-function customerCell(customer: CustomerListRow, column: CustomerColumn) {
+function customerCell(customer: CustomerListRow, column: CustomerColumn, onOpen: () => void) {
   switch (column) {
-    case "RAZAO": return <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</RecordLink></strong>;
-    case "FANTASIA": return customer.FANTASIA ? <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{customer.FANTASIA}</RecordLink> : "—";
+    case "RAZAO": return <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }} onOpen={onOpen}>{customer.RAZAO || `Cliente #${customer.CODIGO}`}</RecordLink></strong>;
+    case "FANTASIA": return customer.FANTASIA ? <RecordLink reference={{ kind: "customer", id: customer.CODIGO }} onOpen={onOpen}>{customer.FANTASIA}</RecordLink> : "—";
     case "ATIVO": return customer.ATIVO === "SIM" ? "Ativo" : customer.ATIVO === "NAO" ? "Inativo" : "Não informada";
     case "PESSOA": return customer.PESSOA === "FIS" ? "Pessoa física" : customer.PESSOA === "JUR" ? "Pessoa jurídica" : "—";
     case "CPF_CNPJ": return customer.CPF_CNPJ ? formatCpfCnpj(customer.CPF_CNPJ) : "—";
@@ -41,13 +41,14 @@ export default function CustomersTableItem({
 }: Props) {
   const system = isSystemDefaultCustomer(customer.CODIGO),
     name = customer.RAZAO || `Cliente #${customer.CODIGO}`;
+  const openDetails = () => openDetailsHandler(customer);
   return (
     <TableRow hover>
       {columns.map((column) => {
         if (column === "RAZAO" && compactIdentity) return (
           <TableCell key={column} className="ip-crud-customer-identity" data-label="Cliente" sx={{ width: "45%" }}>
             <div>
-              <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>{name}</RecordLink></strong>
+              <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "customer", id: customer.CODIGO }} onOpen={openDetails}>{name}</RecordLink></strong>
               <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
                 #{customer.CODIGO}
                 {customer.CPF_CNPJ ? ` · ${formatCpfCnpj(customer.CPF_CNPJ)}` : ""}
@@ -61,7 +62,7 @@ export default function CustomersTableItem({
         if (compactIdentity && (column === "CIDADE" || column === "COD_ERP")) {
           return <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customer[column] || "—"}</TableCell>;
         }
-        return <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customerCell(customer, column)}</TableCell>;
+        return <TableCell key={column} data-label={CUSTOMER_COLUMNS[column]}>{customerCell(customer, column, openDetails)}</TableCell>;
       })}
       <TableCell data-label="Ações" align="right" sx={{ whiteSpace: "nowrap" }}>
         <div className="flex justify-end gap-1">
@@ -76,7 +77,7 @@ export default function CustomersTableItem({
           <OperationalIconButton
             label={`Ver ficha de ${name}`}
             tooltip="Ver ficha e agenda"
-            onClick={() => openDetailsHandler(customer)}
+            onClick={openDetails}
           >
             <UiIcon icon={ClipboardList} scale="row" style={{ color: "var(--ip-accent)" }} />
           </OperationalIconButton>

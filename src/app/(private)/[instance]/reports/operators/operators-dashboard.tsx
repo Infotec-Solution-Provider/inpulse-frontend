@@ -644,7 +644,7 @@ export default function OperatorsDashboard() {
   );
   const filteredRows = useMemo(
     () => visibleOperatorRows.filter((row) =>
-      normalizeReportSearch(`$<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink> ${row.userId} ${row.userSector ?? ""}`).includes(
+      normalizeReportSearch(`${row.userName} ${row.userId} ${row.userSector ?? ""}`).includes(
         normalizeReportSearch(tableSearch),
       ),
     ),
@@ -1035,7 +1035,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openDetails(row)}
-                              aria-label={`Ver detalhes de $<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>`}
+                              aria-label={`Ver detalhes de ${row.userName}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <InfoOutlinedIcon fontSize="small" />
@@ -1045,7 +1045,7 @@ export default function OperatorsDashboard() {
                             <button
                               type="button"
                               onClick={() => openAgenda(row)}
-                              aria-label={`Ver agenda de $<RecordLink reference={{ kind: "user", id: row.userId }}>{row.userName}</RecordLink>`}
+                              aria-label={`Ver agenda de ${row.userName}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                             >
                               <EventNoteOutlinedIcon fontSize="small" />

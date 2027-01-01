@@ -52,7 +52,14 @@ export default function ContactsTableItem({
         {contact.id}
       </TableCell>
       <TableCell data-label="Nome" style={{ width: CONTACTS_TABLE_COLUMNS.NAME.width }}>
-        <RecordLink reference={{ kind: "whatsapp-contact", id: contact.id }} adminOnly={contact.isOnlyAdmin} unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}>{contact.name}</RecordLink>
+        <RecordLink
+          reference={{ kind: "whatsapp-contact", id: contact.id }}
+          adminOnly={contact.isOnlyAdmin}
+          unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}
+          onOpen={() => openEditModalHandler(contact)}
+        >
+          {contact.name}
+        </RecordLink>
       </TableCell>
       <TableCell data-label="Telefone" style={{ width: CONTACTS_TABLE_COLUMNS.PHONE.width }}>
         {safeFormatPhone(contact.phone)}

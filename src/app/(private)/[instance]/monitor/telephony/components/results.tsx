@@ -132,7 +132,7 @@ function CustomerInfo({ item, searchText }: { item: TelephonyMonitorItem; search
   return (
     <div className="ip-telephony-identity min-w-0 space-y-0.5">
       <p className="ip-telephony-customer-name font-semibold" title={name}>
-        <RecordLink reference={{ kind: "customer", id: customer.id }}>{customer.name?.trim() ? highlight("legalName", name) : name}</RecordLink>
+        <RecordLink readOnly reference={{ kind: "customer", id: customer.id }}>{customer.name?.trim() ? highlight("legalName", name) : name}</RecordLink>
       </p>
       {identityContext && (
         <p

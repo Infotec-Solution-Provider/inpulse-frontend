@@ -600,12 +600,16 @@ export default function TelephoneAttendanceDrawer({
                       const isSelectedPhone = normalizePhone(contact.phone) === selectedPhoneNormalized;
 
                       return (
-                        <button
+                        <div
                           key={contact.id}
-                          type="button"
-                          onClick={() => void handleStartWhatsappConversation(contact)}
-                          className="flex w-full items-center justify-between rounded-xl border border-slate-200 px-3 py-3 text-left transition hover:border-emerald-400 hover:bg-emerald-50 dark:border-slate-700 dark:hover:bg-emerald-950/20"
+                          className="relative flex w-full items-center justify-between rounded-xl border border-slate-200 px-3 py-3 text-left transition hover:border-emerald-400 hover:bg-emerald-50 dark:border-slate-700 dark:hover:bg-emerald-950/20"
                         >
+                          <button
+                            type="button"
+                            className="absolute inset-0 rounded-xl"
+                            aria-label={`${contact.name} ${formatPhone(contact.phone)} Conversar`}
+                            onClick={() => void handleStartWhatsappConversation(contact)}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <p className="truncate font-medium"><RecordLink reference={{ kind: "whatsapp-contact", id: contact.id }}>{contact.name}</RecordLink></p>
@@ -622,7 +626,7 @@ export default function TelephoneAttendanceDrawer({
                             variant="outlined"
                             label={startingContactId === contact.id ? "Abrindo..." : "Conversar"}
                           />
-                        </button>
+                        </div>
                       );
                     })
                   ) : (

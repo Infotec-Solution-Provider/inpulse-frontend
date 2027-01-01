@@ -154,7 +154,7 @@ for (const next of [false, true]) test(`CRM sector 1 boots through approved WA s
   expect(proof.errors).toEqual([]);
 });
 
-for (const next of [false, true]) test("links de cadastro mantêm a conversa aberta · nova=" + next, async ({ page }) => {
+for (const next of [false, true]) test("modais de cadastro mantêm a conversa aberta · nova=" + next, async ({ page }) => {
   const proof = await fixtures(page, { feature_new_frontend_enabled: String(next), feature_frontend_switch_enabled: "true" }, true, true, false, false, true);
   const prefix = next ? "/nova" : "";
   await page.goto(prefix + "/odim");
@@ -162,17 +162,15 @@ for (const next of [false, true]) test("links de cadastro mantêm a conversa abe
   const draft = page.getByRole("textbox", { name: "Mensagem", exact: true });
   await draft.fill("Rascunho preservado");
   const header = page.getByRole("heading", { name: /Contato sintético/ });
-  const record = header.getByRole("link", { name: /Contato sintético/ });
-  await record.focus();
-  const [popup] = await Promise.all([page.waitForEvent("popup"), record.press("Enter")]);
-  await expect(popup.getByRole("heading", { name: "Cadastro do contato" })).toBeVisible();
-  await expect(popup.getByText("5511999999999", { exact: true })).toBeVisible();
-  expect(new URL(popup.url()).pathname).toBe("/nova/odim/contacts/149");
-  expect(new URL(popup.url()).hash).toBe("");
-  await popup.reload();
-  await expect(popup).toHaveURL(/\/nova\/odim\/contacts\/149$/);
-  await expect(popup.getByText("Contato sintético", { exact: true })).toBeVisible();
-  await popup.close();
+  const record = header.getByRole("button", { name: "Contato sintético", exact: true });
+  await record.press("Enter");
+  const editor = page.getByRole("dialog", { name: "Editar contato" });
+  await expect(editor.getByRole("textbox", { name: /Nome/ })).toHaveValue("Contato sintético");
+  await expect(editor.getByRole("textbox", { name: /WhatsApp/ })).toHaveValue("5511999999999");
+  expect(page.context().pages()).toHaveLength(1);
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  await expect(record).toBeFocused();
   await expect(draft).toHaveValue("Rascunho preservado");
   await expect(page).toHaveURL(new RegExp(prefix + "/odim$"));
   expect(proof.errors).toEqual([]);
@@ -202,10 +200,13 @@ test("cliente e contato do CRM mantêm o vínculo mesmo com códigos compartilha
   await expect(page.getByRole("textbox", { name: "Razão Social", exact: true })).toHaveValue("Empresa sintética");
   await expect(page.getByRole("textbox", { name: "Código ERP", exact: true })).toHaveValue("ERP-140");
   await page.getByRole("tab", { name: "Contatos", exact: true }).click();
-  const link = page.getByRole("link", { name: /Contato do cadastro CRM/ });
-  const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
-  await expect(popup).toHaveURL(/\/odim\/customers\/140\/contacts\/149/);
-  await expect(popup.getByText("fixture@example.test")).toBeVisible();
-  await popup.goto("/odim/customers/141/contacts/149");
-  await expect(popup.getByText("Contato indisponível para este cliente.")).toBeVisible();
+  const contact = page.getByRole("button", { name: "Contato do cadastro CRM", exact: true });
+  await contact.click();
+  await expect(page.getByRole("dialog").getByText("fixture@example.test")).toBeVisible();
+  expect(page.context().pages()).toHaveLength(1);
+  await page.keyboard.press("Escape");
+  await expect(contact).toBeFocused();
+  await expect(page).toHaveURL(/\/odim\/customers\/140$/);
+  await page.goto("/odim/customers/141/contacts/149");
+  await expect(page.getByText("Contato indisponível para este cliente.")).toBeVisible();
 });

@@ -16,6 +16,14 @@ export interface ChangelogEntry {
 // Use datas decrescentes (AAAA-MM-DD) e marque os recursos que exigem solicitação de ativação.
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2027-01-01",
+    homologOnly: true,
+    category: "melhoria",
+    title: "Nomes clicáveis para abrir cadastros",
+    description:
+      "No Atendimento, na Monitoria, nos cadastros e nos relatórios, clique no nome sublinhado de um usuário, cliente ou contato para abrir a ficha na mesma tela. A edição depende das suas permissões. Ao fechar a ficha, você volta ao ponto em que estava. Na lista lateral do Atendimento, clicar no nome abre a conversa.",
+  },
+  {
     date: "2026-12-30",
     homologOnly: true,
     category: "correcao",
@@ -1280,14 +1288,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     title: "Fotos na lista de usuários",
     description:
       "Em Usuários, a foto cadastrada aparece ao lado do nome na lista. Quando a imagem não está disponível, são exibidas as iniciais.",
-  },
-  {
-    date: "2026-11-27",
-    homologOnly: true,
-    category: "melhoria",
-    title: "Nomes clicáveis para abrir cadastros",
-    description:
-      "No cabeçalho da conversa aberta, na Monitoria, nos cadastros e nos relatórios, clique no nome sublinhado para abrir o cadastro em outra aba, conforme o acesso do seu perfil. Na lista lateral do Atendimento, clicar no nome abre a conversa.",
   },
   {
     date: "2026-11-27",

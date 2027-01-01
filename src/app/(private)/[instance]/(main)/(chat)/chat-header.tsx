@@ -409,11 +409,11 @@ export default function ChatHeader({
           />
           <div className="ip-attendance-identity">
             <h2 title={name} style={{ color: priorityColor }}>{currentChat?.chatType === "wpp" ? (
-              <RecordLink reference={{ kind: "whatsapp-contact", id: currentChat.contact?.id }} adminOnly={currentChat.contact?.isOnlyAdmin} unavailable={Boolean(currentChat.contact?.isDeleted || currentChat.contact?.whatsappId?.endsWith("@g.us"))}>{name}</RecordLink>
+              <RecordLink readOnly={!canInteract} reference={{ kind: "whatsapp-contact", id: currentChat.contact?.id }} adminOnly={currentChat.contact?.isOnlyAdmin} unavailable={Boolean(currentChat.contact?.isDeleted || currentChat.contact?.whatsappId?.endsWith("@g.us"))}>{name}</RecordLink>
             ) : name}</h2>
             {distinctCustomerName && (
               <p className="ip-attendance-customer" title={customerName || undefined} style={{ color: priorityColor }}>
-                <RecordLink reference={{ kind: "customer", id: customerId }}>{customerName}</RecordLink>
+                <RecordLink readOnly={!canInteract} reference={{ kind: "customer", id: customerId }}>{customerName}</RecordLink>
               </p>
             )}
             {(phone || customerErp) && (

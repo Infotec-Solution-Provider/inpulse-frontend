@@ -233,7 +233,7 @@ test("desktop apresenta ao menos seis registros completos e ações discretas co
   await expectCustomerDocument(rows.first());
   await expectIconAction(viewCustomer(page), 36);
   await expectIconAction(editSchedule(page), 36);
-  await expectIdentityClearOfActions(page.getByRole("table").getByRole("link", { name: longName }).locator(".."), [
+  await expectIdentityClearOfActions(page.getByRole("table").getByRole("button", { name: longName }).locator(".."), [
     viewCustomer(page),
     editSchedule(page),
   ]);
@@ -323,7 +323,7 @@ for (const viewport of [
       await expectIconAction(viewCustomer(page), 44);
       await expectIconAction(editSchedule(page), 44);
       await expect(page.getByRole("button", { name: "Exibir cartões", exact: true })).toBeHidden();
-      await expectIdentityClearOfActions(records.first().getByRole("link", { name: longName }).locator(".."), [
+      await expectIdentityClearOfActions(records.first().getByRole("button", { name: longName }).locator(".."), [
         viewCustomer(page),
         editSchedule(page),
       ]);

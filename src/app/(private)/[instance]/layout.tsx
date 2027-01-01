@@ -20,6 +20,7 @@ import { WhatsAppIncomingCallsProvider } from "@/lib/whatsapp-calling/incoming-c
 import { CentralRecordingAccessProvider } from "@/lib/telephony/central-recordings-access";
 import CacheWarmup from "./cache-warmup";
 import FrontendSessionGate from "@/lib/components/frontend-session-gate";
+import RecordDialogProvider from "@/lib/components/record-dialog-provider";
 import { CrmQueryProvider, PilotDesignProvider } from "@/lib/ui-system";
 import MonitorShell from "@/lib/ui-system/monitor-shell";
 import { isModernCrmPath } from "@/lib/ui-system/navigation";
@@ -59,10 +60,10 @@ function AppFrame({
   const { instance, user } = useContext(AuthContext);
   const router = useRouter();
   const content = (
-    <>
+    <RecordDialogProvider>
       <RouteFeatureGate>{children}</RouteFeatureGate>
       <AppModal modal={modal} setModal={setModal} />
-    </>
+    </RecordDialogProvider>
   );
   return (
     <CrmQueryProvider scope={`${instance}:${user?.CODIGO ?? "anonymous"}`}>

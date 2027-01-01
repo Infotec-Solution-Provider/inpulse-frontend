@@ -222,11 +222,11 @@ test("cadastra e edita um contato do CRM pela ficha", async ({ page }) => {
   await page.getByRole("option", { name: "Comprador" }).click();
   const save = ficha.getByRole("button", { name: "Salvar contato", exact: true });
   await save.click();
-  await expect(ficha.getByRole("link", { name: /^Contato Comercial/ })).toBeVisible();
+  await expect(ficha.getByRole("button", { name: /^Contato Comercial/ })).toBeVisible();
   await ficha.getByRole("button", { name: "Editar contato Contato Comercial", exact: true }).click();
   await name.fill("Contato Financeiro");
   await save.click();
-  await expect(ficha.getByRole("link", { name: /^Contato Financeiro/ })).toBeVisible();
+  await expect(ficha.getByRole("button", { name: /^Contato Financeiro/ })).toBeVisible();
   expect(contactWrites).toMatchObject([
     { method: "POST", data: { NOME: "Contato Comercial", ANIVERSARIO: "1990-03-21", TIME_FUTEBOL: "Grêmio", CARGO: 7 } },
     { method: "PATCH", data: { NOME: "Contato Financeiro" } },
@@ -234,7 +234,7 @@ test("cadastra e edita um contato do CRM pela ficha", async ({ page }) => {
   await ficha.getByRole("button", { name: "Fechar ficha do cliente", exact: true }).click();
   await page.getByRole("button", { name: "Ver ficha de Loja Exemplo" }).click();
   await contacts.click();
-  await expect(ficha.getByRole("link", { name: /^Contato Financeiro/ })).toBeVisible();
+  await expect(ficha.getByRole("button", { name: /^Contato Financeiro/ })).toBeVisible();
   await expect(ficha.getByRole("button", { name: "Adicionar pessoa", exact: true })).toHaveCount(0);
 });
 

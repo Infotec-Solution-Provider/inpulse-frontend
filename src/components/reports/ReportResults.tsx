@@ -209,7 +209,7 @@ export function ReportResultTable({
                   const reference = row.recordReferences?.[index];
                   return (
                     <td key={columns[index].label} className={columns[index].numeric ? "ip-report-number" : undefined}>
-                      {reference && value != null ? <RecordLink reference={reference}>{text}</RecordLink> : text}
+                      {reference && value != null ? <RecordLink readOnly={reference.kind !== "user"} reference={reference}>{text}</RecordLink> : text}
                     </td>
                   );
                 })}

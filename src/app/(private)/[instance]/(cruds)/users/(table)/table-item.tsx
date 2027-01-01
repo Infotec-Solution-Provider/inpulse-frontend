@@ -47,7 +47,11 @@ export default function UsersTableItem({
             {name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U"}
           </Avatar>
           <div style={{ minWidth: 0 }}>
-            <strong style={{ fontWeight: 500 }}><RecordLink reference={{ kind: "user", id: user.CODIGO }}>{name}</RecordLink></strong>
+            <strong style={{ fontWeight: 500 }}>
+              <RecordLink reference={{ kind: "user", id: user.CODIGO }} unavailable={!canEdit} onOpen={() => openEditModalHandler(user)}>
+                {name}
+              </RecordLink>
+            </strong>
             <div className="ip-muted" style={{ fontSize: 12, marginTop: 3 }}>
               #{user.CODIGO} · {user.LOGIN || "Sem login"}
             </div>

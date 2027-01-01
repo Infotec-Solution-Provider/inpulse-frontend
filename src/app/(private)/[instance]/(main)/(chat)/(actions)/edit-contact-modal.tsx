@@ -12,21 +12,23 @@ import { AppContext } from "../../../app-context";
 import { WhatsappContext } from "../../../whatsapp-context";
 import useChatActionScope from "./use-chat-action-scope";
 
-interface ContactEditorProps {
-  contact: WppContact;
+type ContactEditorProps = {
   customer?: Customer | null;
-  dialog?: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onSaved: (contact: WppContact, linkedCustomer?: Customer) => void;
-}
+} & (
+  | { contact: WppContact; dialog?: boolean; contactId?: never }
+  | { contactId: number; dialog: true; contact?: never }
+);
 
-export function ContactEditor({ contact, customer, dialog = false, onClose, onSaved }: ContactEditorProps) {
+export function ContactEditor({ contact, contactId: requestedId, customer, dialog = false, readOnly = false, onClose, onSaved }: ContactEditorProps) {
   const { wppApi } = useContext(WhatsappContext);
-  const { instance } = useAuthContext();
+  const { instance, user } = useAuthContext();
   const scope = useChatActionScope();
   const headingId = useId();
   const [verifiedContact, setVerifiedContact] = useState<WppContact>();
-  const [name, setName] = useState(contact.name);
+  const [name, setName] = useState(contact?.name ?? "");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [registeringCustomer, setRegisteringCustomer] = useState(false);
   const customerRegistrationOpened = useRef(false);
@@ -34,7 +36,7 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const contactId = contact.id;
+  const contactId = requestedId ?? contact.id;
   const editingContact = dialog ? verifiedContact : contact;
   const customerId = editingContact?.customerId;
   const linkedCustomerId = customerId && customerId > 0 ? customerId : undefined;
@@ -46,8 +48,9 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
       signal: controller.signal,
     }).then(({ data: { data } }) => {
       if (controller.signal.aborted) return;
-      if (data?.id !== contactId || data.instance !== instance) {
-        setLoadError("Não foi possível abrir este contato para edição.");
+      if (data?.id !== contactId || data.instance !== instance || data.isDeleted ||
+          data.whatsappId?.endsWith("@g.us") || (data.isOnlyAdmin && user?.NIVEL !== "ADMIN")) {
+        setLoadError("Contato indisponível para este perfil ou empresa.");
         return;
       }
       setName(data.name);
@@ -58,7 +61,7 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
       }
     });
     return () => controller.abort();
-  }, [contactId, dialog, instance, wppApi]);
+  }, [contactId, dialog, instance, user?.NIVEL, wppApi]);
 
   const handleClose = () => {
     if (!pending.current && !registeringCustomer) onClose();
@@ -72,7 +75,7 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextName = name.trim();
-    if (!scope.isActive() || !editingContact || pending.current || registeringCustomer || !nextName) return;
+    if (readOnly || !scope.isActive() || !editingContact || pending.current || registeringCustomer || !nextName) return;
     pending.current = true;
     setSaving(true);
     setSaveError("");
@@ -119,10 +122,10 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
           {registeringCustomer ? <Building2 size={21} aria-hidden /> : <UserRound size={21} aria-hidden />}
         </span>
         <h1 id={headingId} className="flex-1 text-xl font-semibold">
-          {registeringCustomer ? "Novo cliente" : "Editar contato"}
+          {registeringCustomer ? "Novo cliente" : readOnly ? "Consultar contato" : "Editar contato"}
         </h1>
         {!registeringCustomer && (
-          <IconButton aria-label="Fechar edição do contato" onClick={handleClose} disabled={saving}>
+          <IconButton aria-label={readOnly ? "Fechar consulta do contato" : "Fechar edição do contato"} onClick={handleClose} disabled={saving}>
             <CloseIcon />
           </IconButton>
         )}
@@ -137,8 +140,9 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   disabled={saving}
-                  autoFocus={!customerRegistrationOpened.current}
-                  required
+                  autoFocus={!readOnly && !customerRegistrationOpened.current}
+                  slotProps={{ htmlInput: { readOnly } }}
+                  required={!readOnly}
                 />
                 <TextField
                   label="WhatsApp"
@@ -148,15 +152,15 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
                 />
               </div>
             )}
-            <ContactCustomerPicker
+            {(!readOnly || linkedCustomerId) && <ContactCustomerPicker
               value={selectedCustomer}
               onChange={setSelectedCustomer}
               contactPhone={editingContact.phone}
               linkedCustomerId={linkedCustomerId}
               linkedCustomer={customer?.CODIGO === linkedCustomerId ? customer : null}
-              disabled={saving}
+              disabled={readOnly || saving}
               onRegistrationChange={handleRegistrationChange}
-            />
+            />}
             {saveError && !registeringCustomer && <Alert severity="error">{saveError}</Alert>}
           </div>
           {!registeringCustomer && (
@@ -168,9 +172,9 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
                 onClick={handleClose}
                 disabled={saving}
               >
-                Cancelar
+                {readOnly ? "Fechar" : "Cancelar"}
               </Button>
-              <Button
+              {!readOnly && <Button
                 type="submit"
                 variant="contained"
                 className="ip-action-solid"
@@ -180,7 +184,7 @@ export function ContactEditor({ contact, customer, dialog = false, onClose, onSa
                 disabled={!name.trim()}
               >
                 Salvar
-              </Button>
+              </Button>}
             </footer>
           )}
         </form>

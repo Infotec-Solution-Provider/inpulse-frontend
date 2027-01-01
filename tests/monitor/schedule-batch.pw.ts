@@ -83,9 +83,9 @@ test("seleciona em duas páginas e recupera o comprovante de uma resposta perdid
   await dialog(page).getByRole("button", { name: "Consultar comprovante", exact: true }).click();
   await expect(page.getByText(/2 ligações agendadas/)).toBeVisible();
   await page.getByRole("button", { name: "Agendamentos", exact: true }).click();
-  const customer = page.getByRole("table").getByRole("link", { name: "Cliente telefonia 71 (abre em nova aba)", exact: true });
+  const customer = page.getByRole("table").getByRole("button", { name: "Cliente telefonia 71", exact: true });
   await expect(customer).toBeVisible();
-  await expect(customer).toHaveAttribute("href", "/tenant-a/customers/71");
+  await expect(customer).toHaveAttribute("aria-haspopup", "dialog");
   expect(confirms).toHaveLength(1);
 });
 
