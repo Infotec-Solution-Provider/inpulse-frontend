@@ -167,24 +167,29 @@ export default function CrmUserRegistrationDialog({
   const loaded = useRef(false);
   const writing = useRef(false);
   const sequence = useRef(0);
+  const registrationRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
+      registrationRequest.current?.abort();
     };
   }, []);
   const load = useCallback(async () => {
     if (!token || !admin) return;
     const request = ++sequence.current;
+    registrationRequest.current?.abort();
     const auth = token;
     setLoading(true);
     crmUsersService.setAuth(auth);
     try {
       if (managedUserId) {
+        const controller = new AbortController();
+        registrationRequest.current = controller;
         const response = await crmUsersService.getRegistration(managedUserId, {
           token: auth,
           instance,
-        });
+        }, controller.signal);
         if (
           !alive.current ||
           request !== sequence.current ||

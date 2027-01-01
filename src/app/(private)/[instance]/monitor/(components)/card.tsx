@@ -249,7 +249,7 @@ export default function MonitorCard({
                   ? participantRecords.map(({ id, name }, index) => (
                     <Fragment key={id}>{index > 0 && " e "}<RecordLink reference={{ kind: "user", id }}>{name}</RecordLink></Fragment>
                   ))
-                  : <RecordLink reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{highlight(groupName ? "groupName" : "contactName", title)}</RecordLink>}</h3>
+                  : <RecordLink readOnly reference={{ kind: "whatsapp-contact", id: contactId }} adminOnly={contactAdminOnly}>{highlight(groupName ? "groupName" : "contactName", title)}</RecordLink>}</h3>
                 {isWhatsapp && (
                   <ChatPriorityMark value={priority} variant="badge" />
                 )}
@@ -264,7 +264,7 @@ export default function MonitorCard({
                 {companyName && (
                   <p className="ip-conversation-company" title={companyName} style={{ color: priorityColor }}>
                     <span className="sr-only">Cliente: </span>
-                    <RecordLink reference={{ kind: "customer", id: customerId }}>{highlight("legalName", companyName)}</RecordLink>
+                    <RecordLink readOnly reference={{ kind: "customer", id: customerId }}>{highlight("legalName", companyName)}</RecordLink>
                   </p>
                 )}
               </div>

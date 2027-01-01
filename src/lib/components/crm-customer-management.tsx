@@ -1154,7 +1154,11 @@ export function CustomerCrmEditor({
                           <TableRow key={String(item.record.CODIGO)}>
                             <TableCell data-label="Nome">
                               {embedded ? item.record.NOME : (
-                                <RecordLink reference={{ kind: "customer-contact", id: item.record.CODIGO, customerId: customerId }}>
+                                <RecordLink
+                                  reference={{ kind: "customer-contact", id: item.record.CODIGO, customerId }}
+                                  onOpen={openContact}
+                                  unavailable={viewOnly ? loading : blocked}
+                                >
                                   {item.record.NOME}
                                 </RecordLink>
                               )}

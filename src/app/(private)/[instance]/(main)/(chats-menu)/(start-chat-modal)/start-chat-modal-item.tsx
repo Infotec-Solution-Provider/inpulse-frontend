@@ -232,8 +232,11 @@ export default function StartChatModalItem({
           <div className={styles.name}>
             <RecordLink
               reference={{ kind: "whatsapp-contact", id: contact.id }}
+              onOpen={onEdit}
+              readOnly={!onEdit}
               adminOnly={contact.isOnlyAdmin}
-              unavailable={Boolean(contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}
+              unavailable={Boolean(batchBusy || startingContactId !== null || transferringChatId !== null ||
+                contact.isDeleted || contact.whatsappId?.endsWith("@g.us"))}
             >
               {contact.name}
             </RecordLink>
@@ -242,7 +245,7 @@ export default function StartChatModalItem({
           <div className={styles.company}>
             <span>
               {customer ? (
-                <RecordLink reference={{ kind: "customer", id: customer.CODIGO }}>
+                <RecordLink reference={{ kind: "customer", id: customer.CODIGO }} unavailable={batchBusy} readOnly={!showContextActions}>
                   {customer.RAZAO?.trim() ||
                     customer.FANTASIA?.trim() ||
                     `Cliente ${customer.CODIGO}`}

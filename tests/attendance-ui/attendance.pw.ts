@@ -1682,11 +1682,12 @@ test("a foto original pode ser aberta pela inicial quando a miniatura não está
 test("clicar nos nomes da lista troca de conversa sem abrir um cadastro", async ({ page }) => {
   const errors = await open(page, 1440, 900, "?conversation-feedback", 6);
   await expect(rows(page).getByRole("link")).toHaveCount(0);
+  await expect(rows(page).locator('button[aria-haspopup="dialog"]')).toHaveCount(0);
 
   const ana = page.getByRole("button", { name: "Abrir conversa com Ana Souza", exact: true });
   await ana.getByText("Ana Souza", { exact: true }).click();
   const activeChat = page.getByRole("region", { name: "Conversa com Ana Souza", exact: true });
-  await expect(activeChat.getByRole("link", { name: /Ana Souza/ })).toBeVisible();
+  await expect(activeChat.getByRole("button", { name: /Ana Souza/ })).toBeVisible();
   await expect(ana).toHaveAttribute("aria-current", "true");
 
   const bruno = page.getByRole("button", { name: "Abrir conversa com Bruno Lima", exact: true });

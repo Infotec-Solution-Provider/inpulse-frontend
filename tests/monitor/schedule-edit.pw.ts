@@ -183,7 +183,7 @@ test("edita horário civil e operador da agenda, preservando carteira, paginaç�
       .first()
       .getByRole("cell")
       .nth(registeredOperatorColumn)
-      .getByRole("link", { name: "Ana (abre em nova aba)", exact: true }),
+      .getByRole("button", { name: "Ana", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("table").getByText(/Operador 21/)).toBeVisible();
   await openEditor(page);

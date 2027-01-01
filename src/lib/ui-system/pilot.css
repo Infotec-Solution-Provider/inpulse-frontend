@@ -581,6 +581,22 @@
     min-height: 44px;
   }
 }
+button.ip-record-link {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 @media (prefers-reduced-motion: reduce) {
   .ip-ui *,
   .ip-ui *::before,

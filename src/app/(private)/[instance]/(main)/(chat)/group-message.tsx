@@ -187,7 +187,7 @@ export default function GroupMessage({
             </div>
           )}
 
-          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold"><RecordLink reference={{ kind: "user", id: senderId }}>{sentBy}</RecordLink></h2>}
+          {groupFirst && <h2 className="ip-message-sender text-xs font-semibold"><RecordLink unavailable={isForwardMode} reference={{ kind: "user", id: senderId }}>{sentBy}</RecordLink></h2>}
           {isForwarded && (
             <div className="flex items-center gap-1.5 opacity-75">
               <UiIcon icon={Forward} scale="metadata" />

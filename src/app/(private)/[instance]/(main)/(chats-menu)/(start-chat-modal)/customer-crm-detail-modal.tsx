@@ -87,6 +87,7 @@ interface CustomerCrmDetailModalProps {
   customerId: number;
   onClose: () => void;
   canEdit: boolean;
+  readOnly?: boolean;
   canEditRegistration?: boolean;
   canManageWhatsappContacts?: boolean;
   presentation?: "modal" | "panel";
@@ -184,7 +185,7 @@ function getUniqueOptions(values: Array<string | null | undefined>) {
 }
 
 export default function CustomerCrmDetailModal({
-  customerId, onClose, canEdit, canEditRegistration = true, canManageWhatsappContacts = canEdit,
+  customerId, onClose, canEdit, readOnly = false, canEditRegistration = true, canManageWhatsappContacts = canEdit,
   presentation = "modal", initialTab = "main", focusedContactId, onCustomerChange, flowReview,
   onRequestEdit, canRemoveContacts = canEdit, canEditAdminObservation = canEdit,
 }: CustomerCrmDetailModalProps) {
@@ -194,7 +195,7 @@ export default function CustomerCrmDetailModal({
     if (token && instance) api.setRegistrationContext(instance, token);
     return api;
   }, [instance, token]);
-  const canRegisterManualAttendance =
+  const canRegisterManualAttendance = !readOnly &&
     process.env.NEXT_PUBLIC_HOMOLOG_LEGACY_FEATURE_ACCESS === "true" &&
     ["homolog", "suprimaxxi", "infotec"].includes(instance) && user?.NIVEL === "ADMIN";
   const { parameters, wppApi } = useWhatsappContext();
@@ -209,7 +210,7 @@ export default function CustomerCrmDetailModal({
   const [registrationVisited, setRegistrationVisited] = useState(false);
   const [registrationRefresh, setRegistrationRefresh] = useState(0);
   const requestRegistrationClose = useRef<(() => void) | null>(null);
-  const detailRequest = useRef(0);
+  const detailRequest = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [cepLoading, setCepLoading] = useState(false);
@@ -259,14 +260,16 @@ export default function CustomerCrmDetailModal({
 
   const loadDetail = async (preserveDrafts = false, savedFields: Partial<Customer> = {}) => {
     if (!token || !isCurrentCustomerSession()) return;
-    const request = ++detailRequest.current;
-    const currentContext = () => request === detailRequest.current && isCurrentCustomerSession();
+    detailRequest.current?.abort();
+    const request = new AbortController();
+    detailRequest.current = request;
+    const currentContext = () => !request.signal.aborted && isCurrentCustomerSession();
 
     if (!preserveDrafts) setLoading(true);
     try {
       customersService.setAuth(token);
       const response = await customersService.ax.get<{ message: string; data: CustomerFullDetail }>(
-        `/api/customers/${customerId}/full`
+        `/api/customers/${customerId}/full`, { signal: request.signal }
       );
       const payload = response.data.data;
       if (!currentContext()) return;
@@ -322,14 +325,14 @@ export default function CustomerCrmDetailModal({
 
   useEffect(() => {
     void loadDetail();
-    return () => { detailRequest.current += 1; };
+    return () => { detailRequest.current?.abort(); };
   }, [customerId, token, instance]);
 
   const isSystemCustomer = isSystemDefaultCustomer(customerId);
   const access = detail?.customer.CODIGO === customerId ? detail.registrationAccess : null;
-  const canEditModal = canEdit && !isSystemCustomer && Boolean(access);
+  const canEditModal = !readOnly && canEdit && !isSystemCustomer && Boolean(access);
   const canEditContacts = canEditModal && access?.editContacts === true;
-  const canDeleteContact = canEditModal && canRemoveContacts && access?.deleteContacts === true;
+  const canDeleteContact = focusedContactId === undefined && canEditModal && canRemoveContacts && access?.deleteContacts === true;
   const locked = (name: string) => !canEditModal || !canFillCustomerField(access, detail?.customer[name as keyof Customer]);
 
   const canEditMain = canEditModal;
@@ -1394,7 +1397,7 @@ export default function CustomerCrmDetailModal({
               key={`${instance}:${user?.CODIGO}:${customerId}`}
               customerId={customerId}
               customer={detail.customer}
-              allowEdit={canManageWhatsappContacts}
+              allowEdit={!readOnly && canManageWhatsappContacts}
             />
             <Typography component="h3" fontWeight={700}>Pessoas</Typography>
           </>
@@ -1450,7 +1453,14 @@ export default function CustomerCrmDetailModal({
                 <div className="flex items-center gap-2">
                   <ContactsIcon fontSize="small" className="text-slate-500" />
                   <Typography fontWeight={700} className="text-slate-900 dark:text-slate-100">{focusedContactId === undefined ? (
-                    <RecordLink reference={{ kind: "customer-contact", customerId, id: contact.CODIGO }}>{contact.NOME}</RecordLink>
+                    <RecordLink
+                      reference={{ kind: "customer-contact", customerId, id: contact.CODIGO }}
+                      readOnly={!canEditContacts || saving || savingContact || editingContactId !== null}
+                      unavailable={Number(contact.CLIENTE) !== customerId}
+                      onCustomerChange={() => void refreshAfterSave()}
+                    >
+                      {contact.NOME}
+                    </RecordLink>
                   ) : contact.NOME}</Typography>
                   {contact.CARGO ? (
                     <Chip label={String(contact.CARGO)} size="small" variant="outlined" />
@@ -1662,7 +1672,7 @@ export default function CustomerCrmDetailModal({
           <Alert severity="info">Nenhum registro encontrado com os filtros atuais.</Alert>
         ) : null}
 
-        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
+        {!readOnly && correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
         {paginatedCallHistory.map((call: CustomerCallHistoryDetail) => {
           const isWhatsapp = call.CANAL_ATENDIMENTO === "WhatsApp";
           const tracks = !isWhatsapp ? historyRecordings?.byHistoryId.get(call.CODIGO) : undefined;
@@ -1686,7 +1696,7 @@ export default function CustomerCrmDetailModal({
                     )}
                   </span>
                 </Tooltip>
-                {!isWhatsapp && user?.NIVEL === "ADMIN" && call.CC_CODIGO && detail.schedules.some(schedule => schedule.CODIGO === call.CC_CODIGO && schedule.CONCLUIDO === "SIM") ? <IconButton title="Alterar resultado da ficha vinculada" onClick={() => setCorrectResultId(call.CC_CODIGO!)}><EditIcon fontSize="small" /></IconButton> : null}
+                {!readOnly && !isWhatsapp && user?.NIVEL === "ADMIN" && call.CC_CODIGO && detail.schedules.some(schedule => schedule.CODIGO === call.CC_CODIGO && schedule.CONCLUIDO === "SIM") ? <IconButton title="Alterar resultado da ficha vinculada" onClick={() => setCorrectResultId(call.CC_CODIGO!)}><EditIcon fontSize="small" /></IconButton> : null}
                 {(call.RESULTADO_NOME || call.RESULTADO != null) ? (
                   <Chip
                     label={call.RESULTADO_NOME ?? String(call.RESULTADO)}
@@ -2012,7 +2022,7 @@ export default function CustomerCrmDetailModal({
           <Alert severity="info">Nenhum registro de agenda encontrado com os filtros atuais.</Alert>
         ) : null}
 
-        {correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
+        {!readOnly && correctResultId !== null && <ResultCorrectionDialog scheduleId={correctResultId} onClose={() => setCorrectResultId(null)} onSaved={() => { setCorrectResultId(null); void loadDetail(true); }} />}
         {paginatedAgenda.map((schedule: CustomerScheduleDetail) => (
           <Box key={schedule.CODIGO} className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
             <div className="flex items-center gap-2 bg-slate-50 px-4 py-2 dark:bg-slate-800">
@@ -2020,7 +2030,7 @@ export default function CustomerCrmDetailModal({
               <Typography fontWeight={600}>{formatDate(schedule.DT_AGENDAMENTO)}</Typography>
               {schedule.RESULTADO ? <Chip label={String(schedule.RESULTADO)} size="small" variant="outlined" /> : null}
               {recordingSession && <CallRecordingAction kind="schedule" reference={schedule.CODIGO} session={recordingSession} />}
-              {user?.NIVEL === "ADMIN" && schedule.CONCLUIDO === "SIM" && <IconButton title="Alterar resultado da ficha" onClick={() => setCorrectResultId(schedule.CODIGO)}><EditIcon fontSize="small" /></IconButton>}
+              {!readOnly && user?.NIVEL === "ADMIN" && schedule.CONCLUIDO === "SIM" && <IconButton title="Alterar resultado da ficha" onClick={() => setCorrectResultId(schedule.CODIGO)}><EditIcon fontSize="small" /></IconButton>}
             </div>
             <Divider />
             <div className="grid grid-cols-1 gap-x-6 gap-y-1 p-3 md:grid-cols-2">

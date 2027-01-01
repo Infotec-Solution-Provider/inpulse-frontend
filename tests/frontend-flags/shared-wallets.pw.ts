@@ -28,9 +28,9 @@ test("combina seleção manual e regra no cadastro de carteira", async ({ page }
   await page.getByRole("option", { name: "Vendas" }).click();
   await page.getByLabel("Perfil da regra 1").click();
   await page.getByRole("option", { name: "Administrador", exact: true }).click();
-  const participant = page.locator("p").filter({ has: page.getByRole("link", { name: /^Ana / }) });
+  const participant = page.locator("p").filter({ has: page.getByRole("button", { name: "Ana", exact: true }) });
   await expect(participant).toContainText("· seleção manual, regra 1");
-  await expect(participant.getByRole("link")).toHaveAttribute("href", /\/odim\/users\/2$/);
+  await expect(participant.getByRole("button")).toHaveAttribute("aria-haspopup", "dialog");
   await page.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("cell", { name: "Comercial" })).toBeVisible();
   expect(saved).toEqual({ name: "Comercial", userIds: [2], rules: [{ sectorId: 7, role: "ADMIN" }] });

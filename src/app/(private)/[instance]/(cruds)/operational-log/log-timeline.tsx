@@ -63,7 +63,7 @@ function EventSubject({ event, mode }: { event: LogEvent; mode: LogMode }) {
   const hasNamedCustomer = mode === "customer" && event.CLIENTE_NOME?.trim() && event.CLIENTE_CODIGO;
   return (
     <span className="ip-log-cell-lines">
-      <strong><RecordLink reference={{ kind: "customer", id: mode === "customer" ? event.CLIENTE_CODIGO : null }}>{eventSubject(event, mode)}</RecordLink></strong>
+      <strong><RecordLink readOnly reference={{ kind: "customer", id: mode === "customer" ? event.CLIENTE_CODIGO : null }}>{eventSubject(event, mode)}</RecordLink></strong>
       {hasNamedCustomer && <span>Código {event.CLIENTE_CODIGO}</span>}
     </span>
   );

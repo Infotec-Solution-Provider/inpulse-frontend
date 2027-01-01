@@ -1,31 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Button } from "@mui/material";
 import { useAuthContext } from "@/app/auth-context";
-import { UsersClient, type User } from "@/lib/sdk-local";
 import { recordId } from "@/lib/record-links";
-import { RecordFields, RecordPage, RecordStatus, useRecord } from "@/lib/components/record-page";
+import { RecordFields, RecordPage, RecordStatus } from "@/lib/components/record-page";
+import { useUserRecord } from "../use-user-record";
 import { useUsersContext } from "../users-context";
-
-const USERS_URL = process.env.NEXT_PUBLIC_USERS_URL || "http://localhost:8001";
 
 export default function UserRecordPage() {
   const { userId } = useParams<{ userId: string }>();
-  const { instance, user, token } = useAuthContext();
+  const { instance } = useAuthContext();
   const { modal, openUserModal } = useUsersContext();
   const [editing, setEditing] = useState(false);
-  const allowed = user?.NIVEL === "ADMIN";
   const id = recordId(userId);
-  const load = useCallback(async (auth: string, signal: AbortSignal) => {
-    const api = new UsersClient(USERS_URL);
-    const { data } = await api.ax.get<{ data: User }>(`/api/users/${id}`, {
-      headers: { Authorization: `Bearer ${auth}` }, signal,
-    });
-    if (data.data?.CODIGO === id) return data.data;
-  }, [id]);
-  const { result, reload } = useRecord(`${instance}:${user?.CODIGO}:${id}`, token, allowed && id !== null, load);
+  const { result, reload, allowed } = useUserRecord(id);
   useEffect(() => {
     if (editing && !modal) {
       setEditing(false);

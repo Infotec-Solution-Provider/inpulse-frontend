@@ -1,12 +1,20 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { useAuthContext } from "@/app/auth-context";
 import { useWhatsappContext } from "@/app/(private)/[instance]/whatsapp-context";
-import { FEATURE_FLAGS, isFeatureEnabled } from "@/lib/feature-flags";
-import { frontendRecordHref } from "@/lib/frontend-versions";
 import { isExternalOperator } from "@/lib/permissions/operator-access";
-import { recordPath, type RecordReference } from "@/lib/record-links";
+import { recordId, type RecordReference } from "@/lib/record-links";
+
+export type RecordTarget = {
+  id: number;
+  readOnly: boolean;
+} & (
+  | { kind: "user" | "customer" | "whatsapp-contact" }
+  | { kind: "customer-contact"; customerId: number; onCustomerChange?: () => void }
+);
+
+export const OpenRecordContext = createContext<((target: RecordTarget) => void) | null>(null);
 
 export function canOpenRecord(kind: RecordReference["kind"], role: string | null | undefined, parameters: Record<string, string>): boolean {
   if (!role || isExternalOperator(role)) return false;
@@ -15,29 +23,49 @@ export function canOpenRecord(kind: RecordReference["kind"], role: string | null
   return true;
 }
 
-export default function RecordLink({ reference, children, unavailable = false, adminOnly = false }: {
+export default function RecordLink({ reference, children, unavailable, adminOnly, readOnly = false, onOpen, onCustomerChange }: {
   reference: RecordReference;
   children: ReactNode;
   unavailable?: boolean;
   adminOnly?: boolean;
+  readOnly?: boolean;
+  onOpen?: () => void;
+  onCustomerChange?: () => void;
 }) {
   const { instance, user, impersonating } = useAuthContext();
   const { parameters } = useWhatsappContext();
+  const openRecord = useContext(OpenRecordContext);
   const role = user?.NIVEL;
-  if (!parameters || impersonating || unavailable || (adminOnly && role !== "ADMIN") || !canOpenRecord(reference.kind, role, parameters)) return <>{children}</>;
-  const fullCustomer = role === "ADMIN" && isFeatureEnabled(parameters, FEATURE_FLAGS.crmCustomers);
-  const path = recordPath(instance, reference, fullCustomer);
-  if (!path) return <>{children}</>;
+  const id = recordId(reference.id);
+  if (!instance || !parameters || impersonating || unavailable || id === null ||
+      (adminOnly && role !== "ADMIN") || !canOpenRecord(reference.kind, role, parameters)) {
+    return <>{children}</>;
+  }
+  let target: RecordTarget;
+  if (reference.kind === "customer-contact") {
+    const customerId = recordId(reference.customerId);
+    if (customerId === null) return <>{children}</>;
+    target = { kind: reference.kind, id, customerId, readOnly, onCustomerChange };
+  } else {
+    target = { kind: reference.kind, id, readOnly };
+  }
   return (
-    <a
-      className="underline decoration-current underline-offset-2 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-      href={frontendRecordHref(path)}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => { if (event.key === "Enter") event.stopPropagation(); }}
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className="ip-record-link cursor-pointer underline decoration-current underline-offset-2 hover:decoration-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        event.currentTarget.focus({ preventScroll: true });
+        if (onOpen) onOpen();
+        else openRecord?.(target);
+      }}
     >
-      {children}<span className="sr-only"> (abre em nova aba)</span>
-    </a>
+      {children}
+    </button>
   );
 }
