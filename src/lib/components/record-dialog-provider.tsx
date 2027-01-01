@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CircularProgress, Dialog, Modal } from "@mui/material";
 import { usePathname } from "next/navigation";
 import { useAuthContext } from "@/app/auth-context";
@@ -15,6 +15,18 @@ const ContactEditor = lazy(async () => ({
 
 function RecordDialog({ target, onClose }: { target: RecordTarget; onClose: () => void }) {
   const { parameters, updateChatContact, currentChat } = useWhatsappContext();
+  const customerHost = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The parent modal can reclaim focus while the loading dialog unmounts.
+    const host = customerHost.current;
+    if (!host) return;
+    const frame = requestAnimationFrame(() => {
+      if (!host.contains(document.activeElement) && !host.closest('[aria-hidden="true"]')) {
+        host.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   if (target.kind === "user") {
     return <UsersProvider standalone={{ userId: target.id, onClose }} />;
   }
@@ -38,7 +50,7 @@ function RecordDialog({ target, onClose }: { target: RecordTarget; onClose: () =
     <Modal open className="flex items-center justify-center" onClose={(_, reason) => {
       if (reason === "escapeKeyDown") onClose();
     }}>
-      <div className="ip-crud-modal-host">
+      <div ref={customerHost} tabIndex={-1} className="ip-crud-modal-host">
         <CustomerCrmDetailModal
           customerId={contact?.customerId ?? target.id}
           focusedContactId={contact?.id}
@@ -58,28 +70,34 @@ export default function RecordDialogProvider({ children }: { children: ReactNode
   const { parameters } = useWhatsappContext();
   const pathname = usePathname();
   const scope = JSON.stringify([instance, user?.CODIGO, user?.NIVEL, !!token, impersonating, pathname, parameters?.disable_contacts_crud]);
-  const [stack, setStack] = useState<{ scope: string; dialogs: RecordTarget[] }>({ scope, dialogs: [] });
+  const [stack, setStack] = useState<{ scope: string; dialogs: { target: RecordTarget; trigger: Element | null }[] }>({ scope, dialogs: [] });
   if (stack.scope !== scope) setStack({ scope, dialogs: [] });
 
   // Keep the originating form mounted, including its filters, scroll and unsaved fields.
   const openRecord = useCallback((target: RecordTarget) => {
-    setStack((previous) => ({ ...previous, dialogs: [...previous.dialogs, target] }));
+    const trigger = document.activeElement;
+    setStack((previous) => ({ ...previous, dialogs: [...previous.dialogs, { target, trigger }] }));
   }, []);
-  const closeRecord = useCallback((target: RecordTarget) => {
-    setStack((previous) => previous.dialogs.at(-1) === target
+  const closeRecord = useCallback((target: RecordTarget, trigger: Element | null) => {
+    setStack((previous) => previous.dialogs.at(-1)?.target === target
       ? { ...previous, dialogs: previous.dialogs.slice(0, -1) }
       : previous);
+    requestAnimationFrame(() => {
+      if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[aria-hidden="true"]')) {
+        trigger.focus({ preventScroll: true });
+      }
+    });
   }, []);
   return (
     <OpenRecordContext.Provider value={openRecord}>
       {children}
-      {stack.scope === scope && stack.dialogs.map((target, index) => (
+      {stack.scope === scope && stack.dialogs.map(({ target, trigger }, index) => (
         <Suspense key={index} fallback={
-          <Dialog open aria-label="Carregando cadastro" onClose={() => closeRecord(target)}>
+          <Dialog open aria-label="Carregando cadastro" onClose={() => closeRecord(target, trigger)}>
             <CircularProgress className="m-4" />
           </Dialog>
         }>
-          <RecordDialog target={target} onClose={() => closeRecord(target)} />
+          <RecordDialog target={target} onClose={() => closeRecord(target, trigger)} />
         </Suspense>
       ))}
     </OpenRecordContext.Provider>
